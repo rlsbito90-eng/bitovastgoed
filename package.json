@@ -15,7 +15,9 @@
     "verify:acquisitie-productiekern": "tsc --noEmit && npm run test:acquisitie-productiekern && npm run build",
     "crm:migratie:check-target": "node scripts/migratie/check-crm-target.mjs",
     "crm:migratie:check-frontend-env": "node scripts/migratie/check-crm-frontend-env.mjs",
-    "crm:migratie:bronmanifest": "node scripts/migratie/inventariseer-crm-bron.mjs"
+    "crm:migratie:bronmanifest": "node scripts/migratie/inventariseer-crm-bron.mjs",
+    "dev:portal": "vite --config vite.portal.config.ts",
+    "build:portal": "vite build --config vite.portal.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
