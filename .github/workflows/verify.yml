@@ -173,3 +173,5 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-security.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/portal/accounttransacties.concept.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-accounttransacties.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/runtime-boundaries.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-runtime-boundaries.sql
