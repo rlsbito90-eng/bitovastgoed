@@ -140,7 +140,7 @@ export default function VastgoedkansDetailPage() {
     </section>
 
     <Tabs value={tab} onValueChange={(value) => setTab(value as VastgoedkansWerkTab)}>
-      <TabsList className="mb-4 h-auto max-w-full justify-start overflow-x-auto bg-muted/50 p-1">
+      <TabsList data-crm-tab-scroll className="sticky top-0 z-20 mb-4 h-auto max-w-full justify-start overflow-x-auto bg-muted p-1">
         <TabsTrigger value="overzicht">Overzicht</TabsTrigger>
         <TabsTrigger value="onderzoek">Onderzoek</TabsTrigger>
         <TabsTrigger value="kadaster">Kadaster & eigenaar</TabsTrigger>
