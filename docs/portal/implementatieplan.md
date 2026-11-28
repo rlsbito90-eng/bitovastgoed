@@ -38,3 +38,6 @@ Actieve productiedatabase en hostingconfiguratie, alle bestaande policies en gra
 `npm run build`
 
 Het TypeScript-referentiemodel is geen backendbeveiliging; serverimplementatie en integratietests blijven vereist.
+
+## CRM-hardening: afzonderlijke vrijgavevoorwaarde
+De interne CRM-toegangscontrole wordt ook zelfstandig aangescherpt. Zie [vrijgaveplan](crm-beveiliging-vrijgave.md), [read-only inventarisatie](crm-beveiliging-controle.sql) en [rollback-only stagingvoorstel](crm-beveiliging.staging.sql). Geen productiemigratie uitgevoerd. Fase 1 blijft open totdat de bevestigde productiedoelomgeving, interne workflows, externe weigering en terugrol aantoonbaar zijn gecontroleerd.
