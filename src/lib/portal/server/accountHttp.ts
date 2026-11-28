@@ -27,7 +27,7 @@ function originAllowed(request:Request,expected:string):boolean{
   return request.headers.get('Origin')===expected;
 }
 function object(v:unknown):v is Record<string,unknown>{return Boolean(v)&&typeof v==='object'&&!Array.isArray(v);}
-function only(v:Record<string,unknown>,keys:readonly string[]){return Object.keys(v).every(k=>keys.includes(k))&&keys.every(k=>Object.hasOwn(v,k));}
+function only(v:Record<string,unknown>,keys:readonly string[]){return Object.keys(v).every(k=>keys.includes(k))&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));}
 function validId(v:unknown):v is string{return typeof v==='string'&&uuid.test(v);}
 function reviewInput(v:unknown):{accountId:string;expectedRevision:number;actie:BeoordelingsActie}|null{
   if(!object(v)||!only(v,['accountId','expectedRevision','actie'])||!validId(v.accountId)||
@@ -63,7 +63,7 @@ export function maakAccountHttpHandlers(deps:Dependencies){
       try{
         const check=await preflight(request,'account_status');if('failure'in check)return check.failure;
         const result=await deps.workflow.registreerOfLeesStatus(check.token);
-        if(!result.ok)return error(result.reden==='niet_beschikbaar'?503:401,result.reden);
+        if(result.ok===false)return error(result.reden==='niet_beschikbaar'?503:401,result.reden);
         // Explicit outward projection. Never return identity, CRM IDs or internal fields.
         return response(200,{ok:true,status:result.status,toegang:result.toegang});
       }catch{return error(503,'niet_beschikbaar');}
@@ -75,7 +75,7 @@ export function maakAccountHttpHandlers(deps:Dependencies){
         try{input=reviewInput(await readSmallJson(request));}catch{return error(400,'ongeldige_aanvraag');}
         if(!input)return error(400,'ongeldige_aanvraag');
         const result=await deps.workflow.beoordeel(check.token,input);
-        if(result.ok)return response(200,{ok:true,account:result.account});
+        if(result.ok===true)return response(200,{ok:true,account:result.account});
         const code=result.reden==='geen_bevoegdheid'?403:result.reden==='niet_gevonden'?404:result.reden==='versieconflict'?409:422;
         return error(code,result.reden);
       }catch{return error(503,'niet_beschikbaar');}
