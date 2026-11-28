@@ -1114,7 +1114,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const { data: live, error: objectError } = await supabase.from('objecten')
-          .select('id,pipeline_id,pipeline_stage_id,pipeline_stage_locked,is_archived,status,soft_deleted_at,updated_at')
+          .select('id,pipeline_id,pipeline_stage_id,pipeline_stage_locked,pipeline_updated_at,is_archived,status,soft_deleted_at,updated_at')
           .eq('id', objectId).single();
         throwIfError(objectError);
         if (!live || live.soft_deleted_at || live.pipeline_stage_locked || live.is_archived) return;
@@ -1146,7 +1146,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
           // Another request may already have updated the phase in the database.
           setObjecten(prev => prev.map(o => o.id === objectId
             ? { ...o, pipelineId: live.pipeline_id ?? undefined, pipelineStageId: live.pipeline_stage_id ?? undefined,
-                pipelineStageLocked: live.pipeline_stage_locked } : o));
+                pipelineStageLocked: live.pipeline_stage_locked, pipelineUpdatedAt: live.pipeline_updated_at ?? undefined } : o));
           return;
         }
         const now = new Date().toISOString();
