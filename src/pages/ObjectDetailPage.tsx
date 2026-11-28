@@ -432,6 +432,8 @@ function WorkspaceTabsNav({
   return (
     <nav
       data-object-section-nav="true"
+      data-crm-tab-scroll
+      data-crm-tab-scroll-target="object-workspace-content"
       className="sticky top-0 z-20 -mx-3 sm:-mx-8 lg:-mx-10 px-3 sm:px-8 lg:px-10 pt-2 pb-2.5 bg-background/95 backdrop-blur-md border-b border-border/40"
     >
       <div className="relative">
@@ -1472,7 +1474,7 @@ export default function ObjectDetailPage() {
       {/* =================================================
           MAIN GRID — content + sticky deal cockpit
           ================================================= */}
-      <div className={`grid ${activeTab === 'vastgoedrekenen' ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]'} gap-4 lg:gap-6 xl:gap-8 min-w-0 items-start`}>
+      <div id="object-workspace-content" className={`grid ${activeTab === 'vastgoedrekenen' ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]'} gap-4 lg:gap-6 xl:gap-8 min-w-0 items-start`}>
         {/* LEFT — content */}
         <div className="space-y-6 lg:space-y-8 min-w-0 max-w-full">
 
