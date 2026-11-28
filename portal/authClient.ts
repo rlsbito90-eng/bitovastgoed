@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { leesPortalBrowserConfig } from '../src/lib/portal/portalConfig';
+import { maakAanbodClient, type AanbodClient } from './aanbodClient';
 import type { AccountStatus } from '../src/lib/portal/accountToegang';
 
 export type Status = { status: AccountStatus; toegang: boolean };
 export interface PortalAuth {
+  aanbod?: AanbodClient;
   requestLink(email:string, create:boolean):Promise<void>;
   status():Promise<Status|null>;
   signOut():Promise<void>;
@@ -17,7 +19,13 @@ export function maakPortalAuth(): PortalAuth|null {
   const client=createClient(config.authUrl,config.publishableKey,{
     auth:{flowType:'pkce',storageKey:'bito-portal-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
   });
+  const aanbod=maakAanbodClient(async()=>{
+    const {data,error}=await client.auth.getSession();
+    if(error)throw new Error('Sessie niet beschikbaar');
+    return data.session?.access_token??null;
+  });
   return {
+    aanbod,
     async requestLink(email,create) {
       const {error}=await client.auth.signInWithOtp({
         email,options:{shouldCreateUser:create,emailRedirectTo:window.location.origin+'/'},
