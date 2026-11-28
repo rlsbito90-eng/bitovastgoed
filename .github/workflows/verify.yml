@@ -109,6 +109,14 @@ jobs:
         if: always()
         run: npm run build
 
+      - name: Portal typecheck and isolated build
+        if: always()
+        run: |
+          if [ -f tsconfig.portal.json ]; then
+            npx tsc -p tsconfig.portal.json --noEmit
+            npm run build:portal
+          fi
+
       - name: Export Fase 1.1 patch
         if: success()
         run: |
