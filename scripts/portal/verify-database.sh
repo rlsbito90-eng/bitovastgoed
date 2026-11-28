@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Only for a fresh disposable PostgreSQL 17 service. No production DB or URLs.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+if [[ "${PGHOST:-}" != 127.0.0.1 || "${PGDATABASE:-}" != portal_ci || "${PGUSER:-}" != postgres || "${PGPASSWORD:-}" != disposable_ci_only || ! "${PGPORT:-}" =~ ^[0-9]+$ ]]; then
+  echo "Refusing: requires explicit disposable localhost fixture configuration." >&2
+  exit 1
+fi
+if [[ -n "${PGSERVICE:-}" || -n "${PGSERVICEFILE:-}" || -n "${PGHOSTADDR:-}" || -n "${PGOPTIONS:-}" ]]; then
+  echo "Refusing connection overrides." >&2
+  exit 1
+fi
+command -v psql >/dev/null || { echo 'psql is required.' >&2; exit 1; }
+pg() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+version=$(pg -Atc 'show server_version_num')
+[[ "$version" =~ ^17[0-9]{4}$ ]] || { echo "PostgreSQL 17 required." >&2; exit 1; }
+fresh=$(pg -Atc "select current_database()='portal_ci' and not exists(select 1 from pg_namespace where nspname in ('auth','bito_portal_private')) and not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p','v','m','f'))")
+[[ "$fresh" == t ]] || { echo "Refusing nonempty or wrong database." >&2; exit 1; }
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+[[ "$(tail -n 1 docs/portal/crm-beveiliging.staging.sql)" == 'rollback;' ]]
+sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > "$tmp"
+pg -f docs/portal/tests/synthetic-crm.sql
+pg -f "$tmp"
+pg -f docs/portal/databasefundering.concept.sql
+pg -f docs/portal/tests/assert-security.sql
+pg -f docs/portal/accounttransacties.concept.sql
+pg -f docs/portal/tests/assert-accounttransacties.sql
+pg -f docs/portal/tests/runtime-boundaries.sql
+pg -f docs/portal/tests/assert-runtime-boundaries.sql
+echo 'PORTAL_DATABASE_VERIFY_PASS'
