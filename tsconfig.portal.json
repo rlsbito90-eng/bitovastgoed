@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "types": ["vite/client", "vitest/globals"],
+    "noEmit": true
+  },
+  "include": ["portal/**/*.ts", "portal/**/*.tsx", "src/lib/portal/portalConfig.ts", "src/lib/portal/accountToegang.ts"]
+}
