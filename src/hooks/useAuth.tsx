@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
-type Rol = 'admin' | 'medewerker';
+import { filterInterneRollen, type InterneRol as Rol } from '@/lib/auth/interneRollen';
 
 interface AuthState {
   session: Session | null;
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (error) {
               console.warn('Rollen konden niet worden geladen');
             } else {
-              volgendeRollen = (data ?? []).map(r => r.role as Rol);
+              volgendeRollen = filterInterneRollen((data ?? []).map(r => r.role));
             }
           } catch {
             console.warn('Rollen konden niet worden geladen');
@@ -112,7 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const isAdmin = rollen.includes('admin');
-  const heeftToegang = rollen.length > 0;
+  const heeftToegang = rollen.some(rol => rol === 'admin' || rol === 'medewerker');
 
   return (
     <AuthContext.Provider
