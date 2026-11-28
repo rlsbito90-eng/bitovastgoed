@@ -527,8 +527,8 @@ export interface PipelineStage {
 
 /**
  * Mapping van kandidaat-pipelinefase (object_pipeline) naar object-pipeline stage-slug.
- * Wordt gebruikt voor lichte automatische voortgang van het object zelf wanneer
- * een kandidaat verder schuift. Alleen vooruit, nooit terugzetten.
+ * Wordt gebruikt om het Object te laten volgen op de verst gevorderde actieve
+ * kandidaat, zowel vooruit als achteruit; terminale fases blijven expliciet.
  */
 export const KANDIDAAT_NAAR_OBJECT_STAGE: Partial<Record<PipelineFase, string>> = {
   match_gevonden: 'in_verkoop',
