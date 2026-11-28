@@ -269,7 +269,7 @@ export default function OffMarketSignaalDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
           <div className="min-w-0">
             <Tabs value={desktopTab} onValueChange={setDesktopTab}>
-              <div className="glass-tabbar px-1.5 py-1 overflow-hidden">
+              <div data-crm-tab-scroll className="glass-tabbar sticky top-0 z-20 px-1.5 py-1 overflow-hidden">
                 <TabsList
                   data-testid="signaal-desktop-tabs"
                   className="tabs-scroll bg-transparent p-0 h-auto rounded-none gap-1 flex w-full justify-start"
@@ -363,7 +363,7 @@ export default function OffMarketSignaalDetailPage() {
         <SignaalMobileActionBar signaal={signaal} />
 
         <Tabs value={mobileTab} onValueChange={setMobileTab} className="pt-1">
-          <div className="rounded-2xl border border-border/70 bg-card/55 p-1.5 overflow-hidden">
+          <div data-crm-tab-scroll className="sticky top-[49px] z-20 rounded-2xl border border-border/70 bg-card p-1.5 overflow-hidden">
             <TabsList
               data-testid="signaal-mobile-tabs"
               className="grid grid-cols-3 w-full h-auto bg-transparent p-0 gap-1 rounded-none"
