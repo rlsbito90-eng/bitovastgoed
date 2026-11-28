@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { installWorkspaceTabScroll } from "@/lib/workspaceTabScroll";
 
 const SCROLL_RESTORE_PAIRS: Array<[RegExp, RegExp]> = [
   [/^\/off-market$/, /^\/off-market\/[^/]+$/],
@@ -205,6 +206,7 @@ export default function ScrollToTop() {
   const previous = useRef<{ pathname: string; search: string; hash: string } | null>(null);
 
   useEffect(() => installeerKadasterScrollIntoViewGuard(), []);
+  useEffect(() => installWorkspaceTabScroll(), []);
 
   useEffect(() => {
     const onClickCapture = (event: MouseEvent) => {

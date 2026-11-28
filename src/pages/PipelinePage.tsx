@@ -20,7 +20,7 @@ export default function PipelinePage() {
       />
 
       <Tabs value={tab} onValueChange={v => setTab(v as 'objecten' | 'kandidaten')} className="w-full min-w-0">
-        <TabsList className="grid w-full max-w-xl grid-cols-2 overflow-visible">
+        <TabsList data-crm-tab-scroll className="sticky top-0 z-20 grid w-full max-w-xl grid-cols-2 overflow-visible">
           <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
             <Building2 className="h-4 w-4 shrink-0" />
             <span className="truncate">Object Pipeline</span>
