@@ -25,18 +25,21 @@ const matchLabels = { uniek_contact:'Contactpersoon gevonden', alleen_relatie:'R
 export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel}:Props) {
   const [filter,setFilter]=useState<keyof typeof labels|'alle'>('in_beoordeling');
   const [selectedId,setSelectedId]=useState('');
-  const [contactIndex,setContactIndex]=useState('');
+  const [contactKey,setContactKey]=useState('');
   const [pending,setPending]=useState(false);
   const [message,setMessage]=useState('');
-  const [confirm,setConfirm]=useState<BeoordelingsActie|null>(null);
+  const [confirm,setConfirm]=useState<{accountId:string;expectedRevision:number;actie:BeoordelingsActie;contactLabel?:string}|null>(null);
   const selected=accounts.find(a=>a.id===selectedId);
-  const contact=contactIndex!=='' ? contactOpties[Number(contactIndex)] : undefined;
-  function select(id:string) { setSelectedId(id); setContactIndex(''); setConfirm(null); setMessage(''); }
+  const keyOf=(c:PortalContactOptie)=>JSON.stringify([c.relatieId,c.contactpersoonId]);
+  const contact=contactOpties.find(c=>keyOf(c)===contactKey);
+  function vraagBevestiging(actie:BeoordelingsActie) { if(selected) setConfirm({accountId:selected.id,expectedRevision:selected.revision,actie,contactLabel:actie.type==='goedkeuren'?contact?.label:undefined}); }
+  function select(id:string) { setSelectedId(id); setContactKey(''); setConfirm(null); setMessage(''); }
   async function uitvoeren() {
     if (!selected||!confirm||pending) return;
+    if (selected.id!==confirm.accountId||selected.revision!==confirm.expectedRevision) {setConfirm(null);setMessage('Het dossier is gewijzigd. Controleer de actuele gegevens.');return;}
     setPending(true);setMessage('');
     try {
-      const result=await onBeoordeel({accountId:selected.id,expectedRevision:selected.revision,actie:confirm});
+      const result=await onBeoordeel({accountId:confirm.accountId,expectedRevision:confirm.expectedRevision,actie:confirm.actie});
       setMessage(result.ok?'Beoordeling verwerkt.':'Beoordeling niet verwerkt. Vernieuw het dossier en controleer de gegevens.');
       if(result.ok) setConfirm(null);
     } catch {setMessage('Beoordeling niet verwerkt. Probeer opnieuw.');}
@@ -57,18 +60,18 @@ export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel
           <h2 className="font-semibold break-words">{selected.naam}</h2><p className="text-sm break-all">{selected.email}</p><p className="text-sm">{labels[selected.status]} · {matchLabels[selected.koppeling]}</p>
           {selected.status==='in_beoordeling'&&<>
             <label className="block text-sm font-medium" htmlFor="portal-contact">CRM-relatie en contactpersoon</label>
-            <select id="portal-contact" className="w-full rounded-md border bg-background p-2 text-sm" value={contactIndex} disabled={pending} onChange={e=>{setContactIndex(e.target.value);setConfirm(null);}}>
-              <option value="">Selecteer een gecontroleerde koppeling</option>{contactOpties.map((c,i)=><option key={c.relatieId+':'+c.contactpersoonId} value={String(i)}>{c.label}</option>)}
+            <select id="portal-contact" className="w-full rounded-md border bg-background p-2 text-sm" value={contactKey} disabled={pending} onChange={e=>{setContactKey(e.target.value);setConfirm(null);}}>
+              <option value="">Selecteer een gecontroleerde koppeling</option>{contactOpties.map(c=><option key={keyOf(c)} value={keyOf(c)}>{c.label}</option>)}
             </select>
             {!selected.emailGeverifieerd&&<p className="text-sm text-muted-foreground">Goedkeuren kan pas na e-mailverificatie.</p>}
-            <div className="flex flex-wrap gap-2"><Button disabled={!selected.emailGeverifieerd||!contact||pending} onClick={()=>contact&&setConfirm({type:'goedkeuren',relatieId:contact.relatieId,contactpersoonId:contact.contactpersoonId})}>Goedkeuren</Button><Button variant="outline" disabled={pending} onClick={()=>setConfirm({type:'afwijzen'})}>Afwijzen</Button></div>
+            <div className="flex flex-wrap gap-2"><Button disabled={!selected.emailGeverifieerd||!contact||pending} onClick={()=>contact&&vraagBevestiging({type:'goedkeuren',relatieId:contact.relatieId,contactpersoonId:contact.contactpersoonId})}>Goedkeuren</Button><Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'afwijzen'})}>Afwijzen</Button></div>
           </>}
           <div className="flex flex-wrap gap-2">
-          {selected.status==='goedgekeurd'&&<Button variant="outline" disabled={pending} onClick={()=>setConfirm({type:'opschorten'})}>Opschorten</Button>}
-          {(selected.status==='opgeschort'||selected.status==='afgewezen')&&<Button variant="outline" disabled={pending} onClick={()=>setConfirm({type:'herbeoordelen'})}>Opnieuw beoordelen</Button>}
-          {selected.status!=='ingetrokken'&&<Button variant="destructive" disabled={pending} onClick={()=>setConfirm({type:'intrekken'})}>Intrekken</Button>}
+          {selected.status==='goedgekeurd'&&<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'opschorten'})}>Opschorten</Button>}
+          {(selected.status==='opgeschort'||selected.status==='afgewezen')&&<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'herbeoordelen'})}>Opnieuw beoordelen</Button>}
+          {selected.status!=='ingetrokken'&&<Button variant="destructive" disabled={pending} onClick={()=>vraagBevestiging({type:'intrekken'})}>Intrekken</Button>}
           </div>
-          {confirm&&<div className="border rounded-md p-3 space-y-2" role="group" aria-label="Bevestig beoordeling"><p className="text-sm">Bevestig: {confirm.type}{confirm.type==='goedkeuren'&&contact?' — '+contact.label:''}. Intrekken is definitief.</p><div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={()=>void uitvoeren()}>{pending?'Verwerken…':'Bevestigen'}</Button><Button variant="outline" disabled={pending} onClick={()=>setConfirm(null)}>Annuleren</Button></div></div>}
+          {confirm&&<div className="border rounded-md p-3 space-y-2" role="group" aria-label="Bevestig beoordeling"><p className="text-sm">Bevestig: {confirm.actie.type}{confirm.contactLabel?' — '+confirm.contactLabel:''}. Intrekken is definitief.</p><div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={()=>void uitvoeren()}>{pending?'Verwerken…':'Bevestigen'}</Button><Button variant="outline" disabled={pending} onClick={()=>setConfirm(null)}>Annuleren</Button></div></div>}
           {message&&<p role="status" className="text-sm">{message}</p>}
         </>}
       </div>
