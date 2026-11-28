@@ -37,6 +37,7 @@ import type {
   PipelineStage,
 } from '@/data/mock-data';
 import { deleteBestanden } from '@/lib/storage';
+import { determineObjectTrajectory } from '@/lib/pipeline/objectTrajectory';
 import {
   voerKandidaatToevoegingUit,
   bouwReactivatiePayload,
@@ -1108,6 +1109,67 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(false);
 
 
+  // Recompute from the database snapshot, not the last changed candidate or stale UI state.
+  const recomputeObjectTrajectory = useCallback(async (objectId: string) => {
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: live, error: objectError } = await supabase.from('objecten')
+          .select('id,pipeline_id,pipeline_stage_id,pipeline_stage_locked,pipeline_updated_at,is_archived,status,soft_deleted_at,updated_at')
+          .eq('id', objectId).single();
+        throwIfError(objectError);
+        if (!live || live.soft_deleted_at || live.pipeline_stage_locked || live.is_archived) return;
+        const defaultPipeline = pipelines.find(p => p.entityType === 'object' && p.isDefault)
+          ?? pipelines.find(p => p.entityType === 'object');
+        const pipelineId = live.pipeline_id ?? defaultPipeline?.id;
+        if (!pipelineId) return;
+        const stages = pipelineStages.filter(s => s.pipelineId === pipelineId);
+        const current = stages.find(s => s.id === live.pipeline_stage_id);
+        const boundary = stages.find(s => s.slug === 'preferred_bidder' && s.isActive);
+        const { data: rows, error: candidateError } = await supabase.from('object_pipeline' as any)
+          .select('pipeline_fase').eq('object_id', objectId).is('soft_deleted_at', null);
+        throwIfError(candidateError);
+        let activeTransaction = false;
+        if (current && boundary && current.sortOrder >= boundary.sortOrder) {
+          const { data: activeDeals, error: dealError } = await supabase.from('deals')
+            .select('id').eq('object_id', objectId).eq('is_archived', false)
+            .is('soft_deleted_at', null).not('fase', 'in', '(afgerond,afgevallen)').limit(1);
+          throwIfError(dealError);
+          activeTransaction = !!activeDeals?.length;
+        }
+        const target = determineObjectTrajectory({
+          stages, currentId: live.pipeline_stage_id,
+          candidates: (rows ?? []).map((row: any) => ({ pipelineFase: row.pipeline_fase })),
+          locked: live.pipeline_stage_locked, archived: live.is_archived,
+          status: live.status, activeTransaction,
+        });
+        if (!target) {
+          // Another request may already have updated the phase in the database.
+          setObjecten(prev => prev.map(o => o.id === objectId
+            ? { ...o, pipelineId: live.pipeline_id ?? undefined, pipelineStageId: live.pipeline_stage_id ?? undefined,
+                pipelineStageLocked: live.pipeline_stage_locked, pipelineUpdatedAt: live.pipeline_updated_at ?? undefined } : o));
+          return;
+        }
+        const now = new Date().toISOString();
+        let update = supabase.from('objecten').update({
+          pipeline_stage_id: target.id, pipeline_id: pipelineId, pipeline_updated_at: now,
+        }).eq('id', objectId).eq('pipeline_stage_locked', false).eq('is_archived', false)
+          .is('soft_deleted_at', null).eq('status', live.status).eq('updated_at', live.updated_at);
+        update = live.pipeline_stage_id ? update.eq('pipeline_stage_id', live.pipeline_stage_id) : update.is('pipeline_stage_id', null);
+        const { data: changed, error: updateError } = await update.select().maybeSingle();
+        throwIfError(updateError);
+        if (changed) {
+          setObjecten(prev => prev.map(o => o.id === objectId ? objectFromDb(changed) : o));
+          return;
+        }
+        // A concurrent update won: re-read the current candidates and object.
+      }
+      toast.warning('Kandidaat opgeslagen; trajectfase niet automatisch bijgewerkt. Vernieuw het dossier.');
+    } catch (error) {
+      console.warn('Object trajectfase kon niet opnieuw worden bepaald:', error);
+      toast.warning('Trajectfase niet automatisch bijgewerkt. Vernieuw het dossier.');
+    }
+  }, [pipelines, pipelineStages]);
+
   const refresh = useCallback(async () => {
     if (!heeftToegang) return;
     setLoading(true);
@@ -1289,7 +1351,8 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
     const { data, error } = await supabase.from('objecten').update(objectToDb(payload) as any).eq('id', id).select().single();
     throwIfError(error);
     setObjecten(prev => prev.map(x => x.id === id ? objectFromDb(data) : x));
-  }, [objecten]);
+    if (payload.pipelineStageLocked === false) await recomputeObjectTrajectory(id);
+  }, [objecten, recomputeObjectTrajectory]);
 
   const archiveObject = useCallback(async (id: string, reason?: string, note?: string) => {
     const { data, error } = await supabase.from('objecten').update({
@@ -1633,8 +1696,9 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
     if (!rij) return null;
     setPipelineKandidaten(prev => mergeKandidaatInState(prev, rij));
+    await recomputeObjectTrajectory(rij.objectId);
     return rij;
-  }, []);
+  }, [recomputeObjectTrajectory]);
 
 
   const updatePipelineKandidaat = useCallback(async (id: string, patch: Partial<PipelineKandidaat>) => {
@@ -1645,57 +1709,19 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
     const updated = pipelineFromDb(data);
     setPipelineKandidaten(prev => prev.map(x => x.id === id ? updated : x));
 
-    // -- AUTOMATION: kandidaat kan het Object alleen vooruit helpen, nooit afsluiten --
-    if (patch.pipelineFase) {
-      try {
-        if (updated.pipelineFase === 'afgevallen' || updated.pipelineFase === 'afgerond') return;
-
-        const { KANDIDAAT_NAAR_OBJECT_STAGE } = await import('@/data/mock-data');
-        const targetSlug = KANDIDAAT_NAAR_OBJECT_STAGE[updated.pipelineFase];
-        const obj = objecten.find(o => o.id === updated.objectId);
-        if (!targetSlug || !obj) return;
-
-        // Lees live DB-state: event-driven transitions zoals Preferred bidder
-        // mogen nooit door een stale clientstate worden teruggezet.
-        const { data: liveObject, error: liveError } = await supabase.from('objecten')
-          .select('pipeline_id, pipeline_stage_id, pipeline_stage_locked')
-          .eq('id', updated.objectId)
-          .single();
-        if (liveError || !liveObject || (liveObject as any).pipeline_stage_locked) return;
-
-        const defaultPipeline = pipelines.find(p => p.entityType === 'object' && p.isDefault) ?? pipelines.find(p => p.entityType === 'object');
-        const pipelineIdForLookup = (liveObject as any).pipeline_id ?? obj.pipelineId ?? defaultPipeline?.id;
-        if (!pipelineIdForLookup) return;
-
-        const targetStage = pipelineStages.find(s => s.slug === targetSlug && s.pipelineId === pipelineIdForLookup);
-        const huidig = pipelineStages.find(s => s.id === (liveObject as any).pipeline_stage_id);
-        if (!targetStage) return;
-        if (huidig && targetStage.sortOrder <= huidig.sortOrder) return;
-
-        const now = new Date().toISOString();
-        const { error: e2 } = await supabase.from('objecten').update({
-          pipeline_stage_id: targetStage.id,
-          pipeline_id: targetStage.pipelineId,
-          pipeline_updated_at: now,
-        }).eq('id', obj.id);
-        if (!e2) {
-          setObjecten(prev => prev.map(x => x.id === obj.id
-            ? { ...x, pipelineStageId: targetStage.id, pipelineId: targetStage.pipelineId, pipelineUpdatedAt: now }
-            : x));
-        }
-      } catch (e) {
-        console.warn('Object pipeline-automation overgeslagen:', e);
-      }
+    if (patch.pipelineFase !== undefined || patch.objectId !== undefined) {
+      await recomputeObjectTrajectory(updated.objectId);
     }
-  }, [objecten, pipelineStages, pipelines]);
+  }, [recomputeObjectTrajectory]);
 
 
   const removePipelineKandidaat = useCallback(async (id: string) => {
-    const { error } = await supabase.from('object_pipeline' as any)
-      .update({ soft_deleted_at: new Date().toISOString() } as any).eq('id', id);
+    const { data, error } = await supabase.from('object_pipeline' as any)
+      .update({ soft_deleted_at: new Date().toISOString() } as any).eq('id', id).select('object_id').single();
     throwIfError(error);
     setPipelineKandidaten(prev => prev.filter(x => x.id !== id));
-  }, []);
+    if (data) await recomputeObjectTrajectory((data as any).object_id);
+  }, [recomputeObjectTrajectory]);
 
   const upsertJaarDoel = useCallback(async (doel: Omit<JaarDoel, 'id'>) => {
     const { data, error } = await supabase
