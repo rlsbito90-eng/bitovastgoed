@@ -1,0 +1,51 @@
+name: Portal database verify
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/portal/**'
+      - '.github/workflows/portal-database-verify.yml'
+permissions:
+  contents: read
+concurrency:
+  group: portal-db-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  synthetic-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic CRM only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/synthetic-crm.sql
+      - name: Test restrictive guard in disposable database
+        run: |
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = portal_ci
+          test "$(tail -n 1 docs/portal/crm-beveiliging.staging.sql)" = 'rollback;'
+          sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > /tmp/portal-ci-guard.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/portal-ci-guard.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/portal/databasefundering.concept.sql
+      - name: Assert role boundaries
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-security.sql
