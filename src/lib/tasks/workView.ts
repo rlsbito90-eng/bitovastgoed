@@ -139,7 +139,7 @@ export function groupTodayWork(
   tasks: Taak[],
   planningFor: (task: Taak) => TaskPlanningMeta,
   now: Date,
-  compareCommercialPriority: (a: Taak,b: Taak)=>number = ()=>0,
+  compareCommercialPriority?: (a: Taak,b: Taak)=>number,
 ): TodayWorkGroups {
   const open = tasks.filter(t => isOpenTaskStatus(t.status) && t.status !== 'wacht_op_reactie');
   const achterstallig: Taak[] = [];
@@ -152,7 +152,7 @@ export function groupTodayWork(
     else if (isTaskPlannedToday(task, planning, now)) vandaag.push(task);
   }
   achterstallig.sort((a, b) => deadlineKey(a).localeCompare(deadlineKey(b)));
-  doorgeschoven.sort((a, b) => (planningFor(a).planDatum ?? '').localeCompare(planningFor(b).planDatum ?? '') || compareCommercialPriority(a,b));
+  doorgeschoven.sort((a, b) => (planningFor(a).planDatum ?? '').localeCompare(planningFor(b).planDatum ?? '') || (compareCommercialPriority?.(a,b)??0));
   const timeKey = (task: Taak) => {
     const t = planningFor(task).planTijd ?? task.deadlineTijd ?? null;
     return t ? t.slice(0, 5) : '99:99';
