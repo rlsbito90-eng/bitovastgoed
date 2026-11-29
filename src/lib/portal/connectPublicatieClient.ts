@@ -21,6 +21,7 @@ export type PublicatieCommand=
  | {actie:'aanmaken'}
  | {actie:'aanmaken_standaard';inhoud:PublicatieInhoud;kenmerken:CommercialFacts}
  | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
+ | {actie:'opslaan_geheel';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen;kenmerken:CommercialFacts;media?:{selectie:MediaSelectieItem[];beoordeeld:true}}
  | {actie:'opslaan_kenmerken';id:string;expectedRevision:number;kenmerken:CommercialFacts}
  | {actie:'opslaan_media';id:string;expectedRevision:number;selectie:MediaSelectieItem[];beoordeeld:true}
  | {actie:'publiceren'|'pauzeren'|'archiveren';id:string;expectedRevision:number};
@@ -43,9 +44,10 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
    else if(command.actie==='aanmaken_standaard'){
     if(parsed.concept.revision!==2||parsed.concept.status!=='concept'||!parsed.kenmerken||JSON.stringify(parsed.concept.inhoud)!==JSON.stringify(content.parse(command.inhoud))||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken)))throw new Error('Standaardconcept niet bevestigd');
    }else {
-    if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+1)throw new Error('Versie niet bevestigd');
+    if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+(command.actie==='opslaan_geheel'?(command.media?3:2):1))throw new Error('Versie niet bevestigd');
     const expected=command.actie==='publiceren'?'gepubliceerd':command.actie==='pauzeren'?'gepauzeerd':command.actie==='archiveren'?'gearchiveerd':null;
     if(expected&&parsed.concept.status!==expected)throw new Error('Status niet bevestigd');
+    if(command.actie==='opslaan_geheel'&&(!parsed.kenmerken||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken))||JSON.stringify(parsed.concept.inhoud)!==JSON.stringify(content.parse(command.wijzigingen.inhoud))||parsed.concept.niveau!==command.wijzigingen.niveau||(command.media&&(!parsed.mediaSelectie||JSON.stringify(parsed.mediaSelectie)!==JSON.stringify(mediaSelectieSchema.parse(command.media.selectie))))))throw new Error('Geheel niet bevestigd');
     if(command.actie==='opslaan_kenmerken'&&(!parsed.kenmerken||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken))))throw new Error('Kenmerken niet bevestigd');
     if(command.actie==='opslaan_media'&&(!parsed.mediaSelectie||JSON.stringify(parsed.mediaSelectie)!==JSON.stringify(mediaSelectieSchema.parse(command.selectie))))throw new Error('Mediaselectie niet bevestigd');
    }

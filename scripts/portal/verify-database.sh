@@ -57,5 +57,7 @@ bash scripts/portal/verify-brochure-content.sh
 pg -f docs/portal/tests/publication-detail.sql
 pg -f docs/portal/tests/publication-standard.sql
 pg -f docs/portal/tests/assert-publication-standard.sql
+pg -f docs/portal/tests/publication-bundle.sql
+pg -f docs/portal/tests/assert-publication-bundle.sql
 pg -f docs/portal/tests/assert-publication-detail.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'

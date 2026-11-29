@@ -24,6 +24,17 @@ describe('publicatiebeheer',()=>{
   await waitFor(()=>expect(onOpslaan).toHaveBeenCalledWith(expect.objectContaining({expectedRevision:3,wijzigingen:expect.objectContaining({niveau:'geselecteerd',relatieMachtigingen:['r'],accountMachtigingen:[]})})));
   expect(onStatus).not.toHaveBeenCalled();
  });
+ it('saves changed facts and core together with no separate save button',async()=>{
+  const onOpslaanGeheel=vi.fn(async()=>({ok:true}));const onOpslaan=vi.fn(async()=>({ok:true}));const onStatus=vi.fn(async()=>({ok:true}));
+  const kenmerken={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,bestemming:null,vergunningstatus:null,transactievoorwaarden:null,rendementsbasisBevestigd:false};
+  render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} mediaSelectie={[]} mediaOpties={[]} relatieOpties={[]} accountOpties={[]} onOpslaan={onOpslaan} onOpslaanGeheel={onOpslaanGeheel} onStatus={onStatus}/>);
+  fireEvent.change(screen.getByLabelText('titel'),{target:{value:'Nieuwe titel'}});
+  fireEvent.change(screen.getByLabelText('vergunningstatus'),{target:{value:'Niet vergund'}});
+  expect(screen.queryByRole('button',{name:'Kenmerken opslaan'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
+  await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({expectedRevision:3,wijzigingen:expect.objectContaining({inhoud:expect.objectContaining({titel:'Nieuwe titel'})}),kenmerken:expect.objectContaining({vergunningstatus:'Niet vergund'})})));
+  expect(onOpslaan).not.toHaveBeenCalled();expect(onStatus).not.toHaveBeenCalled();
+ });
  it('blocks publication when consent missing',()=>{
   setup({verkoperToestemmingVersie:null});
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);

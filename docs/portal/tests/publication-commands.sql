@@ -117,9 +117,9 @@ begin
   if d.niveau='openbaar' then raise exception 'public_teaser_not_implemented';end if;
   if d.toestemming_versie is null or not exists(select 1 from public.objecten o where o.id=p.object_id and o.portal_ci_beschikbaar and o.portal_ci_toestemming=d.toestemming_versie) then raise exception 'current_seller_consent_required';end if;
   if (d.niveau='geselecteerd' and cardinality(d.relaties)=0) or (d.niveau='vertrouwelijk' and cardinality(d.accounts)=0) then raise exception 'recipient_required';end if;
-  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,vraagprijs,jaarhuur,oppervlakte,verhuursituatie,strategie,released_by)
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,vraagprijs,jaarhuur,oppervlakte,verhuursituatie,strategie,kenmerken,released_by)
    values(p.id,next_revision,d.niveau,d.toestemming_versie,trim(d.inhoud->>'titel'),trim(d.inhoud->>'regio'),trim(d.inhoud->>'vastgoedtype'),trim(d.inhoud->>'samenvatting'),
-   (d.inhoud->>'vraagprijs')::numeric,(d.inhoud->>'jaarhuur')::numeric,(d.inhoud->>'oppervlakte')::numeric,d.inhoud->>'verhuursituatie',d.inhoud->>'strategie',p_actor);
+   (d.inhoud->>'vraagprijs')::numeric,(d.inhoud->>'jaarhuur')::numeric,(d.inhoud->>'oppervlakte')::numeric,d.inhoud->>'verhuursituatie',d.inhoud->>'strategie',d.kenmerken,p_actor);
   insert into bito_portal_private.publication_relation_grants(publication_id,revision,relatie_id)
    select p.id,next_revision,x from (select distinct unnest(d.relaties) as x) s;
   insert into bito_portal_private.publication_account_grants(publication_id,revision,account_id)

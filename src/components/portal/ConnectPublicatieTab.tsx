@@ -5,9 +5,7 @@ import {useAuth} from '@/hooks/useAuth';
 import {useDataStore} from '@/hooks/useDataStore';
 import {maakStandaardConcept,type Locatieweergave,type StandaardConcept} from '@/lib/portal/standaardConcept';
 import {maakDossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
-import ConnectCommercialFacts from './ConnectCommercialFacts';
 import {projectPresentatie} from '../../../portal/presentatie';
-import ConnectMediaSelectie from './ConnectMediaSelectie';
 import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
 import PublicatieBeheer from './PublicatieBeheer';
 import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieCommand} from '@/lib/portal/connectPublicatieClient';
@@ -51,7 +49,7 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   finally{running.current=false;if(!ctrl.signal.aborted)setBusy(false);}
  }
  const object=store.getObjectById(objectId);
- const standaard=object&&!object.softDeletedAt&&!object.isArchived?maakStandaardConcept(object,objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId),locatie??(object.anoniem?'regio':'plaats')):null;
+ const standaard=object&&object.id===objectId&&!workspace?.concept&&!object.softDeletedAt&&!object.isArchived?maakStandaardConcept(object,objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId),locatie??(object.anoniem?'regio':'plaats')):null;
  const voorstellen=object?maakDossierVoorstellen(object,objectId,workspace?.kenmerken?.oppervlakteType):undefined;
  if(!allowed)return null;
  return <div className="section-card p-4 sm:p-5 space-y-4 min-w-0">
@@ -61,8 +59,8 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   {!busy&&!error&&workspace&&!workspace.concept&&<div className="space-y-2"><p className="text-sm">Voor dit object is nog geen publicatie aangemaakt.</p>{standaard&&<><label className="block text-sm">Locatieweergave<select className="block w-full border rounded-md bg-background p-2" value={locatie??(object?.anoniem?'regio':'plaats')} onChange={e=>setLocatie(e.target.value as Locatieweergave)}><option value="adres">Volledig adres</option><option value="plaats">Plaats</option><option value="regio">Regio</option><option value="verborgen">Locatie op aanvraag</option></select></label><p className="text-sm font-medium">{standaard.inhoud.titel}</p><p className="text-xs text-muted-foreground">Standaardconcept uit het dossier. Geen publicatie of toestemming wordt automatisch verleend.</p><Button onClick={()=>void (async()=>{const result=await command({actie:'aanmaken_standaard',inhoud:standaard.inhoud,kenmerken:standaard.kenmerken});if(result.ok&&result.conceptId)setNieuwConcept({id:result.conceptId,standaard});})()}>Standaardconcept aanmaken</Button></>}</div>}
   {workspace?.concept&&nieuwConcept?.id===workspace.concept.id&&!error&&<div className="border rounded-md p-3 space-y-1 text-sm"><strong>Controleer het standaardconcept</strong>{nieuwConcept.standaard.waarschuwingen.map(w=><p key={w}>{w}</p>)}</div>}
   {workspace?.concept&&!error&&<PublicatieBeheer voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
-    onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
-  {workspace?.concept&&workspace.kenmerken!==undefined&&!error&&<ConnectCommercialFacts voorstellen={voorstellen} key={workspace.concept.id+':'+workspace.concept.revision} saved={workspace.kenmerken} inhoud={workspace.concept.inhoud} editable={!busy&&(workspace.concept.status==='concept'||workspace.concept.status==='gepauzeerd')} onSave={kenmerken=>command({actie:'opslaan_kenmerken',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision,kenmerken})}/>}
-  {workspace?.concept&&workspace.mediaSelectie!==undefined&&!error&&<ConnectMediaSelectie voorselectie={nieuwConcept?.id===workspace.concept.id&&workspace.concept.revision===2?nieuwConcept.standaard.mediaVoorselectie:undefined} key={workspace.concept.id+':'+workspace.concept.revision} options={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} saved={workspace.mediaSelectie} editable={!busy&&(workspace.concept.status==='concept'||workspace.concept.status==='gepauzeerd')} onSave={selectie=>command({actie:'opslaan_media',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision,selectie,beoordeeld:true})}/>}
+    kenmerken={workspace.kenmerken} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={nieuwConcept?.id===workspace.concept.id&&workspace.concept.revision===2?nieuwConcept.standaard.mediaVoorselectie:undefined} parentBusy={busy}
+    onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
+
  </div>;
 }
