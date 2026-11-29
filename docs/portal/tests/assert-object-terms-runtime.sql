@@ -28,6 +28,8 @@ begin
  values('buyer_fee',obj,1,'Synthetic terms only',h,actor) returning id into fee;
  insert into bito_portal_private.terms_release_pins(publication_id,revision,platform_version,object_nda_version,buyer_fee_version,fee_actions)
  values(p,rev,platform,nda,fee,array['bod']);
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'detail') is distinct from 'platform_nda_verplicht' then raise exception 'Platform gate not enforced';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,'http-pending',p,rev,'detail') is distinct from 'geen_toegang' then raise exception 'Pending account allowed';end if;
  nda_cmd:=jsonb_build_object('actie','lezen','soort','object_nda','id',p,'revision',rev);
  fee_cmd:=jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',rev);
  begin
@@ -39,13 +41,17 @@ begin
   perform bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd);
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'object_nda_required' then raise;end if;end;
+ if exists(select 1 from unnest(array['detail','media','brochure','interesse','introductie','bezichtiging','bod']) x(action) where bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,x.action) is distinct from 'object_nda_verplicht') then raise exception 'Object NDA gate missing on an action';end if;
  if bito_portal_private.runtime_object_terms(issuer,subject,nda_cmd)->>'status' is distinct from 'akkoord_verplicht' then raise exception 'NDA initially not required';end if;
  cmd:=nda_cmd||jsonb_build_object('actie','bevestigen','versie',nda,'hash',h,'bevoegd',true,'akkoord',true);
  result:=bito_portal_private.runtime_object_terms(issuer,subject,cmd);nda_proof:=(result->>'bewijs')::uuid;
  if nda_proof is null or bito_portal_private.runtime_object_terms(issuer,subject,cmd) is distinct from result then raise exception 'NDA acceptance not idempotent';end if;
+ if exists(select 1 from unnest(array['detail','media','brochure','interesse','introductie','bezichtiging']) x(action) where bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,x.action) is distinct from 'toegestaan') then raise exception 'Fee blocked a non-fee action';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'fee_verplicht' then raise exception 'Bid fee gate missing';end if;
  cmd:=fee_cmd||jsonb_build_object('actie','bevestigen','versie',fee,'hash',h,'bevoegd',true,'akkoord',true);
  result:=bito_portal_private.runtime_object_terms(issuer,subject,cmd);fee_proof:=(result->>'bewijs')::uuid;
  if fee_proof is null or bito_portal_private.runtime_object_terms(issuer,subject,cmd) is distinct from result then raise exception 'Fee acceptance not idempotent';end if;
+ if exists(select 1 from unnest(array['detail','media','brochure','interesse','introductie','bezichtiging','bod']) x(action) where bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,x.action) is distinct from 'toegestaan') then raise exception 'Valid agreements not recognized';end if;
  -- Unchanged terms across a genuine new publication revision.
  old_rev:=rev;
  w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('objectId',obj,'actie','pauzeren','id',p,'expectedRevision',rev));
@@ -59,6 +65,7 @@ begin
  exception when insufficient_privilege then null;end;
  nda_cmd:=nda_cmd||jsonb_build_object('revision',rev);fee_cmd:=fee_cmd||jsonb_build_object('revision',rev);
  if bito_portal_private.runtime_object_terms(issuer,subject,nda_cmd)->>'bewijs' is distinct from nda_proof::text or bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd)->>'bewijs' is distinct from fee_proof::text then raise exception 'Unchanged agreements lost on republication';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,old_rev,'brochure') is distinct from 'geen_toegang' or bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'toegestaan' then raise exception 'Republication gate incorrect';end if;
  -- Change fee only, retain accepted NDA.
  insert into bito_portal_private.terms_versions(kind,object_id,version_no,terms,terms_hash,issued_by)
  values('buyer_fee',obj,2,'Synthetic revised terms',h2,actor) returning id into fee2;
@@ -73,6 +80,7 @@ begin
   perform bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd||jsonb_build_object('actie','bevestigen','versie',fee,'hash',h,'bevoegd',true,'akkoord',true));
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'terms_revision_conflict' then raise;end if;end;
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'fee_verplicht' or bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'brochure') is distinct from 'toegestaan' then raise exception 'Fee change blocked information or allowed bid';end if;
  result:=bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd||jsonb_build_object('actie','bevestigen','versie',fee2,'hash',h2,'bevoegd',true,'akkoord',true));
  fee2_proof:=(result->>'bewijs')::uuid;
  if fee2_proof is null or fee2_proof=fee_proof then raise exception 'New fee proof absent';end if;
@@ -86,13 +94,19 @@ begin
  values(p,rev,platform,nda2,fee2,array['bod']);
  nda_cmd:=nda_cmd||jsonb_build_object('revision',rev);fee_cmd:=fee_cmd||jsonb_build_object('revision',rev);
  if bito_portal_private.runtime_object_terms(issuer,subject,nda_cmd)->>'status' is distinct from 'akkoord_verplicht' then raise exception 'New NDA not required';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'media') is distinct from 'object_nda_verplicht' then raise exception 'New NDA did not block media';end if;
  perform bito_portal_private.runtime_object_terms(issuer,subject,nda_cmd||jsonb_build_object('actie','bevestigen','versie',nda2,'hash',h2,'bevoegd',true,'akkoord',true));
  if bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd)->>'bewijs' is distinct from fee2_proof::text then raise exception 'NDA change incorrectly reset fee';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'toegestaan' then raise exception 'NDA change reset valid fee';end if;
+ insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(fee2_proof,actor,'Synthetic withdrawal');
+ if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'fee_verplicht' then raise exception 'Withdrawn fee proof allowed bid';end if;
  perform bito_portal_private.revoke_exclusive_mandate(actor,obj,mandate,'fixture termination');
  begin
   perform bito_portal_private.runtime_object_terms(issuer,subject,fee_cmd);
   raise exception 'unexpected_success';
  exception when insufficient_privilege then null;end;
+ if exists(select 1 from unnest(array['detail','media','brochure','interesse','introductie','bezichtiging','bod']) x(action) where bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,x.action) is distinct from 'geen_toegang') then raise exception 'Terminated mandate allowed action';end if;
+ if has_function_privilege('authenticated','bito_portal_private.versioned_agreement_status(text,text,uuid,integer,text)','EXECUTE') then raise exception 'Versioned gate role boundary';end if;
  if (select count(*) from bito_portal_private.terms_evidence where id in (nda_proof,fee_proof,fee2_proof))<>3 then raise exception 'Historical proofs lost';end if;
  if has_function_privilege('authenticated','bito_portal_private.runtime_object_terms(text,text,jsonb)','EXECUTE') or has_table_privilege('portal_ci_terms_worker','bito_portal_private.terms_evidence','SELECT,INSERT,UPDATE,DELETE') then raise exception 'Object terms role boundary';end if;
 end $assert_object_terms$;
