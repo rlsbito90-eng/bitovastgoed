@@ -39,9 +39,9 @@ begin
  select id into strict media_id from bito_portal_private.runtime_media_manifest(issuer,subject,p,rev);
  if not exists(select 1 from bito_portal_private.runtime_media_bytes(issuer,subject,p,rev,media_id) where data=decode('ffd8ff010203','hex')) or not exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev) where data=convert_to('%PDF-mandate-fixture','UTF8')) then raise exception 'Authorized download positive control failed';end if;
  -- Temporary seller-consent withdrawal in disposable fixture only.
- update bito_portal_private.seller_permissions set revoked_at=now() where id=s;
+ update bito_portal_private.seller_permissions set revoked_at=now(),revoked_by=a,revoke_reason='fixture consent withdrawal' where id=s;
  if exists(select 1 from bito_portal_private.runtime_media_manifest(issuer,subject,p,rev)) or exists(select 1 from bito_portal_private.runtime_media_bytes(issuer,subject,p,rev,media_id)) or exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev)) then raise exception 'Withdrawn consent allowed old download';end if;
- update bito_portal_private.seller_permissions set revoked_at=null where id=s;
+ update bito_portal_private.seller_permissions set revoked_at=null,revoked_by=null,revoke_reason=null where id=s;
  select first_release_at,ends_at into original_start,original_end from bito_portal_private.exclusive_mandates where id=m;
  if not exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev)) then raise exception 'Fixture recovery failed';end if;
  -- Simulate expiration without changing object/pipeline state.
