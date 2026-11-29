@@ -17,9 +17,9 @@ export function createVersionedTermsFixtureDb({host,port,database,user,password}
    return rows[0].result;
   }finally{conn.release();}
  }
- async function receipts(identity,cursor){
+ async function receipts(identity,cursor,proof=null){
   if(!identity?.issuer||!identity?.subject||identity.emailVerified!==true)throw Error('Invalid identity');
-  const conn=await sql.reserve();try{const roles=await conn`select current_user::text as current_role,session_user::text as login_role`;if(roles.length!==1||roles[0].current_role!==user||roles[0].login_role!==user)throw Error('Unexpected role');const rows=await conn.unsafe('select bito_portal_private.runtime_own_receipts($1::text,$2::text,$3::uuid) as result',[identity.issuer,identity.subject,cursor],{prepare:false});if(rows.length!==1||!Array.isArray(rows[0].result))throw Error('Invalid receipt history');return rows[0].result;}finally{conn.release();}
+  const conn=await sql.reserve();try{const roles=await conn`select current_user::text as current_role,session_user::text as login_role`;if(roles.length!==1||roles[0].current_role!==user||roles[0].login_role!==user)throw Error('Unexpected role');const rows=await conn.unsafe('select bito_portal_private.runtime_own_receipts($1::text,$2::text,$3::uuid,$4::uuid) as result',[identity.issuer,identity.subject,cursor,proof],{prepare:false});if(rows.length!==1||!Array.isArray(rows[0].result))throw Error('Invalid receipt history');return rows[0].result;}finally{conn.release();}
  }
  return {receipts,platform:(identity,cmd)=>execute(platformQuery,identity,cmd),object:(identity,cmd)=>execute(objectQuery,identity,cmd),async close(){await sql.end({timeout:5});}};
 }
