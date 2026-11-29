@@ -39,3 +39,8 @@ export async function renderAgreementDocument(raw:DocumentHistory['items'][numbe
   'Versie: '+s.versie,'Vrijgegeven op: '+new Date(s.vrijgegevenOp).toISOString(),'Document-ID: '+s.releaseId,'SHA-256 tekst: '+s.hash
  ]}/>);
 }
+
+export function agreementPdfResponse(bytes:Uint8Array,filename:string){
+ if(!/^[a-z0-9-]+\.pdf$/.test(filename)||bytes.length>5*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-')throw Error('Invalid PDF');
+ return new Response(Uint8Array.from(bytes).buffer,{status:200,headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="'+filename+'"','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+}
