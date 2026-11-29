@@ -1,3 +1,4 @@
+import {addPreparationDays,amsterdamCalendarDate} from './mandatePreparation';
 import type { MandateStatus } from './connectPublicatieClient';
 
 /**
@@ -15,7 +16,8 @@ function localDay(time: number): number {
 
 export type MandateMonitoring =
   | { fase: 'geen' | 'beeindigd' | 'onbekend'; opvolgen: false }
-  | { fase: 'voorbereiding' | 'actief' | 'herinnering' | 'hoog' | 'urgent' | 'verlopen';
+  | { fase: 'voorbereiding' | 'voorbereiding_achterstallig'; opvolgen: false; streefdatum: string; hardeDeadline: string | null; mandaatId: string; resterendeDagen: number }
+  | { fase: 'actief' | 'herinnering' | 'hoog' | 'urgent' | 'verlopen';
       opvolgen: boolean; deadline: string; resterendeDagen: number; mandaatId: string };
 
 export function bepaalMandaatbewaking(m: MandateStatus | undefined, now: Date): MandateMonitoring {
@@ -26,7 +28,18 @@ export function bepaalMandaatbewaking(m: MandateStatus | undefined, now: Date): 
     return { fase: 'beeindigd', opvolgen: false };
   }
   if (m.status === 'actief' && !m.einde) return { fase: 'onbekend', opvolgen: false };
+  if(m.status==='akkoord'){
+    const hard=m.uiterlijkPubliceren;
+    if(hard&&(!Number.isFinite(Date.parse(hard))))return {fase:'onbekend',opvolgen:false};
+    if(hard&&Date.parse(hard)<=t)return {fase:'verlopen',opvolgen:false,deadline:hard,resterendeDagen:0,mandaatId:m.id};
+    const streefdatum=addPreparationDays(amsterdamCalendarDate(new Date(m.akkoordOp)));
+    if(!streefdatum)return {fase:'onbekend',opvolgen:false};
+    const today=amsterdamCalendarDate(now);
+    const difference=(Date.parse(streefdatum)-Date.parse(today))/86400000;
+    return {fase:difference<0?'voorbereiding_achterstallig':'voorbereiding',opvolgen:false,streefdatum,hardeDeadline:hard,mandaatId:m.id,resterendeDagen:Math.max(0,difference)};
+  }
   const deadline = m.einde ?? m.uiterlijkPubliceren;
+  if (!deadline) return {fase:'onbekend',opvolgen:false};
   const end = Date.parse(deadline);
   if (!Number.isFinite(end)) return { fase: 'onbekend', opvolgen: false };
   const resterendeDagen = Math.max(0, localDay(end) - localDay(t));
@@ -34,8 +47,6 @@ export function bepaalMandaatbewaking(m: MandateStatus | undefined, now: Date): 
   if (m.status === 'verlopen' || end <= t) {
     return { ...common, fase: 'verlopen', opvolgen: false };
   }
-  // The pre-publication deadline is distinct from the exclusivity end.
-  if (m.status === 'akkoord') return { ...common, fase: 'voorbereiding', opvolgen: false };
   if (m.status !== 'actief' || !m.einde) return { fase: 'onbekend', opvolgen: false };
   const fase = resterendeDagen <= 3 ? 'urgent'
     : resterendeDagen <= 7 ? 'hoog'
