@@ -24,6 +24,7 @@ import { fmtEur } from '@/lib/biedingen/format';
 import { getNegotiationPositions } from '@/lib/biedingen/progression';
 import { nl } from 'date-fns/locale';
 
+const ConnectInterestFollowup=lazy(()=>import('@/components/portal/ConnectInterestFollowup'));
 const ConnectAgreementHistory=lazy(()=>import('@/components/portal/ConnectAgreementHistory'));
 
 interface Props {
@@ -230,6 +231,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
           </TabsContent>
 
           <TabsContent value="opvolging" className="space-y-4 pt-4">
+            {open&&import.meta.env.VITE_CONNECT_PUBLICATIE_ENABLED==='true'&&<Suspense fallback={<p className="text-sm">Digitale opvolging laden…</p>}><ConnectInterestFollowup key={kandidaat.objectId+':'+kandidaat.relatieId} objectId={kandidaat.objectId} relatieId={kandidaat.relatieId}/></Suspense>}
             <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
