@@ -15,7 +15,16 @@ insert into public.objecten(id) values('00000000-0000-0000-0000-000000000001');
 insert into public.object_pipeline(object_id) values('00000000-0000-0000-0000-000000000001');
 insert into public.relaties(id,bedrijfsnaam) values('00000000-0000-0000-0000-000000000002','Bedrijf A'),('00000000-0000-0000-0000-000000000003','Bedrijf B');
 insert into public.relatie_contactpersonen(relatie_id,naam) values('00000000-0000-0000-0000-000000000002','Gelijke naam'),('00000000-0000-0000-0000-000000000003','Gelijke naam');
-\ir commerciele-prioriteit-ondernemingen-schema.sql
+-- Synthetic roles mirror the relevant access boundary; no real account or data.
+create role crm_fixture_internal nologin;
+create role crm_fixture_external nologin;
+grant usage on schema public to crm_fixture_internal,crm_fixture_external;
+grant select,insert,update,delete on public.objecten,public.object_pipeline,public.relaties,public.relatie_contactpersonen to crm_fixture_internal,crm_fixture_external;
+create policy internal_only on public.objecten for all to crm_fixture_internal using (true) with check (true);
+create policy internal_only on public.object_pipeline for all to crm_fixture_internal using (true) with check (true);
+create policy internal_only on public.relaties for all to crm_fixture_internal using (true) with check (true);
+create policy internal_only on public.relatie_contactpersonen for all to crm_fixture_internal using (true) with check (true);
+\ir ../../supabase/migrations/20261129163504_crm_commerciele_prioriteit_ondernemingen.sql
 do $$
 declare a uuid; b uuid;
 begin
@@ -47,4 +56,22 @@ begin
  exception when check_violation then null;end;
  if (select count(*) from pg_class where relnamespace='public'::regnamespace and relname in ('objecten','object_pipeline','relaties','relatie_contactpersonen') and relrowsecurity)<>4 then raise exception 'RLS lost';end if;
 end$$;
+set local role crm_fixture_external;
+do $
+begin
+ if exists(select 1 from public.relatie_contactpersonen) or exists(select 1 from public.relaties) or exists(select 1 from public.objecten) or exists(select 1 from public.object_pipeline) then raise exception 'external role can read CRM rows';end if;
+ begin
+  insert into public.relaties(bedrijfsnaam,handelsnamen) values('Forbidden',array['Alias']);
+  raise exception 'external insert accepted';
+ exception when insufficient_privilege then null;end;
+end$;
+reset role;
+set local role crm_fixture_internal;
+do $
+begin
+ if (select count(*) from public.relatie_contactpersonen)<>2 then raise exception 'internal CRM access lost';end if;
+ update public.relaties set handelsnamen=array['Merk A'] where bedrijfsnaam='Bedrijf A';
+ if (select handelsnamen from public.relaties where bedrijfsnaam='Bedrijf A')<>array['Merk A'] then raise exception 'internal write blocked';end if;
+end$;
+reset role;
 rollback;
