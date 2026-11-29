@@ -108,6 +108,8 @@ pg -f docs/portal/tests/terms-register.sql
 pg -f docs/portal/tests/assert-terms-register.sql
 pg -f docs/portal/tests/platform-nda-runtime.sql
 pg -f docs/portal/tests/assert-platform-nda-runtime.sql
+pg -f docs/portal/tests/object-terms-runtime.sql
+pg -f docs/portal/tests/assert-object-terms-runtime.sql
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
