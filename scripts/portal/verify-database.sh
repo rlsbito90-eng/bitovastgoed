@@ -41,4 +41,6 @@ pg -f docs/portal/tests/publication-storage.sql
 pg -f docs/portal/tests/assert-publication-storage.sql
 pg -f docs/portal/tests/publication-commands.sql
 pg -f docs/portal/tests/assert-publication-commands.sql
+pg -f docs/portal/tests/publication-media.sql
+pg -f docs/portal/tests/assert-publication-media.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
