@@ -106,6 +106,8 @@ pg -f docs/portal/tests/mandate-registration-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/mandateRegistration.integration.test.ts
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
+pg -f docs/portal/tests/mandate-renewal-sweep.sql
+pg -f docs/portal/tests/assert-mandate-renewal-sweep.sql
 pg -f docs/portal/tests/mandate-invites.sql
 pg -f docs/portal/tests/assert-mandate-invites.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
