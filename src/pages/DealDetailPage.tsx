@@ -1,3 +1,5 @@
+import CommercielePrioriteitSelect from '@/components/CommercielePrioriteitSelect';
+import { effectieveCommercielePrioriteit, COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { useState, ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -61,6 +63,8 @@ export default function DealDetailPage() {
 
   const relatie = store.getRelatieById(deal.relatieId);
   const object = store.getObjectById(deal.objectId);
+  const gekoppeldeKandidaat=store.pipelineKandidaten?.find(k=>k.objectId===deal.objectId&&k.relatieId===deal.relatieId);
+  const commercielePrioriteit=effectieveCommercielePrioriteit(gekoppeldeKandidaat?.commercielePrioriteit,object?.commercielePrioriteit);
   const { stage: trajectfase, probability: trajectKans, isTransactionPosition } = trajectory;
   const isAfgerond = deal.fase === 'afgerond';
   const isAfgevallen = deal.fase === 'afgevallen';
@@ -118,8 +122,14 @@ export default function DealDetailPage() {
           <h1 className="text-2xl lg:text-[28px] font-semibold text-foreground tracking-tight leading-tight break-words">
             {object?.titel || 'Deal'}
           </h1>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <TrajectoryStageBadge objectId={deal.objectId} showIcon />
+            {isTransactionPosition&&!deal.isArchived&&!isAfgerond&&!isAfgevallen&&object&&!object.isArchived&&gekoppeldeKandidaat&&gekoppeldeKandidaat.pipelineFase!=='afgevallen'&&gekoppeldeKandidaat.pipelineFase!=='afgerond' ? (
+              <CommercielePrioriteitSelect volgtObject label="Kandidaatprioriteit" waarde={gekoppeldeKandidaat.commercielePrioriteit} objectPrioriteit={object.commercielePrioriteit}
+                onSave={commercielePrioriteit=>store.updatePipelineKandidaat(gekoppeldeKandidaat.id,{commercielePrioriteit})}/>
+            ) : (
+              <span className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[commercielePrioriteit]}{object&&!gekoppeldeKandidaat&&<Link to={`/objecten/${object.id}`} className="ml-1 text-primary hover:underline">(object)</Link>}</span>
+            )}
           </div>
           <p className="text-sm text-muted-foreground mt-1.5 break-words">
             {isTransactionPosition && relatie ? getRelatieNaamCompact(relatie, store.contactpersonen) : 'Legacy Deal-record'} · {object?.plaats}

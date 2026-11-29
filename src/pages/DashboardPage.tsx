@@ -1,3 +1,4 @@
+import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useEffect, useMemo, useState } from 'react';
 import TaskRow from '@/components/tasks/TaskRow';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
@@ -58,7 +59,18 @@ export default function DashboardPage() {
 
   const planningById = useMemo(() => taskPlanningMap(planningRows), [planningRows]);
   const planningFor = (task: Taak) => planningForTask(task, planningById);
-  const werklijst = useMemo(() => groupTodayWork(taken, planningFor, nu), [taken, planningRows]);
+  const werklijst = useMemo(() => {
+    const objectById=new Map(objecten.map(o=>[o.id,o]));
+    const dealById=new Map(deals.map(d=>[d.id,d]));
+    const prioriteit=(task:Taak)=>{
+      const deal=task.dealId?dealById.get(task.dealId):undefined;
+      const objectId=task.objectId??deal?.objectId;
+      const relatieId=task.relatieId??deal?.relatieId;
+      const kandidaat=objectId&&relatieId?store.pipelineKandidaten.find(k=>k.objectId===objectId&&k.relatieId===relatieId&&k.pipelineFase!=='afgevallen'&&k.pipelineFase!=='afgerond'):undefined;
+      return effectieveCommercielePrioriteit(kandidaat?.commercielePrioriteit,objectId?objectById.get(objectId)?.commercielePrioriteit:undefined);
+    };
+    return groupTodayWork(taken, planningFor, nu,(a,b)=>vergelijkCommercielePrioriteit(prioriteit(a),prioriteit(b)));
+  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten]);
   const { actions: taakActies, afrondenTaak, setAfrondenTaak } = useTaskRowActions({
     planningFor,
     setPlanningRows,

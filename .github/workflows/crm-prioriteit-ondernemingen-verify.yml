@@ -1,0 +1,69 @@
+name: CRM prioriteit en ondernemingen controle
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/lib/commercielePrioriteit*'
+      - 'src/lib/relaties/**'
+      - 'src/components/relatie/**'
+      - 'src/components/pipeline/**'
+      - 'src/pages/RelatiesPage.tsx'
+      - 'src/pages/RelatieDetailPage.tsx'
+      - 'src/lib/dashboard/**'
+      - 'scripts/crm/*prioriteit*'
+      - 'crm-prioriteit-acceptance/**'
+      - 'e2e/crm-prioriteit/**'
+      - 'vite.crm-prioriteit.acceptance.config.ts'
+      - 'playwright.crm-prioriteit.config.ts'
+      - 'supabase/migrations/20261129163504_crm_commerciele_prioriteit_ondernemingen.sql'
+      - '.github/workflows/crm-prioriteit-ondernemingen-verify.yml'
+permissions:
+  contents: read
+concurrency:
+  group: crm-prioriteit-ondernemingen-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.head_ref == 'crm/commerciele-prioriteit-en-ondernemingen'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only-local
+          POSTGRES_DB: crm_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d crm_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Databasefixture (geen productietoegang)
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: test-only-local
+          PGDATABASE: crm_fixture
+        run: |
+          psql --version
+          psql -X -v ON_ERROR_STOP=1 -f scripts/crm/test-prioriteit-ondernemingen-schema.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Gerichte regressietests
+        run: npx vitest run src/lib/commercielePrioriteit.test.ts src/lib/relaties/ondernemingsKoppelingen.test.ts src/lib/relaties/relatieContactZoekIndex.test.ts src/lib/dashboard/aandacht.test.ts src/lib/dashboard/lopendeTransacties.test.ts src/lib/pipeline/kandidaatSortering.test.ts src/test/objectenViewState.test.ts src/test/dealsViewState.test.ts
+
+      - name: Installeer Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browseracceptatie (uitsluitend fictieve gegevens)
+        run: npx playwright test --config playwright.crm-prioriteit.config.ts

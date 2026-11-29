@@ -18,6 +18,11 @@ describe('A15.7 — relaties ook via contactpersoon terugvinden',()=>{
     expect(matchRelatieZoekterm(relatie('bedrijf','Voorbeeld Invest'),'invest',index)).toBe(true);
     expect(matchRelatieZoekterm(relatie('persoon','',''),'onbekend',index)).toBe(false);
   });
+  it('vindt handelsnamen zonder een andere onderneming te selecteren',()=>{
+    const a={...relatie('bedrijf','Hoofd BV'),handelsnamen:['Merk A','Merk B']};
+    expect(matchRelatieZoekterm(a,'merk b',index)).toBe(true);
+    expect(matchRelatieZoekterm(relatie('persoon','Andere BV'),'merk b',index)).toBe(false);
+  });
   it('leeg zoekveld blijft alle relaties tonen, ook als bedrijfsnaam ontbreekt',()=>{
     expect(matchRelatieZoekterm(relatie('persoon','',''),' ',index)).toBe(true);
   });

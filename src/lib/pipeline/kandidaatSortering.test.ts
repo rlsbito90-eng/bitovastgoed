@@ -48,3 +48,10 @@ describe('Kandidaatpipeline ordent op actie in plaats van historische matchperce
     expect(rows[0].id).toBe('Z');
   });
 });
+
+describe('commerciële prioriteit bij kandidaten',()=>{
+  it('erft objectprioriteit en respecteert expliciete afwijkingen zonder afgevallen voorrang te geven',()=>{
+    const rows=[mk('afgevallen',{pipelineFase:'afgevallen',commercielePrioriteit:'hoog'}),mk('laag',{commercielePrioriteit:'laag'}),mk('volgt'),mk('normaal',{commercielePrioriteit:'normaal'})];
+    expect(sorteerObjectKandidaten(rows,'prioriteit',k=>k.naam,'hoog').map(k=>k.id)).toEqual(['volgt','normaal','laag','afgevallen']);
+  });
+});

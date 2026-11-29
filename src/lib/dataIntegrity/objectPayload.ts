@@ -17,6 +17,7 @@ export function stripUndefinedEntries<T extends Record<string, unknown>>(obj: T)
 
 export function objectToDbPayload(o: Partial<ObjectVastgoed>): Record<string, unknown> {
   return stripUndefinedEntries({
+    commerciele_prioriteit: o.commercielePrioriteit,
     objectnaam: o.titel !== undefined ? (o.titel || 'Onbekend object') : undefined,
     intern_referentienummer: o.internReferentienummer !== undefined ? (o.internReferentienummer || null) : undefined,
     anoniem: o.anoniem,

@@ -1,3 +1,4 @@
+import HandelsnamenPanel from '@/components/relatie/HandelsnamenPanel';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { leesKandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
@@ -393,6 +394,7 @@ export default function RelatieDetailPage() {
             <div className="space-y-4 border-t border-border p-4">
               <InlineRelatieSectie titel="Bedrijf en algemene contactgegevens" relatie={relatie}
                 velden={BEDRIJFSVELDEN} onSave={(p)=>store.updateRelatie(relatie.id,p)}/>
+              <HandelsnamenPanel key={relatie.id} relatie={relatie} onSave={p=>store.updateRelatie(relatie.id,p)}/>
               <InlineRelatieSectie titel="Vestigingsgegevens" relatie={relatie}
                 velden={VESTIGINGSVELDEN} onSave={(p)=>store.updateRelatie(relatie.id,p)}/>
               <InlineRelatieSectie titel="Communicatie en NDA" relatie={relatie}
