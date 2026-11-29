@@ -1,12 +1,13 @@
 import {useState} from 'react';
-import {bepaalMandaatbewaking} from '@/lib/portal/mandateMonitoring';
+import {bepaalMandaatbewaking,mandaatOpvolgdatums} from '@/lib/portal/mandateMonitoring';
 import {Button} from '@/components/ui/button';
 import {mandateRegistration,type PublicatieWorkspace,type PublicatieCommand,type MandateRegistration} from '@/lib/portal/connectPublicatieClient';
 const labels={ontbreekt:'Ontbreekt',akkoord:'Akkoord vastgelegd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'};
-const fmt=(s:string)=>new Intl.DateTimeFormat('nl-NL',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Amsterdam'}).format(new Date(s));
+const fmt=(s:string)=>Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('nl-NL',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Amsterdam'}).format(new Date(s)):'Onbekend';
+const fmtDay=(s:string)=>s.split('-').reverse().join('-');
 export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:PublicatieWorkspace;busy:boolean;onCommand:(c:PublicatieCommand)=>Promise<{ok:boolean}>}){
  const m=workspace.mandaat,parties=workspace.mandaatPartijen??[],current=m&&m.status!=='ontbreekt'?m:null;
- const monitoring=bepaalMandaatbewaking(m,new Date());
+ const monitoring=bepaalMandaatbewaking(m,new Date()),opvolgdatums=mandaatOpvolgdatums(m);
  const [open,setOpen]=useState(false),[stop,setStop]=useState(false),[reason,setReason]=useState(''),[checked,setChecked]=useState(false);
  const [form,setForm]=useState<Omit<MandateRegistration,'actie'|'expectedMandate'|'gecontroleerd'>>({partijId:parties.length===1?parties[0].id:'',vorm:'publicatie',dagen:45,nawerkingMaanden:12,akkoordOp:'',uiterlijkPubliceren:'',tekst:'',uitzonderingen:'',bewijs:'',kanaal:'email',niveau:'besloten',locatie:'regio',media:{fotos:false,documenten:false}});
  function change<K extends keyof typeof form>(k:K,v:(typeof form)[K]){setForm(f=>({...f,[k]:v}));setChecked(false);}
@@ -15,7 +16,14 @@ export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:Pub
  const input='block w-full rounded-md border bg-background p-2 mt-1 text-sm';
  return <section className="border rounded-md p-3 space-y-3 min-w-0"><h3 className="font-semibold text-sm">Exclusief publicatie- en samenwerkingsmandaat</h3>
  <p className="text-sm font-medium">{m?labels[m.status]:'Mandaatstatus niet beschikbaar'}</p>
- {current?<><p className="text-sm">{current.partij} · {current.dagen} dagen · {current.nawerkingMaanden} maanden nawerking</p><p className="text-sm">{current.einde?'Einde: '+fmt(current.einde):'Uiterlijk publiceren: '+fmt(current.uiterlijkPubliceren)}</p>{current.reden&&<p className="text-sm break-words">{current.reden}</p>}</>:<p className="text-sm text-muted-foreground">Geen exclusief akkoord. Gerichte interne bemiddeling blijft mogelijk.</p>}
+ {current?<><p className="text-sm">{current.partij} · {current.dagen} dagen · {current.nawerkingMaanden} maanden nawerking</p><dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm">
+ <div><dt className="text-xs text-muted-foreground">Akkoord ontvangen</dt><dd className="font-medium tabular-nums">{fmt(current.akkoordOp)}</dd></div>
+ <div><dt className="text-xs text-muted-foreground">Uiterlijk publiceren</dt><dd className="font-medium tabular-nums">{fmt(current.uiterlijkPubliceren)}</dd></div>
+ <div><dt className="text-xs text-muted-foreground">Start exclusiviteit</dt><dd className="font-medium tabular-nums">{current.start?fmt(current.start):'Nog niet gestart'}</dd></div>
+ <div><dt className="text-xs text-muted-foreground">Einde exclusiviteit (afgesproken)</dt><dd className="font-medium tabular-nums">{current.einde?fmt(current.einde):'Nog niet bepaald'}</dd></div>
+ {current.opgezegdOp&&<div><dt className="text-xs text-muted-foreground">Beëindiging geregistreerd</dt><dd className="font-medium tabular-nums">{fmt(current.opgezegdOp)}</dd></div>}
+ </dl>{current.reden&&<p className="text-sm break-words">{current.reden}</p>}</>:<p className="text-sm text-muted-foreground">Geen exclusief akkoord. Gerichte interne bemiddeling blijft mogelijk.</p>}
+ {opvolgdatums&&current?.status==='actief'&&monitoring.fase!=='verlopen'&&monitoring.fase!=='onbekend'&&<div className="border-t pt-2 space-y-1 text-sm"><p className="font-medium">Opvolgplanning</p><dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 tabular-nums"><dt>Eerste opvolging</dt><dd>{fmtDay(opvolgdatums.eersteOpvolging)}</dd><dt>Hoge prioriteit</dt><dd>{fmtDay(opvolgdatums.hogePrioriteit)}</dd><dt>Urgente opvolging</dt><dd>{fmtDay(opvolgdatums.urgenteOpvolging)}</dd></dl></div>}
  {monitoring.fase==='voorbereiding'&&<p className="text-xs text-muted-foreground">Nog {monitoring.resterendeDagen} kalenderdagen tot de uiterste publicatiedatum. De exclusiviteitsperiode begint pas bij publicatie.</p>}
  {monitoring.fase==='actief'&&<p className="text-xs text-muted-foreground">Nog {monitoring.resterendeDagen} kalenderdagen exclusiviteit.</p>}
  {(monitoring.fase==='herinnering'||monitoring.fase==='hoog'||monitoring.fase==='urgent')&&<div role="status" className="rounded-md border p-2 text-sm space-y-1"><p className="font-medium">{monitoring.fase==='urgent'?'Urgent: mandaat loopt af':monitoring.fase==='hoog'?'Verlenging opvolgen':'Verlenging voorbereiden'} · {monitoring.resterendeDagen===0?'vandaag':monitoring.resterendeDagen+' kalenderdagen'}</p><p className="text-xs text-muted-foreground">Neem contact op met de verkoper. Een nieuw gecontroleerd akkoord is vereist; de huidige einddatum blijft gelden.</p></div>}
