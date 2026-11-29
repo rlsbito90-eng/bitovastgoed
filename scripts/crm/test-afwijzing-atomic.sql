@@ -37,12 +37,12 @@ create table public.taken(id uuid primary key default gen_random_uuid(),owner_us
   deadline_tijd time,prioriteit text,relatie_id uuid,object_id uuid,deal_id uuid);
 grant select,insert,update,delete on all tables in schema public to authenticated;
 -- Mirror production internal-user RLS for the affected tables.
-do $ declare tab text; begin
+do $$ declare tab text; begin
   foreach tab in array array['objecten','relaties','pipeline_stages','object_pipeline','biedingen','deals','contact_moments','taken'] loop
     execute format('alter table public.%I enable row level security',tab);
     execute format('create policy internal_access on public.%I for all to authenticated using (public.is_intern_gebruiker(auth.uid())) with check (public.is_intern_gebruiker(auth.uid()))',tab);
   end loop;
-end $;
+end $$;
 \ir ../../supabase/migrations/20260821192500_pipeline_next_action_enum_comparison_fix.sql
 create trigger trg_sync_pipeline_next_action_task after insert or update of volgende_actie,volgende_actie_omschrijving,volgende_actie_datum,pipeline_fase,soft_deleted_at,relatie_id,object_id
 on public.object_pipeline for each row execute function public.sync_pipeline_next_action_task();
