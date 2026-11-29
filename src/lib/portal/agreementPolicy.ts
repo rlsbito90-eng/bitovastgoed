@@ -22,3 +22,26 @@ export function agreementGate(input:{authorized:boolean;policy:AgreementPolicy|n
  if(input.policy.koperfee.vereist&&!input.feeAccepted&&input.policy.koperfee.voor.some(a=>a===input.action))return 'fee_verplicht';
  return 'toegestaan';
 }
+
+/** Drafts may be incomplete, unlike released policies. Keep both switches
+ * independent; no amount or legal language is invented. */
+export type AgreementDraft={
+ nda:{vereist:boolean;tekst:string};
+ koperfee:{vereist:boolean;tekst:string;voor:('introductie'|'bezichtiging'|'bod')[]};
+};
+/** Only use on creation or an as-yet unconfigured concept. Explicit off
+ * survives reopening, refresh and other object changes. */
+export function maakAgreementConcept(saved?:AgreementDraft|AgreementPolicy|null):AgreementDraft{
+ if(saved)return {
+  nda:{vereist:saved.nda.vereist,tekst:'tekst' in saved.nda?saved.nda.tekst:''},
+  koperfee:{vereist:saved.koperfee.vereist,tekst:'tekst' in saved.koperfee?saved.koperfee.tekst:'',voor:'voor' in saved.koperfee?[...saved.koperfee.voor]:['bezichtiging','bod']}
+ };
+ return {nda:{vereist:true,tekst:''},koperfee:{vereist:true,tekst:'',voor:['bezichtiging','bod']}};
+}
+/** Never copy disabled text to a release, never release empty required terms. */
+export function finaliseerAgreementConcept(draft:AgreementDraft):AgreementPolicy{
+ return agreementPolicySchema.parse({
+  nda:draft.nda.vereist?{vereist:true,tekst:draft.nda.tekst}:{vereist:false},
+  koperfee:draft.koperfee.vereist?{vereist:true,tekst:draft.koperfee.tekst,voor:draft.koperfee.voor}:{vereist:false}
+ });
+}
