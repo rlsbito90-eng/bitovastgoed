@@ -228,6 +228,7 @@ const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
 
 const contactpersoonFromDb = (c: any): RelatieContactpersoon => ({
   id: c.id,
+  persoonId: c.persoon_id ?? undefined,
   relatieId: c.relatie_id,
   naam: c.naam ?? '',
   functie: c.functie ?? undefined,
@@ -243,6 +244,7 @@ const contactpersoonFromDb = (c: any): RelatieContactpersoon => ({
 });
 
 const contactpersoonToDb = (c: Partial<RelatieContactpersoon>) => cleanPayload({
+  persoon_id: c.persoonId,
   relatie_id: c.relatieId,
   naam: c.naam !== undefined ? (c.naam?.trim() || '') : undefined,
   functie: c.functie !== undefined ? (c.functie || null) : undefined,
