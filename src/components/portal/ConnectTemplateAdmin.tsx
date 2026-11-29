@@ -3,8 +3,9 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
-import {maakTemplateClient,templateCatalog,type TemplateClient,type TemplateCommand,type TemplateWorkspace} from '@/lib/portal/agreementTemplateClient';
-export function TemplateEditor({client}:{client:TemplateClient}){
+import {maakTemplateClient,maakDocumentAdminClient,templateCatalog,type TemplateClient,type TemplateCommand,type TemplateWorkspace} from '@/lib/portal/agreementTemplateClient';
+import ConnectDocumentVersions from './ConnectDocumentVersions';
+export function TemplateEditor({client,documents}:{client:TemplateClient;documents?:ReturnType<typeof maakDocumentAdminClient>}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
  const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
@@ -38,7 +39,7 @@ export function TemplateEditor({client}:{client:TemplateClient}){
   {error&&<p role="alert" className="text-sm text-destructive break-words">{error}</p>}
   {message&&<p role="status" className="text-sm">{message}</p>}
   {current&&<>
-   <div className="rounded-md border p-3 text-sm space-y-1"><p className="font-medium">{approved?'Goedgekeurde snapshot':current.beoordeeld?'Beoordeling geregistreerd':current.concept?'Concept':'Nog geen concept'}</p><p className="text-muted-foreground">Officiële eerste versie: 1 · Vrijgave niet beschikbaar in dit scherm.</p>{current.laatsteVersie&&<p className="text-xs text-muted-foreground">Laatste goedgekeurde snapshot: {new Date(current.laatsteVersie.goedgekeurdOp).toLocaleDateString('nl-NL')}</p>}</div>
+   <div className="rounded-md border p-3 text-sm space-y-1"><p className="font-medium">{approved?'Goedgekeurde snapshot':current.beoordeeld?'Beoordeling geregistreerd':current.concept?'Concept':'Nog geen concept'}</p><p className="text-muted-foreground">Officiële eerste versie: 1 · Goedkeuring activeert geen voorwaarden.</p>{current.laatsteVersie&&<p className="text-xs text-muted-foreground">Laatste goedgekeurde snapshot: {new Date(current.laatsteVersie.goedgekeurdOp).toLocaleDateString('nl-NL')}</p>}</div>
    <label className="block text-sm font-medium">Titel<Input value={title} maxLength={200} disabled={busy} onChange={e=>{setTitle(e.target.value);setConfirm(false);}}/></label>
    <label className="block text-sm font-medium">Volledige overeenkomst<textarea className="block w-full min-w-0 rounded-md border bg-background p-3 text-sm mt-1" rows={12} maxLength={12000} value={text} disabled={busy} onChange={e=>{setText(e.target.value);setConfirm(false);}}/></label>
    <div className="flex flex-wrap gap-2">
@@ -50,13 +51,14 @@ export function TemplateEditor({client}:{client:TemplateClient}){
    {current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
     {!current.beoordeeld?<><h3 className="font-medium text-sm">Beoordeling registreren</h3><p className="text-xs text-muted-foreground">Registreer uitsluitend een daadwerkelijk uitgevoerde beoordeling van deze tekst. Dit is geen automatische juridische toetsing.</p><label className="block text-sm">Beoordelaar<Input value={reviewer} maxLength={200} disabled={busy} onChange={e=>setReviewer(e.target.value)}/></label><label className="block text-sm">Referentie beoordeling<Input value={reviewReference} maxLength={500} disabled={busy} onChange={e=>setReviewReference(e.target.value)}/></label><Button variant="outline" disabled={busy||!reviewer.trim()||!reviewReference.trim()} onClick={()=>void execute({actie:'beoordeling_registreren',key,expectedRevision:current.concept!.revision,reviewer,reviewReference})}>Beoordeling registreren</Button></>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>Ik keur deze beoordeelde tekst goed als interne snapshot, zonder vrijgave.</label><Button variant="outline" disabled={busy||!confirm} onClick={()=>void execute({actie:'goedkeuren',key,expectedRevision:current.concept!.revision})}>Snapshot goedkeuren</Button></>}
    </div>}
+  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty}/>}
   </>}
   <Button variant="outline" size="sm" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}>Opnieuw laden</Button>
  </section>;
 }
 export default function ConnectTemplateAdmin(){
  const auth=useAuth();
- const client=useMemo(()=>maakTemplateClient(async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;}),[auth.user?.id]);
+ const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakTemplateClient(token),documents:maakDocumentAdminClient(token)};},[auth.user?.id]);
  if(!auth.isAdmin||auth.loading||!auth.user)return null;
- return <TemplateEditor key={auth.user.id} client={client}/>;
+ return <TemplateEditor key={auth.user.id} client={clients.client} documents={clients.documents}/>;
 }
