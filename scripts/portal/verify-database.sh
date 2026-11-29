@@ -104,6 +104,7 @@ pg -f docs/portal/tests/assert-exclusive-mandate.sql
 pg -f docs/portal/tests/mandate-registration.sql
 pg -f docs/portal/tests/mandate-registration-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/mandateRegistration.integration.test.ts
+node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
 pg -f docs/portal/tests/mandate-renewal-sweep.sql
