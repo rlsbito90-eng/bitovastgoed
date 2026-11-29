@@ -30,7 +30,7 @@ begin
  if current_m.id is not null and current_m.revoked_at is null and ((current_m.first_release_at is null and (current_m.publish_by is null or current_m.publish_by>now())) or current_m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
  if p_cmd->>'kanaal' not in ('email','whatsapp','overeenkomst') or p_cmd->>'kanaal' is null or jsonb_typeof(p_cmd->'media') is distinct from 'object' then raise exception 'written_mandate_required';end if;
  if (select count(*) from jsonb_object_keys(p_cmd->'media'))<>2 or jsonb_typeof(p_cmd->'media'->'fotos') is distinct from 'boolean' or jsonb_typeof(p_cmd->'media'->'documenten') is distinct from 'boolean' then raise exception 'invalid_command';end if;
- if coalesce(p_cmd->>'akkoordOp','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' or (p_cmd->'uiterlijkPubliceren' is distinct from 'null'::jsonb and coalesce(p_cmd->>'uiterlijkPubliceren','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2} then raise exception 'invalid_command';end if;
+ if coalesce(p_cmd->>'akkoordOp','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' or (p_cmd->'uiterlijkPubliceren' is distinct from 'null'::jsonb and coalesce(p_cmd->>'uiterlijkPubliceren','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') then raise exception 'invalid_command';end if;
  agreed:=(p_cmd->>'akkoordOp')::timestamp at time zone 'Europe/Amsterdam';
  deadline:=(((p_cmd->>'uiterlijkPubliceren')::date+1)::timestamp) at time zone 'Europe/Amsterdam';
  select id into previous from bito_portal_private.seller_permissions where object_id=p_object and revoked_at is null;
