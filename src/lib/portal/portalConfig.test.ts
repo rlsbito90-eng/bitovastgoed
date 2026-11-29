@@ -14,6 +14,10 @@ describe('isolated portal browser configuration',()=>{
     expect(leesPortalBrowserConfig({...config,VITE_PORTAL_CRM_AUTH_URL:''})).toBeNull();
     expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_PUBLISHABLE_KEY:'sb_secret_never'})).toBeNull();
   });
+  it('projects versioned terms only on explicit opt-in',()=>{
+    expect(leesPortalBrowserConfig(config)?.versionedTerms).toBeUndefined();
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_VERSIONED_TERMS_ENABLED:'true'})?.versionedTerms).toBe(true);
+  });
   it('rejects untrusted or noncanonical authentication origins',()=>{
     for(const url of ['http://abcdefghijklmnopqrst.supabase.co','https://abcdefghijklmnopqrst.supabase.co.evil.invalid','https://abcdefghijklmnopqrst.supabase.co/auth/v1','https://user@abcdefghijklmnopqrst.supabase.co','https://abcdefghijklmnopqrst.supabase.co?x=1']){
       expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_URL:url})).toBeNull();
