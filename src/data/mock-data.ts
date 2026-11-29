@@ -1,3 +1,4 @@
+import type { CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { alsGemeenteToken, provinciesBijGemeenten } from '@/lib/geo/gemeenten2026';
 
 // Bito Vastgoed — Types + helpers + matching engine.
@@ -321,6 +322,7 @@ export interface RelatieContactpersoon {
 
 export interface ObjectVastgoed {
   id: string;
+  commercielePrioriteit?: CommercielePrioriteit;
   /** Blijvend, app-breed leesbaar CRM-objectnummer (bijv. OBJ-000001). */
   crmObjectnummer?: string;
   titel: string;
@@ -694,6 +696,8 @@ export interface DealKandidaat {
 
 export interface PipelineKandidaat {
   id: string;
+  /** Null/undefined follows object priority. */
+  commercielePrioriteit?: CommercielePrioriteit | null;
   objectId: string;
   relatieId: string;
   zoekprofielId?: string;
