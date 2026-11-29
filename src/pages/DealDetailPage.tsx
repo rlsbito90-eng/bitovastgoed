@@ -1,3 +1,4 @@
+import { effectieveCommercielePrioriteit, COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { useState, ReactNode } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -61,6 +62,8 @@ export default function DealDetailPage() {
 
   const relatie = store.getRelatieById(deal.relatieId);
   const object = store.getObjectById(deal.objectId);
+  const gekoppeldeKandidaat=store.pipelineKandidaten.find(k=>k.objectId===deal.objectId&&k.relatieId===deal.relatieId);
+  const commercielePrioriteit=effectieveCommercielePrioriteit(gekoppeldeKandidaat?.commercielePrioriteit,object?.commercielePrioriteit);
   const { stage: trajectfase, probability: trajectKans, isTransactionPosition } = trajectory;
   const isAfgerond = deal.fase === 'afgerond';
   const isAfgevallen = deal.fase === 'afgevallen';
@@ -120,6 +123,7 @@ export default function DealDetailPage() {
           </h1>
           <div className="mt-2">
             <TrajectoryStageBadge objectId={deal.objectId} showIcon />
+            <span className="ml-2 text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[commercielePrioriteit]}</span>
           </div>
           <p className="text-sm text-muted-foreground mt-1.5 break-words">
             {isTransactionPosition && relatie ? getRelatieNaamCompact(relatie, store.contactpersonen) : 'Legacy Deal-record'} · {object?.plaats}
