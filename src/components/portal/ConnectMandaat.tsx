@@ -1,10 +1,12 @@
 import {useState} from 'react';
+import {bepaalMandaatbewaking} from '@/lib/portal/mandateMonitoring';
 import {Button} from '@/components/ui/button';
 import {mandateRegistration,type PublicatieWorkspace,type PublicatieCommand,type MandateRegistration} from '@/lib/portal/connectPublicatieClient';
 const labels={ontbreekt:'Ontbreekt',akkoord:'Akkoord vastgelegd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'};
 const fmt=(s:string)=>new Intl.DateTimeFormat('nl-NL',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Amsterdam'}).format(new Date(s));
 export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:PublicatieWorkspace;busy:boolean;onCommand:(c:PublicatieCommand)=>Promise<{ok:boolean}>}){
  const m=workspace.mandaat,parties=workspace.mandaatPartijen??[],current=m&&m.status!=='ontbreekt'?m:null;
+ const monitoring=bepaalMandaatbewaking(m,new Date());
  const [open,setOpen]=useState(false),[stop,setStop]=useState(false),[reason,setReason]=useState(''),[checked,setChecked]=useState(false);
  const [form,setForm]=useState<Omit<MandateRegistration,'actie'|'expectedMandate'|'gecontroleerd'>>({partijId:parties.length===1?parties[0].id:'',vorm:'publicatie',dagen:45,nawerkingMaanden:12,akkoordOp:'',uiterlijkPubliceren:'',tekst:'',uitzonderingen:'',bewijs:'',kanaal:'email',niveau:'besloten',locatie:'regio',media:{fotos:false,documenten:false}});
  function change<K extends keyof typeof form>(k:K,v:(typeof form)[K]){setForm(f=>({...f,[k]:v}));setChecked(false);}
@@ -14,6 +16,10 @@ export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:Pub
  return <section className="border rounded-md p-3 space-y-3 min-w-0"><h3 className="font-semibold text-sm">Exclusief publicatie- en samenwerkingsmandaat</h3>
  <p className="text-sm font-medium">{m?labels[m.status]:'Mandaatstatus niet beschikbaar'}</p>
  {current?<><p className="text-sm">{current.partij} · {current.dagen} dagen · {current.nawerkingMaanden} maanden nawerking</p><p className="text-sm">{current.einde?'Einde: '+fmt(current.einde):'Uiterlijk publiceren: '+fmt(current.uiterlijkPubliceren)}</p>{current.reden&&<p className="text-sm break-words">{current.reden}</p>}</>:<p className="text-sm text-muted-foreground">Geen exclusief akkoord. Gerichte interne bemiddeling blijft mogelijk.</p>}
+ {monitoring.fase==='voorbereiding'&&<p className="text-xs text-muted-foreground">Nog {monitoring.resterendeDagen} kalenderdagen tot de uiterste publicatiedatum. De exclusiviteitsperiode begint pas bij publicatie.</p>}
+ {monitoring.fase==='actief'&&<p className="text-xs text-muted-foreground">Nog {monitoring.resterendeDagen} kalenderdagen exclusiviteit.</p>}
+ {(monitoring.fase==='herinnering'||monitoring.fase==='hoog'||monitoring.fase==='urgent')&&<div role="status" className="rounded-md border p-2 text-sm space-y-1"><p className="font-medium">{monitoring.fase==='urgent'?'Urgent: mandaat loopt af':monitoring.fase==='hoog'?'Verlenging opvolgen':'Verlenging voorbereiden'} · {monitoring.resterendeDagen===0?'vandaag':monitoring.resterendeDagen+' kalenderdagen'}</p><p className="text-xs text-muted-foreground">Neem contact op met de verkoper. Een nieuw gecontroleerd akkoord is vereist; de huidige einddatum blijft gelden.</p></div>}
+ {monitoring.fase==='verlopen'&&<p role="status" className="text-sm font-medium">Mandaattermijn verstreken. Controleer nieuw akkoord vóór herpublicatie.</p>}
  {canRegister&&parties.length>0&&!open&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setOpen(true)}>Schriftelijk akkoord registreren</Button>}
  {canRegister&&parties.length===0&&<p className="text-xs text-muted-foreground">Koppel eerst de bevoegde eigenaar, verkoper of aanbieder aan het object.</p>}
  {current&&current.status!=='opgezegd'&&!stop&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setStop(true)}>Opzegging registreren</Button>}
