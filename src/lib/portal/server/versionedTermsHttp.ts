@@ -1,8 +1,9 @@
 import {platformTermsCommand,objectTermsCommand,platformTermsResponse,objectTermsResponse,matchesPlatformTerms,matchesObjectTerms,type PlatformTermsCommand,type ObjectTermsCommand} from '../../../../portal/versionedTermsContract';
-import {ownReceiptCommand,paginateReceipts} from '../../../../portal/receiptContract';
+import {ownReceiptCommand,ownReceiptDownload,receiptRows,paginateReceipts} from '../../../../portal/receiptContract';
+import {agreementPdfResponse,renderAgreementReceipt} from './agreementPdf';
 import type {VerifiedPortalIdentity} from '../accountToegang';
 type Deps={
- receipts?:(identity:VerifiedPortalIdentity,cursor:string|null)=>Promise<unknown>;
+ receipts?:(identity:VerifiedPortalIdentity,cursor:string|null,proof?:string)=>Promise<unknown>;
  origin:string;externalIssuer:string;internalIssuer:string;
  verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;
  allowRequest:(request:Request)=>Promise<boolean>;
@@ -26,8 +27,8 @@ export function maakVersionedTermsHttp(deps:Deps){
  new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid configuration');
  return async(r:Request)=>{
   try{
-   const u=new URL(r.url);const platform=u.pathname==='/api/portal/akkoorden/platform';const history=u.pathname==='/api/portal/akkoorden/historie';
-   if(u.origin!==deps.origin||u.search||(!platform&&!history&&u.pathname!=='/api/portal/akkoorden/object'))return fail(404);
+   const u=new URL(r.url);const platform=u.pathname==='/api/portal/akkoorden/platform';const history=u.pathname==='/api/portal/akkoorden/historie';const download=u.pathname==='/api/portal/akkoorden/bewijs-pdf';
+   if(u.origin!==deps.origin||u.search||(!platform&&!history&&!download&&u.pathname!=='/api/portal/akkoorden/object'))return fail(404);
    if(r.method!=='POST')return fail(405);
    if(r.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(r.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -36,6 +37,7 @@ export function maakVersionedTermsHttp(deps:Deps){
    const identity=await deps.verify(token);
    if(!identity||identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject)return fail(401);
    let body:unknown;try{body=await readBody(r);}catch{return fail(400);}
+   if(download){if(!deps.receipts)return fail(503);const c=ownReceiptDownload.safeParse(body);if(!c.success)return fail(400);const rows=receiptRows.parse(await deps.receipts(identity,null,c.data.bewijs));if(rows.length!==1||rows[0].bewijs!==c.data.bewijs)return fail(404);return agreementPdfResponse(await renderAgreementReceipt(rows[0]),'akkoordbewijs-'+rows[0].bewijs+'.pdf');}
    if(history){if(!deps.receipts)return fail(503);const c=ownReceiptCommand.safeParse(body);if(!c.success)return fail(400);return json(200,paginateReceipts(await deps.receipts(identity,c.data.cursor)));}
    if(platform){
     const c=platformTermsCommand.safeParse(body);if(!c.success)return fail(400);
