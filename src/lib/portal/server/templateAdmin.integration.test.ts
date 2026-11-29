@@ -37,6 +37,9 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('template HTTP and 
    const released=await docs.release({actie:'vrijgeven',key,expectedRevision:2,snapshotId:v2.laatsteVersie!.id,expectedReleaseId:null,bevestigd:true});expect(released.versie).toBe(1);
    const history=await docs.history(key);expect(history.items.map(i=>i.versie)).toEqual([1,null]);expect(history.items[0].tekst).toBe('Revised synthetic text');
    await expect(maakDocumentAdminClient(async()=>'employee',send).history(key)).rejects.toThrow();
+   const raw=(token:string,releaseId:string)=>send('/api/internal/connect/document-pdf',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({key,releaseId})});
+   const pdf=await raw('admin',released.id);expect(pdf.status).toBe(200);expect(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString()).toBe('%PDF-');
+   expect((await raw('employee',released.id)).status).toBe(403);expect((await raw('admin',approved.laatsteVersie!.id)).status).toBe(404);
   }finally{await db.close();}
  },30000);
 });
