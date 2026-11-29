@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Handshake } from 'lucide-react';
 import { formatCurrency } from '@/data/mock-data';
@@ -43,6 +44,7 @@ function Regel({ t }: { t: LopendeTransactie }) {
         {[t.koper, t.gewensteLevering ? `levering ${korteDatum(t.gewensteLevering)}` : null]
           .filter(Boolean).join(' · ') || 'Koper niet gekoppeld'}
       </p>
+      {t.commercielePrioriteit&&t.commercielePrioriteit!=='normaal'&&<p className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[t.commercielePrioriteit]}</p>}
       {t.stilDagen != null && (
         <p data-testid="transactie-stil" className="text-xs font-semibold text-warning mt-0.5">{`Stil sinds ${t.stilDagen} dagen`}</p>
       )}
