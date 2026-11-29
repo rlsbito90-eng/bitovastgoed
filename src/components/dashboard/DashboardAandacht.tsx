@@ -54,7 +54,7 @@ function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?
         <Link to={`/objecten/${item.objectId}`} className="block text-sm font-medium text-foreground truncate hover:underline">{item.titel}</Link>
         <p className={`text-xs font-semibold mt-0.5 ${SIGNAAL_KLEUR[item.signaal]}`}>
           <span>{item.label}</span>
-          {item.commercielePrioriteit&&item.commercielePrioriteit!=='normaal'&&<span className="font-normal text-muted-foreground"> · Prioriteit {COMMERCIELE_PRIORITEIT_LABELS[item.commercielePrioriteit].toLowerCase()}</span>
+          {item.commercielePrioriteit&&item.commercielePrioriteit!=='normaal'&&<span className="font-normal text-muted-foreground"> · Prioriteit {COMMERCIELE_PRIORITEIT_LABELS[item.commercielePrioriteit].toLowerCase()}</span>}
           {item.extraSignalen > 0 && (
             <button
               type="button"
