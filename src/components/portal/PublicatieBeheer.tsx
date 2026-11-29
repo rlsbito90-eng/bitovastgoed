@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import PropositiePresentatie from '../../../portal/PropositiePresentatie';
+import ConnectDocumentDownload from './ConnectDocumentDownload';
 import type { PublicatieConcept, PublicatieInhoud, TeaserInhoud } from '@/lib/portal/publicatieSnapshot';
 import type { PublicatieNiveau } from '@/lib/portal/publicatieToegang';
 
@@ -83,6 +84,7 @@ function PublicatieEditor({concept,relatieOpties,accountOpties,onOpslaan,onStatu
       {concept.status==='gepauzeerd'&&<Button variant="outline" disabled={busy||dirty} onClick={()=>{if(window.confirm('Propositie definitief archiveren?'))void run('archiveren');}}>Archiveren</Button>}
     </div>
     {confirmed&&<div className="border rounded-md p-3 space-y-2"><p className="text-sm">Controleer de preview, toestemming en toegangsselectie. Publicatie wordt pas uitgevoerd na servercontrole.</p><Button disabled={busy||dirty} onClick={()=>void run('publiceren')}>Publicatie bevestigen</Button><Button variant="outline" disabled={busy} onClick={()=>setConfirmed(false)}>Annuleren</Button></div>}
+    {!dirty&&!busy&&<ConnectDocumentDownload concept={concept}/>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
   </section>;
 }
