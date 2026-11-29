@@ -228,3 +228,19 @@ describe('Lopende transacties — gegevens per traject', () => {
     expect(JSON.stringify(t)).not.toMatch(/kans|probab|procent/i);
   });
 });
+
+describe('commerciële prioriteit in transacties',()=>{
+  it('selecteert de verst gevorderde koper ook als een andere koper hogere prioriteit heeft',()=>{
+    const r=lijst({objecten:[obj('A',{commercielePrioriteit:'hoog'})],kandidaten:[
+      kand('A','due_diligence',{relatieId:'r1',commercielePrioriteit:'laag'}),
+      kand('A','indicatieve_bieding',{relatieId:'r2',commercielePrioriteit:'hoog'}),
+    ]});
+    expect(r[0].relatieId).toBe('r1');
+    expect(r[0].commercielePrioriteit).toBe('laag');
+  });
+  it('gebruikt prioriteit pas na fase en mijlpaal',()=>{
+    const r=lijst({objecten:[obj('L',{commercielePrioriteit:'laag'}),obj('H',{commercielePrioriteit:'hoog'})],
+      kandidaten:[kand('L','transport_closing'),kand('H','indicatieve_bieding')]});
+    expect(r.map(i=>i.objectId)).toEqual(['L','H']);
+  });
+});
