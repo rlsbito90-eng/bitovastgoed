@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 begin;
 do $$
-declare a constant uuid:='00000000-0000-4000-8000-000000000001';o constant uuid:='20000000-0000-4000-8000-000000000161'; r uuid; p uuid; s uuid; m uuid; rev integer; w jsonb; x jsonb; media_id uuid; nda_hash text; issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; subject constant text:='http-approved'; original_end timestamptz; original_start timestamptz;
+declare a constant uuid:='00000000-0000-4000-8000-000000000001';o constant uuid:='20000000-0000-4000-8000-000000000161'; r uuid; p uuid; s uuid; m uuid; rev integer; w jsonb; x jsonb; media_id uuid; nda_hash text; issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; subject constant text:='http-approved'; original_end timestamptz; original_start timestamptz; old_rev integer; old_media uuid; old_nda uuid; old_fee uuid; fee_hash text; proof jsonb;
 begin
  select id,revision into strict p,rev from bito_portal_private.publications where object_id=o;
  -- Prior synthetic release is deliberately not grandfathered.
@@ -44,6 +44,30 @@ begin
  update bito_portal_private.seller_permissions set revoked_at=null,revoked_by=null,revoke_reason=null where id=s;
  select first_release_at,ends_at into original_start,original_end from bito_portal_private.exclusive_mandates where id=m;
  if not exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev)) then raise exception 'Fixture recovery failed';end if;
+ -- Re-publication requires acceptance of the exact new revision, even when
+ -- the NDA/fee text did not change. Historical proofs must remain untouched.
+ old_rev:=rev;old_media:=media_id;
+ select id into strict old_nda from bito_portal_private.agreement_acceptances where publication_id=p and revision=old_rev and kind='nda';
+ select hash into strict fee_hash from bito_portal_private.agreement_terms(issuer,subject,p,old_rev,'fee');
+ proof:=bito_portal_private.runtime_agreement_api(issuer,subject,jsonb_build_object('actie','bevestigen','id',p,'revision',old_rev,'kind','fee','hash',fee_hash,'bevoegd',true,'akkoord',true));
+ old_fee:=(proof->>'bewijs')::uuid;
+ if bito_portal_private.agreement_status(issuer,subject,p,old_rev,'bod') is distinct from 'toegestaan' then raise exception 'Initial fee acceptance not applied';end if;
+ w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','pauzeren','id',p,'expectedRevision',rev));
+ rev:=(w->'concept'->>'revision')::int;
+ if exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,old_rev)) then raise exception 'Paused publication allowed old brochure';end if;
+ w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));
+ rev:=(w->'concept'->>'revision')::int;
+ if rev<=old_rev or not exists(select 1 from bito_portal_private.exclusive_mandates where id=m and first_release_at=original_start and ends_at=original_end) then raise exception 'Republication reset mandate period';end if;
+ insert into bito_portal_private.released_brochures(publication_id,revision,data) values(p,rev,convert_to('%PDF-mandate-fixture-new','UTF8'));
+ select id into strict media_id from bito_portal_private.media_releases where publication_id=p and revision=rev;
+ if bito_portal_private.agreement_status(issuer,subject,p,rev,'bod') is distinct from 'nda_verplicht' or exists(select 1 from bito_portal_private.runtime_media_bytes(issuer,subject,p,rev,media_id)) or exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev)) then raise exception 'Previous acceptance leaked into new revision';end if;
+ if bito_portal_private.agreement_status(issuer,subject,p,old_rev,'bod') is distinct from 'geen_toegang' or exists(select 1 from bito_portal_private.runtime_media_bytes(issuer,subject,p,old_rev,old_media)) or exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,old_rev)) then raise exception 'Old revision remains accessible';end if;
+ select hash into strict nda_hash from bito_portal_private.agreement_terms(issuer,subject,p,rev,'nda');
+ perform bito_portal_private.runtime_agreement_api(issuer,subject,jsonb_build_object('actie','bevestigen','id',p,'revision',rev,'kind','nda','hash',nda_hash,'bevoegd',true,'akkoord',true));
+ if bito_portal_private.agreement_status(issuer,subject,p,rev,'bod') is distinct from 'fee_verplicht' or not exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev)) then raise exception 'New NDA or fee gate incorrect';end if;
+ select hash into strict fee_hash from bito_portal_private.agreement_terms(issuer,subject,p,rev,'fee');
+ perform bito_portal_private.runtime_agreement_api(issuer,subject,jsonb_build_object('actie','bevestigen','id',p,'revision',rev,'kind','fee','hash',fee_hash,'bevoegd',true,'akkoord',true));
+ if bito_portal_private.agreement_status(issuer,subject,p,rev,'bod') is distinct from 'toegestaan' or (select count(*) from bito_portal_private.agreement_acceptances where id in (old_nda,old_fee) and revision=old_rev)<>2 then raise exception 'New fee acceptance or historical proof invalid';end if;
  -- Simulate expiration without changing object/pipeline state.
  update bito_portal_private.exclusive_mandates set first_release_at=now()-interval '46 days',ends_at=now()-interval '1 day' where id=m;
  if bito_portal_private.exclusive_release_active(p,rev) or exists(select 1 from bito_portal_private.runtime_locked_offers('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',null,p,1)) or bito_portal_private.agreement_status('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',p,rev,'bod')<>'geen_toegang' then raise exception 'Expired access';end if;
@@ -57,4 +81,4 @@ begin
  if has_function_privilege('portal_ci_agreement_user','bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean)','EXECUTE') or has_table_privilege('portal_ci_mandate_writer','bito_portal_private.exclusive_mandates','SELECT,INSERT,UPDATE') then raise exception 'Mandate boundary';end if;
 end $$;
 rollback;
-select 'PASS: mandatory exact mandate, publication term, expiry, revocation, old download denial and dossier preservation' as result;
+select 'PASS: mandatory exact mandate, publication term, expiry, revocation, old download denial, revision-bound agreements and dossier preservation' as result;
