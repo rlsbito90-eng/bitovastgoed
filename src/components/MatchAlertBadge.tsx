@@ -70,7 +70,7 @@ export default function MatchAlertBadge() {
   const ref = useRef<HTMLDivElement>(null);
 
   const matches = useMemo(() => {
-    const alle = getAllMatchesFromData(store.zoekprofielen, store.objecten);
+    const alle = getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten);
     return alle
       .filter(m => isStrongMatch(m.score))
       .sort((a, b) => {
@@ -79,7 +79,7 @@ export default function MatchAlertBadge() {
         const zpB = store.zoekprofielen.find(z => z.id === b.zoekprofielId);
         return (zpB?.prioriteit ?? 3) - (zpA?.prioriteit ?? 3);
       });
-  }, [store.zoekprofielen, store.objecten]);
+  }, [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
   // Wacht op auth voordat de badge als definitief wordt getoond. Als een match lokaal al
   // als gezien is gemarkeerd voordat de sessie beschikbaar was, wordt die status met de
