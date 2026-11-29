@@ -110,5 +110,7 @@ pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
 pg -f docs/portal/tests/mandate-renewal-sweep.sql
 pg -f docs/portal/tests/assert-mandate-renewal-sweep.sql
 pg -f docs/portal/tests/mandate-invites.sql
+pg -f docs/portal/tests/mandate-renewal-proposals.sql
+pg -f docs/portal/tests/assert-mandate-renewal-proposals.sql
 pg -f docs/portal/tests/assert-mandate-invites.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
