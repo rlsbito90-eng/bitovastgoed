@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useDataStore } from '@/hooks/useDataStore';
+import { heractiveerKandidaatAtomair } from '@/lib/relaties/kandidaatAfwijzingActie';
+import { datumVandaagNL } from '@/lib/relaties/aanbiedingRegistreren';
 import {
   PIPELINE_FASES, INTERESSE_LABELS, VOLGENDE_ACTIE_LABELS,
   type PipelineKandidaat, type PipelineFase, type InteresseNiveau, type VolgendeActieType,
@@ -31,10 +33,12 @@ interface Props {
 }
 
 export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat: oorspronkelijkeKandidaat }: Props) {
-  const { updatePipelineKandidaat, getRelatieById, getObjectById, contactpersonen, contactMoments, pipelineKandidaten, addContactMoment } = useDataStore();
+  const { updatePipelineKandidaat, getRelatieById, getObjectById, contactpersonen, contactMoments, pipelineKandidaten, refresh } = useDataStore();
   const kandidaat=pipelineKandidaten.find(k=>k.id===oorspronkelijkeKandidaat.id)??oorspronkelijkeKandidaat;
   const object=getObjectById(kandidaat.objectId);
   const [heractivatieReden,setHeractivatieReden]=useState('');
+  const heractivatieId=useRef<string|null>(null);
+  const heractivatieBezig=useRef(false);
   const [form, setForm] = useState<PipelineKandidaat>(kandidaat);
   const [saving, setSaving] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -44,7 +48,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
   );
 
   useEffect(() => { if (open) setForm(kandidaat); }, [open, kandidaat]);
-  useEffect(()=>{setHeractivatieReden('');},[open,kandidaat.id]);
+  useEffect(()=>{setHeractivatieReden('');heractivatieId.current=null;},[open,kandidaat.id]);
 
   const laatsteContact = getLaatsteContactDatum(kandidaat.relatieId, contactMoments);
   const { items: objectBiedingen } = useBiedingen({ objectId: kandidaat.objectId });
@@ -62,24 +66,20 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
     setForm(f => ({ ...f, [k]: v }));
 
   const heractiveer=async()=>{
-    if(saving||kandidaat.pipelineFase!=='afgevallen'||!heractivatieReden.trim()||object?.status!=='beschikbaar'||object.isArchived)return;
+    if(saving||heractivatieBezig.current||kandidaat.pipelineFase!=='afgevallen'||!heractivatieReden.trim()||object?.status!=='beschikbaar'||object.isArchived)return;
+    heractivatieBezig.current=true;
     setSaving(true);
     try{
-      await updatePipelineKandidaat(kandidaat.id,{pipelineFase:'match_gevonden',interesseNiveau:'lauw'});
-      try{
-        const moment=await addContactMoment({
-          type:'status_gewijzigd',direction:'intern',momentDate:format(new Date(),'yyyy-MM-dd'),
-          title:'Kandidaat opnieuw geactiveerd',description:heractivatieReden.trim(),
-          relatieId:kandidaat.relatieId,objectId:kandidaat.objectId,followUpRequired:false,
-        });
-        if(!moment)throw Error('Tijdlijnregistratie mislukt');
-        toast.success('Kandidaat opnieuw geactiveerd. Er is niets verstuurd.');
-      }catch{
-        toast.warning('Kandidaat geactiveerd; leg de reden zo nodig handmatig vast.');
-      }
+      heractivatieId.current??=crypto.randomUUID();
+      await heractiveerKandidaatAtomair({
+        objectId:kandidaat.objectId,relatieId:kandidaat.relatieId,
+        reden:heractivatieReden,requestId:heractivatieId.current,datum:datumVandaagNL(),
+      });
+      await refresh();
+      toast.success('Kandidaat opnieuw geactiveerd. Er is niets verstuurd.');
       onOpenChange(false);
     }catch(err:any){toast.error(err.message??'Heractivatie mislukt');}
-    finally{setSaving(false);}
+    finally{heractivatieBezig.current=false;setSaving(false);}
   };
 
   const handleSave = async () => {
