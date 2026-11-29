@@ -71,4 +71,6 @@ pg -f docs/portal/crm-broncontract.concept.sql
 pg -f docs/portal/tests/assert-crm-source.sql
 pg -f docs/portal/publicatiemandaat.concept.sql
 pg -f docs/portal/tests/assert-seller-permission.sql
+pg -f docs/portal/tests/agreement-policy.sql
+pg -f docs/portal/tests/assert-agreement-policy.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
