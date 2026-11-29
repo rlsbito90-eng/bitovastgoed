@@ -66,4 +66,7 @@ pg -f docs/portal/tests/internal-publication-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/internalPublication.integration.test.ts
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/brochureJobWorker.integration.test.tsx
 pg -f docs/portal/tests/assert-media-preselection.sql
+pg -f docs/portal/tests/crm-source-fixture.sql
+pg -f docs/portal/crm-broncontract.concept.sql
+pg -f docs/portal/tests/assert-crm-source.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
