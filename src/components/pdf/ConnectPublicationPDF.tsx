@@ -7,12 +7,15 @@ const styles=StyleSheet.create({
  cover:{backgroundColor:navy,color:'#ffffff',padding:40,justifyContent:'space-between',fontFamily:'Helvetica'},
  brand:{fontSize:11,fontWeight:700,letterSpacing:2,color:gold},title:{fontSize:32,fontWeight:700,lineHeight:1.15,marginVertical:14},
  coverMeta:{fontSize:13,color:'#e8dfd4',lineHeight:1.5},
- hero:{width:'100%',height:285,objectFit:'cover',marginTop:24},
+ hero:{width:'100%',height:270,objectFit:'cover',marginTop:22},
+ coverCaption:{fontSize:8,color:'#e8dfd4',marginTop:5},coverRule:{width:48,height:2,backgroundColor:gold,marginTop:22},
+ coverFacts:{flexDirection:'row',flexWrap:'wrap',gap:18,marginTop:24},coverFact:{width:'44%',borderTopWidth:.5,borderTopColor:gold,paddingTop:7},coverFactLabel:{fontSize:8,color:gold},coverFactValue:{fontSize:13,fontWeight:700,color:'#ffffff',marginTop:3},
  header:{borderBottomWidth:1,borderBottomColor:gold,paddingBottom:10,marginBottom:16},
  section:{marginTop:18,marginBottom:5,fontSize:15,fontWeight:700},body:{fontSize:10,lineHeight:1.6,marginBottom:6},
  row:{flexDirection:'row',paddingVertical:7,borderBottomWidth:.5,borderBottomColor:border},
  label:{width:'40%',color:muted},value:{width:'60%',fontWeight:700},
- footer:{position:'absolute',bottom:26,left:40,right:40,borderTopWidth:.5,borderTopColor:border,paddingTop:8,fontSize:8,color:muted,flexDirection:'row',justifyContent:'space-between'},
+ footerRule:{position:'absolute',top:785,left:40,right:40,borderTopWidth:.5,borderTopColor:border},
+ footerText:{position:'absolute',top:793,left:40,right:40,fontSize:8,color:muted},
  note:{fontSize:8,color:muted,marginTop:12},media:{width:'100%',height:250,objectFit:'contain',marginTop:10},
  plan:{width:'100%',height:600,objectFit:'contain',marginTop:12},caption:{fontSize:9,color:muted,marginTop:5},
 });
@@ -39,12 +42,13 @@ export default function ConnectPublicationPDF({model,images=[]}:{model:DocumentM
  const includedPhotos=model.variant==='im'?orderedPhotos:orderedPhotos.slice(0,3);
  const embedded=new Set([...includedPhotos,...plans].map(x=>x.m.id));
  const unembedded=model.media.filter(m=>!embedded.has(m.id));
- const footer=<View fixed style={styles.footer}><Text>{classification} | Versie {model.revision}{model.watermerk?' | '+model.watermerk:''}</Text><Text render={({pageNumber,totalPages})=>pageNumber+' / '+totalPages}/></View>;
+ const footerLine=classification+' | Versie '+model.revision+(model.watermerk?' | '+model.watermerk:'');
  return <Document title={name+' - '+model.titel} author="Bito Vastgoed" subject={classification}>
   <Page size="A4" style={styles.cover}>
    <View><Text style={styles.brand}>{brand}</Text><Text style={{color:gold,fontSize:10,marginTop:12}}>{name.toUpperCase()}</Text>
-    {includedPhotos[0]&&<Image style={styles.hero} src={includedPhotos[0].src}/>}
-    <Text style={styles.title}>{model.titel}</Text><Text style={styles.coverMeta}>{model.vastgoedtype} | {model.regio}</Text>
+    <View style={styles.coverRule}/><Text style={styles.title}>{model.titel}</Text><Text style={styles.coverMeta}>{model.vastgoedtype} | {model.regio}</Text>
+    {includedPhotos[0]&&<><Image style={styles.hero} src={includedPhotos[0].src}/><Text style={styles.coverCaption}>{includedPhotos[0].m.titel}</Text></>}
+    <View style={styles.coverFacts}>{model.kerncijfers.filter(r=>r.label==='Vraagprijs'||r.label==='Oppervlakte').map(r=><View key={r.label} style={styles.coverFact}><Text style={styles.coverFactLabel}>{r.label}</Text><Text style={styles.coverFactValue}>{r.waarde}</Text></View>)}</View>
    </View>
    <View><Text style={styles.brand}>{classification}</Text><Text style={styles.coverMeta}>Versie {model.revision} | {model.datum.split('-').reverse().join('-')}</Text>{model.watermerk&&<Text style={styles.coverMeta}>{model.watermerk}</Text>}</View>
   </Page>
@@ -58,8 +62,8 @@ export default function ConnectPublicationPDF({model,images=[]}:{model:DocumentM
    {unembedded.length>0&&<><Text style={styles.section} minPresenceAhead={30}>Overige vrijgegeven bestanden</Text>{unembedded.map(m=><Text style={styles.body} key={m.id}>{m.titel} - afzonderlijk bestand, niet opgenomen in deze PDF</Text>)}</>}
    <Text style={styles.section} minPresenceAhead={30}>Contact en toelichting</Text><Text style={styles.body}>Bito Vastgoed | info@bitovastgoed.nl</Text>
    <Text style={styles.note}>Dit document geeft de geselecteerde informatie weer op de vermelde versie. Controleer de gegevens en documentatie bij je eigen beoordeling. Aan deze presentatie kunnen geen rechten worden ontleend.</Text>
-   {footer}
+   <View fixed style={styles.footerRule}/><Text fixed style={styles.footerText} render={({pageNumber,totalPages})=>footerLine+' | '+pageNumber+' / '+totalPages}/>
   </Page>
-  {plans.map(({m,src})=><Page key={m.id} size="A4" style={styles.page}><Text style={styles.brand}>{brand} | PLATTEGROND</Text><Text style={styles.section}>{m.titel}</Text><Image src={src} style={styles.plan}/>{footer}</Page>)}
+  {plans.map(({m,src})=><Page key={m.id} size="A4" style={styles.page}><Text style={styles.brand}>{brand} | PLATTEGROND</Text><Text style={styles.section}>{m.titel}</Text><Image src={src} style={styles.plan}/><View fixed style={styles.footerRule}/><Text fixed style={styles.footerText} render={({pageNumber,totalPages})=>footerLine+' | '+pageNumber+' / '+totalPages}/></Page>)}
  </Document>;
 }

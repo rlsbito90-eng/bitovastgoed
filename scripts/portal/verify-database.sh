@@ -53,4 +53,5 @@ pg -f docs/portal/tests/brochure-generation-http-fixture.sql
 # Real PDF generation needs the existing root PDF engine and TSX transformer.
 npm ci --ignore-scripts --no-audit --no-fund
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/brochureGeneration.integration.test.tsx
+bash scripts/portal/verify-brochure-content.sh
 echo 'PORTAL_DATABASE_VERIFY_PASS'

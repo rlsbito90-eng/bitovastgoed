@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Ensure PDF text extraction is available
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
       - name: Verify disposable PostgreSQL database
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
