@@ -38,3 +38,31 @@ export function maakTemplateClient(token:()=>Promise<string|null>,send:typeof fe
   return result;
  }};
 }
+
+const snapshotId=z.string().uuid();
+const hash=z.string().regex(/^[0-9a-f]{64}$/);
+const datetime=z.string().datetime({offset:true});
+export const documentAdminCommandSchema=z.discriminatedUnion('actie',[
+ z.object({actie:z.literal('historie'),key}).strict(),
+ z.object({actie:z.literal('vrijgeven'),key,expectedRevision:expectedRevision.min(1),snapshotId,expectedReleaseId:snapshotId.nullable(),bevestigd:z.literal(true)}).strict()
+]);
+export const documentHistorySchema=z.object({key,items:z.array(z.object({
+ snapshotId,conceptRevisie:z.number().int().positive(),titel:z.string().min(1).max(200),tekst:z.string().min(1).max(12000),hash,goedgekeurdOp:datetime,reviewer:z.string().min(1).max(200),reviewReference:z.string().min(1).max(500),
+ releaseId:snapshotId.nullable(),versie:z.number().int().positive().nullable(),vrijgegevenOp:datetime.nullable()
+}).strict().refine(x=>(x.releaseId===null)===(x.versie===null)&&(x.versie===null)===(x.vrijgegevenOp===null))).max(100)}).strict();
+export const documentReleaseSchema=z.object({key,id:snapshotId,versie:z.number().int().positive(),snapshotId,hash,vrijgegevenOp:datetime}).strict();
+export type DocumentAdminCommand=z.infer<typeof documentAdminCommandSchema>;
+export type DocumentHistory=z.infer<typeof documentHistorySchema>;
+export type DocumentRelease=z.infer<typeof documentReleaseSchema>;
+export function maakDocumentAdminClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
+ async function request(cmd:DocumentAdminCommand){
+  const c=documentAdminCommandSchema.parse(cmd);const t=await token();if(!t)throw Error('Geen interne sessie');
+  const r=await send('/api/internal/connect/documenten',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'omit',cache:'no-store',redirect:'error'});
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Documentopdracht niet bevestigd. Vernieuw de historie.');
+  return r.json();
+ }
+ return {
+  async history(k:string){const result=documentHistorySchema.parse(await request({actie:'historie',key:k}));if(result.key!==k)throw Error('Onjuiste historie');return result;},
+  async release(cmd:Extract<DocumentAdminCommand,{actie:'vrijgeven'}>){const result=documentReleaseSchema.parse(await request(cmd));if(result.key!==cmd.key||result.snapshotId!==cmd.snapshotId)throw Error('Onjuiste vrijgave');return result;}
+ };
+}
