@@ -1,51 +1,34 @@
 # CRM — commerciële prioriteit en ondernemingen per persoon
 
-Status: ontwikkelbranch, gedeeltelijke implementatie; niet gereed voor productie. De bestaande CRM-database is alleen read-only onderzocht. De tabellen objecten, object_pipeline, deals, relaties en relatie_contactpersonen bestaan; de hieronder bedoelde velden ontbreken nog. Bestaande interne RLS blijft leidend. Geen wijziging van rollen, toegangsrechten of bestaande records buiten de uiteindelijke gecontroleerde schema-uitbreiding.
+Status: ontwikkelbranch, nog niet vrijgegeven voor productie. De productie-Supabase is alleen read-only onderzocht. Er is geen afzonderlijke actieve testbranch beschikbaar; geen betaalde branch aangemaakt.
 
 ## Prioriteit
-- Object: hoog/normaal/laag, default normaal. Objectdeal gebruikt dezelfde bron; een kandidaatoverride kan expliciet hoog/normaal/laag zijn. Null betekent erven. Een expliciet normaal blijft normaal als object wijzigt.
-- Status, fase, matchscore, interesse, fee en taakprioriteit worden niet veranderd. Geen automatische push of taak door een prioriteitswijziging.
-- Deze branch bevat domeinlogica, store-mapping, objectdetail, objectlijst met filter/sortering, kandidaatformulier en kandidaatlijst met filter/sortering. Normale prioriteit wordt in objectlijst niet extra geaccentueerd.
-- Nog te integreren: pipelinekanbans, dashboard/werkvoorraad (harde deadlines blijven voorgaan), transactiedetails en eventuele afzonderlijke dealoverride. Prioriteitfilter moet worden opgenomen in bestaande terugkeernavigatie.
+- Object: hoog/normaal/laag, default normaal. Kandidaat: optionele expliciete afwijking; null erft de objectprioriteit. Normaal is een geldige expliciete afwijking.
+- Concrete deals lezen en wijzigen dezelfde kandidaatprioriteit. Geen derde concurrerende bron. Legacy deals tonen de bestaande object-/kandidaatcontext.
+- Objecten, Deals, beide Kanban-borden, objectkandidaten en dashboard zijn geïntegreerd. Opgeslagen object- en dealfilters blijven behouden bij terugkeer. Harde deadlines, biedingsstatus en werkelijke transactiefase behouden voorrang in de operationele dashboardweergave.
+- Geen wijzigingen aan matchscore, interesse, fase, fees, taakprioriteit of herinneringen door een prioriteitswijziging.
 
-## Ondernemingen
-- Hergebruik bestaande relaties als onderneminggebonden CRM-records, inclusief KvK, website, profielen en gekoppelde transacties. Geen vervanging van bestaande IDs of foreign keys. Handelsnamen van dezelfde rechtspersoon worden onderscheiden van afzonderlijke ondernemingen; aparte handelsnaamfunctie volgt.
-- Voeg stabiele persoonidentiteit toe aan bestaande relatie_contactpersonen. Elke bestaande contactrij krijgt eerst een eigen identiteit (geen automatische samenvoeging). Bedrijfsspecifieke functie, telefoon, e-mail en notities blijven lokaal. Bij expliciete koppeling kan dezelfde persoon verschillende bedrijven vertegenwoordigen. Eén bedrijf mag meerdere personen hebben.
-- De branch bevat een koppelselectie in het bestaande contactformulier en links naar andere ondernemingen in het contactpersonenpanel. Bestaande contactrecords met reeds meerdere koppelingen worden niet automatisch gesplitst. Een loskoppel-/herstelworkflow en afzonderlijke centrale persoonsweergave volgen.
-- Matching: het helpercontract groepeert uitsluitend op expliciete persoonidentiteit; onderliggende relaties, zoekprofielen en kandidaatregistraties blijven intact. Nog niet geïntegreerd in de daadwerkelijke matchingweergave. Een bedrijf met meerdere contactpersonen vereist een expliciete contactkeuze; nooit automatisch op naam of primaire status samenvoegen.
-- Geen automatische deduplicatie of herverdeling van bestaande biedingen, relaties of CRM-historie.
+## Personen en ondernemingen
+- Bestaande relaties zijn de ondernemingsrecords met KvK, website, profielen en transacties. Alle bestaande relatie- en contact-ID's blijven behouden.
+- Een expliciete gedeelde persoonidentiteit op contactrijen verbindt ondernemingen. Een onderneming kan meerdere contactpersonen hebben. Functie, e-mail, telefoon, taal, notities en zoekprofielen blijven per onderneming gescheiden.
+- Vanuit Relaties > Personen of het contactpersonenpaneel is een centraal, leesbaar persoonsprofiel beschikbaar. Het toont de gekoppelde ondernemingen, naamvarianten, bedrijfsgebonden contactgegevens en aantallen actieve zoekprofielen en kandidaattrajecten. Bewerken gebeurt in het betreffende relatiedossier. Het register toont uitsluitend geregistreerde contactpersonen, geen automatisch uit legacy-tekst afgeleide personen.
+- Een bestaande onderneming koppelen, een bestaande persoon bij een andere onderneming selecteren en een koppeling losmaken kan vanuit het contactpersonenpaneel. Losmaken verandert alleen de groepsidentiteit, niet de contact-ID of historie.
+- De koperselectie groepeert voorstellen op expliciete identiteit wanneer er slechts één contactpersoon per onderneming is. Meerdere contactpersonen maken deze automatische toewijzing ambigu; zulke ondernemingen blijven afzonderlijk zichtbaar. Meerdere voorstellen voor dezelfde persoon kunnen bewust als afzonderlijke kandidaten worden geregistreerd na een waarschuwing.
+- Handelsnamen zijn aanvullende zoekbare namen van dezelfde onderneming en creëren geen aparte kandidaat, relatie of investeringsprofiel. Afzonderlijke rechtspersonen houden hun eigen relatie. Geen automatische samenvoeging op naam, KvK, e-mail of telefoon.
 
-## Schemaontwerp (niet uitgevoerd, alleen review)
-Onderstaande SQL is een voorstel op basis van de read-only schemacontrole; geen release-migratiebestand. Eerst lokaal/staging valideren, bestaande constraints, triggers, grants, gegenereerde typen, RLS en migratievolgorde controleren en daarna de formele migratie genereren.
-
-```sql
-begin;
-alter table public.objecten
-  add column commerciele_prioriteit text not null default 'normaal'
-  check (commerciele_prioriteit in ('hoog','normaal','laag'));
-alter table public.object_pipeline
-  add column commerciele_prioriteit text
-  check (commerciele_prioriteit in ('hoog','normaal','laag'));
--- Stable identity per contact association; no guessing or merging during backfill.
-alter table public.relatie_contactpersonen add column persoon_id uuid;
-update public.relatie_contactpersonen set persoon_id = id where persoon_id is null;
-alter table public.relatie_contactpersonen
-  alter column persoon_id set default gen_random_uuid(),
-  alter column persoon_id set not null;
-alter table public.relatie_contactpersonen
-  add constraint relatie_contactpersonen_relatie_persoon_unique unique (relatie_id,persoon_id);
-create index relatie_contactpersonen_persoon_idx on public.relatie_contactpersonen(persoon_id);
-commit;
-```
-
-No production SQL until staging build, regression and RLS tests succeed. This draft does not install or expose new tables.
+## Migratie en veiligheid
+- SQL-releasekandidaat: `scripts/crm/commerciele-prioriteit-ondernemingen-schema.sql`. Vier additieve kolommen, een unieke koppeling per persoon/relatie en een index; geen nieuwe tabellen, endpoints, grants of policies.
+- Productiemetadata bevestigt interne RLS op alle vier tabellen en een BEFORE UPDATE-trigger op contactpersonen. Daarom wordt de persoonsidentiteit toegevoegd met een volatile UUID-default, zodat iedere bestaande contactrij onafhankelijk blijft en de bestaande update-trigger niet door een expliciete backfill wordt geactiveerd.
+- Een geïsoleerde PostgreSQL-fixture controleert defaults, behoud van contactwijzigingsdatum, koppelen/losmaken, dubbele koppelingen, ongeldige waarden en behoud van RLS. Dit is geen volledige productiekopie.
+- De afzonderlijke GitHub-controle genereert daarnaast met Supabase CLI een formele migratiekandidaat. Pas na verificatie en controle van de werkelijke migratiehistorie wordt dit bestand als formele migratie opgenomen.
+- Geen productie-uitrol voordat de volledige regressietests, build, database- en browseracceptatie, RLS-controle en tellingen van bestaande records zijn beoordeeld. Geen echte persoonsgegevens in testfixtures.
 
 ## Acceptatie
-1. Existing records still read normally and retain all IDs, profiles, offers, tasks, phases and contact history.
-2. Change object priority, reload, verify persistence; default normal for new and old objects.
-3. Candidate follows object until override; explicit normal, high and low; revert to object; verify filters and sort, including archived/withdrawn.
-4. Existing task reminders and rejection/reactivation flows unchanged.
-5. Create second company/contact and explicitly link existing person; both companies accessible; independent company data retained; duplicate association rejected.
-6. No name-based merging, no PII in public website payload, no change to internal-only RLS.
-7. Verify group-based matching without losing distinct profiles and separate transaction context.
-8. Typecheck, unit and browser tests, staging migration, RLS and data-count reconciliation before production.
+1. Bestaande objecten, relaties, contactpersonen, profielen, taken, biedingen en transacties behouden alle ID's en oorspronkelijke gegevens.
+2. Objectprioriteit wijzigen, herladen, filteren en sorteren; kandidaat erft de prioriteit tenzij expliciet ingesteld.
+3. Een verlopen bod of harde deadline blijft urgent, ongeacht commerciële prioriteit.
+4. Twee ondernemingen koppelen aan dezelfde persoon, apart profiel behouden, vanuit persoonsregister navigeren en losmaken zonder dataverlies.
+5. Handelsnamen toevoegen, zoeken, verwijderen; geen nieuw relatie- of kandidaat-ID.
+6. Dubbele persoonsselectie signaleren zonder afzonderlijke bedrijven te blokkeren; afgewezen partijen en eerdere beslissingen blijven gerespecteerd.
+7. Geen wijziging van publieke toegangsrechten of bestaande interne RLS.
+8. Werkelijke database- en browseracceptatie, volledige test-suite, typecheck en productiebuild vóór release.
