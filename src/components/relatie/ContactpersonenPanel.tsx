@@ -43,6 +43,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
   const contacts = store.getContactpersonenVoorRelatie(relatieId);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RelatieContactpersoon | null>(null);
+  const [koppelen,setKoppelen]=useState<RelatieContactpersoon|null>(null);
 
   const openNieuw = () => { setEditing(null); setFormOpen(true); };
   const openEdit = (c: RelatieContactpersoon) => { setEditing(c); setFormOpen(true); };
@@ -123,6 +124,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                 })}
                 <button type="button" onClick={()=>void ontkoppelPersoon(c)} className="block mt-1 text-muted-foreground hover:underline">Persoonskoppeling losmaken</button>
               </div>}
+            {c.persoonId&&<button type="button" onClick={()=>setKoppelen(c)} className="mt-2 text-xs text-primary hover:underline">Onderneming koppelen</button>}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mt-2 text-xs text-muted-foreground">
               <div><span className="font-medium">E-mail: </span>{c.email
                 ? <a href={`mailto:${c.email}`} className="hover:text-foreground break-all">{c.email}</a>:'—'}</div>
@@ -167,6 +169,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
         <Plus className="h-4 w-4 mr-1" /> Contactpersoon toevoegen
       </Button>
 
+      {koppelen&&<OndernemingKoppelForm key={koppelen.id} contact={koppelen} onClose={()=>setKoppelen(null)}/>}
       {formOpen && (
         <ContactpersoonInlineForm
           relatieId={relatieId}
@@ -179,6 +182,41 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
   );
 }
 
+function OndernemingKoppelForm({contact,onClose}:{contact:RelatieContactpersoon;onClose:()=>void}){
+  const store=useDataStore();
+  const [zoek,setZoek]=useState('');
+  const [doel,setDoel]=useState('');
+  const [functie,setFunctie]=useState('');
+  const [bezig,setBezig]=useState(false);
+  const reeds=new Set(store.contactpersonen.filter(c=>c.persoonId===contact.persoonId).map(c=>c.relatieId));
+  const opties=store.relaties.filter(r=>r.bedrijfsnaam?.trim()&&!reeds.has(r.id)&&r.bedrijfsnaam.toLowerCase().includes(zoek.trim().toLowerCase())).sort((a,b)=>a.bedrijfsnaam.localeCompare(b.bedrijfsnaam,'nl'));
+  const geselecteerd=opties.find(r=>r.id===doel);
+  const koppel=async()=>{
+    if(bezig||!contact.persoonId||!geselecteerd)return;
+    setBezig(true);
+    try{
+      await store.addContactpersoon({...leegContact(doel),persoonId:contact.persoonId,naam:contact.naam,functie:functie.trim()||undefined,isPrimair:!store.getContactpersonenVoorRelatie(doel).some(c=>c.isPrimair)});
+      await store.refresh();
+      toast.success('Onderneming gekoppeld');
+      onClose();
+    }catch{toast.error('Koppelen mislukt. Controleer of de persoon al aan deze onderneming is gekoppeld.');}
+    finally{setBezig(false);}
+  };
+  return <div className="rounded-md border border-border p-3 space-y-3">
+    <h4 className="text-sm font-semibold">Onderneming koppelen aan {contact.naam}</h4>
+    <p className="text-xs text-muted-foreground">Kies een bestaande bedrijfsrelatie. Alleen de persoonsidentiteit en naam worden overgenomen; bedrijfsspecifieke contactgegevens en investeringsprofielen blijven gescheiden.</p>
+    <Input aria-label="Zoek onderneming" value={zoek} onChange={e=>{setZoek(e.target.value);setDoel('');}} placeholder="Zoek onderneming…"/>
+    <select aria-label="Te koppelen onderneming" className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm" value={doel} onChange={e=>setDoel(e.target.value)}>
+      <option value="">Kies onderneming</option>
+      {opties.map(r=><option key={r.id} value={r.id}>{r.bedrijfsnaam}{r.kvkNummer?' · '+r.kvkNummer:''}</option>)}
+    </select>
+    <Input aria-label="Functie bij onderneming" value={functie} onChange={e=>setFunctie(e.target.value)} placeholder="Functie (optioneel)"/>
+    <div className="flex justify-end gap-2">
+      <Button type="button" variant="outline" onClick={onClose}>Annuleren</Button>
+      <Button type="button" disabled={!geselecteerd||bezig} onClick={()=>void koppel()}>{bezig?'Bezig…':'Koppelen'}</Button>
+    </div>
+  </div>;
+}
 
 function ContactpersoonInlineForm({
   relatieId,
