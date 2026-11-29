@@ -1,3 +1,4 @@
+import type {Relatie,RelatieContactpersoon} from '@/data/mock-data';
 /** Company-specific CRM relation IDs remain stable. Person identity is an explicit link, never inferred from a name. */
 export interface OndernemingContactKoppeling {
   persoonId: string;
@@ -77,4 +78,28 @@ export function vindDubbelePersoonSelecties(
     groepen.set(persoon,set);
   }
   return [...groepen.values()].filter(ids=>ids.size>1&&nieuw.some(id=>ids.has(id))).map(ids=>[...ids]);
+}
+
+export interface PersoonsregisterItem {
+  sleutel:string;
+  namen:string[];
+  verbindingen:{relatie:Relatie;contact:RelatieContactpersoon}[];
+}
+/** A pre-migration contact remains separate, even if its name matches another.
+ * Archived/deleted companies absent from the store are not shown.
+ */
+export function maakPersoonsregister(contacten:readonly RelatieContactpersoon[],relaties:readonly Relatie[]):PersoonsregisterItem[]{
+  const bedrijven=new Map(relaties.map(r=>[r.id,r]));
+  const groepen=new Map<string,PersoonsregisterItem>();
+  for(const contact of contacten){
+    const relatie=bedrijven.get(contact.relatieId);
+    if(!relatie)continue;
+    const sleutel=contact.persoonId?'persoon:'+contact.persoonId:'contact:'+contact.id;
+    const groep=groepen.get(sleutel)??{sleutel,namen:[],verbindingen:[]};
+    const naam=contact.naam?.trim();
+    if(naam&&!groep.namen.includes(naam))groep.namen.push(naam);
+    groep.verbindingen.push({relatie,contact});
+    groepen.set(sleutel,groep);
+  }
+  return [...groepen.values()].map(g=>({...g,namen:[...g.namen].sort((a,b)=>a.localeCompare(b,'nl')),verbindingen:[...g.verbindingen].sort((a,b)=>a.relatie.bedrijfsnaam.localeCompare(b.relatie.bedrijfsnaam,'nl'))})).sort((a,b)=>(a.namen[0]??'').localeCompare(b.namen[0]??'','nl')||a.sleutel.localeCompare(b.sleutel));
 }
