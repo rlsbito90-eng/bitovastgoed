@@ -55,4 +55,31 @@ alter function bito_portal_private.runtime_activate_platform_document(uuid,uuid,
 revoke create on schema bito_portal_private from portal_ci_template_executor;
 revoke all on function bito_portal_private.runtime_activate_platform_document(uuid,uuid,uuid,text) from public,anon,authenticated,service_role,portal_ci_terms_worker,portal_ci_offer_reader;
 grant execute on function bito_portal_private.runtime_activate_platform_document(uuid,uuid,uuid,text) to portal_ci_template_writer;
+-- After first explicit activation no publication may use the legacy fallback.
+grant select on bito_portal_private.platform_document_activations to portal_ci_versioned_gate_executor;
+create policy activation_gate_read on bito_portal_private.platform_document_activations for select to portal_ci_versioned_gate_executor using(true);
+create or replace function bito_portal_private.has_versioned_terms(p_publication uuid)
+returns boolean language sql stable security definer set search_path='' as $global_cutover$
+ select exists(select 1 from bito_portal_private.platform_document_activations)
+ or exists(select 1 from bito_portal_private.terms_release_pins where publication_id=p_publication)
+$global_cutover$;
+create function bito_portal_private.runtime_platform_activation_status(p_actor uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $status$
+declare d bito_portal_private.agreement_document_releases%rowtype; s bito_portal_private.agreement_template_versions%rowtype;
+ v bito_portal_private.terms_versions%rowtype; active_release uuid; usable boolean;
+begin
+ if not exists(select 1 from public.user_roles where user_id=p_actor and role='admin') then raise exception 'internal_actor_required' using errcode='42501';end if;
+ select * into d from bito_portal_private.agreement_document_releases where template_key='platform_nda_nl' order by official_version desc limit 1;
+ if d.id is not null then select * into strict s from bito_portal_private.agreement_template_versions where id=d.snapshot_id;end if;
+ select * into v from bito_portal_private.terms_versions where kind='platform_nda' order by version_no desc limit 1;
+ select release_id into active_release from bito_portal_private.platform_document_activations where terms_id=v.id;
+ usable:=v.id is not null and active_release is not null and v.valid_from<=now() and (v.valid_until is null or v.valid_until>now()) and not exists(select 1 from bito_portal_private.terms_version_withdrawals where version_id=v.id);
+ return jsonb_build_object('latest',case when d.id is null then null else jsonb_build_object('releaseId',d.id,'versie',d.official_version,'hash',s.body_hash) end,
+ 'current',case when v.id is null then null else jsonb_build_object('voorwaardenId',v.id,'versie',v.version_no,'releaseId',active_release,'usable',usable) end);
+end $status$;
+grant create on schema bito_portal_private to portal_ci_template_executor;
+alter function bito_portal_private.runtime_platform_activation_status(uuid) owner to portal_ci_template_executor;
+revoke create on schema bito_portal_private from portal_ci_template_executor;
+revoke all on function bito_portal_private.runtime_platform_activation_status(uuid) from public,anon,authenticated,service_role,portal_ci_terms_worker,portal_ci_offer_reader;
+grant execute on function bito_portal_private.runtime_platform_activation_status(uuid) to portal_ci_template_writer;
 commit;
