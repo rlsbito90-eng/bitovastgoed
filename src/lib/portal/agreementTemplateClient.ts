@@ -68,3 +68,16 @@ export function maakDocumentAdminClient(token:()=>Promise<string|null>,send:type
   async release(cmd:Extract<DocumentAdminCommand,{actie:'vrijgeven'}>){const result=documentReleaseSchema.parse(await request(cmd));if(result.key!==cmd.key||result.snapshotId!==cmd.snapshotId)throw Error('Onjuiste vrijgave');return result;}
  };
 }
+
+export const platformActivationCommand=z.discriminatedUnion('actie',[
+ z.object({actie:z.literal('lezen')}).strict(),
+ z.object({actie:z.literal('activeren'),releaseId:snapshotId,expectedTermsId:snapshotId.nullable(),hash,bevestigd:z.literal(true)}).strict()
+]);
+export const platformActivationStatus=z.object({latest:z.object({releaseId:snapshotId,versie:z.number().int().positive(),hash}).strict().nullable(),current:z.object({voorwaardenId:snapshotId,versie:z.number().int().positive(),releaseId:snapshotId.nullable(),usable:z.boolean()}).strict().nullable()}).strict();
+export const platformActivationResult=z.object({releaseId:snapshotId,voorwaardenId:snapshotId,versie:z.number().int().positive(),hash}).strict();
+export type PlatformActivationCommand=z.infer<typeof platformActivationCommand>;
+export type PlatformActivationStatus=z.infer<typeof platformActivationStatus>;
+export function maakPlatformActivationClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
+ async function post(cmd:PlatformActivationCommand){const c=platformActivationCommand.parse(cmd);const t=await token();if(!t)throw Error('Geen interne sessie');const r=await send('/api/internal/connect/platform-activering',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'omit',cache:'no-store',redirect:'error'});if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Activering niet bevestigd. Vernieuw de status.');return r.json();}
+ return {async status(){return platformActivationStatus.parse(await post({actie:'lezen'}));},async activate(c:Extract<PlatformActivationCommand,{actie:'activeren'}>){const r=platformActivationResult.parse(await post(c));if(r.releaseId!==c.releaseId||r.hash!==c.hash)throw Error('Onjuiste activering');return r;}};
+}
