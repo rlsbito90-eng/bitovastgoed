@@ -47,6 +47,7 @@ end $$;
 create trigger trg_sync_pipeline_next_action_task after insert or update of volgende_actie,volgende_actie_omschrijving,volgende_actie_datum,pipeline_fase,soft_deleted_at,relatie_id,object_id
 on public.object_pipeline for each row execute function public.sync_pipeline_next_action_task();
 \ir ../../supabase/migrations/20261129123000_contactmoment_afwijzing_v2.sql
+\ir ../../supabase/migrations/20261129143000_crm_heractivatie_reden_optioneel.sql
 
 insert into public.pipeline_stages(id,pipeline_id,slug,sort_order) values
 ('10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000010','in_verkoop',40),
@@ -141,6 +142,18 @@ begin
   update public.objecten set pipeline_stage_locked=false where id=oid;
   perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid2,'afwijzen',current_date,feedback,'Bevestigde afwijzing','Vraagprijs');
   if (select pipeline_stage_id from public.objecten where id=oid)<>'10000000-0000-0000-0000-000000000001'::uuid then raise exception 'No-candidate fallback failed'; end if;
+  -- An optional note may be omitted, and still records the actor, object, buyer and date.
+  req:=gen_random_uuid();
+  result:=public.crm_kandidaat_afwijzing_actie(req,oid,rid,'heractiveren',current_date,null,null,null);
+  if result<>'heractivatie'
+    or not exists(select 1 from public.object_pipeline where id=k1 and pipeline_fase='match_gevonden')
+    or not exists(select 1 from public.contact_moments where id=req and outcome='heractivatie'
+       and object_id=oid and relatie_id=rid and moment_date=current_date
+       and aangemaakt_door=auth.uid() and description is null)
+    then raise exception 'Reactivation without note failed'; end if;
+  -- Whitespace on a retry is the same absent note.
+  perform public.crm_kandidaat_afwijzing_actie(req,oid,rid,'heractiveren',current_date,null,'   ',null);
+  if (select count(*) from public.contact_moments where id=req)<>1 then raise exception 'Duplicate reactivation'; end if;
 end
 $$;
 -- Non-internal users cannot execute the workflow even with authenticated role.
