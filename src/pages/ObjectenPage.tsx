@@ -38,13 +38,13 @@ export default function ObjectenPage() {
   const [statusFilter, setStatusFilter] = useState<ObjectStatus | ''>(initialView.statusFilter);
   const [archiefView, setArchiefView] = useState<ObjectenArchiefView>(initialView.archiefView);
   const [formOpen, setFormOpen] = useState(false);
-  const [prioriteitFilter, setPrioriteitFilter] = useState<CommercielePrioriteit | ''>('');
+  const [prioriteitFilter, setPrioriteitFilter] = useState<CommercielePrioriteit | ''>(initialView.prioriteitFilter ?? '');
 
   useEffect(() => {
     saveObjectenViewState({
-      zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView,
+      zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, prioriteitFilter,
     });
-  }, [zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView]);
+  }, [zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, prioriteitFilter]);
 
   const aantalArchief = objecten.filter(o => o.isArchived).length;
   const aantalActief = objecten.length - aantalArchief;
