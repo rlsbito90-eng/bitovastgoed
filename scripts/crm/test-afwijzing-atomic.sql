@@ -11,7 +11,7 @@ create function public.is_intern_gebruiker(uuid) returns boolean language sql st
 $$;
 grant usage on schema auth to authenticated;
 create type public.contact_moment_type as enum ('email','whatsapp','telefoon','linkedin','afspraak','notitie','status_gewijzigd');
-create table public.objecten(id uuid primary key,titel text not null,status text not null,is_archived boolean default false,
+create table public.objecten(id uuid primary key,objectnaam text not null,status text not null,is_archived boolean default false,
   soft_deleted_at timestamptz,pipeline_stage_id uuid,pipeline_stage_locked boolean default false,pipeline_updated_at timestamptz);
 create table public.relaties(id uuid primary key,soft_deleted_at timestamptz);
 create table public.pipeline_stages(id uuid primary key,pipeline_id uuid,slug text,sort_order int,is_active boolean default true,is_won boolean default false,is_lost boolean default false);
@@ -38,7 +38,7 @@ insert into public.pipeline_stages(id,pipeline_id,slug,sort_order) values
 ('10000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000010','bezichtigingen',70),
 ('10000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000010','onderhandeling',90),
 ('10000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000010','preferred_bidder',95);
-insert into public.objecten(id,titel,status,pipeline_stage_id) values
+insert into public.objecten(id,objectnaam,status,pipeline_stage_id) values
 ('20000000-0000-0000-0000-000000000001','Testpand','beschikbaar','10000000-0000-0000-0000-000000000003');
 insert into public.relaties values
 ('30000000-0000-0000-0000-000000000001',null),('30000000-0000-0000-0000-000000000002',null);
