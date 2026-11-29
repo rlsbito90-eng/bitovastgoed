@@ -28,4 +28,6 @@ pg -f docs/portal/accounttransacties.concept.sql
 pg -f docs/portal/tests/assert-accounttransacties.sql
 pg -f docs/portal/tests/runtime-boundaries.sql
 pg -f docs/portal/tests/assert-runtime-boundaries.sql
+pg -f docs/portal/tests/runtime-account-status.sql
+pg -f docs/portal/tests/assert-runtime-account-status.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
