@@ -106,6 +106,8 @@ pg -f docs/portal/tests/mandate-registration-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/mandateRegistration.integration.test.ts
 pg -f docs/portal/tests/terms-register.sql
 pg -f docs/portal/tests/assert-terms-register.sql
+pg -f docs/portal/tests/platform-nda-runtime.sql
+pg -f docs/portal/tests/assert-platform-nda-runtime.sql
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
