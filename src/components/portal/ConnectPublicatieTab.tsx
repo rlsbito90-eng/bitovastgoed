@@ -3,6 +3,8 @@ import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
 import {useDataStore} from '@/hooks/useDataStore';
+import ConnectCommercialFacts from './ConnectCommercialFacts';
+import {projectPresentatie} from '../../../portal/presentatie';
 import ConnectMediaSelectie from './ConnectMediaSelectie';
 import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
 import PublicatieBeheer from './PublicatieBeheer';
@@ -49,8 +51,9 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   {busy&&!workspace&&<p role="status" className="text-sm">Publicatiegegevens laden…</p>}
   {error&&<div role="alert" className="space-y-2"><p className="text-sm">Publicatiebeheer is niet beschikbaar of de opdracht kon niet worden bevestigd. Er wordt geen publicatiestatus aangenomen.</p><Button variant="outline" onClick={()=>setRefresh(n=>n+1)}>Opnieuw laden</Button></div>}
   {!busy&&!error&&workspace&&!workspace.concept&&<div className="space-y-2"><p className="text-sm">Voor dit object is nog geen publicatie aangemaakt.</p><Button onClick={()=>void command({actie:'aanmaken'})}>Publicatieconcept aanmaken</Button></div>}
-  {workspace?.concept&&!error&&<PublicatieBeheer concept={workspace.concept} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
+  {workspace?.concept&&!error&&<PublicatieBeheer concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
     onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
+  {workspace?.concept&&workspace.kenmerken!==undefined&&!error&&<ConnectCommercialFacts key={workspace.concept.id+':'+workspace.concept.revision} saved={workspace.kenmerken} inhoud={workspace.concept.inhoud} editable={!busy&&(workspace.concept.status==='concept'||workspace.concept.status==='gepauzeerd')} onSave={kenmerken=>command({actie:'opslaan_kenmerken',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision,kenmerken})}/>}
   {workspace?.concept&&workspace.mediaSelectie!==undefined&&!error&&<ConnectMediaSelectie key={workspace.concept.id+':'+workspace.concept.revision} options={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} saved={workspace.mediaSelectie} editable={!busy&&(workspace.concept.status==='concept'||workspace.concept.status==='gepauzeerd')} onSave={selectie=>command({actie:'opslaan_media',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision,selectie,beoordeeld:true})}/>}
  </div>;
 }

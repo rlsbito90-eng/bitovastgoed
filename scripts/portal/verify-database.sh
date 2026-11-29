@@ -54,4 +54,6 @@ pg -f docs/portal/tests/brochure-generation-http-fixture.sql
 npm ci --ignore-scripts --no-audit --no-fund
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/brochureGeneration.integration.test.tsx
 bash scripts/portal/verify-brochure-content.sh
+pg -f docs/portal/tests/publication-detail.sql
+pg -f docs/portal/tests/assert-publication-detail.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'

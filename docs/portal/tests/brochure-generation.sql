@@ -22,7 +22,7 @@ returns jsonb language sql stable security definer set search_path='' as $$
  from (
  select jsonb_build_object('id',p.id,'revision',v.revision,'titel',v.titel,'regio',v.regio,'vastgoedtype',v.vastgoedtype,'samenvatting',v.samenvatting,
  'vraagprijs',v.vraagprijs,'jaarhuur',v.jaarhuur,'oppervlakte',v.oppervlakte,'verhuursituatie',v.verhuursituatie,'strategie',v.strategie,
- 'presentatie',jsonb_build_object('media',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'type',m.media_type,'titel',m.titel,'mime',a.mime,'bytes',octet_length(a.data),'hoofdfoto',m.hoofdfoto) order by m.position)
+ 'presentatie',v.kenmerken||jsonb_build_object('media',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'type',m.media_type,'titel',m.titel,'mime',a.mime,'bytes',octet_length(a.data),'hoofdfoto',m.hoofdfoto) order by m.position)
  from bito_portal_private.media_releases m join bito_portal_private.prepared_media a on a.id=m.asset_id and a.active and a.digest=m.digest where m.publication_id=p.id and m.revision=v.revision),'[]'::jsonb))) payload,
  to_char(v.released_at at time zone 'Europe/Amsterdam','YYYY-MM-DD') datum,
  coalesce((select jsonb_agg(encode(m.digest,'hex') order by m.position) from bito_portal_private.media_releases m where m.publication_id=p.id and m.revision=v.revision),'[]'::jsonb) digests

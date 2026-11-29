@@ -42,7 +42,7 @@ create table bito_portal_private.media_releases(
  unique(publication_id,revision,position),unique(publication_id,revision,asset_id)
 );
 alter table bito_portal_private.publication_events drop constraint publication_events_actie_check;
-alter table bito_portal_private.publication_events add check(actie in ('aanmaken','opslaan','opslaan_media','publiceren','pauzeren','archiveren'));
+alter table bito_portal_private.publication_events add check(actie in ('aanmaken','opslaan','opslaan_media','opslaan_kenmerken','publiceren','pauzeren','archiveren'));
 do $$
 declare t text;
 begin

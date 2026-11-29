@@ -31,6 +31,7 @@ create table bito_portal_private.publication_versions(
  oppervlakte numeric(12,2) check(oppervlakte>=0),
  verhuursituatie text check(length(verhuursituatie)<=150),
  strategie text check(length(strategie)<=200),
+ kenmerken jsonb not null default '{}' check(jsonb_typeof(kenmerken)='object'),
  released_at timestamptz not null default now(),
  released_by uuid not null references auth.users(id),
  primary key(publication_id,revision)

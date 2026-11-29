@@ -1,15 +1,16 @@
 import {useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {maakDocumentModel,type DocumentVariant} from '../../../portal/documentModel';
+import type {Presentatie} from '../../../portal/presentatie';
 import type {PublicatieConcept} from '@/lib/portal/publicatieSnapshot';
 
 /** Internal draft export only; a released export must be authorized server-side. */
-export default function ConnectDocumentDownload({concept}:{concept:PublicatieConcept}){
+export default function ConnectDocumentDownload({concept,presentatie}:{concept:PublicatieConcept;presentatie?:Presentatie}){
  const [busy,setBusy]=useState(false);const [error,setError]=useState(false);const running=useRef(false);
  async function download(variant:DocumentVariant){
   if(running.current)return;running.current=true;setBusy(true);setError(false);
   try{
-   const model=maakDocumentModel({id:concept.id,revision:concept.revision,...concept.inhoud},{variant,mode:'concept',datum:new Date().toISOString().slice(0,10)});
+   const model=maakDocumentModel({id:concept.id,revision:concept.revision,...concept.inhoud,presentatie},{variant,mode:'concept',datum:new Date().toISOString().slice(0,10)});
    const [{pdf},{default:Template}]=await Promise.all([import('@react-pdf/renderer'),import('@/components/pdf/ConnectPublicationPDF')]);
    const blob=await pdf(<Template model={model}/>).toBlob();
    const url=URL.createObjectURL(blob);

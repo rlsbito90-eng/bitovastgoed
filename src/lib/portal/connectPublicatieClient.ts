@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { PublicatieConcept } from './publicatieSnapshot';
 import {mediaSelectieSchema,type MediaSelectieItem} from './mediaSelectie';
 
+import {commercialFactsSchema,type CommercialFacts} from './commercialFacts';
 const id=z.string().uuid();
 const status=z.enum(['concept','gepubliceerd','gepauzeerd','gearchiveerd']);
 const level=z.enum(['openbaar','besloten','geselecteerd','vertrouwelijk']);
@@ -13,12 +14,13 @@ const teaser=z.object({titel:z.string().max(160),regio:z.string().max(120),vastg
 const concept=z.object({id,objectId:id,revision:z.number().int().nonnegative(),status,niveau:level,inhoud:content,
  teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500),verkoperToestemmingVersie:id.nullable()}).strict();
 const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
-const workspace=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional()}).strict();
+const workspace=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),kenmerken:commercialFactsSchema.optional()}).strict();
 export type PublicatieWorkspace=z.infer<typeof workspace>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
  | {actie:'aanmaken'}
  | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
+ | {actie:'opslaan_kenmerken';id:string;expectedRevision:number;kenmerken:CommercialFacts}
  | {actie:'opslaan_media';id:string;expectedRevision:number;selectie:MediaSelectieItem[];beoordeeld:true}
  | {actie:'publiceren'|'pauzeren'|'archiveren';id:string;expectedRevision:number};
 const endpoint='/api/internal/connect/publicatie';
@@ -41,6 +43,7 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
     if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+1)throw new Error('Versie niet bevestigd');
     const expected=command.actie==='publiceren'?'gepubliceerd':command.actie==='pauzeren'?'gepauzeerd':command.actie==='archiveren'?'gearchiveerd':null;
     if(expected&&parsed.concept.status!==expected)throw new Error('Status niet bevestigd');
+    if(command.actie==='opslaan_kenmerken'&&(!parsed.kenmerken||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken))))throw new Error('Kenmerken niet bevestigd');
     if(command.actie==='opslaan_media'&&(!parsed.mediaSelectie||JSON.stringify(parsed.mediaSelectie)!==JSON.stringify(mediaSelectieSchema.parse(command.selectie))))throw new Error('Mediaselectie niet bevestigd');
    }
   }

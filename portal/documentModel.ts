@@ -1,4 +1,4 @@
-import {euro,numberNL,projectPresentatie,type ConnectPropositie,type MediaItem} from './presentatie';
+import {euro,numberNL,projectPresentatie,gecontroleerdeRendementen,type ConnectPropositie,type MediaItem} from './presentatie';
 
 export type DocumentVariant='im'|'brochure';
 export type DocumentMode='concept'|'vrijgegeven';
@@ -26,14 +26,17 @@ export function maakDocumentModel(input:ConnectPropositie,options:{variant:Docum
  if(prijs!==null)kerncijfers.push(row('Vraagprijs',euro(prijs)+(p?.prijsconditie?' '+p.prijsconditie:'')));
  if(huur!==null)kerncijfers.push(row('Jaarhuur',euro(huur)+' ('+(p?.huurgrondslag??'grondslag niet gespecificeerd')+')'));
  if(m2!==null)kerncijfers.push(row('Oppervlakte',numberNL(m2)+' m²'+(p?.oppervlakteType?' '+p.oppervlakteType:' (meetsoort niet gespecificeerd)')));
- // No automatic BAR/factor from unclassified rent or incompatible figures.
- // Require a later approved financial basis (same sale scope and annual rent).
+ const rendement=gecontroleerdeRendementen(input,p);
+ if(rendement){kerncijfers.push(row('BAR',rendement.bar),row('Factor',rendement.factor),row('Rendementsgrondslag',rendement.basis));}
  const kenmerken=[row('Vastgoedtype',vastgoedtype),row('Regio',regio)];
  if(p?.adres)kenmerken.push(row('Adres',p.adres));
  if(p?.bouwjaar!=null)kenmerken.push(row('Bouwjaar',String(p.bouwjaar)));
  if(p?.energielabel)kenmerken.push(row('Energielabel',p.energielabel));
  if(p?.aantalEenheden!=null)kenmerken.push(row('Aantal eenheden',numberNL(p.aantalEenheden)));
  if(input.verhuursituatie)kenmerken.push(row('Verhuursituatie',safeText(input.verhuursituatie,150)));
+ if(p?.bestemming)kenmerken.push(row('Bestemming',p.bestemming));
+ if(p?.vergunningstatus)kenmerken.push(row('Vergunningstatus',p.vergunningstatus));
+ if(p?.transactievoorwaarden)kenmerken.push(row('Transactievoorwaarden',p.transactievoorwaarden));
  if(input.strategie)kenmerken.push(row('Strategie',safeText(input.strategie,200)));
  return {variant:options.variant,mode:options.mode,titel,regio,vastgoedtype,revision:input.revision,datum:options.datum,peildatum:p?.peildatum??null,samenvatting,kerncijfers,kenmerken,media:p?.media??[],watermerk:options.watermerk?safeText(options.watermerk,160):null};
 }

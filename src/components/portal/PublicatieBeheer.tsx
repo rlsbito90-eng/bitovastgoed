@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import PropositiePresentatie from '../../../portal/PropositiePresentatie';
+import type {Presentatie} from '../../../portal/presentatie';
 import ConnectDocumentDownload from './ConnectDocumentDownload';
 import type { PublicatieConcept, PublicatieInhoud, TeaserInhoud } from '@/lib/portal/publicatieSnapshot';
 import type { PublicatieNiveau } from '@/lib/portal/publicatieToegang';
@@ -9,6 +10,7 @@ export interface MachtigingOptie { id:string; label:string }
 type Wijzigingen = Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 interface Props {
   concept: PublicatieConcept;
+  presentatie?:Presentatie;
   relatieOpties: readonly MachtigingOptie[];
   accountOpties: readonly MachtigingOptie[];
   /** Server must check rights, recipient IDs, version and consent independently. */
@@ -23,7 +25,7 @@ const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:'
 export default function PublicatieBeheer(props:Props){
   return <PublicatieEditor key={props.concept.id+':'+props.concept.revision} {...props}/>;
 }
-function PublicatieEditor({concept,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
+function PublicatieEditor({concept,presentatie,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
   const [draft,setDraft]=useState<Wijzigingen>({niveau:concept.niveau,inhoud:{...concept.inhoud},teaser:concept.teaser?{...concept.teaser}:null,relatieMachtigingen:[...concept.relatieMachtigingen],accountMachtigingen:[...concept.accountMachtigingen]});
   const [dirty,setDirty]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -65,7 +67,7 @@ function PublicatieEditor({concept,relatieOpties,accountOpties,onOpslaan,onStatu
     <header><h2 className="text-lg font-semibold">Publicatiebeheer</h2><p className="text-sm text-muted-foreground">Status: {concept.status} · Versie {concept.revision}</p></header>
     <div className="flex flex-wrap gap-2"><Button variant={preview?'outline':'default'} onClick={()=>setPreview(false)}>Bewerken</Button><Button variant={preview?'default':'outline'} onClick={()=>setPreview(true)}>Externe preview</Button></div>
     {preview?<div className="rounded-lg border p-4 space-y-3">
-      <PropositiePresentatie inhoud={draft.inhoud}/>
+      <PropositiePresentatie inhoud={draft.inhoud} presentatie={dirty&&presentatie?{...presentatie,rendementsbasisBevestigd:false}:presentatie}/>
       {draft.niveau==='openbaar'&&<div className="border-t pt-3"><p className="text-xs uppercase text-muted-foreground">Afzonderlijke openbare teaser</p><h3 className="font-semibold">{draft.teaser?.titel}</h3><p>{draft.teaser?.regio} · {draft.teaser?.vastgoedtype}</p><p className="text-sm whitespace-pre-wrap">{draft.teaser?.samenvatting}</p></div>}
       <p className="text-xs text-muted-foreground">Preview van de geselecteerde inhoud; geen bewijs dat de propositie is gepubliceerd.</p>
     </div>:<>
@@ -84,7 +86,7 @@ function PublicatieEditor({concept,relatieOpties,accountOpties,onOpslaan,onStatu
       {concept.status==='gepauzeerd'&&<Button variant="outline" disabled={busy||dirty} onClick={()=>{if(window.confirm('Propositie definitief archiveren?'))void run('archiveren');}}>Archiveren</Button>}
     </div>
     {confirmed&&<div className="border rounded-md p-3 space-y-2"><p className="text-sm">Controleer de preview, toestemming en toegangsselectie. Publicatie wordt pas uitgevoerd na servercontrole.</p><Button disabled={busy||dirty} onClick={()=>void run('publiceren')}>Publicatie bevestigen</Button><Button variant="outline" disabled={busy} onClick={()=>setConfirmed(false)}>Annuleren</Button></div>}
-    {!dirty&&!busy&&<ConnectDocumentDownload concept={concept}/>}
+    {!dirty&&!busy&&<ConnectDocumentDownload concept={concept} presentatie={presentatie}/>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
   </section>;
 }
