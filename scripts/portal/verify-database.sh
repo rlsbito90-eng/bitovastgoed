@@ -30,4 +30,8 @@ pg -f docs/portal/tests/runtime-boundaries.sql
 pg -f docs/portal/tests/assert-runtime-boundaries.sql
 pg -f docs/portal/tests/runtime-account-status.sql
 pg -f docs/portal/tests/assert-runtime-account-status.sql
+pg -f docs/portal/tests/transport-fixture.sql
+npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+node portal-server/test-registration-db.mjs
+pg -f docs/portal/tests/assert-transport.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'

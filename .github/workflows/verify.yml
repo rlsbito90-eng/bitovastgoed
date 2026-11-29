@@ -160,6 +160,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Verify isolated database role boundaries and account transactions
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}

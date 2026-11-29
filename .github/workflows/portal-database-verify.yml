@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/portal/**'
       - 'scripts/portal/**'
+      - 'portal-server/**'
       - '.github/workflows/portal-database-verify.yml'
 permissions:
   contents: read
@@ -36,6 +37,9 @@ jobs:
       PGDATABASE: portal_ci
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Verify disposable PostgreSQL database
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
