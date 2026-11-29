@@ -59,6 +59,17 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
     }
   };
 
+  const ontkoppelPersoon = async (c: RelatieContactpersoon) => {
+    if(!c.persoonId || !confirm('Deze contactpersoon losmaken van de andere ondernemingen? Alle contactgegevens, taken en historie blijven behouden.'))return;
+    try {
+      await store.updateContactpersoon(c.id,{persoonId:crypto.randomUUID()});
+      await store.refresh();
+      toast.success('Persoonskoppeling losgemaakt');
+    } catch {
+      toast.error('Persoonskoppeling kon niet worden losgemaakt');
+    }
+  };
+
   const handleSetPrimair = async (id: string) => {
     try {
       // Eerst alle anderen op false, dan deze op true
@@ -110,6 +121,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                   const onderneming=store.getRelatieById(id);
                   return onderneming?<Link key={id} to={`/relaties/${id}`} className="inline-block mr-2 text-primary hover:underline">{onderneming.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</Link>:null;
                 })}
+                <button type="button" onClick={()=>void ontkoppelPersoon(c)} className="block mt-1 text-muted-foreground hover:underline">Persoonskoppeling losmaken</button>
               </div>}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mt-2 text-xs text-muted-foreground">
               <div><span className="font-medium">E-mail: </span>{c.email
