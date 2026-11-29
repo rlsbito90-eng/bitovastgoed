@@ -110,6 +110,7 @@ pg -f docs/portal/tests/platform-nda-runtime.sql
 pg -f docs/portal/tests/assert-platform-nda-runtime.sql
 pg -f docs/portal/tests/object-terms-runtime.sql
 pg -f docs/portal/tests/versioned-agreement-gate.sql
+pg -f docs/portal/tests/versioned-agreement-cutover.sql
 pg -f docs/portal/tests/assert-object-terms-runtime.sql
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
