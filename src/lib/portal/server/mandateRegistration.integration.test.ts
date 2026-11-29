@@ -32,7 +32,13 @@ describe.skipIf(!enabled)('written mandate HTTP and restricted DB',()=>{
    expect((await raw('admin',{objectId,...cmd})).status).toBe(409);
    const ended=await client.voerUit(objectId,{actie:'mandaat_opzeggen',expectedMandate:id,reden:'Verkoper ziet af van platformpublicatie'});
    expect(ended.mandaat?.status).toBe('opgezegd');
-   expect((await client.voerUit(objectId,{...cmd,expectedMandate:id})).mandaat?.status).toBe('akkoord');
+   // Re-register after explicit termination, now without any contractual publication deadline.
+   const renewed=await client.voerUit(objectId,{...cmd,expectedMandate:id,uiterlijkPubliceren:null});
+   expect(renewed.mandaat).toMatchObject({status:'akkoord',uiterlijkPubliceren:null,start:null,einde:null});
+   if(!renewed.mandaat||renewed.mandaat.status==='ontbreekt')throw Error('missing replacement mandate');
+   expect(renewed.mandaat.id).not.toBe(id);
+   expect((await client.lees(objectId)).mandaat).toMatchObject({id:renewed.mandaat.id,status:'akkoord',uiterlijkPubliceren:null});
+   expect((await raw('admin',{objectId,...cmd,expectedMandate:renewed.mandaat.id,uiterlijkPubliceren:null})).status).toBe(409);
   }finally{await db.close();}
  },30000);
 });
