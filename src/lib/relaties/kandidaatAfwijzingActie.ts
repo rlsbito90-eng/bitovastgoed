@@ -29,11 +29,10 @@ export async function registreerAfwijzingAtomair(invoer:ReactieInvoer,requestId:
     p_reason:formatteerAfwijsredenen(invoer),
   });
 }
-export async function heractiveerKandidaatAtomair(input:{objectId:string;relatieId:string;reden:string;requestId:string;datum:string}){
-  if(!input.reden.trim())throw new Error('Geef een reden voor heractivatie.');
+export async function heractiveerKandidaatAtomair(input:{objectId:string;relatieId:string;reden?:string;requestId:string;datum:string}){
   return voerActieUit({
     p_request_id:input.requestId,p_object_id:input.objectId,p_relatie_id:input.relatieId,
     p_action:'heractiveren',p_datum:input.datum,p_details:null,
-    p_description:input.reden.trim(),p_reason:null,
+    p_description:input.reden?.trim()||null,p_reason:null,
   });
 }
