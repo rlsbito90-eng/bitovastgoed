@@ -89,7 +89,7 @@ export default function ActueleDealflow() {
     .slice(0, 6);
 
   const beschikbareObjecten = actieveObjecten.filter(o => o.status === 'beschikbaar').length;
-  const objectenZonderKandidaten = actieveObjecten.filter(object => !store.pipelineKandidaten.some(kandidaat => kandidaat.objectId === object.id)).length;
+  const objectenZonderKandidaten = actieveObjecten.filter(object => !store.pipelineKandidaten.some(kandidaat => kandidaat.objectId === object.id && !['afgevallen','afgerond'].includes(kandidaat.pipelineFase))).length;
   const dealsZonderActiviteit = concreteDeals.filter(d => {
     if (!d.datumFollowUp) return true;
     const last = new Date(d.datumFollowUp).getTime();
