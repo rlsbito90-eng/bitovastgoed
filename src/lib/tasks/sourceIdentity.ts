@@ -7,6 +7,7 @@ export const TASK_SOURCE_KINDS = {
   OFF_MARKET_SIGNAAL: 'off_market_signaal',
   CONTACTMOMENT: 'contactmoment',
   ACQUISITIE: 'acquisitie',
+  CONNECT_MANDAAT: 'connect_mandaat',
 } as const;
 
 export const TASK_SOURCE_SLOTS = {
@@ -16,6 +17,7 @@ export const TASK_SOURCE_SLOTS = {
   CONNECT_INTERESSE: 'connect_interesse',
   CONNECT_BEZICHTIGING: 'connect_bezichtiging',
   CONNECT_BOD: 'connect_bod',
+  MANDAAT_VERLENGING: 'mandaat_verlenging',
 } as const;
 
 export type TaskSourceKind = typeof TASK_SOURCE_KINDS[keyof typeof TASK_SOURCE_KINDS];
@@ -106,5 +108,14 @@ export function vastgoedkansNextActionIdentity(vastgoedkansId: string): TaskSour
     sourceKind: TASK_SOURCE_KINDS.VASTGOEDKANS,
     sourceId: vastgoedkansId,
     sourceSlot: TASK_SOURCE_SLOTS.VOLGENDE_ACTIE,
+  };
+}
+
+/** Stable identity: reminder escalation does not create another task. */
+export function mandateRenewalIdentity(mandateId: string): TaskSourceIdentity {
+  return {
+    sourceKind: TASK_SOURCE_KINDS.CONNECT_MANDAAT,
+    sourceId: mandateId,
+    sourceSlot: TASK_SOURCE_SLOTS.MANDAAT_VERLENGING,
   };
 }
