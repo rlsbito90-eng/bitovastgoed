@@ -18,6 +18,9 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('versioned terms HT
   try{
    const terms=await client.platform({actie:'lezen'});
    expect(terms.status).toBe('akkoord_verplicht');expect(terms.tekst).toBe('Synthetic HTTP platform terms');
+   expect(terms.nummer).toBe(1);
+   const preview=await send('/api/portal/akkoorden/platform-pdf',{method:'POST',headers:{Authorization:'Bearer approved','Content-Type':'application/json'},body:JSON.stringify({versie:terms.versie,hash:terms.hash})});expect(preview.status).toBe(200);expect(Buffer.from(await preview.arrayBuffer()).subarray(0,5).toString()).toBe('%PDF-');
+   const stalePreview=await send('/api/portal/akkoorden/platform-pdf',{method:'POST',headers:{Authorization:'Bearer approved','Content-Type':'application/json'},body:JSON.stringify({versie:terms.versie,hash:'0'.repeat(64)})});expect(stalePreview.status).toBe(409);
    const cmd={actie:'bevestigen' as const,versie:terms.versie,hash:terms.hash,bevoegd:true as const,akkoord:true as const};
    await expect(client.platform({...cmd,hash:'0'.repeat(64)})).rejects.toThrow();
    await expect(maakVersionedTermsClient(async()=>'pending',send).platform(cmd)).rejects.toThrow();
