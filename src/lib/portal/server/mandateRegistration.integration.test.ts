@@ -39,6 +39,7 @@ describe.skipIf(!enabled)('written mandate HTTP and restricted DB',()=>{
    expect(renewed.mandaat.id).not.toBe(id);
    expect((await client.lees(objectId)).mandaat).toMatchObject({id:renewed.mandaat.id,status:'akkoord',uiterlijkPubliceren:null});
    expect((await raw('admin',{objectId,...cmd,expectedMandate:renewed.mandaat.id,uiterlijkPubliceren:null})).status).toBe(409);
+   expect((await client.lees(objectId)).mandaat).toEqual(renewed.mandaat);
   }finally{await db.close();}
  },30000);
 });
