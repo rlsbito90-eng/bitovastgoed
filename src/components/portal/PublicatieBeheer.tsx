@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import PropositiePresentatie from '../../../portal/PropositiePresentatie';
+import DossierVoorstelLijst from './DossierVoorstelLijst';
+import type {DossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
 import type {Presentatie} from '../../../portal/presentatie';
 import ConnectDocumentDownload from './ConnectDocumentDownload';
 import type { PublicatieConcept, PublicatieInhoud, TeaserInhoud } from '@/lib/portal/publicatieSnapshot';
@@ -11,6 +13,7 @@ type Wijzigingen = Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMac
 interface Props {
   concept: PublicatieConcept;
   presentatie?:Presentatie;
+  voorstellen?:DossierVoorstellen;
   relatieOpties: readonly MachtigingOptie[];
   accountOpties: readonly MachtigingOptie[];
   /** Server must check rights, recipient IDs, version and consent independently. */
@@ -25,7 +28,7 @@ const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:'
 export default function PublicatieBeheer(props:Props){
   return <PublicatieEditor key={props.concept.id+':'+props.concept.revision} {...props}/>;
 }
-function PublicatieEditor({concept,presentatie,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
+function PublicatieEditor({concept,presentatie,voorstellen,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
   const [draft,setDraft]=useState<Wijzigingen>({niveau:concept.niveau,inhoud:{...concept.inhoud},teaser:concept.teaser?{...concept.teaser}:null,relatieMachtigingen:[...concept.relatieMachtigingen],accountMachtigingen:[...concept.accountMachtigingen]});
   const [dirty,setDirty]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -71,6 +74,7 @@ function PublicatieEditor({concept,presentatie,relatieOpties,accountOpties,onOps
       {draft.niveau==='openbaar'&&<div className="border-t pt-3"><p className="text-xs uppercase text-muted-foreground">Afzonderlijke openbare teaser</p><h3 className="font-semibold">{draft.teaser?.titel}</h3><p>{draft.teaser?.regio} · {draft.teaser?.vastgoedtype}</p><p className="text-sm whitespace-pre-wrap">{draft.teaser?.samenvatting}</p></div>}
       <p className="text-xs text-muted-foreground">Preview van de geselecteerde inhoud; geen bewijs dat de propositie is gepubliceerd.</p>
     </div>:<>
+      {voorstellen&&<><DossierVoorstelLijst items={voorstellen.kern} current={draft.inhoud} disabled={locked} onApply={item=>inhoud(item.veld,item.waarde)}/>{voorstellen.oppervlakten.length>0&&<div className="text-xs text-muted-foreground">Beschikbare oppervlaktes in dossier: {voorstellen.oppervlakten.map(x=>x.label+': '+new Intl.NumberFormat('nl-NL').format(x.waarde)+' m²').join(' · ')}. Kies eerst de juiste meetgrondslag bij kenmerken.</div>}</>}
       <label className="block text-sm font-medium">Publicatieniveau<select className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.niveau} disabled={locked} onChange={e=>change({niveau:e.target.value as PublicatieNiveau})}>{Object.entries(niveaus).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
       <div className="grid sm:grid-cols-2 gap-3">{(['titel','regio','vastgoedtype','verhuursituatie','strategie'] as const).map(k=><label key={k} className="block text-sm capitalize">{k}<input className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.inhoud[k]??''} disabled={locked} onChange={e=>inhoud(k,e.target.value||((k==='strategie'||k==='verhuursituatie')?null:''))}/></label>)}
       {(['vraagprijs','jaarhuur','oppervlakte'] as const).map(k=><label key={k} className="block text-sm capitalize">{k}<input type="number" min="0" className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.inhoud[k]??''} disabled={locked} onChange={e=>inhoud(k,e.target.value===''?null:Number(e.target.value))}/></label>)}</div>

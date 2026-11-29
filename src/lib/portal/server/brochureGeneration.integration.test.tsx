@@ -4,14 +4,14 @@ import {once} from 'node:events';
 import {writeFile,mkdir} from 'node:fs/promises';
 import {maakBrochureGenerator} from './brochureGeneration';
 import {maakBrochureHttp} from './brochureHttp';
-import {createBrochureGenerationDb} from '../../../../portal-server/brochure-generation-db.mjs';
-import {createBrochureDb} from '../../../../portal-server/brochure-db.mjs';
-import {createBrochureHttpServer} from '../../../../portal-server/brochure-http.mjs';
 
 const enabled=process.env.BITO_PORTAL_GENERATION_CI==='1';
 describe.skipIf(!enabled)('real PDF generation, PostgreSQL storage and HTTP download',()=>{
  it('generates and downloads the exact same versioned PDF using separate restricted logins',async()=>{
   expect(process.env.PGHOST).toBe('127.0.0.1');expect(process.env.PGDATABASE).toBe('portal_ci');expect(process.env.PGUSER).toBe('postgres');expect(process.env.PGPASSWORD).toBe('disposable_ci_only');
+  const {createBrochureGenerationDb}=await import('../../../../portal-server/brochure-generation-db.mjs');
+  const {createBrochureDb}=await import('../../../../portal-server/brochure-db.mjs');
+  const {createBrochureHttpServer}=await import('../../../../portal-server/brochure-http.mjs');
   const connection={host:'127.0.0.1',port:Number(process.env.PGPORT),database:'portal_ci',ciFixture:true};
   const externalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',internalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1';
   const origin='https://connect.example.invalid',id='10000000-0000-4000-8000-000000000061';

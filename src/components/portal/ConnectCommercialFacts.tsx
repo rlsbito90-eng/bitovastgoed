@@ -1,14 +1,17 @@
 import {useState,useRef} from 'react';
 import {Button} from '@/components/ui/button';
 import {commercialFactsSchema,type CommercialFacts} from '@/lib/portal/commercialFacts';
+import DossierVoorstelLijst from './DossierVoorstelLijst';
+import type {DossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
 import type {PublicatieInhoud} from '@/lib/portal/publicatieSnapshot';
-export default function ConnectCommercialFacts({saved,inhoud,editable,onSave}:{saved:CommercialFacts;inhoud:PublicatieInhoud;editable:boolean;onSave:(facts:CommercialFacts)=>Promise<{ok:boolean}>}){
+export default function ConnectCommercialFacts({saved,inhoud,editable,onSave,voorstellen}:{saved:CommercialFacts;inhoud:PublicatieInhoud;editable:boolean;voorstellen?:DossierVoorstellen;onSave:(facts:CommercialFacts)=>Promise<{ok:boolean}>}){
  const [draft,setDraft]=useState(saved),[error,setError]=useState(false),[busy,setBusy]=useState(false);const running=useRef(false);
  const dirty=JSON.stringify(draft)!==JSON.stringify(saved);
  function change<K extends keyof CommercialFacts>(k:K,v:CommercialFacts[K]){setDraft(d=>({...d,[k]:v,...(k==='rendementsbasisBevestigd'?{}:{rendementsbasisBevestigd:false})}));setError(false);}
  const basisPossible=draft.huurgrondslag==='contractueel'&&draft.prijsconditie==='k.k.'&&Boolean(draft.peildatum)&&(inhoud.vraagprijs??0)>0&&(inhoud.jaarhuur??0)>0;
  async function save(){if(running.current||!editable||!dirty)return;running.current=true;setBusy(true);setError(false);try{const data=commercialFactsSchema.parse(draft);if(data.rendementsbasisBevestigd&&!basisPossible)throw Error('Invalid yield basis');if(!(await onSave(data)).ok)setError(true);}catch{setError(true);}finally{running.current=false;setBusy(false);}}
  return <section className="border rounded-md p-4 space-y-3"><h3 className="font-semibold">Aanvullende publicatiekenmerken</h3><p className="text-sm text-muted-foreground">Vul uitsluitend gecontroleerde, extern vrij te geven gegevens in. Een leeg adres blijft afgeschermd.</p>
+ {voorstellen&&<DossierVoorstelLijst items={voorstellen.kenmerken} current={draft} disabled={!editable||busy} onApply={item=>change(item.veld,item.waarde)}/>}
  <fieldset disabled={!editable||busy} className="grid sm:grid-cols-2 gap-3">
  {(['oppervlakteType','huurgrondslag','prijsconditie'] as const).map(k=><label key={k} className="text-sm">{({oppervlakteType:'Meetgrondslag',huurgrondslag:'Huurgrondslag',prijsconditie:'Prijsconditie'})[k]}<select className="block w-full border rounded-md bg-background p-2" value={draft[k]??''} onChange={e=>change(k,(e.target.value||null) as CommercialFacts[typeof k])}><option value="">Niet opgegeven</option>{({oppervlakteType:['BVO','VVO','GO','perceel'],huurgrondslag:['contractueel','feitelijk ontvangen','indicatief'],prijsconditie:['k.k.','v.o.n.']})[k].map(v=><option key={v}>{v}</option>)}</select></label>)}
  {(['adres','energielabel','bestemming','vergunningstatus','peildatum'] as const).map(k=><label key={k} className="text-sm capitalize">{k}<input className="block w-full border rounded-md bg-background p-2" type={k==='peildatum'?'date':'text'} maxLength={k==='energielabel'?10:200} value={draft[k]??''} onChange={e=>change(k,e.target.value||null)}/></label>)}
