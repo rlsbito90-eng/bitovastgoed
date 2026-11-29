@@ -28,7 +28,7 @@ describe.skipIf(!enabled)('viewing request HTTP and restricted DB',()=>{
    expect(await client.viewingStatus!(id,revision)).toEqual(v);
    await expect(maakAgreementClient(async()=>'pending',send).viewing!(id,revision,moments,'Maandag')).rejects.toThrow();
    await expect(client.viewing!(id,revision-1,moments,'Maandag')).rejects.toThrow();
-   expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'Maandag',momenten,relatieId:id})).status).toBe(400);
+   expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'Maandag',momenten:moments,relatieId:id})).status).toBe(400);
    for(const invalid of [[],[moments[0],moments[0]],[{datum:day,tijd:'10:15'}],Array(6).fill(moments[0])])expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'',momenten:invalid})).status).toBe(400);
    expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'',momenten:[{datum:'2000-01-01',tijd:'10:00'}]})).status).toBe(409);
     }finally{await db.close();}

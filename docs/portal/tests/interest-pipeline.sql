@@ -23,14 +23,16 @@ create table bito_portal_private.interest_events(
  publication_id uuid not null,revision integer not null,
  account_id uuid not null references bito_portal_private.accounts(id),relation_id uuid not null references public.relaties(id),contact_id uuid not null references public.relatie_contactpersonen(id),
  candidate_id uuid not null references public.object_pipeline(id),
- kind text not null default 'interesse' check(kind in ('interesse','bezichtiging')),
- viewing_moments jsonb not null default '[]'::jsonb check(jsonb_typeof(viewing_moments)='array' and ((kind='interesse' and jsonb_array_length(viewing_moments)=0) or (kind='bezichtiging' and jsonb_array_length(viewing_moments) between 1 and 5))),
+ kind text not null default 'interesse' check(kind in ('interesse','bezichtiging','bod')),
+ viewing_moments jsonb not null default '[]'::jsonb check(jsonb_typeof(viewing_moments)='array' and ((kind in ('interesse','bod') and jsonb_array_length(viewing_moments)=0) or (kind='bezichtiging' and jsonb_array_length(viewing_moments) between 1 and 5))),
  viewing_note text check(viewing_note is null or (kind='bezichtiging' and length(viewing_note)<=300)),
  outcome text not null check(outcome in ('toegevoegd','fase_bijgewerkt','bestaand','herbeoordelen')),
  received_at timestamptz not null default now(),
  foreign key(publication_id,revision) references bito_portal_private.publication_versions(publication_id,revision),
- unique(publication_id,revision,account_id,relation_id,contact_id,kind)
+ bid_request_id uuid unique,
+ check((kind='bod')=(bid_request_id is not null))
 );
+create unique index interest_event_once on bito_portal_private.interest_events(publication_id,revision,account_id,relation_id,contact_id,kind) where kind<>'bod';
 alter table bito_portal_private.interest_events enable row level security;
 revoke all on bito_portal_private.interest_events from public,anon,authenticated,service_role,portal_ci_agreement_user,portal_ci_offer_reader,portal_ci_internal_publication;
 grant select,insert on bito_portal_private.interest_events to portal_ci_interest_executor;

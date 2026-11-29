@@ -15,6 +15,7 @@ export const TASK_SOURCE_SLOTS = {
   POST_OPVOLGING: 'post_opvolging',
   CONNECT_INTERESSE: 'connect_interesse',
   CONNECT_BEZICHTIGING: 'connect_bezichtiging',
+  CONNECT_BOD: 'connect_bod',
 } as const;
 
 export type TaskSourceKind = typeof TASK_SOURCE_KINDS[keyof typeof TASK_SOURCE_KINDS];

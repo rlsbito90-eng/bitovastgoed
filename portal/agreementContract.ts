@@ -1,9 +1,11 @@
 import {z} from 'zod';
+import {bidStatusRequest,bidSubmitRequest,bidResponse,type BidDraft,type BidResponse} from './bidContract';
 import {viewingMomentsSchema,viewingWindowSchema,momentSchema,type ViewingMoment} from './viewingMoments';
 const id=z.string().uuid(),revision=z.number().int().positive().max(2147483647),kind=z.enum(['nda','fee']),hash=z.string().regex(/^[0-9a-f]{64}$/);
 const target={id,revision,kind};
 export const agreementRequest=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('afgeschermd'),cursor:id.nullable()}).strict(),
+ bidStatusRequest,bidSubmitRequest,
  z.object({actie:z.literal('interesse_status'),id,revision}).strict(),
  z.object({actie:z.literal('interesse'),id,revision}).strict(),
  z.object({actie:z.literal('bezichtiging_status'),id,revision}).strict(),
@@ -24,6 +26,8 @@ export type TermsResponse=z.infer<typeof termsResponse>;
 export type AcceptanceResponse=z.infer<typeof acceptanceResponse>;
 export interface AgreementClient{
  locked:(cursor:string|null)=>Promise<LockedPage>;
+ bidStatus?:(id:string,revision:number)=>Promise<BidResponse>;
+ bid?:(id:string,revision:number,requestId:string,bod:BidDraft)=>Promise<BidResponse>;
  interestStatus?:(id:string,revision:number)=>Promise<InterestResponse>;
  interest?:(id:string,revision:number)=>Promise<InterestResponse>;
  viewingStatus?:(id:string,revision:number)=>Promise<ViewingResponse>;
@@ -43,6 +47,8 @@ export function maakAgreementClient(token:()=>Promise<string|null>,send:typeof f
   async interest(id,revision){const r=interestResponse.parse(await post({actie:'interesse',id,revision}));if(r.id!==id||r.revision!==revision||!r.bewijs)throw Error('Interesse niet bevestigd');return r;},
   async viewingStatus(id,revision){const r=viewingResponse.parse(await post({actie:'bezichtiging_status',id,revision}));if(r.id!==id||r.revision!==revision||(r.status==='fee_verplicht'&&r.bewijs))throw Error('Onjuiste aanvraagstatus');return r;},
   async viewing(id,revision,momenten,voorkeur){const r=viewingResponse.parse(await post({actie:'bezichtiging',id,revision,momenten,voorkeur}));if(r.id!==id||r.revision!==revision||(r.status==='toegestaan'?!r.bewijs:Boolean(r.bewijs)))throw Error('Aanvraag niet bevestigd');return r;},
+  async bidStatus(id,revision){const r=bidResponse.parse(await post({actie:'bod_status',id,revision}));if(r.id!==id||r.revision!==revision||r.bewijs)throw Error('Onjuiste biedstatus');return r;},
+  async bid(id,revision,requestId,bod){const r=bidResponse.parse(await post({actie:'bod',id,revision,requestId,bod,bevestigd:true}));if(r.id!==id||r.revision!==revision||(r.status==='toegestaan'&&(!r.bewijs||JSON.stringify(r.bod)!==JSON.stringify(bidSubmitRequest.parse({actie:'bod',id,revision,requestId,bod,bevestigd:true}).bod))))throw Error('Bod niet bevestigd');return r;},
   async locked(cursor){return lockedPage.parse(await post({actie:'afgeschermd',cursor}));},
   async terms(id,revision,kind){const v=termsResponse.parse(await post({actie:'voorwaarden',id,revision,kind}));if(v.id!==id||v.revision!==revision||v.kind!==kind)throw Error('Onjuiste versie');return v;},
   async accept(t){if(!t.voorwaarden)throw Error('Geen voorwaarden');const v=acceptanceResponse.parse(await post({actie:'bevestigen',id:t.id,revision:t.revision,kind:t.kind,hash:t.voorwaarden.hash,bevoegd:true,akkoord:true}));if(v.id!==t.id||v.revision!==t.revision||v.kind!==t.kind||v.hash!==t.voorwaarden.hash)throw Error('Onjuiste bevestiging');return v;}

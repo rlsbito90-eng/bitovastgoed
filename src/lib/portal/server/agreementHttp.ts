@@ -1,4 +1,5 @@
 import {agreementRequest,lockedPage,termsResponse,acceptanceResponse,interestResponse,viewingResponse,type AgreementRequest} from '../../../../portal/agreementContract';
+import {bidResponse} from '../../../../portal/bidContract';
 import type {VerifiedPortalIdentity} from '../accountToegang';
 type Deps={origin:string;externalIssuer:string;internalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(r:Request)=>Promise<boolean>;execute:(identity:VerifiedPortalIdentity,cmd:AgreementRequest)=>Promise<unknown>};
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
@@ -7,7 +8,7 @@ const fail=(status:number)=>json(status,{ok:false});
 async function body(r:Request){
  if(r.headers.get('Content-Type')?.split(';')[0]?.trim()!=='application/json'||!r.body)throw Error('body');
  const reader=r.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let n=0,s='';
- try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>4096){await reader.cancel();throw Error('size');}s+=decoder.decode(value,{stream:true});}return JSON.parse(s+decoder.decode());}finally{reader.releaseLock();}
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>8192){await reader.cancel();throw Error('size');}s+=decoder.decode(value,{stream:true});}return JSON.parse(s+decoder.decode());}finally{reader.releaseLock();}
 }
 export function maakAgreementHttp(deps:Deps){
  if(!issuer.test(deps.externalIssuer)||!issuer.test(deps.internalIssuer)||deps.externalIssuer===deps.internalIssuer||new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid configuration');
@@ -24,10 +25,11 @@ export function maakAgreementHttp(deps:Deps){
    if(cmd.actie==='afgeschermd')return json(200,lockedPage.parse(data));
    if(cmd.actie==='interesse'||cmd.actie==='interesse_status'){const parsed=interestResponse.parse(data);if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||(cmd.actie==='interesse'&&!parsed.bewijs))return fail(503);return json(200,parsed);}
    if(cmd.actie==='bezichtiging'||cmd.actie==='bezichtiging_status'){const parsed=viewingResponse.parse(data);if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||(parsed.status==='fee_verplicht'&&parsed.bewijs)||(cmd.actie==='bezichtiging'&&parsed.status==='toegestaan'&&!parsed.bewijs))return fail(503);return json(200,parsed);}
+   if(cmd.actie==='bod'||cmd.actie==='bod_status'){const parsed=bidResponse.parse(data);if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||(cmd.actie==='bod'&&parsed.status==='toegestaan'&&!parsed.bewijs)||(cmd.actie==='bod_status'&&parsed.bewijs))return fail(503);return json(200,parsed);}
    const parsed=cmd.actie==='voorwaarden'?termsResponse.parse(data):acceptanceResponse.parse(data);
    if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||parsed.kind!==cmd.kind)return fail(503);
    if(cmd.actie==='bevestigen'&&(!('hash' in parsed)||parsed.hash!==cmd.hash))return fail(503);
    return json(200,parsed);
-  }catch(e){if(['terms_not_available','authority_required','interest_not_available','invalid_viewing_moments'].includes((e as {message?:string})?.message??''))return fail(409);return fail(503);}
+  }catch(e){if(['terms_not_available','authority_required','interest_not_available','invalid_viewing_moments','bid_not_available','invalid_bid','bid_request_conflict'].includes((e as {message?:string})?.message??''))return fail(409);return fail(503);}
  };
 }
