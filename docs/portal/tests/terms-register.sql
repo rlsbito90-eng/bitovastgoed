@@ -9,7 +9,7 @@ create table bito_portal_private.terms_versions(
  object_id uuid references public.objecten(id),
  version_no integer not null check(version_no>0),
  terms text not null check(length(trim(terms)) between 1 and 12000),
- terms_hash text generated always as (encode(sha256(convert_to(terms,'UTF8')),'hex')) stored,
+ terms_hash text not null check(terms_hash=encode(sha256(convert_to(terms,'UTF8')),'hex')),
  valid_from timestamptz not null default now() check(isfinite(valid_from)),
  valid_until timestamptz check(valid_until is null or (isfinite(valid_until) and valid_until>valid_from)),
  issued_by uuid not null references auth.users(id),
@@ -56,6 +56,21 @@ create table bito_portal_private.terms_evidence_withdrawals(
  withdrawn_by uuid not null references auth.users(id),
  reason text not null check(length(trim(reason)) between 1 and 500)
 );
+-- Check pin scope in the database, not in browser-supplied metadata.
+create function bito_portal_private.check_terms_release_pin()
+returns trigger language plpgsql set search_path='' as $
+declare obj uuid;
+begin
+ select object_id into strict obj from bito_portal_private.publications where id=new.publication_id;
+ if not exists(select 1 from bito_portal_private.terms_versions where id=new.platform_version and kind='platform_nda' and object_id is null)
+ or (new.object_nda_version is not null and not exists(select 1 from bito_portal_private.terms_versions where id=new.object_nda_version and kind='object_nda' and object_id=obj))
+ or (new.buyer_fee_version is not null and not exists(select 1 from bito_portal_private.terms_versions where id=new.buyer_fee_version and kind='buyer_fee' and object_id=obj))
+ or cardinality(new.fee_actions)<>(select count(distinct x) from unnest(new.fee_actions) x)
+ then raise exception 'invalid_terms_pin';end if;
+ return new;
+end $;
+revoke all on function bito_portal_private.check_terms_release_pin() from public,anon,authenticated,service_role;
+create trigger validate_terms_release_pin before insert on bito_portal_private.terms_release_pins for each row execute function bito_portal_private.check_terms_release_pin();
 -- No grants to existing runtime roles. RLS has no permissive policies.
 -- Scope, identity, current authorization, version validity, legal review,
 -- serialization and audit must be checked by future trusted commands.
