@@ -19,7 +19,7 @@ export default function VersionedObjectAgreement({request,id,revision,kind,onCon
  if(!terms)return null;
  if(terms.status==='niet_verplicht')return kind==='buyer_fee'?<p>Geen koperfee voor deze propositie.</p>:null;
  const name=kind==='object_nda'?'Aanvullende geheimhoudingsovereenkomst':'Koperfee-overeenkomst';
- return <section className="panel" aria-label={name}><h3>{name}</h3>{kind==='buyer_fee'&&<p>Geen koopverplichting door dit akkoord. De volledige vergoedingsovereenkomst bepaalt de betalingsverplichting.</p>}
+ return <section className="panel" aria-label={name}><h3>{name}</h3>{terms.nummer&&<p>Versie {terms.nummer}</p>}{kind==='buyer_fee'&&terms.percentageBp!==undefined&&<p><strong>{(terms.percentageBp/100).toLocaleString('nl-NL')}% excl. btw</strong> · grondslag conform volledige overeenkomst</p>}{kind==='buyer_fee'&&<p>Geen koopverplichting door dit akkoord. De volledige vergoedingsovereenkomst bepaalt de betalingsverplichting.</p>}
  {terms.status==='geaccepteerd'?<><p role="status">Akkoord geregistreerd.</p><details><summary>Bekijk geaccepteerde voorwaarden</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{terms.tekst}</div></details></>:<>
  <article tabIndex={0} aria-label="Volledige voorwaarden" style={{maxHeight:'45vh',overflowY:'auto',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{terms.tekst}</article>
  <label><input type="checkbox" checked={authority} disabled={busy} onChange={e=>setAuthority(e.target.checked)}/> Ik verklaar bevoegd te zijn namens de contractspartij.</label>
