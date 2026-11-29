@@ -66,7 +66,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
     setForm(f => ({ ...f, [k]: v }));
 
   const heractiveer=async()=>{
-    if(saving||heractivatieBezig.current||kandidaat.pipelineFase!=='afgevallen'||!heractivatieReden.trim()||object?.status!=='beschikbaar'||object.isArchived)return;
+    if(saving||heractivatieBezig.current||kandidaat.pipelineFase!=='afgevallen'||object?.status!=='beschikbaar'||object.isArchived)return;
     heractivatieBezig.current=true;
     setSaving(true);
     try{
@@ -170,9 +170,9 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
             {kandidaat.pipelineFase==='afgevallen'&&<div className="rounded-md border border-border p-3 space-y-2">
               <div className="text-sm font-medium">Kandidaat opnieuw activeren</div>
               <p className="text-xs text-muted-foreground">Bijvoorbeeld na een prijswijziging. De oorspronkelijke afwijzing blijft in de historie. De kandidaat begint bij Match gevonden; er wordt geen aanbieding verstuurd.</p>
-              <Label htmlFor="heractivatie-reden">Reden voor heractivatie</Label>
-              <Textarea id="heractivatie-reden" rows={2} value={heractivatieReden} onChange={e=>setHeractivatieReden(e.target.value)} placeholder="Wat is er veranderd?"/>
-              <Button type="button" disabled={saving||!heractivatieReden.trim()||object?.status!=='beschikbaar'||!!object?.isArchived} onClick={()=>void heractiveer()}>Kandidaat opnieuw activeren</Button>
+              <Label htmlFor="heractivatie-reden">Reden voor heractivatie (optioneel)</Label>
+              <Textarea id="heractivatie-reden" rows={2} value={heractivatieReden} onChange={e=>setHeractivatieReden(e.target.value)} placeholder="Bijvoorbeeld prijswijziging of opnieuw polsen"/>
+              <Button type="button" disabled={saving||object?.status!=='beschikbaar'||!!object?.isArchived} onClick={()=>void heractiveer()}>Kandidaat opnieuw activeren</Button>
               {(object?.status!=='beschikbaar'||object?.isArchived)&&<p className="text-xs text-muted-foreground">Het object moet beschikbaar zijn om opnieuw te activeren.</p>}
             </div>}
             <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
