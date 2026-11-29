@@ -1,3 +1,4 @@
+import { maakEenduidigePersoonIndex, vindDubbelePersoonSelecties } from '@/lib/relaties/ondernemingsKoppelingen';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { KandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
@@ -93,6 +94,13 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
   } = useDataStore();
 
   const object = getObjectById(objectId);
+  const persoonPerRelatie=useMemo(()=>maakEenduidigePersoonIndex(contactpersonen),[contactpersonen]);
+  const relatieLabel=(id:string)=>{const r=relaties.find(x=>x.id===id);return r?getRelatieDropdownLabel(r,contactpersonen):'Relatie';};
+  const bevestigGedeeldePersoon=(ids:string[])=>{
+    const groepen=vindDubbelePersoonSelecties(ids,[...reedsGekoppeld,...getPipelineVoorObject(objectId).filter(k=>k.pipelineFase!=='afgevallen'&&k.pipelineFase!=='afgerond').map(k=>k.relatieId)],persoonPerRelatie);
+    if(!groepen.length)return true;
+    return window.confirm('Dezelfde contactpersoon vertegenwoordigt meerdere geselecteerde of al gekoppelde ondernemingen:\\n'+groepen.map(g=>g.map(relatieLabel).join(' / ')).join('\\n')+'\\n\\nWil je deze ondernemingen bewust als afzonderlijke kandidaten registreren?');
+  };
   const risicoData = useMatchingRisicovoorkeuren(open && MATCH_R2_PREVIEW_ENABLED);
   // Neem ook de losse contactpersoonrecords mee: een aanbieder kan in het CRM
   // onder zijn makelaarskantoor staan, niet onder zijn persoonlijke naam.
@@ -301,6 +309,7 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
       toast.error('Eerdere beoordelingen konden niet worden gecontroleerd.');
       return;
     }
+    if(!bevestigGedeeldePersoon([...geselecteerd]))return;
     setBezig(true);
     // Een handmatige zoekactie mag geen eerder afgewezen partij omzeilen.
     const {data:actueleAfwijzingen,error:controleError}=await supabase
@@ -396,6 +405,7 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
       toast.error('Deze suggestie kan niet meer worden toegevoegd.');
       return;
     }
+    if(!bevestigGedeeldePersoon([relatieId]))return;
     setBezig(true);
     try {
       await addPipelineKandidaat(maakBasisKandidaat({objectId,relatieId,zoekprofielId:route.zoekprofielId}));
@@ -471,6 +481,9 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
               object={object} relaties={matchingRelaties} zoekprofielen={zoekprofielen}
               reedsGekoppeld={reedsGekoppeld}
               laadRendementscriteria
+              persoonPerRelatie={persoonPerRelatie}
+              persoonNaam={id=>contactpersonen.find(c=>c.persoonId===id)?.naam??'Gekoppelde contactpersoon'}
+              ondernemingNaam={id=>relaties.find(r=>r.id===id)?.bedrijfsnaam||relatieLabel(id)}
               relatieNaam={id => {
                 const r = relaties.find(item => item.id === id);
                 return r ? getRelatieDropdownLabel(r, contactpersonen) : 'Onbekende relatie';
