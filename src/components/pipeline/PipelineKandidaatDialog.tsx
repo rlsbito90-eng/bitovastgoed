@@ -30,8 +30,11 @@ interface Props {
   kandidaat: PipelineKandidaat;
 }
 
-export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat }: Props) {
-  const { updatePipelineKandidaat, getRelatieById, contactpersonen, contactMoments } = useDataStore();
+export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat: oorspronkelijkeKandidaat }: Props) {
+  const { updatePipelineKandidaat, getRelatieById, getObjectById, contactpersonen, contactMoments, pipelineKandidaten, addContactMoment } = useDataStore();
+  const kandidaat=pipelineKandidaten.find(k=>k.id===oorspronkelijkeKandidaat.id)??oorspronkelijkeKandidaat;
+  const object=getObjectById(kandidaat.objectId);
+  const [heractivatieReden,setHeractivatieReden]=useState('');
   const [form, setForm] = useState<PipelineKandidaat>(kandidaat);
   const [saving, setSaving] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -41,6 +44,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
   );
 
   useEffect(() => { if (open) setForm(kandidaat); }, [open, kandidaat]);
+  useEffect(()=>{setHeractivatieReden('');},[open,kandidaat.id]);
 
   const laatsteContact = getLaatsteContactDatum(kandidaat.relatieId, contactMoments);
   const { items: objectBiedingen } = useBiedingen({ objectId: kandidaat.objectId });
@@ -56,6 +60,27 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
   const relatie = getRelatieById(kandidaat.relatieId);
   const set = <K extends keyof PipelineKandidaat>(k: K, v: PipelineKandidaat[K]) =>
     setForm(f => ({ ...f, [k]: v }));
+
+  const heractiveer=async()=>{
+    if(saving||kandidaat.pipelineFase!=='afgevallen'||!heractivatieReden.trim()||object?.status!=='beschikbaar'||object.isArchived)return;
+    setSaving(true);
+    try{
+      await updatePipelineKandidaat(kandidaat.id,{pipelineFase:'match_gevonden',interesseNiveau:'lauw'});
+      try{
+        const moment=await addContactMoment({
+          type:'status_gewijzigd',direction:'intern',momentDate:format(new Date(),'yyyy-MM-dd'),
+          title:'Kandidaat opnieuw geactiveerd',description:heractivatieReden.trim(),
+          relatieId:kandidaat.relatieId,objectId:kandidaat.objectId,followUpRequired:false,
+        });
+        if(!moment)throw Error('Tijdlijnregistratie mislukt');
+        toast.success('Kandidaat opnieuw geactiveerd. Er is niets verstuurd.');
+      }catch{
+        toast.warning('Kandidaat geactiveerd; leg de reden zo nodig handmatig vast.');
+      }
+      onOpenChange(false);
+    }catch(err:any){toast.error(err.message??'Heractivatie mislukt');}
+    finally{setSaving(false);}
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -117,6 +142,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
                 <select
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={form.pipelineFase}
+                  disabled={kandidaat.pipelineFase==='afgevallen'}
                   onChange={e => set('pipelineFase', e.target.value as PipelineFase)}
                 >
                   {PIPELINE_FASES.map(f => (
@@ -132,6 +158,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
                 <select
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={form.interesseNiveau}
+                  disabled={kandidaat.pipelineFase==='afgevallen'}
                   onChange={e => set('interesseNiveau', e.target.value as InteresseNiveau)}
                 >
                   {(Object.keys(INTERESSE_LABELS) as InteresseNiveau[]).map(n => (
@@ -140,8 +167,16 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
                 </select>
               </div>
             </div>
+            {kandidaat.pipelineFase==='afgevallen'&&<div className="rounded-md border border-border p-3 space-y-2">
+              <div className="text-sm font-medium">Kandidaat opnieuw activeren</div>
+              <p className="text-xs text-muted-foreground">Bijvoorbeeld na een prijswijziging. De oorspronkelijke afwijzing blijft in de historie. De kandidaat begint bij Match gevonden; er wordt geen aanbieding verstuurd.</p>
+              <Label htmlFor="heractivatie-reden">Reden voor heractivatie</Label>
+              <Textarea id="heractivatie-reden" rows={2} value={heractivatieReden} onChange={e=>setHeractivatieReden(e.target.value)} placeholder="Wat is er veranderd?"/>
+              <Button type="button" disabled={saving||!heractivatieReden.trim()||object?.status!=='beschikbaar'||!!object?.isArchived} onClick={()=>void heractiveer()}>Kandidaat opnieuw activeren</Button>
+              {(object?.status!=='beschikbaar'||object?.isArchived)&&<p className="text-xs text-muted-foreground">Het object moet beschikbaar zijn om opnieuw te activeren.</p>}
+            </div>}
             <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
-              <div className="text-sm font-medium">Afwijzingsreden</div>
+              <div className="text-sm font-medium">{kandidaat.pipelineFase==='afgevallen'?'Afwijzingsreden':'Afwijzingshistorie'}</div>
               {laatsteAfwijzing?.aanbiedingReactie
                 ? <p className="text-sm">
                     {formatteerAfwijsredenen(laatsteAfwijzing.aanbiedingReactie)}
