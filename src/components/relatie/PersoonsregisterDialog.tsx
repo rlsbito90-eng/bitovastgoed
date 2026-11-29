@@ -15,7 +15,7 @@ export default function PersoonsregisterDialog({open,onOpenChange,initielePersoo
   const geselecteerd=register.find(p=>p.sleutel===selectie);
   const gefilterd=register.filter(p=>[...p.namen,...p.verbindingen.flatMap(v=>[v.relatie.bedrijfsnaam,...(v.relatie.handelsnamen??[]),v.contact.functie??''])].some(n=>n.toLocaleLowerCase('nl-NL').includes(zoek.trim().toLocaleLowerCase('nl-NL'))));
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="w-[calc(100%-2rem)] max-w-3xl max-h-[85vh] overflow-y-auto overflow-x-hidden">
+    <DialogContent className="w-[calc(100%_-_2rem)] max-w-3xl max-h-[85vh] overflow-y-auto overflow-x-hidden">
       <DialogHeader><DialogTitle>{geselecteerd?'Persoonsprofiel':'Personen'}</DialogTitle><DialogDescription>Personen en hun onderneminggebonden contactgegevens. Alleen expliciete koppelingen worden samengebracht.</DialogDescription></DialogHeader>
       {geselecteerd?<div className="space-y-3">
         <Button type="button" variant="ghost" size="sm" onClick={()=>setSelectie(undefined)}>← Alle personen</Button>
