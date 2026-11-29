@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261129123000_contactmoment_afwijzing_v2.sql'
+      - 'supabase/migrations/20261129143000_crm_heractivatie_reden_optioneel.sql'
       - 'scripts/crm/test-afwijzing-atomic.sql'
       - '.github/workflows/crm-afwijzing-database.yml'
   workflow_dispatch:
