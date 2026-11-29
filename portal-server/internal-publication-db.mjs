@@ -1,0 +1,26 @@
+import postgres from 'postgres';
+const ROLE='bito_portal_internal_publication',CI_ROLE='portal_ci_internal_publication';
+const QUERY='select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::jsonb) as workspace';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function createInternalPublicationDb({host,port,database,user,password,ca,ciFixture=false}){
+ const expected=ciFixture?CI_ROLE:ROLE;
+ if(typeof host!=='string'||!host||!Number.isInteger(port)||port<1||port>65535||typeof database!=='string'||!database||user!==expected||typeof password!=='string'||!password)throw Error('Invalid internal DB configuration');
+ if(ciFixture){if(host!=='127.0.0.1'||database!=='portal_ci'||password!=='fixture_internal_publication_only')throw Error('Invalid CI fixture');}
+ else if(host==='127.0.0.1'||host==='localhost'||typeof ca!=='string'||!ca.includes('BEGIN CERTIFICATE'))throw Error('Verified TLS required');
+ const sql=postgres({host,port,database,username:user,password,ssl:ciFixture?false:{rejectUnauthorized:true,ca},max:2,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-internal-publication'},debug:false});
+ return {
+  async execute(actor,command){
+   if(typeof actor!=='string'||!uuid.test(actor)||!command||typeof command.objectId!=='string'||!uuid.test(command.objectId))throw Error('Invalid command');
+   const json=JSON.stringify(command);if(Buffer.byteLength(json)>65536)throw Error('Invalid command size');
+   const conn=await sql.reserve();
+   try{
+    const roles=await conn`select current_user::text as current_role,session_user::text as login_role`;
+    if(roles.length!==1||roles[0].current_role!==expected||roles[0].login_role!==expected)throw Error('Unexpected database role');
+    const rows=await conn.unsafe(QUERY,[actor,command.objectId,json],{prepare:false});
+    if(rows.length!==1||!rows[0].workspace)throw Error('Invalid workspace');
+    return rows[0].workspace;
+   }finally{conn.release();}
+  },
+  async close(){await sql.end({timeout:5});}
+ };
+}

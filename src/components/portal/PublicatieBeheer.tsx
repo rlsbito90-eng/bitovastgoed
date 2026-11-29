@@ -24,6 +24,7 @@ interface Props {
   mediaVoorselectie?:MediaSelectieItem[];
   mediaOpties?:DossierMediaOptie[];
   parentBusy?:boolean;
+  onToestemmingKoppelen?:()=>Promise<{ok:boolean}>;
   onOpslaanGeheel?:(input:{id:string;expectedRevision:number;wijzigingen:Wijzigingen;kenmerken:CommercialFacts;media?:{selectie:MediaSelectieItem[];beoordeeld:true}})=>Promise<{ok:boolean}>;
   relatieOpties: readonly MachtigingOptie[];
   accountOpties: readonly MachtigingOptie[];
@@ -39,7 +40,7 @@ const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:'
 export default function PublicatieBeheer(props:Props){
   return <PublicatieEditor key={props.concept.id+':'+props.concept.revision} {...props}/>;
 }
-function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,mediaSelectie,mediaVoorselectie,mediaOpties,parentBusy,onOpslaanGeheel,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
+function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,mediaSelectie,mediaVoorselectie,mediaOpties,parentBusy,onToestemmingKoppelen,onOpslaanGeheel,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
   const [draft,setDraft]=useState<Wijzigingen>({niveau:concept.niveau,inhoud:{...concept.inhoud},teaser:concept.teaser?{...concept.teaser}:null,relatieMachtigingen:[...concept.relatieMachtigingen],accountMachtigingen:[...concept.accountMachtigingen]});
   const [coreDirty,setDirty]=useState(false);
   const [facts,setFacts]=useState(kenmerken);
@@ -109,6 +110,7 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,mediaSelect
     {integrated&&facts&&!preview&&<><ConnectCommercialFacts saved={kenmerken!} value={facts} onChange={next=>{setFacts(next);setConfirmed(false);}} inhoud={draft.inhoud} editable={!locked} voorstellen={voorstellen}/><ConnectMediaSelectie saved={mediaSelectie!} value={media} onChange={next=>{setMedia(next);setMediaReviewed(false);setConfirmed(false);}} reviewValue={mediaReviewed} onReview={setMediaReviewed} options={mediaOpties!} editable={!locked} voorselectie={mediaVoorselectie}/></>}
     {mediaDirty&&!mediaReviewed&&<p className="text-sm text-muted-foreground">Controleer de gewijzigde mediaselectie voordat je het gehele concept opslaat.</p>}
     <p className="text-sm">Verkoperstoestemming: {concept.verkoperToestemmingVersie?'Vastgelegd; servercontrole vereist':'Ontbreekt'}</p>
+    {editable&&onToestemmingKoppelen&&<Button variant="outline" disabled={locked||dirty} onClick={()=>{if(window.confirm('Koppel de reeds vastgelegde verkoperstoestemming aan deze publicatie. Hiermee wordt geen nieuwe toestemming verleend.'))void onToestemmingKoppelen();}}>Bestaande toestemming koppelen</Button>}
     <div className="flex flex-wrap gap-2">
       {editable&&<Button disabled={saveBlocked} onClick={()=>void run('opslaan')}>Concept opslaan</Button>}
       {editable&&<Button variant="outline" disabled={dirty||busy||parentBusy||!concept.verkoperToestemmingVersie||!draft.inhoud.samenvatting.trim()} onClick={()=>{setPreview(true);setConfirmed(true);}}>Publicatie beoordelen</Button>}

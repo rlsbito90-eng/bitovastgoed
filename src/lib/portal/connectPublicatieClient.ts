@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PublicatieConcept } from './publicatieSnapshot';
+import type { PublicatieConcept,PublicatieInhoud } from './publicatieSnapshot';
 import {mediaSelectieSchema,type MediaSelectieItem} from './mediaSelectie';
 
 import {commercialFactsSchema,type CommercialFacts} from './commercialFacts';
@@ -14,8 +14,8 @@ const teaser=z.object({titel:z.string().max(160),regio:z.string().max(120),vastg
 const concept=z.object({id,objectId:id,revision:z.number().int().nonnegative(),status,niveau:level,inhoud:content,
  teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500),verkoperToestemmingVersie:id.nullable()}).strict();
 const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
-const workspace=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),kenmerken:commercialFactsSchema.optional()}).strict();
-export type PublicatieWorkspace=z.infer<typeof workspace>;
+export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),kenmerken:commercialFactsSchema.optional()}).strict();
+export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
  | {actie:'aanmaken'}
@@ -24,7 +24,25 @@ export type PublicatieCommand=
  | {actie:'opslaan_geheel';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen;kenmerken:CommercialFacts;media?:{selectie:MediaSelectieItem[];beoordeeld:true}}
  | {actie:'opslaan_kenmerken';id:string;expectedRevision:number;kenmerken:CommercialFacts}
  | {actie:'opslaan_media';id:string;expectedRevision:number;selectie:MediaSelectieItem[];beoordeeld:true}
+ | {actie:'toestemming_koppelen';id:string;expectedRevision:number}
  | {actie:'publiceren'|'pauzeren'|'archiveren';id:string;expectedRevision:number};
+const mutation={id,expectedRevision:z.number().int().min(0).max(2147483644)};
+const wijzigingen=z.object({niveau:level,inhoud:content,teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500)}).strict();
+const media=z.object({selectie:mediaSelectieSchema,beoordeeld:z.literal(true)}).strict();
+export const publicatieRequestSchema=z.discriminatedUnion('actie',[
+ z.object({objectId:id,actie:z.literal('lezen')}).strict(),
+ z.object({objectId:id,actie:z.literal('aanmaken')}).strict(),
+ z.object({objectId:id,actie:z.literal('aanmaken_standaard'),inhoud:content,kenmerken:commercialFactsSchema}).strict(),
+ z.object({objectId:id,actie:z.literal('opslaan'),...mutation,wijzigingen}).strict(),
+ z.object({objectId:id,actie:z.literal('opslaan_geheel'),...mutation,wijzigingen,kenmerken:commercialFactsSchema,media:media.optional()}).strict(),
+ z.object({objectId:id,actie:z.literal('opslaan_kenmerken'),...mutation,kenmerken:commercialFactsSchema}).strict(),
+ z.object({objectId:id,actie:z.literal('opslaan_media'),...mutation,...media.shape}).strict(),
+ z.object({objectId:id,actie:z.literal('toestemming_koppelen'),...mutation}).strict(),
+ z.object({objectId:id,actie:z.literal('publiceren'),...mutation}).strict(),
+ z.object({objectId:id,actie:z.literal('pauzeren'),...mutation}).strict(),
+ z.object({objectId:id,actie:z.literal('archiveren'),...mutation}).strict()
+]);
+export type PublicatieRequest=z.infer<typeof publicatieRequestSchema>;
 const endpoint='/api/internal/connect/publicatie';
 /** Internal-only API contract. No fallback to mock data or direct database writes.
  * Backend must validate CRM bearer, object scope, role, consent and revision. */
@@ -36,7 +54,7 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
   const response=await send(endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},
    body:JSON.stringify({objectId,...command}),credentials:'omit',cache:'no-store',redirect:'error',signal});
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw new Error('Publicatiebeheer niet beschikbaar');
-  const parsed=workspace.parse(await response.json());
+  const parsed=publicatieWorkspaceSchema.parse(await response.json());
   if(parsed.objectId!==objectId||(parsed.concept&&parsed.concept.objectId!==objectId))throw new Error('Objectkoppeling ongeldig');
   if(command.actie!=='lezen'){
    if(!parsed.concept)throw new Error('Opdracht niet bevestigd');
@@ -46,6 +64,7 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
    }else {
     if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+(command.actie==='opslaan_geheel'?(command.media?3:2):1))throw new Error('Versie niet bevestigd');
     const expected=command.actie==='publiceren'?'gepubliceerd':command.actie==='pauzeren'?'gepauzeerd':command.actie==='archiveren'?'gearchiveerd':null;
+    if(command.actie==='toestemming_koppelen'&&!parsed.concept.verkoperToestemmingVersie)throw new Error('Toestemming niet bevestigd');
     if(expected&&parsed.concept.status!==expected)throw new Error('Status niet bevestigd');
     if(command.actie==='opslaan_geheel'&&(!parsed.kenmerken||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken))||JSON.stringify(parsed.concept.inhoud)!==JSON.stringify(content.parse(command.wijzigingen.inhoud))||parsed.concept.niveau!==command.wijzigingen.niveau||(command.media&&(!parsed.mediaSelectie||JSON.stringify(parsed.mediaSelectie)!==JSON.stringify(mediaSelectieSchema.parse(command.media.selectie))))))throw new Error('Geheel niet bevestigd');
     if(command.actie==='opslaan_kenmerken'&&(!parsed.kenmerken||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken))))throw new Error('Kenmerken niet bevestigd');

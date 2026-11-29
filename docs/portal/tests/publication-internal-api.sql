@@ -1,0 +1,76 @@
+\set ON_ERROR_STOP on
+begin;
+do $$ begin if current_database()<>'portal_ci' then raise exception 'Not disposable';end if;end $$;
+-- Synthetic source of truth only. An actual seller permission record must be
+-- reconciled before production; this API does not create seller consent.
+alter table bito_portal_private.publication_events drop constraint publication_events_actie_check;
+alter table bito_portal_private.publication_events add check(actie in ('aanmaken','opslaan','opslaan_media','opslaan_kenmerken','toestemming_koppelen','publiceren','pauzeren','archiveren'));
+grant select(id,label) on public.relaties to portal_ci_publication_executor;
+grant select(id,relatie_id,portal_ci_actief) on public.relatie_contactpersonen to portal_ci_publication_executor;
+grant select(id,status,relatie_id,contactpersoon_id) on bito_portal_private.accounts to portal_ci_publication_executor;
+create policy internal_api_relations on public.relaties for select to portal_ci_publication_executor using(true);
+create policy internal_api_contacts on public.relatie_contactpersonen for select to portal_ci_publication_executor using(true);
+create policy internal_api_accounts on bito_portal_private.accounts for select to portal_ci_publication_executor using(true);
+create function bito_portal_private.runtime_internal_publication(p_actor uuid,p_object uuid,p_command jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare p bito_portal_private.publications%rowtype; d bito_portal_private.publication_drafts%rowtype;
+ act text:=p_command->>'actie'; rev integer; changes jsonb; consent uuid; core jsonb; facts jsonb; media jsonb; c jsonb; rels uuid[]; accts uuid[];
+begin
+ if not exists(select 1 from public.user_roles where user_id=p_actor and role in ('admin','medewerker')) then raise exception 'internal_actor_required' using errcode='42501';end if;
+ if p_command is null or jsonb_typeof(p_command)<>'object' or octet_length(p_command::text)>65536 or act is null or (p_command->>'objectId')::uuid is distinct from p_object then raise exception 'invalid_command';end if;
+ if not exists(select 1 from public.objecten where id=p_object) then raise exception 'object_scope_denied';end if;
+ select * into p from bito_portal_private.publications where object_id=p_object for update;
+ if act in ('aanmaken','aanmaken_standaard') then
+  if p.id is not null then raise exception 'publication_revision_conflict';end if;
+  if act='aanmaken' then perform bito_portal_private.runtime_publication_command(p_actor,'aanmaken',null,p_object,0);
+  else perform bito_portal_private.runtime_create_standard(p_actor,p_object,p_command->'inhoud',p_command->'kenmerken');end if;
+ elsif act<>'lezen' then
+  if p.id is null or p.id is distinct from (p_command->>'id')::uuid then raise exception 'object_scope_denied';end if;
+  rev:=(p_command->>'expectedRevision')::integer;
+  if rev is distinct from p.revision then raise exception 'publication_revision_conflict';end if;
+  select * into strict d from bito_portal_private.publication_drafts where publication_id=p.id;
+  changes:=p_command->'wijzigingen';
+  if act in ('opslaan','opslaan_geheel') then
+   if changes->>'niveau'='openbaar' or changes->'teaser' is distinct from 'null'::jsonb then raise exception 'public_teaser_not_implemented';end if;
+   rels:=array(select x::uuid from jsonb_array_elements_text(changes->'relatieMachtigingen') x);
+   accts:=array(select x::uuid from jsonb_array_elements_text(changes->'accountMachtigingen') x);
+   if act='opslaan_geheel' then
+    perform bito_portal_private.runtime_save_publication_bundle(p_actor,p.id,rev,changes->>'niveau',changes->'inhoud',p_command->'kenmerken',rels,accts,p_command->'media'->'selectie',coalesce((p_command->'media'->>'beoordeeld')::boolean,false));
+   else perform bito_portal_private.runtime_publication_command(p_actor,'opslaan',p.id,null,rev,changes->>'niveau',changes->'inhoud',d.toestemming_versie,rels,accts);end if;
+  elsif act='opslaan_kenmerken' then perform bito_portal_private.runtime_publication_command(p_actor,act,p.id,null,rev,null,p_command->'kenmerken');
+  elsif act='opslaan_media' then perform bito_portal_private.runtime_save_media(p_actor,p.id,rev,p_command->'selectie',(p_command->>'beoordeeld')::boolean);
+  elsif act='toestemming_koppelen' then
+   if p.status not in ('concept','gepauzeerd') then raise exception 'not_editable';end if;
+   select portal_ci_toestemming into consent from public.objecten where id=p_object and portal_ci_beschikbaar;
+   if consent is null then raise exception 'current_seller_consent_required';end if;
+   update bito_portal_private.publication_drafts set toestemming_versie=consent where publication_id=p.id;
+   update bito_portal_private.publications set revision=rev+1 where id=p.id;
+   insert into bito_portal_private.publication_events(publication_id,revision,actie,actor_id) values(p.id,rev+1,act,p_actor);
+  elsif act in ('publiceren','pauzeren','archiveren') then perform bito_portal_private.runtime_publication_command(p_actor,act,p.id,null,rev);
+  else raise exception 'invalid_command';end if;
+ end if;
+ select * into p from bito_portal_private.publications where object_id=p_object;
+ c:=null;facts:=null;media:=null;
+ if p.id is not null then
+  select * into strict d from bito_portal_private.publication_drafts where publication_id=p.id;
+  core:='{"titel":"","regio":"","vastgoedtype":"","samenvatting":"","vraagprijs":null,"jaarhuur":null,"oppervlakte":null,"verhuursituatie":null,"strategie":null}'::jsonb||d.inhoud;
+  facts:='{"oppervlakteType":null,"huurgrondslag":null,"prijsconditie":null,"peildatum":null,"adres":null,"bouwjaar":null,"energielabel":null,"aantalEenheden":null,"rendementsbasisBevestigd":false,"bestemming":null,"vergunningstatus":null,"transactievoorwaarden":null}'::jsonb||d.kenmerken;
+  select coalesce(jsonb_agg(jsonb_build_object('bron',a.bron,'bronId',a.bron_id,'type',m.media_type,'titel',m.titel,'hoofdfoto',m.hoofdfoto) order by m.position),'[]'::jsonb) into media
+   from bito_portal_private.media_drafts m join bito_portal_private.prepared_media a on a.id=m.asset_id where m.publication_id=p.id;
+  c:=jsonb_build_object('id',p.id,'objectId',p.object_id,'revision',p.revision,'status',p.status,'niveau',d.niveau,'inhoud',core,'teaser',null,'relatieMachtigingen',d.relaties,'accountMachtigingen',d.accounts,'verkoperToestemmingVersie',d.toestemming_versie);
+ end if;
+ -- Only approved linked accounts are selectable. These labels remain internal.
+ return jsonb_build_object('ok',true,'objectId',p_object,'concept',c,
+  'relatieOpties',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'label',r.label) order by r.label,r.id) from (select distinct r.id,coalesce(nullif(r.label,''),'Relatie') label from public.relaties r join bito_portal_private.accounts a on a.relatie_id=r.id and a.status='goedgekeurd' join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and c.portal_ci_actief order by 2,1 limit 500) r),'[]'::jsonb),
+  'accountOpties',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'label',a.label) order by a.label,a.id) from (select a.id,coalesce(nullif(r.label,''),'Account')||' · '||left(a.id::text,8) label from bito_portal_private.accounts a join public.relaties r on r.id=a.relatie_id join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and c.portal_ci_actief where a.status='goedgekeurd' order by 2,1 limit 500) a),'[]'::jsonb))
+  ||case when p.id is null then '{}'::jsonb else jsonb_build_object('kenmerken',facts,'mediaSelectie',media) end;
+end $$;
+grant create on schema bito_portal_private to portal_ci_publication_executor;
+alter function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) owner to portal_ci_publication_executor;
+revoke create on schema bito_portal_private from portal_ci_publication_executor;
+revoke all on function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) from public,anon,authenticated,service_role,portal_ci_offer_reader,portal_ci_registration,portal_ci_review,portal_ci_brochure_generator,portal_ci_publication_writer;
+-- New dedicated login can only call scoped workspace API, not raw commands.
+create role portal_ci_internal_publication nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_internal_publication;
+grant execute on function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) to portal_ci_internal_publication;
+commit;

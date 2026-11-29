@@ -1,0 +1,42 @@
+import {publicatieRequestSchema,publicatieWorkspaceSchema,type PublicatieRequest} from '../connectPublicatieClient';
+import type {VerifiedPortalIdentity} from '../accountToegang';
+type Dependencies={origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
+const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+const fail=(status:number)=>response(status,{ok:false});
+async function readBody(request:Request){
+ if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)throw Error('body');
+ const reader=request.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let count=0,text='';
+ try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>65536){await reader.cancel();throw Error('size');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}finally{reader.releaseLock();}
+}
+export function maakInternalPublicationHttp(deps:Dependencies){
+ if(!issuer.test(deps.internalIssuer)||!issuer.test(deps.externalIssuer)||deps.internalIssuer===deps.externalIssuer||new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid internal configuration');
+ return async(request:Request)=>{
+  try{
+   const url=new URL(request.url);
+   if(url.pathname!=='/api/internal/connect/publicatie'||url.search)return fail(404);
+   if(request.method!=='POST')return fail(405);
+   if(request.headers.get('Origin')!==deps.origin)return fail(403);
+   const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
+   if(!token)return fail(401);
+   if(!await deps.allowRequest(request))return fail(429);
+   const actor=await deps.verify(token);
+   if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   let cmd:PublicatieRequest;
+   try{cmd=publicatieRequestSchema.parse(await readBody(request));}catch{return fail(400);}
+   if('wijzigingen' in cmd&&(cmd.wijzigingen.niveau==='openbaar'||cmd.wijzigingen.teaser!==null))return fail(422);
+   // Actor is derived exclusively from verified internal token; SQL verifies role.
+   const result=publicatieWorkspaceSchema.parse(await deps.execute(actor.subject,cmd));
+   if(result.objectId!==cmd.objectId||(result.concept&&result.concept.objectId!==cmd.objectId))return fail(503);
+   return response(200,result);
+  }catch(e){
+   const code=(e as {code?:string})?.code,message=(e as {message?:string})?.message;
+   if(code==='42501')return fail(403);
+   if(message==='publication_revision_conflict'||code==='23505')return fail(409);
+   if(message==='object_scope_denied')return fail(404);
+   if(code==='P0001'||code==='23514'||code==='23503')return fail(422);
+   return fail(503);
+  }
+ };
+}

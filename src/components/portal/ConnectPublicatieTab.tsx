@@ -60,7 +60,7 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   {workspace?.concept&&nieuwConcept?.id===workspace.concept.id&&!error&&<div className="border rounded-md p-3 space-y-1 text-sm"><strong>Controleer het standaardconcept</strong>{nieuwConcept.standaard.waarschuwingen.map(w=><p key={w}>{w}</p>)}</div>}
   {workspace?.concept&&!error&&<PublicatieBeheer voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
     kenmerken={workspace.kenmerken} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={nieuwConcept?.id===workspace.concept.id&&workspace.concept.revision===2?nieuwConcept.standaard.mediaVoorselectie:undefined} parentBusy={busy}
-    onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
+    onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
 
  </div>;
 }
