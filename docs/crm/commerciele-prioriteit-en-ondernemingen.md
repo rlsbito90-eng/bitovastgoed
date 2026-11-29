@@ -17,10 +17,10 @@ Status: ontwikkelbranch, nog niet vrijgegeven voor productie. De productie-Supab
 - Handelsnamen zijn aanvullende zoekbare namen van dezelfde onderneming en creëren geen aparte kandidaat, relatie of investeringsprofiel. Afzonderlijke rechtspersonen houden hun eigen relatie. Geen automatische samenvoeging op naam, KvK, e-mail of telefoon.
 
 ## Migratie en veiligheid
-- SQL-releasekandidaat: `scripts/crm/commerciele-prioriteit-ondernemingen-schema.sql`. Vier additieve kolommen, een unieke koppeling per persoon/relatie en een index; geen nieuwe tabellen, endpoints, grants of policies.
+- Formele, met Supabase CLI gegenereerde migratie: `supabase/migrations/20261129163504_crm_commerciele_prioriteit_ondernemingen.sql`. Vier additieve kolommen, een unieke koppeling per persoon/relatie en een index; geen nieuwe tabellen, endpoints, grants of policies.
 - Productiemetadata bevestigt interne RLS op alle vier tabellen en een BEFORE UPDATE-trigger op contactpersonen. Daarom wordt de persoonsidentiteit toegevoegd met een volatile UUID-default, zodat iedere bestaande contactrij onafhankelijk blijft en de bestaande update-trigger niet door een expliciete backfill wordt geactiveerd.
 - Een geïsoleerde PostgreSQL-fixture controleert defaults, behoud van contactwijzigingsdatum, koppelen/losmaken, dubbele koppelingen, ongeldige waarden en behoud van RLS. Dit is geen volledige productiekopie.
-- De afzonderlijke GitHub-controle genereert daarnaast met Supabase CLI een formele migratiekandidaat. Pas na verificatie en controle van de werkelijke migratiehistorie wordt dit bestand als formele migratie opgenomen.
+- De eerste geïsoleerde PostgreSQL-controle en de CLI-generatie zijn geslaagd. De gegenereerde bestandsnaam is overgenomen na read-only controle van de productiemigratiehistorie (laatst geregistreerd 20261129143550); de formele migratie wordt in de fixture rechtstreeks getest. De migratie is nog niet toegepast op productie.
 - Geen productie-uitrol voordat de volledige regressietests, build, database- en browseracceptatie, RLS-controle en tellingen van bestaande records zijn beoordeeld. Geen echte persoonsgegevens in testfixtures.
 
 ## Acceptatie
