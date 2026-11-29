@@ -1,3 +1,4 @@
+import PersoonsregisterDialog from '@/components/relatie/PersoonsregisterDialog';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -47,6 +48,7 @@ export default function RelatiesPage() {
   const laatsteUrlZoekterm=useRef(searchParams.get('q'));
   const lijstBegin=useRef<HTMLDivElement>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [personenOpen,setPersonenOpen]=useState(false);
   const [quickOpen,setQuickOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [herstelOpen, setHerstelOpen] = useState(false);
@@ -157,9 +159,10 @@ export default function RelatiesPage() {
     <div className="page-shell-wide">
       <PageHeader
         title="Relaties"
-        subtitle={`${relaties.length} contacten`}
+        subtitle={`${relaties.length} relaties`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={()=>setPersonenOpen(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border border-border rounded-md hover:bg-muted"><Users className="h-4 w-4"/>Personen</button>
             <button onClick={() => setHerstelOpen(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border border-destructive/40 text-destructive rounded-md hover:bg-destructive/5 transition-colors">
               Foutieve import herstellen
             </button>
@@ -176,6 +179,7 @@ export default function RelatiesPage() {
         }
       />
 
+      {personenOpen&&<PersoonsregisterDialog open={personenOpen} onOpenChange={setPersonenOpen}/>}
       <WebsiteInvesteringsprofielenInbox />
 
       <ClassificatieReviewPanel relaties={relaties} zoekprofielen={zoekprofielen}
@@ -187,7 +191,7 @@ export default function RelatiesPage() {
       <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
         <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Zoek op naam of bedrijf..." className="pl-9 h-10" value={zoek} onChange={e => {setZoek(e.target.value);setPagina(1);}} />
+          <Input placeholder="Zoek op naam, bedrijf of handelsnaam..." className="pl-9 h-10" value={zoek} onChange={e => {setZoek(e.target.value);setPagina(1);}} />
         </div>
         <div className="flex gap-2.5">
           <select className="flex-1 sm:flex-none h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={statusFilter} onChange={e => {setStatusFilter(e.target.value as LeadStatus | '');setPagina(1);}}>
