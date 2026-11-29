@@ -44,7 +44,7 @@ export default function DealsPage() {
   const [archiefView, setArchiefView] = useState<DealsArchiefView>(initialView.archiefView);
   const [formOpen, setFormOpen] = useState(false);
   const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>(initialView.prioriteitFilter??'');
-  const prioriteitVoorDeal=(d:Deal)=>effectieveCommercielePrioriteit(pipelineKandidaten.find(k=>k.objectId===d.objectId&&k.relatieId===d.relatieId)?.commercielePrioriteit,getObjectById(d.objectId)?.commercielePrioriteit);
+  const prioriteitVoorDeal=(d:Deal)=>effectieveCommercielePrioriteit(pipelineKandidaten?.find(k=>k.objectId===d.objectId&&k.relatieId===d.relatieId)?.commercielePrioriteit,getObjectById(d.objectId)?.commercielePrioriteit);
   const defaultPipeline = getDefaultObjectPipeline();
   const pipelineStages = defaultPipeline ? getStagesVoorPipeline(defaultPipeline.id) : [];
   const preferredBidderStage = getPreferredBidderStage(pipelineStages);
