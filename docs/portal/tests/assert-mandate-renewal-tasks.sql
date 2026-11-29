@@ -24,7 +24,9 @@ begin
  if not exists(select 1 from public.taken where id=t and prioriteit='urgent' and status='wacht_op_reactie' and deadline=due-1) then raise exception 'Escalation changed manual planning';end if;
  if (select count(*) from public.taken where source_kind='connect_mandaat' and source_id=m)<>1 then raise exception 'Duplicate task';end if;
  update bito_portal_private.exclusive_mandates set ends_at=now()-interval '1 second' where id=m;
- if bito_portal_private.sync_mandate_renewal_task(m)<>'closed' or not exists(select 1 from public.taken where id=t and status='geannuleerd') then raise exception 'Expiry did not close task';end if;
+ -- Read the task in a new SQL statement after the volatile state-changing call.
+ if bito_portal_private.sync_mandate_renewal_task(m)<>'closed' then raise exception 'Expiry did not return closed';end if;
+ if not exists(select 1 from public.taken where id=t and status='geannuleerd') then raise exception 'Expired task was not cancelled';end if;
  if has_function_privilege('authenticated','bito_portal_private.sync_mandate_renewal_task(uuid)','EXECUTE') or has_function_privilege('portal_ci_offer_reader','bito_portal_private.sync_mandate_renewal_task(uuid)','EXECUTE') or has_table_privilege('portal_ci_mandate_task_worker','public.taken','INSERT,UPDATE') then raise exception 'Worker boundary';end if;
 end $$;
 rollback;
