@@ -69,4 +69,6 @@ pg -f docs/portal/tests/assert-media-preselection.sql
 pg -f docs/portal/tests/crm-source-fixture.sql
 pg -f docs/portal/crm-broncontract.concept.sql
 pg -f docs/portal/tests/assert-crm-source.sql
+pg -f docs/portal/publicatiemandaat.concept.sql
+pg -f docs/portal/tests/assert-seller-permission.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'

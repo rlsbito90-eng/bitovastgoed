@@ -1,0 +1,17 @@
+# NDA en feebevestiging — Bito Connect
+Besproken 29-11-2026: gebruiker wil NDA en feebevestiging in dezelfde omgeving. Onderstaand is een functioneel ontwerp, geen goedgekeurde juridische tekst of bestaande contractafspraak.
+## Scheiding van vier handelingen
+- Verkopersmandaat: uitsluitend interne vastlegging bewijs/omvang; geen accounttoestemming.
+- NDA: geheimhouding, geen vergoeding of koopverplichting. Algemene NDA mogelijk, objectgebonden aanvullende geheimhouding wanneer nodig. De bestaande relaties.nda_getekend/nda_datum zijn signalen; geen bewijs van exacte tekst, partij, bevoegdheid of scope.
+- Fee: afzonderlijke, object- en partijgebonden bevestiging met eigen tekstversie, bedrag/percentage/grondslag, btw, betalingsplichtige, concrete trigger en tijdstip, uitzonderingen, geldigheid. Niet standaard alle proposities 2%; 1%, 1,5%, 2% en maatwerk kunnen voorkomen. Geen impliciete aanvaarding door accountregistratie, download of interesse. Geen betaalde fee alleen door klikken, tenzij concreet anders en juridisch beoordeeld.
+- Bod: afzonderlijk, prijs en voorwaarden, geldig tot en expliciete bevestiging. Een NDA/fee bevestiging is geen bod of koopovereenkomst.
+## Voorgestelde flow, nog te bekrachtigen
+1. Account verifiëren, CRM-relatie/contact koppelen, interne goedkeuring.
+2. Beperkte teaser voor reeds gemachtigde accounts, geen vertrouwelijke details.
+3. Indien NDA vereist: toon integrale versie en partijgegevens, afzonderlijke expliciete bevestiging, bewaar bewijs; daarna pas betreffende detail/media/brochure. Geen publicatie van verborgen adres door voorwaardenpreview.
+4. Interesse tonen zonder aankoopverplichting. Indien fee vereist: vóór bezichtiging, introductie of bod (per dossier configureerbaar), toon concrete vergoeding en grondslag, laat juiste partij/vertegenwoordiger bevestigen. Maak fee niet automatisch zichtbaar voor verkeerde partij of vóór toegestane objectinformatie.
+5. Bij gewijzigde NDA/fee voorwaarden: oude versie behouden, opnieuw bevestigen voor nieuwe acties waar nodig; geen retroactieve wijziging reeds gemaakte afspraken. Geen automatische incasso, e-mail of koopacceptatie.
+## Data/security
+Versie met onveranderlijke tekst/hash, interne publicatiedatum en vrijgever, object of expliciete algemene scope, toepasselijke contractspartij, geldigheid, vereiste handelingen. Acceptatie bevat versie-id/hash, account/relatie/contact, bevoegdheidsverklaring, serverdatum, audit-id. Unieke idempotente acceptatie per partij/account/versie; intrekking en herbeoordeling zichtbaar. Persoonsgegevens minimaal; geen openbare bewijslog. NDA/fee-acceptatie nooit autorisatiegrant op zichzelf; huidige account, relatie, verkoperstoestemming, status en publicatieversie eerst controleren. Geen automatische migratie bestaande NDA-checkbox naar nieuwe bevestiging.
+## Open
+Bestaande NDA en fee-overeenkomst van Bito ophalen/reviewen vóór juridische tekstimplementatie; doelgroep, trigger, grondslag, btw, betaalmoment, bewijsniveau, tekenbevoegdheid en eventuele digitale ondertekening met juridisch adviseur afstemmen. Geen aanname over rechtsgeldigheid van klikbevestiging. Eerst technische voorwaardenregister en acceptatielog, daarna servergates op alle detail/media/brochure/actie endpoints; test direct endpoint, oude versie, revoked account, vreemde relatie, ontbrekende fee, ongewijzigde herhaling. Geen nieuwe betaalde dienst zonder toestemming.
