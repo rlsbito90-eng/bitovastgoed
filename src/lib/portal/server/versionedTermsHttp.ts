@@ -1,0 +1,52 @@
+import {platformTermsCommand,objectTermsCommand,platformTermsResponse,objectTermsResponse,matchesPlatformTerms,matchesObjectTerms,type PlatformTermsCommand,type ObjectTermsCommand} from '../../../../portal/versionedTermsContract';
+import type {VerifiedPortalIdentity} from '../accountToegang';
+type Deps={
+ origin:string;externalIssuer:string;internalIssuer:string;
+ verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;
+ allowRequest:(request:Request)=>Promise<boolean>;
+ platform:(identity:VerifiedPortalIdentity,command:PlatformTermsCommand)=>Promise<unknown>;
+ object:(identity:VerifiedPortalIdentity,command:ObjectTermsCommand)=>Promise<unknown>;
+};
+const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
+const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{
+ 'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
+ 'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'
+}});
+const fail=(status:number)=>json(status,{ok:false});
+async function readBody(r:Request){
+ if(r.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!r.body)throw Error('body');
+ const reader=r.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let n=0,s='';
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>2048){await reader.cancel();throw Error('body');}s+=decoder.decode(value,{stream:true});}
+ return JSON.parse(s+decoder.decode());}finally{reader.releaseLock();}
+}
+export function maakVersionedTermsHttp(deps:Deps){
+ if(!issuer.test(deps.externalIssuer)||!issuer.test(deps.internalIssuer)||deps.externalIssuer===deps.internalIssuer||
+ new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid configuration');
+ return async(r:Request)=>{
+  try{
+   const u=new URL(r.url);const platform=u.pathname==='/api/portal/akkoorden/platform';
+   if(u.origin!==deps.origin||u.search||(!platform&&u.pathname!=='/api/portal/akkoorden/object'))return fail(404);
+   if(r.method!=='POST')return fail(405);
+   if(r.headers.get('Origin')!==deps.origin)return fail(403);
+   const token=(r.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
+   if(!token)return fail(401);
+   if(!await deps.allowRequest(r))return fail(429);
+   const identity=await deps.verify(token);
+   if(!identity||identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject)return fail(401);
+   let body:unknown;try{body=await readBody(r);}catch{return fail(400);}
+   if(platform){
+    const c=platformTermsCommand.safeParse(body);if(!c.success)return fail(400);
+    const result=platformTermsResponse.parse(await deps.platform(identity,c.data));
+    return matchesPlatformTerms(c.data,result)?json(200,result):fail(503);
+   }
+   const c=objectTermsCommand.safeParse(body);if(!c.success)return fail(400);
+   const result=objectTermsResponse.parse(await deps.object(identity,c.data));
+   return matchesObjectTerms(c.data,result)?json(200,result):fail(503);
+  }catch(e){
+   const error=e as {code?:string;message?:string};
+   if(error.code==='42501')return fail(404);
+   if(['terms_not_available','terms_revision_conflict','evidence_review_required','platform_nda_required','object_nda_required'].includes(error.message??''))return fail(409);
+   return fail(503);
+  }
+ };
+}
