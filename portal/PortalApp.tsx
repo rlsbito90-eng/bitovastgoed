@@ -72,7 +72,7 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
        const aanbod=auth.aanbod;
        const content=<>
         {(aanbod.voorwaarden?.activities||auth.agreements)&&<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}</nav>}
-        {tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden}/>}
+        {tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden} versioned={auth.agreements?.object}/>}
        </>;
        return auth.agreements?<PlatformAgreementGate request={auth.agreements.platform} download={auth.agreements.downloadPlatform}>{content}</PlatformAgreementGate>:content;
       })()}
