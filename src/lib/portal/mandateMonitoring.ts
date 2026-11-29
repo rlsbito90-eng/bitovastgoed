@@ -42,3 +42,22 @@ export function bepaalMandaatbewaking(m: MandateStatus | undefined, now: Date): 
     : resterendeDagen <= 14 ? 'herinnering' : 'actief';
   return { ...common, fase, opvolgen: fase !== 'actief' };
 }
+
+export type MandateFollowupDates = {
+  eersteOpvolging: string;
+  hogePrioriteit: string;
+  urgenteOpvolging: string;
+  einddatum: string;
+};
+
+/** ISO calendar dates in Amsterdam, suitable for the CRM deadline date field.
+ * The actual release gate still uses the original exact end timestamp.
+ */
+export function mandaatOpvolgdatums(m: MandateStatus | undefined): MandateFollowupDates | null {
+  if (!m || m.status === 'ontbreekt' || !m.einde) return null;
+  const end = Date.parse(m.einde);
+  if (!Number.isFinite(end)) return null;
+  const day = localDay(end);
+  const date = (offset: number) => new Date((day - offset) * 86400000).toISOString().slice(0, 10);
+  return { eersteOpvolging: date(14), hogePrioriteit: date(7), urgenteOpvolging: date(3), einddatum: date(0) };
+}
