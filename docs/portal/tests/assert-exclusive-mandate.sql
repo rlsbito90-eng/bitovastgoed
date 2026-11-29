@@ -1,0 +1,33 @@
+\set ON_ERROR_STOP on
+begin;
+do $$
+declare a constant uuid:='00000000-0000-4000-8000-000000000001';o constant uuid:='20000000-0000-4000-8000-000000000161'; r uuid; p uuid; s uuid; m uuid; rev integer; w jsonb; x jsonb;
+begin
+ select id,revision into strict p,rev from bito_portal_private.publications where object_id=o;
+ -- Prior synthetic release is deliberately not grandfathered.
+ if bito_portal_private.exclusive_release_active(p,rev) then raise exception 'Legacy bypass';end if;
+ if exists(select 1 from bito_portal_private.runtime_offers('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',null,p,1)) then raise exception 'Unmandated release visible';end if;
+ update public.objecten set status='beschikbaar' where id=o;
+ select relatie_id into strict r from bito_portal_private.accounts where identity_subject='http-approved';
+ -- Synthetic party, not a live seller. Independent written consent fixture.
+ s:=bito_portal_private.register_seller_permission(a,o,null,r,'overeenkomst','fixture permission',now(),'besloten','regio',true,true,null,true);
+ w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','pauzeren','id',p,'expectedRevision',rev));
+ rev:=(w->'concept'->>'revision')::int;
+ begin perform bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'exclusive_mandate_required' then raise;end if;end;
+ begin perform bito_portal_private.register_exclusive_mandate(a,o,null,s,'publicatie',45,12,now(),now()+interval '14 days','fixture exact terms','','fixture written proof',false);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'written_mandate_required' then raise;end if;end;
+ m:=bito_portal_private.register_exclusive_mandate(a,o,null,s,'publicatie',45,12,now(),now()+interval '14 days','fixture exact terms','fixture exceptions','fixture written proof',true);
+ if bito_portal_private.exclusive_mandate_status(o)->>'status' is distinct from 'akkoord' then raise exception 'Mandate not ready';end if;
+ w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));
+ rev:=(w->'concept'->>'revision')::int;
+ if w->'mandaat'->>'status' is distinct from 'actief' or not bito_portal_private.exclusive_release_active(p,rev) then raise exception 'Release not pinned';end if;
+ if not exists(select 1 from bito_portal_private.runtime_locked_offers('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',null,p,1)) then raise exception 'New release NDA gate missing';end if;
+ if not exists(select 1 from bito_portal_private.exclusive_mandates where id=m and ends_at=((first_release_at at time zone 'Europe/Amsterdam')+interval '45 days') at time zone 'Europe/Amsterdam') then raise exception 'Duration mismatch';end if;
+ -- Simulate expiration without changing object/pipeline state.
+ update bito_portal_private.exclusive_mandates set first_release_at=now()-interval '46 days',ends_at=now()-interval '1 day' where id=m;
+ if bito_portal_private.exclusive_release_active(p,rev) or exists(select 1 from bito_portal_private.runtime_locked_offers('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',null,p,1)) or bito_portal_private.agreement_status('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',p,rev,'bod')<>'geen_toegang' then raise exception 'Expired access';end if;
+ perform bito_portal_private.revoke_exclusive_mandate(a,o,m,'fixture termination');
+ if not exists(select 1 from bito_portal_private.publications where id=p and status='gepauzeerd') or not exists(select 1 from public.objecten where id=o and status='beschikbaar') or not exists(select 1 from bito_portal_private.interest_events where publication_id=p) then raise exception 'Termination altered internal dossier';end if;
+ if has_function_privilege('portal_ci_agreement_user','bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean)','EXECUTE') or has_table_privilege('portal_ci_mandate_writer','bito_portal_private.exclusive_mandates','SELECT,INSERT,UPDATE') then raise exception 'Mandate boundary';end if;
+end $$;
+rollback;
+select 'PASS: mandatory exact mandate, publication term, expiry, revocation and dossier preservation' as result;

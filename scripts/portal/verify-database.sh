@@ -99,4 +99,6 @@ pg -f docs/portal/tests/assert-bid-http.sql
 pg -f docs/portal/tests/activities.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/activities.integration.test.ts
 pg -f docs/portal/tests/assert-activities.sql
+pg -f docs/portal/tests/exclusive-mandate.sql
+pg -f docs/portal/tests/assert-exclusive-mandate.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
