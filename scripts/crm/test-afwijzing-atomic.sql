@@ -142,7 +142,7 @@ begin
   perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid2,'afwijzen',current_date,feedback,'Bevestigde afwijzing','Vraagprijs');
   if (select pipeline_stage_id from public.objecten where id=oid)<>'10000000-0000-0000-0000-000000000001'::uuid then raise exception 'No-candidate fallback failed'; end if;
 end
-$;
+$$;
 -- Non-internal users cannot execute the workflow even with authenticated role.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$ begin
