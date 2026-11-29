@@ -1,0 +1,43 @@
+import {describe,it,expect,vi} from 'vitest';
+import {maakIdentityVerifier,maakSupabaseIdentityVerifier} from './identityVerifier';
+const issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
+const sub='00000000-0000-4000-8000-000000000001';
+const session='00000000-0000-4000-8000-000000000002';
+const now=()=>Date.parse('2026-11-29T12:00:00Z');
+const claims={iss:issuer,sub,session_id:session,aud:'authenticated',role:'authenticated',exp:now()/1000+60,is_anonymous:false};
+const user={id:sub,email:'test@example.invalid',email_confirmed_at:'2026-11-28T12:00:00Z',is_anonymous:false};
+const token='header.payload.signature';
+function setup(){
+ const proof={claims:vi.fn(async():Promise<unknown>=>claims),user:vi.fn(async():Promise<unknown>=>user)};
+ return {proof,verify:maakIdentityVerifier(issuer,proof,now)};
+}
+describe('server identity verifier',()=>{
+ it('uses both verified claims and current provider user',async()=>{
+  const {proof,verify}=setup();
+  expect(await verify(token)).toEqual({issuer,subject:sub,emailVerified:true});
+  expect(proof.claims).toHaveBeenCalledWith(token);expect(proof.user).toHaveBeenCalledWith(token);
+ });
+ it('rejects wrong issuer, expired token, wrong audience, anonymous identity and missing session',async()=>{
+  const {proof,verify}=setup();
+  for(const patch of [{iss:'https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1'},{exp:now()/1000},{aud:'anon'},{role:'service_role'},{is_anonymous:true},{session_id:null}]){
+   proof.claims.mockResolvedValue({...claims,...patch});expect(await verify(token)).toBeNull();
+  }
+  expect(proof.user).not.toHaveBeenCalled();
+ });
+ it('rejects unverified, deleted, banned or mismatching current user',async()=>{
+  const {proof,verify}=setup();
+  for(const v of [null,{...user,email_confirmed_at:null},{...user,id:session},{...user,is_anonymous:true},{...user,banned_until:'2027-01-01T00:00:00Z'}]){
+   proof.user.mockResolvedValue(v);expect(await verify(token)).toBeNull();
+  }
+ });
+ it('fails closed on bad token or provider failure',async()=>{
+  const {proof,verify}=setup();
+  expect(await verify('not-a-jwt')).toBeNull();
+  proof.claims.mockRejectedValue(new Error('private details'));
+  expect(await verify(token)).toBeNull();
+ });
+ it('refuses unsafe URL and secret keys before creating client',()=>{
+  expect(()=>maakSupabaseIdentityVerifier({issuer:issuer+'/other',publishableKey:'sb_publishable_test'})).toThrow();
+  expect(()=>maakSupabaseIdentityVerifier({issuer,publishableKey:'sb_secret_test'})).toThrow();
+ });
+});
