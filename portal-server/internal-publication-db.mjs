@@ -41,6 +41,15 @@ export function createInternalPublicationDb({host,port,database,user,password,ca
     if(rows.length!==1||!rows[0].workspace)throw Error('Invalid followup');return rows[0].workspace;
    }finally{conn.release();}
   },
+  async invite(actor,command,hash){
+   if(typeof actor!=='string'||!uuid.test(actor)||!command||!uuid.test(command.objectId)||(hash!==null&&!/^[0-9a-f]{64}$/.test(hash)))throw Error('Invalid invitation command');
+   const json=JSON.stringify(command);if(Buffer.byteLength(json)>65536)throw Error('Invalid invitation size');
+   const conn=await sql.reserve();try{const roles=await conn`select current_user::text as current_role,session_user::text as login_role`;
+    if(roles.length!==1||roles[0].current_role!==expected||roles[0].login_role!==expected)throw Error('Unexpected database role');
+    const rows=await conn.unsafe('select bito_portal_private.runtime_mandate_invites($1::uuid,$2::text::jsonb,$3::text) as workspace',[actor,json,hash],{prepare:false});
+    if(rows.length!==1||!rows[0].workspace)throw Error('Invalid invitation result');return rows[0].workspace;
+   }finally{conn.release();}
+  },
   async close(){await sql.end({timeout:5});}
  };
 }

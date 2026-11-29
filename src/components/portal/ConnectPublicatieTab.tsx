@@ -7,6 +7,7 @@ import {maakStandaardConcept,type Locatieweergave,type StandaardConcept} from '@
 import {maakDossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
 import {projectPresentatie} from '../../../portal/presentatie';
 import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
+import ConnectMandaatLink from './ConnectMandaatLink';
 import ConnectMandaat from './ConnectMandaat';
 import PublicatieBeheer from './PublicatieBeheer';
 import ConnectAgreementHistory from './ConnectAgreementHistory';
@@ -64,6 +65,7 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   {workspace?.concept?.status==='gepubliceerd'&&workspace.brochureStatus&&!error&&<div className="border rounded-md p-3 flex flex-wrap gap-2 items-center justify-between"><p className="text-sm">Brochure: {({wachtrij:'In wachtrij',bezig:'Wordt gegenereerd',gereed:'Gegenereerd — actuele downloadrechten worden afzonderlijk gecontroleerd',mislukt:'Generatie mislukt — interne opvolging nodig',vervallen:'Niet meer actueel'})[workspace.brochureStatus]}</p><Button size="sm" variant="outline" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Status vernieuwen</Button></div>}
   {workspace&&!error&&<ConnectMandaat key={objectId+':'+(workspace.mandaat&&workspace.mandaat.status!=='ontbreekt'?workspace.mandaat.id+':'+workspace.mandaat.status:'none')} workspace={workspace} busy={busy} onCommand={command}/>}
 
+  {workspace&&!error&&<ConnectMandaatLink key={objectId+':'+auth.user?.id} workspace={workspace} onChanged={()=>setRefresh(n=>n+1)}/>}
   {workspace?.concept&&!error&&<PublicatieBeheer mandaatGeldig={workspace.mandaat?.status==='akkoord'||workspace.mandaat?.status==='actief'} voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
     kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
     onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}

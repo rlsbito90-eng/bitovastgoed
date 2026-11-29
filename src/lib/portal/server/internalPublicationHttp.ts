@@ -1,8 +1,10 @@
 import {publicatieRequestSchema,publicatieWorkspaceSchema,type PublicatieRequest} from '../connectPublicatieClient';
 import {historyRequest,historyPage,historyProof,type HistoryRequest} from '../agreementHistory';
 import {followupRequest,followupPage,type FollowupRequest} from '../interestFollowup';
+import {inviteRequest,inviteWorkspace,type InviteRequest} from '../mandateInvite';
+import {newMandateToken,hashMandateToken} from './mandateLinkHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
-type Dependencies={origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+type Dependencies={sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -18,8 +20,9 @@ export function maakInternalPublicationHttp(deps:Dependencies){
   try{
    const url=new URL(request.url);
    const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
+   const invite=url.pathname==='/api/internal/connect/mandaatlink';
    const followup=url.pathname==='/api/internal/connect/interesse';
-   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup)||url.search)return fail(404);
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite)||url.search)return fail(404);
    if(request.method!=='POST')return fail(405);
    if(request.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -27,6 +30,14 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(!await deps.allowRequest(request))return fail(429);
    const actor=await deps.verify(token);
    if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(invite){
+    if(!deps.invite||!deps.sellerOrigin||new URL(deps.sellerOrigin).origin!==deps.sellerOrigin||!deps.sellerOrigin.startsWith('https://'))return fail(503);
+    let cmd:InviteRequest;try{cmd=inviteRequest.parse(await readBody(request));}catch{return fail(400);}
+    const secret=cmd.actie==='uitnodigen'?newMandateToken():null;
+    const result=inviteWorkspace.parse(await deps.invite(actor.subject,cmd,secret?await hashMandateToken(secret):null));
+    if(result.objectId!==cmd.objectId||result.link)return fail(503);
+    return response(200,{...result,link:secret?deps.sellerOrigin+'/#mandaat='+secret:null});
+   }
    if(followup){
     if(!deps.followup)return fail(503);
     let cmd:FollowupRequest;try{cmd=followupRequest.parse(await readBody(request));}catch{return fail(400);}

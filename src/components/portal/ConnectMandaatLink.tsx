@@ -1,0 +1,43 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+import {useAuth} from '@/hooks/useAuth';
+import {maakInviteClient,inviteRequest,type InviteRequest,type InviteWorkspace} from '@/lib/portal/mandateInvite';
+import type {PublicatieWorkspace} from '@/lib/portal/connectPublicatieClient';
+export default function ConnectMandaatLink({workspace,onChanged}:{workspace:PublicatieWorkspace;onChanged:()=>void}){
+ const auth=useAuth(),client=useMemo(()=>maakInviteClient(async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;}),[auth.user?.id]);
+ const [page,setPage]=useState<InviteWorkspace|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[open,setOpen]=useState(false),[verified,setVerified]=useState(false),[review,setReview]=useState('');
+ const [contact,setContact]=useState(''),[object,setObject]=useState(''),[tekst,setTekst]=useState(''),[exceptions,setExceptions]=useState(''),[deadline,setDeadline]=useState(''),[days,setDays]=useState(45),[tail,setTail]=useState(12),[scope,setScope]=useState('publicatie'),[level,setLevel]=useState('besloten'),[location,setLocation]=useState('regio'),[photos,setPhotos]=useState(false),[docs,setDocs]=useState(false);
+ const req=useRef<AbortController|null>(null),running=useRef(false),[link,setLink]=useState<string|null>(null);
+ const objectId=workspace.objectId;
+ async function run(cmd:InviteRequest){if(running.current)return;running.current=true;req.current?.abort();const c=new AbortController();req.current=c;setBusy(true);setError(false);setLink(null);try{const p=await client(cmd,c.signal);if(!c.signal.aborted){setPage(p);setLink(p.link??null);if(cmd.actie==='beoordelen')onChanged();if(cmd.actie==='uitnodigen')setOpen(false);setReview('');}}catch{if(!c.signal.aborted)setError(true);}finally{running.current=false;if(!c.signal.aborted)setBusy(false);}}
+ useEffect(()=>{void run({actie:'lezen',objectId});return()=>req.current?.abort();},[client,objectId]);
+ const m=workspace.mandaat,expected=m&&m.status!=='ontbreekt'?m.id:null;
+ const recipient=page?.contacten.find(c=>c.id===contact);
+ const parsed=inviteRequest.safeParse({actie:'uitnodigen',objectId,expectedMandate:expected,partijId:recipient?.partijId,contactId:contact,voorwaarden:{object,vorm:scope,dagen:days,nawerkingMaanden:tail,uiterlijkPubliceren:deadline,tekst,uitzonderingen:exceptions,niveau:level,locatie:location,media:{fotos:photos,documenten:docs}},gecontroleerd:verified});
+ const input='block w-full border rounded-md bg-background p-2 text-sm';
+ const allowed=workspace.concept?.status!=='gepubliceerd'&&(!m||['ontbreekt','opgezegd','verlopen'].includes(m.status));
+ return <section className="border rounded-md p-3 space-y-2"><h3 className="text-sm font-semibold">Digitaal verkopersakkoord</h3><p className="text-xs text-muted-foreground">Eenmalige akkoordlink, zeven dagen geldig. Verstuur zelf naar de gecontroleerde contactpersoon. Publicatie blijft geblokkeerd tot interne controle.</p>
+ {error&&<p role="alert" className="text-sm">Mandaatlink niet beschikbaar of opdracht niet bevestigd.</p>}<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void run({actie:'lezen',objectId})}>Vernieuwen</Button>
+ {link&&<div className="space-y-1"><label className="text-sm">Beveiligde link (alleen nu beschikbaar)<input className={input} readOnly value={link} onFocus={e=>e.target.select()}/></label><p className="text-xs">Kopieer en stuur alleen naar de bedoelde contactpersoon. De link zelf is vertrouwelijk.</p><Button type="button" size="sm" variant="outline" onClick={()=>setLink(null)}>Link verbergen</Button></div>}
+ {page?.uitnodigingen.map(i=><div className="border-t pt-2 space-y-1" key={i.id}><strong className="text-sm">{i.voorwaarden.partij} · {i.status}</strong><p className="text-xs">{i.voorwaarden.object} · {i.voorwaarden.dagen} dagen</p>{i.naam&&<p className="text-sm">Bevestigd door: {i.naam}</p>}
+ {i.status==='ontvangen'&&<details><summary className="text-sm">Beoordeel ontvangen akkoord</summary><p className="text-xs whitespace-pre-wrap break-words">{i.voorwaarden.tekst}</p><p className="text-xs whitespace-pre-wrap break-words">Uitzonderingen: {i.voorwaarden.uitzonderingen||'Geen opgegeven'}</p><p className="text-xs">{i.voorwaarden.vorm} · {i.voorwaarden.nawerkingMaanden} maanden nawerking · uiterlijk {i.voorwaarden.uiterlijkPubliceren} · {i.voorwaarden.niveau} · {i.voorwaarden.locatie} · foto's {i.voorwaarden.media.fotos?'ja':'nee'} · documenten {i.voorwaarden.media.documenten?'ja':'nee'}</p><label className="flex gap-2 text-xs"><input type="checkbox" checked={review===i.id} onChange={e=>setReview(e.target.checked?i.id:'')}/> Ik heb identiteit en bevoegdheid onafhankelijk gecontroleerd en het exacte akkoord beoordeeld.</label><Button size="sm" disabled={busy||review!==i.id} onClick={()=>void run({actie:'beoordelen',objectId,inviteId:i.id,hash:i.hash,bevoegdheidGecontroleerd:true})}>Akkoord registreren</Button></details>}
+ {['open','ontvangen'].includes(i.status)&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{if(window.confirm('Deze uitnodiging intrekken?'))void run({actie:'intrekken',objectId,inviteId:i.id});}}>Uitnodiging intrekken</Button>}</div>)}
+ {allowed&&page&&page.contacten.length>0&&!page.uitnodigingen.some(i=>['open','ontvangen'].includes(i.status))&&!open&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>setOpen(true)}>Akkoordlink voorbereiden</Button>}
+ {allowed&&page&&!page.contacten.length&&<p className="text-xs">Koppel eerst een actieve contactpersoon met e-mailadres aan de contractspartij.</p>}
+ {open&&allowed&&<fieldset disabled={busy} className="space-y-2 border-t pt-2" onChange={()=>setVerified(false)}>
+ <label className="text-sm">Contactpersoon<select className={input} value={contact} onChange={e=>setContact(e.target.value)}><option value="">Selecteer</option>{page?.contacten.map(c=><option key={c.id} value={c.id}>{c.label} · {c.email}</option>)}</select></label>
+ <label className="text-sm">Object zoals verkoper dit herkent<input className={input} maxLength={250} value={object} onChange={e=>setObject(e.target.value)}/></label>
+ <label className="text-sm">Vorm<select className={input} value={scope} onChange={e=>setScope(e.target.value)}><option value="publicatie">Publicatie-exclusiviteit</option><option value="volledig">Volledige verkoopexclusiviteit</option></select></label>
+ <div className="grid grid-cols-2 gap-2"><label className="text-sm">Dagen<select className={input} value={days} onChange={e=>setDays(Number(e.target.value))}>{[14,30,45,60,90].map(d=><option key={d}>{d}</option>)}</select></label><label className="text-sm">Nawerking (maanden)<input type="number" min={0} max={12} className={input} value={tail} onChange={e=>setTail(e.target.valueAsNumber)}/></label></div>
+ <label className="text-sm">Uiterlijke publicatiedatum<input type="date" className={input} value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>
+ <label className="text-sm">Exacte voorwaarden<textarea className={input} rows={5} maxLength={12000} value={tekst} onChange={e=>setTekst(e.target.value)}/></label>
+ <label className="text-sm">Uitzonderingen<textarea className={input} rows={2} maxLength={3000} value={exceptions} onChange={e=>setExceptions(e.target.value)}/></label>
+ <label className="text-sm">Doelgroep<select className={input} value={level} onChange={e=>setLevel(e.target.value)}>{['besloten','geselecteerd','vertrouwelijk'].map(v=><option key={v}>{v}</option>)}</select></label>
+ <label className="text-sm">Locatie<select className={input} value={location} onChange={e=>setLocation(e.target.value)}>{['verborgen','regio','plaats','adres'].map(v=><option key={v}>{v}</option>)}</select></label>
+ <label className="flex gap-2 text-xs"><input type="checkbox" checked={photos} onChange={e=>setPhotos(e.target.checked)}/> Foto's toegestaan</label><label className="flex gap-2 text-xs"><input type="checkbox" checked={docs} onChange={e=>setDocs(e.target.checked)}/> Documenten toegestaan</label>
+ <label className="flex gap-2 text-xs" onChange={e=>e.stopPropagation()}><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> Ik heb ontvanger, tekst en publicatiescope gecontroleerd.</label>
+ <Button disabled={busy||!parsed.success} onClick={()=>{if(parsed.success)void run(parsed.data);}}>Akkoordlink aanmaken</Button> <Button variant="outline" onClick={()=>setOpen(false)}>Sluiten</Button>
+ </fieldset>}
+ </section>;
+}
