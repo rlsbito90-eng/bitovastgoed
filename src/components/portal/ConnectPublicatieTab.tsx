@@ -9,6 +9,7 @@ import {projectPresentatie} from '../../../portal/presentatie';
 import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
 import ConnectMandaatLink from './ConnectMandaatLink';
 import ConnectMandaat from './ConnectMandaat';
+import {maakObjectConfigClient} from '@/lib/portal/objectTermsConfigClient';
 import PublicatieBeheer from './PublicatieBeheer';
 import ConnectAgreementHistory from './ConnectAgreementHistory';
 import ConnectInterestFollowup from './ConnectInterestFollowup';
@@ -26,11 +27,14 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
  const [nieuwConcept,setNieuwConcept]=useState<{id:string;standaard:StandaardConcept}|null>(null);
  const running=useRef(false);
  const request=useRef<AbortController|null>(null);
- const client=useMemo(()=>maakConnectPublicatieClient(async()=>{
+ const token=useMemo(()=>async()=>{
   const {data,error}=await supabase.auth.getSession();
   if(error||!data.session||data.session.user.id!==auth.user?.id)return null;
   return data.session.access_token;
- }),[auth.user?.id]);
+ },[auth.user?.id]);
+ const client=useMemo(()=>maakConnectPublicatieClient(token),[token]);
+ const objectConfigClient=useMemo(()=>maakObjectConfigClient(token),[token]);
+ const versioned=import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true';
  const allowed=auth.heeftToegang&&!auth.loading&&Boolean(auth.user);
  useEffect(()=>{
   request.current?.abort();setWorkspace(null);setError(false);
@@ -67,7 +71,7 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
 
   {workspace&&!error&&<ConnectMandaatLink key={objectId+':'+auth.user?.id} workspace={workspace} onChanged={()=>setRefresh(n=>n+1)}/>}
   {workspace?.concept&&!error&&<PublicatieBeheer mandaatGeldig={workspace.mandaat?.status==='akkoord'||workspace.mandaat?.status==='actief'} voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
-    kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
+    versionedClient={versioned?objectConfigClient:undefined} kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
     onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
 
   {workspace?.concept&&!error&&<><ConnectInterestFollowup objectId={objectId}/><ConnectAgreementHistory objectId={objectId}/></>}
