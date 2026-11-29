@@ -210,6 +210,7 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
       if (q) {
         const haystack = [
           r.bedrijfsnaam,
+          ...(r.handelsnamen??[]),
           item.contactNaam,
           item.email,
           item.telefoon,
@@ -484,6 +485,7 @@ export default function KandidaatSelectieDialog({ open, onOpenChange, objectId, 
               persoonPerRelatie={persoonPerRelatie}
               persoonNaam={id=>contactpersonen.find(c=>c.persoonId===id)?.naam??'Gekoppelde contactpersoon'}
               ondernemingNaam={id=>relaties.find(r=>r.id===id)?.bedrijfsnaam||relatieLabel(id)}
+              handelsnamenVoor={id=>relaties.find(r=>r.id===id)?.handelsnamen??[]}
               relatieNaam={id => {
                 const r = relaties.find(item => item.id === id);
                 return r ? getRelatieDropdownLabel(r, contactpersonen) : 'Onbekende relatie';
