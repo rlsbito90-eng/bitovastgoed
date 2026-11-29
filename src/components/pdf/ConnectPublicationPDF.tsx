@@ -35,7 +35,8 @@ export default function ConnectPublicationPDF({model,images=[]}:{model:DocumentM
  const classification=model.variant==='im'?'INTERN - NIET VOOR VERSPREIDING':model.mode==='concept'?'CONCEPT - NIET VRIJGEGEVEN':'VERTROUWELIJK';
  const photo=model.media.filter(m=>m.type==='foto').flatMap(m=>{const src=source(m,images);return src?[{m,src}]:[];});
  const plans=model.media.filter(m=>m.type==='plattegrond').flatMap(m=>{const src=source(m,images);return src?[{m,src}]:[];});
- const includedPhotos=model.variant==='im'?photo:photo.slice(0,3);
+ const orderedPhotos=[...photo].sort((a,b)=>Number(Boolean(b.m.hoofdfoto))-Number(Boolean(a.m.hoofdfoto)));
+ const includedPhotos=model.variant==='im'?orderedPhotos:orderedPhotos.slice(0,3);
  const embedded=new Set([...includedPhotos,...plans].map(x=>x.m.id));
  const unembedded=model.media.filter(m=>!embedded.has(m.id));
  const footer=<View fixed style={styles.footer}><Text>{classification} | Versie {model.revision}{model.watermerk?' | '+model.watermerk:''}</Text><Text render={({pageNumber,totalPages})=>pageNumber+' / '+totalPages}/></View>;

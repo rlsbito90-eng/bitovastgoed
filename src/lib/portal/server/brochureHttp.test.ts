@@ -8,7 +8,7 @@ const handler=maakBrochureHttp({origin,externalIssuer,internalIssuer,allowReques
 const request=(suffix='',token='portal')=>new Request(origin+'/api/portal/aanbod/brochure?id='+id+'&revision=3'+suffix,{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token}});
 describe('brochure-only download',()=>{
  it('returns only an authorized PDF with private headers',async()=>{
-  const r=await handler(request());expect(r.status).toBe(200);expect(r.headers.get('Cache-Control')).toContain('no-store');expect(r.headers.get('Content-Disposition')).toContain('Brochure');expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
+  const r=await handler(request());expect(r.status).toBe(200);expect(r.headers.get('Cache-Control')).toContain('no-store');expect(r.headers.get('Content-Disposition')).toContain('Brochure');expect(Array.from(new Uint8Array(await r.arrayBuffer()))).toEqual(Array.from(bytes));
  });
  it('denies internal token and variant or file injection',async()=>{
   readBrochure.mockClear();expect((await handler(request('','crm'))).status).toBe(401);expect((await handler(request('&variant=im'))).status).toBe(404);expect((await handler(request('&file=private'))).status).toBe(404);expect(readBrochure).not.toHaveBeenCalled();

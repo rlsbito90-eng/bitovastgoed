@@ -1,7 +1,7 @@
 import type {PublicatieInhoud} from '../src/lib/portal/publicatieSnapshot';
 
 export type MediaType='foto'|'plattegrond'|'document';
-export type MediaItem={id:string;type:MediaType;titel:string;mime:'image/jpeg'|'image/png'|'image/webp'|'application/pdf';bytes:number};
+export type MediaItem={id:string;type:MediaType;titel:string;mime:'image/jpeg'|'image/png'|'image/webp'|'application/pdf';bytes:number;hoofdfoto?:boolean};
 export type Presentatie={oppervlakteType:'BVO'|'VVO'|'GO'|'perceel'|null;huurgrondslag:'contractueel'|'feitelijk ontvangen'|'indicatief'|null;prijsconditie:'k.k.'|'v.o.n.'|null;peildatum:string|null;adres:string|null;bouwjaar:number|null;energielabel:string|null;aantalEenheden:number|null;media:MediaItem[]};
 export type ConnectPropositie=PublicatieInhoud&{id:string;revision:number;presentatie?:Presentatie;brochureBeschikbaar?:boolean};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,8 +25,10 @@ export function projectPresentatie(v:unknown):Presentatie|undefined{
   const mime=oneOf(x.mime,['image/jpeg','image/png','image/webp','application/pdf'] as const);
   const titel=optionalText(x.titel,160),bytes=integer(x.bytes,1,MAX_MEDIA_BYTES);
   if(!type||!mime||!titel||bytes===null||(type==='foto'&&mime==='application/pdf')||(type==='document'&&mime!=='application/pdf'))throw new Error('Ongeldig bestand');
-  ids.add(x.id);return {id:x.id,type,mime,titel,bytes};
+  if(x.hoofdfoto!==undefined&&(typeof x.hoofdfoto!=='boolean'||(x.hoofdfoto&&type!=='foto')))throw new Error('Ongeldige hoofdfoto');
+  ids.add(x.id);return {id:x.id,type,mime,titel,bytes,...(x.hoofdfoto===true?{hoofdfoto:true}:{})};
  });
+ if(media.filter(m=>m.hoofdfoto).length>1)throw new Error('Meerdere hoofdfoto’s');
  const peildatum=optionalText(v.peildatum,10);
  if(peildatum&&(!/^\d{4}-\d{2}-\d{2}$/.test(peildatum)||!Number.isFinite(Date.parse(peildatum))||new Date(peildatum).toISOString().slice(0,10)!==peildatum))throw new Error('Ongeldige peildatum');
  return {oppervlakteType:oneOf(v.oppervlakteType,['BVO','VVO','GO','perceel'] as const),huurgrondslag:oneOf(v.huurgrondslag,['contractueel','feitelijk ontvangen','indicatief'] as const),
