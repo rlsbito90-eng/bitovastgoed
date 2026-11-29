@@ -26,6 +26,11 @@ describe('dealsViewState', () => {
     });
   });
 
+  it('onthoudt commerciële prioriteit zonder oude opgeslagen filters te wijzigen',()=>{
+    saveDealsViewState({...DEFAULT_DEALS_VIEW_STATE,prioriteitFilter:'hoog'});
+    expect(loadDealsViewState().prioriteitFilter).toBe('hoog');
+  });
+
   it('verwerpt onbekende enumwaarden', () => {
     sessionStorage.setItem('crm:deals:view-state:v1', JSON.stringify({
       zoek: 'x',
