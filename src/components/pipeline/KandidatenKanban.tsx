@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // Kandidaten-pipeline kanban met drag & drop tussen fases.
 // Gebruikt object_pipeline records (object × relatie kandidaatopvolging).
 // Bij verplaatsen wordt updatePipelineKandidaat aangeroepen, wat
@@ -41,6 +42,7 @@ export default function KandidatenKanban() {
   const [openstaandFilter, setOpenstaandFilter] = useState(false);
   const [propertyTypeFilter, setPropertyTypeFilter] = useState('');
   const [dealTypeFilter, setDealTypeFilter] = useState('');
+  const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>('');
   const [bewerken, setBewerken] = useState<PipelineKandidaat | null>(null);
 
   const [afwijzen,setAfwijzen]=useState<PipelineKandidaat|null>(null);
@@ -64,6 +66,7 @@ export default function KandidatenKanban() {
         if (!hay.includes(q)) return false;
       }
       if (objectFilter && k.objectId !== objectFilter) return false;
+      if (prioriteitFilter && effectieveCommercielePrioriteit(k.commercielePrioriteit,obj?.commercielePrioriteit)!==prioriteitFilter) return false;
       if (relatieFilter && k.relatieId !== relatieFilter) return false;
       if (interesseFilter && k.interesseNiveau !== interesseFilter) return false;
       if (actieFilter && k.volgendeActie !== actieFilter) return false;
@@ -82,7 +85,7 @@ export default function KandidatenKanban() {
   }, [
     pipelineKandidaten, zoek, objectFilter, relatieFilter,
     interesseFilter, actieFilter, actieDeadlineDagen, openstaandFilter,
-    propertyTypeFilter, dealTypeFilter,
+    propertyTypeFilter, dealTypeFilter, prioriteitFilter,
     getObjectById, getRelatieById,
   ]);
 
@@ -94,13 +97,15 @@ export default function KandidatenKanban() {
       const arr = map.get(effFase);
       if (arr) arr.push(k);
     });
+    const prio=(k:PipelineKandidaat)=>effectieveCommercielePrioriteit(k.commercielePrioriteit,getObjectById(k.objectId)?.commercielePrioriteit);
+    for(const items of map.values()) items.sort((a,b)=>vergelijkCommercielePrioriteit(prio(a),prio(b)));
     return map;
-  }, [filtered, optimistischeFase]);
+  }, [filtered, optimistischeFase, getObjectById]);
 
   const resetFilters = () => {
     setZoek(''); setObjectFilter(''); setRelatieFilter('');
     setInteresseFilter(''); setActieFilter(''); setActieDeadlineDagen('');
-    setOpenstaandFilter(false); setPropertyTypeFilter(''); setDealTypeFilter('');
+    setOpenstaandFilter(false); setPropertyTypeFilter(''); setDealTypeFilter(''); setPrioriteitFilter('');
   };
 
   const objectOpties = useMemo(() => {
@@ -157,6 +162,10 @@ export default function KandidatenKanban() {
       <div className="section-card p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <Input placeholder="Zoek op object, plaats of relatie…" value={zoek} onChange={e => setZoek(e.target.value)} />
+          <select aria-label="Filter commerciële prioriteit" className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
+          <option value="">Alle prioriteiten</option>
+          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+        </select>
           <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={objectFilter} onChange={e => setObjectFilter(e.target.value)}>
             <option value="">Alle objecten</option>
             {objectOpties.map(o => <option key={o.id} value={o.id}>{o.titel}</option>)}
@@ -263,6 +272,7 @@ export default function KandidatenKanban() {
                           </Link>
                           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                             <InteresseNiveauBadge niveau={k.interesseNiveau} />
+                            <span className="text-[10px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(k.commercielePrioriteit,obj?.commercielePrioriteit)]}</span>
                             {k.biedingBedrag != null && (
                               <span className="text-[11px] font-mono-data text-foreground">{fmtBedrag(k.biedingBedrag)}</span>
                             )}
