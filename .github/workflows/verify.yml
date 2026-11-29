@@ -132,7 +132,7 @@ jobs:
           retention-days: 7
 
   portal-database:
-    if: github.head_ref == 'feat/investeerdersportal-fundering'
+    if: github.head_ref == 'feat/investeerdersportal-fundering' || github.ref_name == 'feat/investeerdersportal-fundering'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -162,16 +162,4 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Verify isolated database role boundaries and account transactions
-        run: |
-          test "$PGHOST" = 127.0.0.1
-          test "$PGDATABASE" = portal_ci
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/synthetic-crm.sql
-          test "$(tail -n 1 docs/portal/crm-beveiliging.staging.sql)" = 'rollback;'
-          sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > /tmp/portal-ci-guard.sql
-          psql -X -v ON_ERROR_STOP=1 -f /tmp/portal-ci-guard.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/databasefundering.concept.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-security.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/accounttransacties.concept.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-accounttransacties.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/runtime-boundaries.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-runtime-boundaries.sql
+        run: bash scripts/portal/verify-database.sh
