@@ -14,7 +14,7 @@ create table bito_portal_private.exclusive_mandates(
  duration_days integer not null check(duration_days in (14,30,45,60,90)),
  tail_months integer not null check(tail_months between 0 and 12),
  agreed_at timestamptz not null,
- publish_by timestamptz not null check(publish_by>agreed_at),
+ publish_by timestamptz check(publish_by>agreed_at),
  terms text not null check(length(trim(terms)) between 1 and 12000),
  terms_hash text not null check(terms_hash ~ '^[0-9a-f]{64}$'),
  exceptions text not null default '' check(length(exceptions)<=3000),
@@ -62,7 +62,7 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare p bito_portal_private.publications%rowtype; m bito_portal_private.exclusive_mandates%rowtype; s bito_portal_private.seller_permissions%rowtype; result uuid;
 begin
  if not exists(select 1 from public.user_roles where user_id=p_actor and role in ('admin','medewerker')) then raise exception 'internal_actor_required' using errcode='42501';end if;
- if p_verified is distinct from true or p_agreed is null or p_agreed>now() or p_publish_by is null or p_publish_by<=now() or p_publish_by>p_agreed+interval '90 days' or p_terms is null or length(trim(p_terms)) not between 1 and 12000 or p_evidence is null or length(trim(p_evidence)) not between 1 and 500 or p_exceptions is null or length(p_exceptions)>3000 then raise exception 'written_mandate_required';end if;
+ if p_verified is distinct from true or p_agreed is null or p_agreed>now() or (p_publish_by is not null and (not isfinite(p_publish_by) or p_publish_by<=now() or p_publish_by<=p_agreed or p_publish_by>p_agreed+interval '90 days')) or p_terms is null or length(trim(p_terms)) not between 1 and 12000 or p_evidence is null or length(trim(p_evidence)) not between 1 and 500 or p_exceptions is null or length(p_exceptions)>3000 then raise exception 'written_mandate_required';end if;
  if not bito_portal_private.crm_object_available(p_object) then raise exception 'object_not_available';end if;
  -- Same lock order as release: publication row then object-level consent lock.
  select * into p from bito_portal_private.publications where object_id=p_object for update;
@@ -71,7 +71,7 @@ begin
  select * into m from bito_portal_private.exclusive_mandates where object_id=p_object and revoked_at is null;
  if m.id is distinct from p_expected then raise exception 'mandate_revision_conflict';end if;
  if m.id is not null then
-  if (m.first_release_at is null and m.publish_by>now()) or (m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
+  if (m.first_release_at is null and (m.publish_by is null or m.publish_by>now())) or (m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
   update bito_portal_private.exclusive_mandates set revoked_at=now(),revoked_by=p_actor,revoke_reason='Verlopen mandaat vervangen door nieuw akkoord' where id=m.id;
  end if;
  select * into s from bito_portal_private.seller_permissions where id=p_permission and object_id=p_object and revoked_at is null and (expires_at is null or expires_at>now()) and channel in ('email','whatsapp','overeenkomst');
