@@ -51,6 +51,11 @@ begin
  cmd:=nda_cmd||jsonb_build_object('actie','bevestigen','versie',nda,'hash',h,'bevoegd',true,'akkoord',true);
  result:=bito_portal_private.runtime_object_terms(issuer,subject,cmd);nda_proof:=(result->>'bewijs')::uuid;
  if nda_proof is null or bito_portal_private.runtime_object_terms(issuer,subject,cmd) is distinct from result then raise exception 'NDA acceptance not idempotent';end if;
+ if jsonb_array_length(bito_portal_private.runtime_own_receipts(issuer,subject,null,nda_proof))<>1 or bito_portal_private.runtime_own_receipts(issuer,subject,null,nda_proof)->0->>'partij' is null then raise exception 'Exact own receipt missing';end if;
+ if jsonb_array_length(bito_portal_private.runtime_relation_receipts(actor,party,null,nda_proof))<>1 then raise exception 'Exact relation receipt missing';end if;
+ if jsonb_array_length(bito_portal_private.runtime_relation_receipts(actor,'00000000-0000-4000-8000-000000000010',null,nda_proof))<>0 and party<>'00000000-0000-4000-8000-000000000010' then raise exception 'Wrong relation receipt disclosed';end if;
+ begin perform bito_portal_private.runtime_own_receipts(issuer,'http-pending',null,nda_proof);raise exception 'unexpected_success';exception when insufficient_privilege then null;end;
+ begin perform bito_portal_private.runtime_relation_receipts('00000000-0000-4000-8000-000000000002',party,null,nda_proof);raise exception 'unexpected_success';exception when insufficient_privilege then null;end;
  if exists(select 1 from unnest(array['detail','media','brochure','interesse','introductie','bezichtiging']) x(action) where bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,x.action) is distinct from 'toegestaan') then raise exception 'Fee blocked a non-fee action';end if;
  if bito_portal_private.versioned_agreement_status(issuer,subject,p,rev,'bod') is distinct from 'fee_verplicht' then raise exception 'Bid fee gate missing';end if;
  if bito_portal_private.runtime_offer_detail(issuer,subject,p) is null or not exists(select 1 from bito_portal_private.runtime_brochure(issuer,subject,p,rev) where data=convert_to('%PDF-versioned-fixture','UTF8')) or not exists(select 1 from bito_portal_private.runtime_media_bytes(issuer,subject,p,rev,media_id) where data=decode('ffd8ff010203','hex')) then raise exception 'Authorized read routes failed';end if;
