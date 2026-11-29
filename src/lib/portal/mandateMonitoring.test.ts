@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bepaalMandaatbewaking, mandaatOpvolgdatums } from './mandateMonitoring';
+import { planMandaatOpvolgtaak } from './mandateFollowupTask';
 import type { MandateStatus } from './connectPublicatieClient';
 
 const active = {
@@ -68,5 +69,22 @@ describe('mandaatopvolgdatums', () => {
     expect(mandaatOpvolgdatums({ ...active, status: 'akkoord', start: null, einde: null })).toBeNull();
     expect(mandaatOpvolgdatums({ ...active, einde: 'invalid' })).toBeNull();
     expect(mandaatOpvolgdatums({ status: 'ontbreekt' })).toBeNull();
+  });
+});
+
+describe('canonical renewal task plan', () => {
+  const dates = ['2026-11-18T12:00:00+01:00', '2026-11-25T12:00:00+01:00', '2026-11-29T12:00:00+01:00'];
+  it('escalates one source identity without postponing its deadline', () => {
+    const plans = dates.map(d => planMandaatOpvolgtaak(active, new Date(d)));
+    expect(plans.map(p => p && 'prioriteit' in p ? p.prioriteit : null)).toEqual(['normaal','hoog','urgent']);
+    for (const p of plans) expect(p).toMatchObject({
+      actie: 'opvolgen', deadline: '2026-11-18',
+      identity: { sourceKind: 'connect_mandaat', sourceId: active.id, sourceSlot: 'mandaat_verlenging' },
+    });
+  });
+  it('closes expired or revoked tasks without granting publication', () => {
+    expect(planMandaatOpvolgtaak(active, new Date('2026-12-02T10:00:00+01:00'))).toMatchObject({actie:'sluiten'});
+    expect(planMandaatOpvolgtaak({...active,status:'opgezegd'},new Date(dates[0]))).toMatchObject({actie:'sluiten'});
+    expect(planMandaatOpvolgtaak(active,new Date('2026-11-17T12:00:00+01:00'))).toBeNull();
   });
 });
