@@ -1,4 +1,4 @@
-import { effectieveCommercielePrioriteit, isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import { isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // src/hooks/useDataStore.tsx
 // Centrale datastore voor Bito Vastgoed CRM.
 // - Laadt alle entiteiten bij login
@@ -284,7 +284,7 @@ function mapAppObjectStatusNaarDb(s: any): string {
 
 const objectFromDb = (o: any): ObjectVastgoed => ({
   id: o.id,
-  commercielePrioriteit: effectieveCommercielePrioriteit(o.commerciele_prioriteit),
+  commercielePrioriteit: isCommercielePrioriteit(o.commerciele_prioriteit) ? o.commerciele_prioriteit : undefined,
   crmObjectnummer: o.crm_objectnummer ?? undefined,
   titel: o.objectnaam ?? '',
   internReferentienummer: o.intern_referentienummer ?? undefined,
@@ -783,7 +783,7 @@ const dealKandidaatFromDb = (r: any): DealKandidaat => ({
 // MAPPERS — PIPELINE
 const pipelineFromDb = (r: any): PipelineKandidaat => ({
   id: r.id,
-  commercielePrioriteit: isCommercielePrioriteit(r.commerciele_prioriteit) ? r.commerciele_prioriteit : null,
+  commercielePrioriteit: isCommercielePrioriteit(r.commerciele_prioriteit) ? r.commerciele_prioriteit : r.commerciele_prioriteit === null ? null : undefined,
   objectId: r.object_id,
   relatieId: r.relatie_id,
   zoekprofielId: r.zoekprofiel_id ?? undefined,
