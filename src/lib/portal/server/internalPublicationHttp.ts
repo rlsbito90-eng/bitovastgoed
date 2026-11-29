@@ -3,13 +3,13 @@ import {historyRequest,historyPage,historyProof,type HistoryRequest} from '../ag
 import {followupRequest,followupPage,type FollowupRequest} from '../interestFollowup';
 import {inviteRequest,inviteWorkspace,type InviteRequest} from '../mandateInvite';
 import {newMandateToken,hashMandateToken} from './mandateLinkHttp';
-import {templateCommandSchema,templateWorkspaceSchema,matchesTemplateCommand,type TemplateCommand,documentAdminCommandSchema,documentHistorySchema,documentReleaseSchema,type DocumentAdminCommand} from '../agreementTemplateClient';
+import {templateCommandSchema,templateWorkspaceSchema,matchesTemplateCommand,type TemplateCommand,documentAdminCommandSchema,documentHistorySchema,documentReleaseSchema,type DocumentAdminCommand,platformActivationCommand,platformActivationStatus,platformActivationResult,type PlatformActivationCommand} from '../agreementTemplateClient';
 import {relationReceiptCommand,relationReceiptDownload,receiptRows,paginateReceipts} from '../../../../portal/receiptContract';
 import {agreementPdfResponse,renderAgreementReceipt,renderAgreementDocument} from './agreementPdf';
 import {z} from 'zod';
 import {objectConfigCommand,objectConfigWorkspace,matchesObjectConfig,type ObjectConfigCommand} from '../objectTermsConfigClient';
 import type {VerifiedPortalIdentity} from '../accountToegang';
-type Dependencies={objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+type Dependencies={platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -24,6 +24,8 @@ export function maakInternalPublicationHttp(deps:Dependencies){
  return async(request:Request)=>{
   try{
    const url=new URL(request.url);
+   const activation=url.pathname==='/api/internal/connect/platform-activering';
+   if(activation&&url.origin!==deps.origin)return fail(404);
    const objectConfig=url.pathname==='/api/internal/connect/objectvoorwaarden';
    if(objectConfig&&url.origin!==deps.origin)return fail(404);
    const receiptPdf=url.pathname==='/api/internal/connect/relatieakkoord-pdf';
@@ -38,7 +40,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
    const invite=url.pathname==='/api/internal/connect/mandaatlink';
    const followup=url.pathname==='/api/internal/connect/interesse';
-   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig)||url.search)return fail(404);
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation)||url.search)return fail(404);
    if(request.method!=='POST')return fail(405);
    if(request.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -46,6 +48,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(!await deps.allowRequest(request))return fail(429);
    const actor=await deps.verify(token);
    if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(activation){if(!deps.platformActivation)return fail(503);let cmd;try{cmd=platformActivationCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.platformActivation(actor.subject,cmd);if(cmd.actie==='lezen')return response(200,platformActivationStatus.parse(raw));const result=platformActivationResult.parse(raw);return result.releaseId===cmd.releaseId&&result.hash===cmd.hash?response(200,result):fail(503);}
    if(objectConfig){if(!deps.objectConfig)return fail(503);let cmd;try{cmd=objectConfigCommand.parse(await readBody(request));}catch{return fail(400);}const w=objectConfigWorkspace.parse(await deps.objectConfig(actor.subject,cmd));return matchesObjectConfig(cmd,w)?response(200,w):fail(503);}
    if(receiptPdf){if(!deps.receipts)return fail(503);let cmd;try{cmd=relationReceiptDownload.parse(await readBody(request));}catch{return fail(400);}const rows=receiptRows.parse(await deps.receipts(actor.subject,cmd.relatieId,null,cmd.bewijs));if(rows.length!==1||rows[0].bewijs!==cmd.bewijs)return fail(404);return agreementPdfResponse(await renderAgreementReceipt(rows[0]),'akkoordbewijs-'+rows[0].bewijs+'.pdf');}
    if(documentPdf){if(!deps.documents)return fail(503);let cmd;try{cmd=z.object({key:z.string().regex(/^[a-z][a-z0-9_]{0,79}$/),releaseId:z.string().uuid()}).strict().parse(await readBody(request));}catch{return fail(400);}const h=documentHistorySchema.parse(await deps.documents(actor.subject,{actie:'historie',key:cmd.key}));const item=h.key===cmd.key?h.items.find(i=>i.releaseId===cmd.releaseId):undefined;if(!item)return fail(404);return agreementPdfResponse(await renderAgreementDocument(item),'overeenkomst-'+cmd.releaseId+'.pdf');}
@@ -99,7 +102,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
   }catch(e){
    const code=(e as {code?:string})?.code,message=(e as {message?:string})?.message;
    if(code==='42501')return fail(403);
-   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||message==='active_mandate_exists'||message==='template_revision_conflict'||message==='template_review_conflict'||message==='document_release_conflict'||code==='23505')return fail(409);
+   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||message==='active_mandate_exists'||message==='template_revision_conflict'||message==='template_review_conflict'||message==='document_release_conflict'||message==='activation_version_conflict'||code==='23505')return fail(409);
    if(message==='object_scope_denied')return fail(404);
    if(code==='P0001'||code==='23514'||code==='23503')return fail(422);
    return fail(503);
