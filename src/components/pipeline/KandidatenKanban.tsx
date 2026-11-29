@@ -15,6 +15,7 @@ import {
   type PipelineFase, type InteresseNiveau, type VolgendeActieType, type PipelineKandidaat,
 } from '@/data/mock-data';
 import { PipelineFaseBadge, InteresseNiveauBadge } from '@/components/pipeline/PipelineBadges';
+import AanbiedingsReactieDialog from '@/components/forms/AanbiedingsReactieDialog';
 import PipelineKandidaatDialog from '@/components/pipeline/PipelineKandidaatDialog';
 import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
 import { toast } from 'sonner';
@@ -41,6 +42,8 @@ export default function KandidatenKanban() {
   const [propertyTypeFilter, setPropertyTypeFilter] = useState('');
   const [dealTypeFilter, setDealTypeFilter] = useState('');
   const [bewerken, setBewerken] = useState<PipelineKandidaat | null>(null);
+
+  const [afwijzen,setAfwijzen]=useState<PipelineKandidaat|null>(null);
 
   // drag state
   const [dragId, setDragId] = useState<string | null>(null);
@@ -121,6 +124,15 @@ export default function KandidatenKanban() {
     const kandidaat = pipelineKandidaten.find(k => k.id === id);
     if (!kandidaat || kandidaat.pipelineFase === fase) return;
 
+    if(fase==='afgevallen'){
+      setAfwijzen(kandidaat);
+      return;
+    }
+    if(kandidaat.pipelineFase==='afgevallen'){
+      setBewerken(kandidaat);
+      toast.info('Heractiveer de kandidaat bewust in het kandidaatscherm.');
+      return;
+    }
     // optimistische update
     setOptimistischeFase(prev => ({ ...prev, [id]: fase }));
     try {
@@ -281,6 +293,10 @@ export default function KandidatenKanban() {
         </div>
       )}
 
+      {afwijzen&&<AanbiedingsReactieDialog open={!!afwijzen}
+        onOpenChange={open=>{if(!open)setAfwijzen(null);}}
+        defaultObjectId={afwijzen.objectId} defaultRelatieId={afwijzen.relatieId}
+        defaultStatus="afgewezen" afwijzingVast/>}
       {bewerken && (
         <PipelineKandidaatDialog
           open={!!bewerken}
