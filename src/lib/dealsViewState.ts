@@ -34,7 +34,7 @@ export function loadDealsViewState(): DealsViewState {
       faseFilter: FASES.has(parsed.faseFilter ?? '')
         ? parsed.faseFilter as DealFase
         : '',
-      prioriteitFilter: isCommercielePrioriteit(parsed.prioriteitFilter) ? parsed.prioriteitFilter : '',
+      ...(isCommercielePrioriteit(parsed.prioriteitFilter) ? {prioriteitFilter:parsed.prioriteitFilter} : {}),
       archiefView: ARCHIEF_VIEWS.has(parsed.archiefView as DealsArchiefView)
         ? parsed.archiefView as DealsArchiefView
         : 'actief',
