@@ -16,7 +16,15 @@ begin
  rev:=(w->'concept'->>'revision')::int;
  begin perform bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'exclusive_mandate_required' then raise;end if;end;
  begin perform bito_portal_private.register_exclusive_mandate(a,o,null,s,'publicatie',45,12,now(),now()+interval '14 days','fixture exact terms','','fixture written proof',false);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'written_mandate_required' then raise;end if;end;
- m:=bito_portal_private.register_exclusive_mandate(a,o,null,s,'publicatie',45,12,now(),now()+interval '14 days','fixture exact terms','fixture exceptions','fixture written proof',true);
+ m:=bito_portal_private.register_exclusive_mandate(a,o,null,s,'publicatie',45,12,now()-interval '10 days',null,'fixture exact terms','fixture exceptions','fixture written proof',true);
+ -- A missed internal seven-day target has no effect on the release gate.
+ if bito_portal_private.exclusive_mandate_status(o)->>'status' is distinct from 'akkoord' then raise exception 'Internal target expired mandate';end if;
+ -- Only an explicitly agreed hard deadline can prevent the first release.
+ update bito_portal_private.exclusive_mandates set publish_by=now()-interval '1 day' where id=m;
+ if bito_portal_private.exclusive_mandate_status(o)->>'status' is distinct from 'verlopen' then raise exception 'Hard deadline ignored';end if;
+ begin perform bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'exclusive_mandate_required' then raise;end if;end;
+ -- Reset synthetic fixture only; actual agreements are never silently edited.
+ update bito_portal_private.exclusive_mandates set publish_by=null where id=m;
  if bito_portal_private.exclusive_mandate_status(o)->>'status' is distinct from 'akkoord' then raise exception 'Mandate not ready';end if;
  w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','publiceren','id',p,'expectedRevision',rev));
  rev:=(w->'concept'->>'revision')::int;
