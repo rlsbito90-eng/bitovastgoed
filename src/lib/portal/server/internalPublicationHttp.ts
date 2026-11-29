@@ -3,9 +3,9 @@ import {historyRequest,historyPage,historyProof,type HistoryRequest} from '../ag
 import {followupRequest,followupPage,type FollowupRequest} from '../interestFollowup';
 import {inviteRequest,inviteWorkspace,type InviteRequest} from '../mandateInvite';
 import {newMandateToken,hashMandateToken} from './mandateLinkHttp';
-import {templateCommandSchema,templateWorkspaceSchema,matchesTemplateCommand,type TemplateCommand} from '../agreementTemplateClient';
+import {templateCommandSchema,templateWorkspaceSchema,matchesTemplateCommand,type TemplateCommand,documentAdminCommandSchema,documentHistorySchema,documentReleaseSchema,type DocumentAdminCommand} from '../agreementTemplateClient';
 import type {VerifiedPortalIdentity} from '../accountToegang';
-type Dependencies={templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+type Dependencies={documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -20,12 +20,14 @@ export function maakInternalPublicationHttp(deps:Dependencies){
  return async(request:Request)=>{
   try{
    const url=new URL(request.url);
+   const documents=url.pathname==='/api/internal/connect/documenten';
+   if(documents&&url.origin!==deps.origin)return fail(404);
    const templates=url.pathname==='/api/internal/connect/templates';
    if(templates&&url.origin!==deps.origin)return fail(404);
    const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
    const invite=url.pathname==='/api/internal/connect/mandaatlink';
    const followup=url.pathname==='/api/internal/connect/interesse';
-   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates)||url.search)return fail(404);
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents)||url.search)return fail(404);
    if(request.method!=='POST')return fail(405);
    if(request.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -33,6 +35,13 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(!await deps.allowRequest(request))return fail(429);
    const actor=await deps.verify(token);
    if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(documents){
+    if(!deps.documents)return fail(503);
+    let cmd:DocumentAdminCommand;try{cmd=documentAdminCommandSchema.parse(await readBody(request));}catch{return fail(400);}
+    const data=await deps.documents(actor.subject,cmd);
+    if(cmd.actie==='historie'){const result=documentHistorySchema.parse(data);return result.key===cmd.key?response(200,result):fail(503);}
+    const result=documentReleaseSchema.parse(data);return result.key===cmd.key&&result.snapshotId===cmd.snapshotId?response(200,result):fail(503);
+   }
    if(templates){
     if(!deps.templates)return fail(503);
     let cmd:TemplateCommand;try{cmd=templateCommandSchema.parse(await readBody(request));}catch{return fail(400);}
@@ -75,7 +84,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
   }catch(e){
    const code=(e as {code?:string})?.code,message=(e as {message?:string})?.message;
    if(code==='42501')return fail(403);
-   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||message==='active_mandate_exists'||message==='template_revision_conflict'||message==='template_review_conflict'||code==='23505')return fail(409);
+   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||message==='active_mandate_exists'||message==='template_revision_conflict'||message==='template_review_conflict'||message==='document_release_conflict'||code==='23505')return fail(409);
    if(message==='object_scope_denied')return fail(404);
    if(code==='P0001'||code==='23514'||code==='23503')return fail(422);
    return fail(503);
