@@ -220,6 +220,8 @@ export interface ObjectSubcategorie {
 export interface Relatie {
   id: string;
   bedrijfsnaam: string;
+  /** Aanvullende handelsnamen van dezelfde onderneming; geen aparte partijen. */
+  handelsnamen?: string[];
   contactpersoon: string;   // legacy; gedetailleerd in RelatieContactpersoon[]
   type: PartijType;
   /** Optional additive field; null = not investigated, [] = explicitly no roles. */
