@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
+import {maakOwnReceiptClient} from '../../../../portal/receiptContract';
 import {maakVersionedTermsClient} from '../../../../portal/versionedTermsContract';
 const origin='https://connect.example.invalid',externalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',internalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1';
 describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('versioned terms HTTP and restricted database',()=>{
@@ -8,7 +9,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('versioned terms HT
   expect(process.env.PGHOST).toBe('127.0.0.1');expect(process.env.PGDATABASE).toBe('portal_ci');expect(process.env.PGPASSWORD).toBe('disposable_ci_only');
   const {createVersionedTermsFixtureDb}=await import('../../../../portal-server/versioned-terms-db.mjs');
   const db=createVersionedTermsFixtureDb({host:'127.0.0.1',port:Number(process.env.PGPORT),database:'portal_ci',user:'portal_ci_terms_worker',password:'fixture_terms_only'});
-  const handler=maakVersionedTermsHttp({origin,externalIssuer,internalIssuer,allowRequest:async()=>true,verify:async token=>({issuer:token==='internal'?internalIssuer:externalIssuer,subject:token==='pending'?'http-pending':'http-approved',emailVerified:true}),platform:db.platform,object:db.object});
+  const handler=maakVersionedTermsHttp({origin,externalIssuer,internalIssuer,allowRequest:async()=>true,verify:async token=>({issuer:token==='internal'?internalIssuer:externalIssuer,subject:token==='pending'?'http-pending':'http-approved',emailVerified:true}),platform:db.platform,object:db.object,receipts:db.receipts});
   const send=((path:string,init:RequestInit)=>{const headers=new Headers(init.headers);headers.set('Origin',origin);return handler(new Request(origin+path,{...init,headers}));}) as typeof fetch;
   const client=maakVersionedTermsClient(async()=>'approved',send);
   try{
@@ -20,6 +21,11 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('versioned terms HT
    await expect(maakVersionedTermsClient(async()=>'internal',send).platform(cmd)).rejects.toThrow();
    const proof=await client.platform(cmd);expect(proof.status).toBe('geaccepteerd');expect(proof.bewijs).toBeTruthy();
    expect(await client.platform(cmd)).toEqual(proof);expect(await client.platform({actie:'lezen'})).toEqual(proof);
+   const history=maakOwnReceiptClient(async()=>'approved',send);const page=await history(null);expect(page.items).toHaveLength(1);expect(page.items[0].bewijs).toBe(proof.bewijs);expect(page.items[0].partij).toBeTruthy();expect(page.items[0].contact).toBeTruthy();
+   await expect(maakOwnReceiptClient(async()=>'pending',send)(null)).rejects.toThrow();
+   const raw=(token:string,bewijs:string)=>send('/api/portal/akkoorden/bewijs-pdf',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({bewijs})});
+   const pdf=await raw('approved',proof.bewijs!);expect(pdf.status).toBe(200);expect(pdf.headers.get('Cache-Control')).toBe('private, no-store');expect(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString()).toBe('%PDF-');
+   expect((await raw('pending',proof.bewijs!)).status).toBe(404);expect((await raw('approved','20000000-0000-4000-8000-000000000999')).status).toBe(404);
    await expect(client.object({actie:'lezen',id:'20000000-0000-4000-8000-000000000999',revision:1,soort:'buyer_fee'})).rejects.toThrow();
   }finally{await db.close();}
  },30000);
