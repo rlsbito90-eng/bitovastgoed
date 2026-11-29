@@ -126,6 +126,8 @@ BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/versionedTermsH
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/templateAdmin.integration.test.ts
 pg -f docs/portal/tests/object-terms-configuration.sql
 pg -f docs/portal/tests/assert-object-terms-configuration.sql
+pg -f docs/portal/tests/object-config-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/objectConfig.integration.test.ts
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
