@@ -47,25 +47,26 @@ create policy followup_link on bito_portal_private.interest_followups for all to
 -- Serialize portal followups for the same candidate; task index is last guard.
 create function bito_portal_private.link_interest_followup(p_event uuid,p_explicit_owner uuid default null)
 returns uuid language plpgsql security definer set search_path='' as $$
-declare e bito_portal_private.interest_events%rowtype; obj uuid; owner uuid; task uuid; existing uuid;
+declare e bito_portal_private.interest_events%rowtype; obj uuid; owner uuid; task uuid; existing uuid; slot text;
 begin
  select * into strict e from bito_portal_private.interest_events where id=p_event;
+ slot:=case when e.kind='bezichtiging' then 'connect_bezichtiging' else 'connect_interesse' end;
  select p.object_id,v.released_by into strict obj,owner from bito_portal_private.publications p join bito_portal_private.publication_versions v on v.publication_id=p.id and v.revision=e.revision where p.id=e.publication_id;
  perform pg_advisory_xact_lock(hashtextextended(e.candidate_id::text,739129));
  insert into bito_portal_private.interest_followups(event_id) values(e.id) on conflict do nothing;
  select task_id into existing from bito_portal_private.interest_followups where event_id=e.id for update;
  if existing is not null then return existing;end if;
- select t.id into task from public.taken t where t.object_id=obj and t.relatie_id=e.relation_id and t.source_kind='object_pipeline' and t.source_id=e.candidate_id and t.source_slot in ('volgende_actie','connect_interesse') and t.status in ('open','in_uitvoering','wacht_op_reactie') and t.soft_deleted_at is null
+ select t.id into task from public.taken t where t.object_id=obj and t.relatie_id=e.relation_id and t.source_kind='object_pipeline' and t.source_id=e.candidate_id and t.source_slot in ('volgende_actie','connect_interesse','connect_bezichtiging') and t.status in ('open','in_uitvoering','wacht_op_reactie') and t.soft_deleted_at is null
  and exists(select 1 from public.user_roles where user_id=t.owner_user_id and role in ('admin','medewerker'))
  order by case when t.source_slot='volgende_actie' then 0 else 1 end,t.created_at,t.id limit 1;
  if task is null then
   owner:=coalesce(p_explicit_owner,owner);
   if owner is null or not exists(select 1 from public.user_roles where user_id=owner and role in ('admin','medewerker')) then return null;end if;
   insert into public.taken(owner_user_id,titel,type_taak,prioriteit,status,object_id,relatie_id,source_kind,source_id,source_slot)
-  values(owner,case when e.outcome='herbeoordelen' then 'Bito Connect: hernieuwde interesse beoordelen' else 'Bito Connect: interesse opvolgen' end,'Follow-up','hoog','open',obj,e.relation_id,'object_pipeline',e.candidate_id,'connect_interesse')
+  values(owner,case when e.kind='bezichtiging' and e.outcome='herbeoordelen' then 'Bito Connect: bezichtigingsverzoek beoordelen' when e.kind='bezichtiging' then 'Bito Connect: bezichtiging afstemmen' when e.outcome='herbeoordelen' then 'Bito Connect: hernieuwde interesse beoordelen' else 'Bito Connect: interesse opvolgen' end,'Follow-up','hoog','open',obj,e.relation_id,'object_pipeline',e.candidate_id,slot)
   on conflict do nothing returning id into task;
   if task is null then
-   select id into strict task from public.taken where owner_user_id=owner and source_kind='object_pipeline' and source_id=e.candidate_id and source_slot='connect_interesse' and status in ('open','in_uitvoering','wacht_op_reactie') and soft_deleted_at is null and object_id=obj and relatie_id=e.relation_id;
+   select id into strict task from public.taken where owner_user_id=owner and source_kind='object_pipeline' and source_id=e.candidate_id and source_slot=slot and status in ('open','in_uitvoering','wacht_op_reactie') and soft_deleted_at is null and object_id=obj and relatie_id=e.relation_id;
   end if;
  end if;
  update bito_portal_private.interest_followups set task_id=task,assigned_at=now() where event_id=e.id;
@@ -97,7 +98,7 @@ begin
   if not found then raise exception 'object_scope_denied';end if;
  end if;
  select coalesce(jsonb_agg(x.row order by x.received_at desc,x.id desc),'[]'::jsonb) into items from (
-  select e.id,e.received_at,jsonb_build_object('eventId',e.id,'relatieId',e.relation_id,'candidateId',e.candidate_id,'relatie',coalesce(r.label,'Relatie'),'contact',coalesce(c.label,'Contactpersoon'),'revision',e.revision,'datum',to_char(e.received_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'uitkomst',e.outcome,'taakId',t.id,'taakStatus',case when t.soft_deleted_at is not null then 'verwijderd' else t.status end) row
+  select e.id,e.received_at,jsonb_build_object('eventId',e.id,'relatieId',e.relation_id,'candidateId',e.candidate_id,'relatie',coalesce(r.label,'Relatie'),'contact',coalesce(c.label,'Contactpersoon'),'revision',e.revision,'datum',to_char(e.received_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'uitkomst',e.outcome,'type',e.kind,'voorkeur',e.viewing_note,'taakId',t.id,'taakStatus',case when t.soft_deleted_at is not null then 'verwijderd' else t.status end) row
   from bito_portal_private.interest_events e join bito_portal_private.publications p on p.id=e.publication_id
   left join public.relaties r on r.id=e.relation_id left join public.relatie_contactpersonen c on c.id=e.contact_id
   left join bito_portal_private.interest_followups f on f.event_id=e.id left join public.taken t on t.id=f.task_id

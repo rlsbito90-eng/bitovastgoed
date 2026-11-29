@@ -1,4 +1,4 @@
-import {agreementRequest,lockedPage,termsResponse,acceptanceResponse,interestResponse,type AgreementRequest} from '../../../../portal/agreementContract';
+import {agreementRequest,lockedPage,termsResponse,acceptanceResponse,interestResponse,viewingResponse,type AgreementRequest} from '../../../../portal/agreementContract';
 import type {VerifiedPortalIdentity} from '../accountToegang';
 type Deps={origin:string;externalIssuer:string;internalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(r:Request)=>Promise<boolean>;execute:(identity:VerifiedPortalIdentity,cmd:AgreementRequest)=>Promise<unknown>};
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
@@ -23,6 +23,7 @@ export function maakAgreementHttp(deps:Deps){
    const data=await deps.execute(identity,cmd);
    if(cmd.actie==='afgeschermd')return json(200,lockedPage.parse(data));
    if(cmd.actie==='interesse'||cmd.actie==='interesse_status'){const parsed=interestResponse.parse(data);if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||(cmd.actie==='interesse'&&!parsed.bewijs))return fail(503);return json(200,parsed);}
+   if(cmd.actie==='bezichtiging'||cmd.actie==='bezichtiging_status'){const parsed=viewingResponse.parse(data);if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||(parsed.status==='fee_verplicht'&&parsed.bewijs)||(cmd.actie==='bezichtiging'&&parsed.status==='toegestaan'&&!parsed.bewijs))return fail(503);return json(200,parsed);}
    const parsed=cmd.actie==='voorwaarden'?termsResponse.parse(data):acceptanceResponse.parse(data);
    if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||parsed.kind!==cmd.kind)return fail(503);
    if(cmd.actie==='bevestigen'&&(!('hash' in parsed)||parsed.hash!==cmd.hash))return fail(503);

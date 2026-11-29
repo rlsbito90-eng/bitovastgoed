@@ -23,10 +23,12 @@ create table bito_portal_private.interest_events(
  publication_id uuid not null,revision integer not null,
  account_id uuid not null references bito_portal_private.accounts(id),relation_id uuid not null references public.relaties(id),contact_id uuid not null references public.relatie_contactpersonen(id),
  candidate_id uuid not null references public.object_pipeline(id),
+ kind text not null default 'interesse' check(kind in ('interesse','bezichtiging')),
+ viewing_note text check(viewing_note is null or (kind='bezichtiging' and length(viewing_note)<=300)),
  outcome text not null check(outcome in ('toegevoegd','fase_bijgewerkt','bestaand','herbeoordelen')),
  received_at timestamptz not null default now(),
  foreign key(publication_id,revision) references bito_portal_private.publication_versions(publication_id,revision),
- unique(publication_id,revision,account_id,relation_id,contact_id)
+ unique(publication_id,revision,account_id,relation_id,contact_id,kind)
 );
 alter table bito_portal_private.interest_events enable row level security;
 revoke all on bito_portal_private.interest_events from public,anon,authenticated,service_role,portal_ci_agreement_user,portal_ci_offer_reader,portal_ci_internal_publication;
@@ -37,23 +39,33 @@ create policy interest_event_insert on bito_portal_private.interest_events for i
 -- object nor relation nor candidate IDs are accepted from the external caller.
 create function bito_portal_private.runtime_interest_api(p_issuer text,p_subject text,p_cmd jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare p uuid; rev integer; act text; obj uuid; a bito_portal_private.accounts%rowtype; receipt uuid; candidate uuid; phase text; deleted timestamptz; outcome text;
+declare p uuid; rev integer; act text; obj uuid; a bito_portal_private.accounts%rowtype; receipt uuid; candidate uuid; phase text; deleted timestamptz; outcome text; action_kind text; gate text; note text; submit boolean;
 begin
  if p_cmd is null or jsonb_typeof(p_cmd)<>'object' or octet_length(p_cmd::text)>4096 then raise exception 'invalid_command';end if;
- if (select count(*) from jsonb_object_keys(p_cmd))<>3 or not(p_cmd ?& array['actie','id','revision']) then raise exception 'invalid_command';end if;
- p:=(p_cmd->>'id')::uuid;rev:=(p_cmd->>'revision')::integer;act:=p_cmd->>'actie';
- if act is null or act not in ('interesse','interesse_status') or p is null or rev is null or rev<1 then raise exception 'invalid_command';end if;
- if bito_portal_private.agreement_status(p_issuer,p_subject,p,rev,'interesse') is distinct from 'toegestaan' then raise exception 'interest_not_available';end if;
+ act:=p_cmd->>'actie';
+ if act is null or act not in ('interesse','interesse_status','bezichtiging','bezichtiging_status') then raise exception 'invalid_command';end if;
+ if not(p_cmd ?& array['actie','id','revision']) or (select count(*) from jsonb_object_keys(p_cmd))<>case when act='bezichtiging' then 4 else 3 end then raise exception 'invalid_command';end if;
+ if act='bezichtiging' then
+  if jsonb_typeof(p_cmd->'voorkeur') is distinct from 'string' or length(p_cmd->>'voorkeur')>300 then raise exception 'invalid_command';end if;
+  note:=nullif(trim(p_cmd->>'voorkeur'),'');
+ end if;
+ p:=(p_cmd->>'id')::uuid;rev:=(p_cmd->>'revision')::integer;
+ if p is null or rev is null or rev<1 then raise exception 'invalid_command';end if;
+ action_kind:=case when act in ('bezichtiging','bezichtiging_status') then 'bezichtiging' else 'interesse' end;
+ submit:=act in ('interesse','bezichtiging');
+ gate:=bito_portal_private.agreement_status(p_issuer,p_subject,p,rev,action_kind);
+ if gate='fee_verplicht' and action_kind='bezichtiging' then return jsonb_build_object('ok',true,'id',p,'revision',rev,'status','fee_verplicht','bewijs',null);end if;
+ if gate is distinct from 'toegestaan' then raise exception 'interest_not_available';end if;
  select * into strict a from bito_portal_private.accounts where identity_issuer=p_issuer and identity_subject=p_subject and status='goedgekeurd';
  select object_id into strict obj from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=rev;
- if act='interesse' then
+ if submit then
   -- Serialize all portal submissions for this object/relation, including
   -- different approved contacts. Existing unique key handles manual inserts.
   perform pg_advisory_xact_lock(hashtextextended(obj::text||':'||a.relatie_id::text,739128));
-  if bito_portal_private.agreement_status(p_issuer,p_subject,p,rev,'interesse') is distinct from 'toegestaan' then raise exception 'interest_not_available';end if;
+  if bito_portal_private.agreement_status(p_issuer,p_subject,p,rev,action_kind) is distinct from 'toegestaan' then raise exception 'interest_not_available';end if;
  end if;
- select id into receipt from bito_portal_private.interest_events where publication_id=p and revision=rev and account_id=a.id and relation_id=a.relatie_id and contact_id=a.contactpersoon_id;
- if act='interesse' and receipt is null then
+ select id into receipt from bito_portal_private.interest_events where publication_id=p and revision=rev and account_id=a.id and relation_id=a.relatie_id and contact_id=a.contactpersoon_id and kind=action_kind;
+ if submit and receipt is null then
   insert into public.object_pipeline(object_id,relatie_id,pipeline_fase,interesse_niveau)
   values(obj,a.relatie_id,'interesse_ontvangen','warm') on conflict(object_id,relatie_id) do nothing returning id into candidate;
   if candidate is not null then outcome:='toegevoegd';
@@ -65,9 +77,10 @@ begin
     outcome:='fase_bijgewerkt';
    else outcome:='bestaand';end if;
   end if;
-  insert into bito_portal_private.interest_events(publication_id,revision,account_id,relation_id,contact_id,candidate_id,outcome)
-  values(p,rev,a.id,a.relatie_id,a.contactpersoon_id,candidate,outcome) returning id into receipt;
+  insert into bito_portal_private.interest_events(publication_id,revision,account_id,relation_id,contact_id,candidate_id,outcome,kind,viewing_note)
+  values(p,rev,a.id,a.relatie_id,a.contactpersoon_id,candidate,outcome,action_kind,note) returning id into receipt;
  end if;
+ if action_kind='bezichtiging' then return jsonb_build_object('ok',true,'id',p,'revision',rev,'status','toegestaan','bewijs',receipt);end if;
  return jsonb_build_object('ok',true,'id',p,'revision',rev,'bewijs',receipt);
 end $$;
 grant create on schema bito_portal_private to portal_ci_interest_executor;
