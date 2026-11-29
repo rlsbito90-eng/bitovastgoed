@@ -123,6 +123,19 @@ describe('deal — countKandidaten', () => {
     expect(result.fromMatches).toBe(2);
   });
 
+  it('telt een afgevallen koper niet opnieuw als sterke match voor hetzelfde object',()=>{
+    const result=countKandidaten({
+      pipelineRows:[mkPipeline({relatieId:'r1',pipelineFase:'afgevallen'})],
+      matches:[mkMatch('r1',95),mkMatch('r2',90)],
+      objectId:'obj1',
+    });
+    expect(result.uniekeRelaties).toEqual(['r2']);
+    const anderObject=countKandidaten({
+      pipelineRows:[mkPipeline({relatieId:'r1',pipelineFase:'afgevallen'})],
+      matches:[mkMatch('r1',95,'obj2')],objectId:'obj2',
+    });
+    expect(anderObject.uniekeRelaties).toEqual(['r1']);
+  });
   it('filtert matches op objectId', () => {
     const result = countKandidaten({
       objectId: 'obj1',

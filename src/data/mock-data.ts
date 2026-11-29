@@ -1528,10 +1528,13 @@ export function getMatchesForRelatieFromData(
 export function getAllMatchesFromData(
   profielen: Zoekprofiel[],
   objecten: ObjectVastgoed[],
+  kandidaten: readonly Pick<PipelineKandidaat,'objectId'|'relatieId'|'pipelineFase'>[] = [],
 ): MatchResult[] {
+  const afgewezen = new Set(kandidaten.filter(k=>k.pipelineFase==='afgevallen').map(k=>`${k.objectId}|${k.relatieId}`));
   const results: MatchResult[] = [];
   for (const profiel of profielen.filter(z => z.status === 'actief')) {
     for (const object of objecten) {
+      if(afgewezen.has(`${object.id}|${profiel.relatieId}`))continue;
       const match = berekenMatchScore(object, profiel);
       if (match) results.push(match);
     }
