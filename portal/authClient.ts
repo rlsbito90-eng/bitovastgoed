@@ -4,11 +4,14 @@ import type { PortalBrowserConfig } from '../src/lib/portal/portalConfig';
 // Explicit build-time projection: only the external authentication configuration.
 declare const __BITO_CONNECT_CONFIG__: PortalBrowserConfig | null;
 import { maakAanbodClient, type AanbodClient } from './aanbodClient';
+import {maakVersionedTermsClient,type PlatformTermsCommand,type PlatformTermsResponse} from './versionedTermsContract';
+import {maakOwnReceiptClient,type ReceiptPage} from './receiptContract';
 import type { AccountStatus } from '../src/lib/portal/accountToegang';
 
 export type Status = { status: AccountStatus; toegang: boolean };
 export interface PortalAuth {
   aanbod?: AanbodClient;
+  agreements?: {platform:(cmd:PlatformTermsCommand)=>Promise<PlatformTermsResponse>;receipts:(cursor:string|null)=>Promise<ReceiptPage>};
   requestLink(email:string, create:boolean):Promise<void>;
   status():Promise<Status|null>;
   signOut():Promise<void>;
@@ -22,13 +25,16 @@ export function maakPortalAuth(): PortalAuth|null {
   const client=createClient(config.authUrl,config.publishableKey,{
     auth:{flowType:'pkce',storageKey:'bito-portal-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
   });
-  const aanbod=maakAanbodClient(async()=>{
+  const token=async()=>{
     const {data,error}=await client.auth.getSession();
     if(error)throw new Error('Sessie niet beschikbaar');
     return data.session?.access_token??null;
-  });
+  };
+  const aanbod=maakAanbodClient(token);
+  const terms=maakVersionedTermsClient(token);
   return {
     aanbod,
+    ...(config.versionedTerms?{agreements:{platform:terms.platform,receipts:maakOwnReceiptClient(token)}}:{}),
     async requestLink(email,create) {
       const {error}=await client.auth.signInWithOtp({
         email,options:{shouldCreateUser:create,emailRedirectTo:window.location.origin+'/'},
