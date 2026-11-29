@@ -1,3 +1,4 @@
+import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { PIPELINE_FASES } from '@/data/mock-data';
 import { localDateKey } from '@/lib/tasks/workView';
 import { dagSleutel } from '@/lib/dashboard/aandacht';
@@ -38,6 +39,7 @@ export function isLopendeFase(fase: string): boolean {
 
 export interface TransactieObject {
   id: string;
+  commercielePrioriteit?: CommercielePrioriteit;
   titel: string;
   status: string;
   isArchived?: boolean;
@@ -48,6 +50,7 @@ export interface TransactieObject {
 
 export interface TransactieKandidaat {
   id: string;
+  commercielePrioriteit?: CommercielePrioriteit | null;
   objectId: string;
   relatieId: string;
   pipelineFase: string;
@@ -120,6 +123,7 @@ export interface ObjectOpvolging extends VolgendeStap {
 
 export interface LopendeTransactie {
   objectId: string;
+  commercielePrioriteit?: CommercielePrioriteit;
   objectTitel: string;
   kandidaatId: string;
   relatieId: string;
@@ -223,7 +227,9 @@ export function bepaalLopendeTransacties(invoer: TransactieInvoer, now: Date): L
     mijlpalen.sort((a, b) => a.datum.localeCompare(b.datum));
 
     const bod = biedingen[0];
+    const commercielePrioriteit=effectieveCommercielePrioriteit(k.commercielePrioriteit,object.commercielePrioriteit);
     return {
+      ...(commercielePrioriteit!=='normaal'?{commercielePrioriteit}:{}),
       objectId: object.id,
       objectTitel: object.titel,
       kandidaatId: k.id,
@@ -260,6 +266,11 @@ export function bepaalLopendeTransacties(invoer: TransactieInvoer, now: Date): L
     if (!huidig || vergelijk(regel, huidig) < 0) perObject.set(object.id, regel);
   }
 
-  const alle = [...perObject.values()].sort(vergelijk);
+  // Never use commercial priority to select a less advanced lead candidate.
+  const alle = [...perObject.values()].sort((a,b)=>
+    (FASE_INDEX.get(b.fase)! - FASE_INDEX.get(a.fase)!)
+    || (a.mijlpaal?.datum ?? '9999-12-31').localeCompare(b.mijlpaal?.datum ?? '9999-12-31')
+    || vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit)
+    || vergelijk(a,b));
   return { items: alle.slice(0, MAX_LOPENDE_TRANSACTIES), totaal: alle.length };
 }
