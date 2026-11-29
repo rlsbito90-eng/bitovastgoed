@@ -34,4 +34,7 @@ pg -f docs/portal/tests/transport-fixture.sql
 npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
 node portal-server/test-registration-db.mjs
 pg -f docs/portal/tests/assert-transport.sql
+pg -f docs/portal/tests/http-fixture.sql
+node --experimental-strip-types portal-server/test-status-http.mjs
+pg -f docs/portal/tests/assert-http.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
