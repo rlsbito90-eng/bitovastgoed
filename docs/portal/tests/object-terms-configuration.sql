@@ -168,7 +168,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(p_pub::text,739146));
  select * into c from bito_portal_private.object_terms_configs where publication_id=p_pub;
  if not found then
-  if exists(select 1 from bito_portal_private.object_terms_config_pins where publication_id=p_pub) then raise exception 'reviewed_config_required';end if;
+  if exists(select 1 from bito_portal_private.platform_document_activations) or exists(select 1 from bito_portal_private.object_terms_config_pins where publication_id=p_pub) then raise exception 'reviewed_config_required';end if;
   return false;
  end if;
  perform pg_advisory_xact_lock(739128,1);
