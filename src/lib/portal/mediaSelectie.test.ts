@@ -6,7 +6,7 @@ const photo: ObjectFoto={id:a,objectId:'object',storagePath:'private/path',bijsc
 const doc={id:b,objectId:'object',documenttype:'overig',bestandsnaam:'Tekening.pdf',storagePath:'private/document',mimeType:'application/pdf',vertrouwelijk:false,createdAt:'2026-11-29'} as ObjectDocument;
 describe('internal dossier selection',()=>{
  it('scopes source catalogue to object, excludes confidential documents and storage paths',()=>{
-  const options=dossierMediaOpties('object',[photo,{...photo,id:c,objectId:'other'}],[doc,{...doc,id:c,vertrouwelijk:true}]);
+  const options=dossierMediaOpties('object',[photo,{...photo,id:c,objectId:'other'}],[doc,{...doc,id:c,vertrouwelijk:true},{...doc,id:c,documenttype:'informatiememorandum'},{...doc,id:c,bestandsnaam:'Bito-IM-dossier.pdf'}]);
   expect(options.map(o=>o.bronId)).toEqual([a,b]);expect(JSON.stringify(options)).not.toContain('private/');
  });
  it('rejects unknown sources, duplicate items and more than one cover',()=>{

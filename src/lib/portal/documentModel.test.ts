@@ -9,6 +9,10 @@ describe('Connect document projection',()=>{
   expect(JSON.stringify(model)).not.toContain('private');expect(JSON.stringify(model)).not.toContain('crmObjectId');
   expect(model.kerncijfers[1].waarde).toContain('grondslag niet gespecificeerd');
  });
+ it('rejects external IM; permits a released brochure',()=>{
+  expect(()=>maakDocumentModel(base,{...options,mode:'vrijgegeven'})).toThrow('IM uitsluitend intern');
+  expect(maakDocumentModel(base,{...options,variant:'brochure',mode:'vrijgegeven'}).variant).toBe('brochure');
+ });
  it('omits absent values and rejects incomplete or invalid facts',()=>{
   expect(maakDocumentModel({...base,vraagprijs:null,jaarhuur:null,oppervlakte:null},options).kerncijfers).toEqual([]);
   expect(()=>maakDocumentModel({...base,titel:''},options)).toThrow();

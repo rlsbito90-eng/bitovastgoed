@@ -18,8 +18,8 @@ export default function ConnectDocumentDownload({concept}:{concept:PublicatieCon
   }catch{setError(true);}
   finally{running.current=false;setBusy(false);}
  }
- return <section className="border rounded-md p-3 space-y-2" aria-label="Conceptdocumenten"><h3 className="text-sm font-semibold">IM en brochure</h3><p className="text-xs text-muted-foreground">Download de opgeslagen publicatie-inhoud als concept. Geen externe vrijgave; beeldmateriaal volgt na koppeling.</p>
-  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void download('im')}>Concept-IM downloaden</Button><Button variant="outline" disabled={busy} onClick={()=>void download('brochure')}>Conceptbrochure downloaden</Button></div>
+ return <section className="border rounded-md p-3 space-y-2" aria-label="Conceptdocumenten"><h3 className="text-sm font-semibold">IM en brochure</h3><p className="text-xs text-muted-foreground">Het IM is uitsluitend intern. De brochure is een concept van de externe presentatie. Geen externe vrijgave; beeldmateriaal volgt na koppeling.</p>
+  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>void download('im')}>Intern IM downloaden</Button><Button variant="outline" disabled={busy} onClick={()=>void download('brochure')}>Brochureconcept downloaden</Button></div>
   {error&&<p role="alert" className="text-sm">Document niet gegenereerd. Controleer of titel, regio, vastgoedtype en omschrijving zijn ingevuld.</p>}
  </section>;
 }

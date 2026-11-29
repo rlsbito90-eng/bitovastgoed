@@ -3,7 +3,7 @@ import type {PublicatieInhoud} from '../src/lib/portal/publicatieSnapshot';
 export type MediaType='foto'|'plattegrond'|'document';
 export type MediaItem={id:string;type:MediaType;titel:string;mime:'image/jpeg'|'image/png'|'image/webp'|'application/pdf';bytes:number};
 export type Presentatie={oppervlakteType:'BVO'|'VVO'|'GO'|'perceel'|null;huurgrondslag:'contractueel'|'feitelijk ontvangen'|'indicatief'|null;prijsconditie:'k.k.'|'v.o.n.'|null;peildatum:string|null;adres:string|null;bouwjaar:number|null;energielabel:string|null;aantalEenheden:number|null;media:MediaItem[]};
-export type ConnectPropositie=PublicatieInhoud&{id:string;revision:number;presentatie?:Presentatie};
+export type ConnectPropositie=PublicatieInhoud&{id:string;revision:number;presentatie?:Presentatie;brochureBeschikbaar?:boolean};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
 const optionalText=(v:unknown,max:number):string|null=>{if(v===null||v===undefined)return null;if(typeof v!=='string'||!v.trim()||v.length>max)throw new Error('Ongeldige presentatie');return v.trim();};

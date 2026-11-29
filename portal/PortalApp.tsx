@@ -64,7 +64,7 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
     <header className="brand"><span className="wordmark">BITO CONNECT</span><span>Besloten vastgoednetwerk</span></header>
     <main className={magAanbodZien?"shell shell-aanbod":"shell"}>
       {!magAanbodZien&&<section className="intro"><p className="eyebrow">VASTGOEDINVESTERINGEN</p><h1>Toegang tot ons investeringsaanbod.</h1><p>Bekijk geselecteerde proposities, deel je aankoopcriteria en reageer op vastgoedkansen die bij jouw strategie passen.</p></section>}
-      {magAanbodZien&&auth?.aanbod&&<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail} media={auth.aanbod.media}/> }
+      {magAanbodZien&&auth?.aanbod&&<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail} media={auth.aanbod.media} brochure={auth.aanbod.brochure}/> }
       <section className="panel" aria-label="Accounttoegang">
         {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:

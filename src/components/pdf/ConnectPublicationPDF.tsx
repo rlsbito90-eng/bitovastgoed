@@ -30,23 +30,25 @@ function source(media:DocumentModel['media'][number],images:readonly ReleasedIma
 function Rows({rows}:{rows:DocumentRow[]}){return <>{rows.map(r=><View key={r.label} style={styles.row} wrap={false}><Text style={styles.label}>{r.label}</Text><Text style={styles.value}>{r.waarde}</Text></View>)}</>;}
 export default function ConnectPublicationPDF({model,images=[]}:{model:DocumentModel;images?:readonly ReleasedImage[]}){
  const name=model.variant==='im'?'Informatiememorandum':'Vastgoedbrochure';
- const classification=model.mode==='concept'?'CONCEPT - NIET VRIJGEGEVEN':'VERTROUWELIJK';
+ if(model.variant==='im'&&model.mode!=='concept')throw new Error('IM uitsluitend intern');
+ const brand=model.variant==='im'?'BITO VASTGOED':'BITO CONNECT';
+ const classification=model.variant==='im'?'INTERN - NIET VOOR VERSPREIDING':model.mode==='concept'?'CONCEPT - NIET VRIJGEGEVEN':'VERTROUWELIJK';
  const photo=model.media.filter(m=>m.type==='foto').flatMap(m=>{const src=source(m,images);return src?[{m,src}]:[];});
  const plans=model.media.filter(m=>m.type==='plattegrond').flatMap(m=>{const src=source(m,images);return src?[{m,src}]:[];});
  const includedPhotos=model.variant==='im'?photo:photo.slice(0,3);
- const embedded=new Set([...includedPhotos,...(model.variant==='im'?plans:[])].map(x=>x.m.id));
+ const embedded=new Set([...includedPhotos,...plans].map(x=>x.m.id));
  const unembedded=model.media.filter(m=>!embedded.has(m.id));
  const footer=<View fixed style={styles.footer}><Text>{classification} | Versie {model.revision}{model.watermerk?' | '+model.watermerk:''}</Text><Text render={({pageNumber,totalPages})=>pageNumber+' / '+totalPages}/></View>;
  return <Document title={name+' - '+model.titel} author="Bito Vastgoed" subject={classification}>
   <Page size="A4" style={styles.cover}>
-   <View><Text style={styles.brand}>BITO CONNECT</Text><Text style={{color:gold,fontSize:10,marginTop:12}}>{name.toUpperCase()}</Text>
+   <View><Text style={styles.brand}>{brand}</Text><Text style={{color:gold,fontSize:10,marginTop:12}}>{name.toUpperCase()}</Text>
     {includedPhotos[0]&&<Image style={styles.hero} src={includedPhotos[0].src}/>}
     <Text style={styles.title}>{model.titel}</Text><Text style={styles.coverMeta}>{model.vastgoedtype} | {model.regio}</Text>
    </View>
    <View><Text style={styles.brand}>{classification}</Text><Text style={styles.coverMeta}>Versie {model.revision} | {model.datum.split('-').reverse().join('-')}</Text>{model.watermerk&&<Text style={styles.coverMeta}>{model.watermerk}</Text>}</View>
   </Page>
   <Page size="A4" style={styles.page} wrap>
-   <View style={styles.header} fixed><Text style={styles.brand}>BITO CONNECT</Text><Text>{name} | {classification}</Text></View>
+   <View style={styles.header} fixed><Text style={styles.brand}>{brand}</Text><Text>{name} | {classification}</Text></View>
    {model.kerncijfers.length>0&&<><Text style={styles.section} minPresenceAhead={45}>Investeringssamenvatting</Text><Rows rows={model.kerncijfers}/></>}
    {model.peildatum&&<Text style={styles.note}>Gegevens per {model.peildatum.split('-').reverse().join('-')}</Text>}
    <Text style={styles.section} minPresenceAhead={30}>Objectomschrijving</Text><Text style={styles.body}>{model.samenvatting}</Text>
@@ -57,6 +59,6 @@ export default function ConnectPublicationPDF({model,images=[]}:{model:DocumentM
    <Text style={styles.note}>Dit document geeft de geselecteerde informatie weer op de vermelde versie. Controleer de gegevens en documentatie bij je eigen beoordeling. Aan deze presentatie kunnen geen rechten worden ontleend.</Text>
    {footer}
   </Page>
-  {model.variant==='im'&&plans.map(({m,src})=><Page key={m.id} size="A4" style={styles.page}><Text style={styles.brand}>BITO CONNECT | PLATTEGROND</Text><Text style={styles.section}>{m.titel}</Text><Image src={src} style={styles.plan}/>{footer}</Page>)}
+  {plans.map(({m,src})=><Page key={m.id} size="A4" style={styles.page}><Text style={styles.brand}>{brand} | PLATTEGROND</Text><Text style={styles.section}>{m.titel}</Text><Image src={src} style={styles.plan}/>{footer}</Page>)}
  </Document>;
 }

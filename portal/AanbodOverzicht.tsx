@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import PropositiePresentatie from './PropositiePresentatie';
+import BrochureDownload from './BrochureDownload';
 import type {ConnectPropositie as BeslotenPropositie,MediaItem} from './presentatie';
 
 export interface AanbodPage {items:BeslotenPropositie[];nextCursor:string|null}
 const eur=(n:number|null)=>n===null?'Prijs op aanvraag':new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 /** External view receives only curated server DTOs. No CRM client, cache or storage. */
-export default function AanbodOverzicht({load,detail,media}:{load:(cursor:string|null)=>Promise<AanbodPage>;detail:(id:string)=>Promise<BeslotenPropositie|null>;media?:(id:string,revision:number,item:MediaItem,signal:AbortSignal)=>Promise<Blob>}){
+export default function AanbodOverzicht({load,detail,media,brochure}:{load:(cursor:string|null)=>Promise<AanbodPage>;detail:(id:string)=>Promise<BeslotenPropositie|null>;media?:(id:string,revision:number,item:MediaItem,signal:AbortSignal)=>Promise<Blob>;brochure?:(id:string,revision:number,signal:AbortSignal)=>Promise<Blob>}){
  const [items,setItems]=useState<BeslotenPropositie[]>([]);
  const [cursor,setCursor]=useState<string|null>(null);
  const [busy,setBusy]=useState(true);
@@ -43,6 +44,6 @@ export default function AanbodOverzicht({load,detail,media}:{load:(cursor:string
   {cursor&&!error&&<button className="secondary" disabled={busy} onClick={()=>void meer()}>Meer aanbod laden</button>}
   {detailBusy&&<p role="status">Propositie controleren…</p>}
   {detailError&&<p role="alert">Deze propositie is niet beschikbaar.</p>}
-  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/></section>}
+  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/>{selected.brochureBeschikbaar&&brochure&&<BrochureDownload key={selected.id+':'+selected.revision} id={selected.id} revision={selected.revision} load={brochure}/>}</section>}
  </section>;
 }

@@ -4,6 +4,7 @@ import type {AanbodPage} from './AanbodOverzicht';
 export interface AanbodClient{
  lijst(cursor:string|null):Promise<AanbodPage>;
  detail(id:string):Promise<BeslotenPropositie|null>;
+ brochure?(id:string,revision:number,signal:AbortSignal):Promise<Blob>;
  media?(id:string,revision:number,item:MediaItem,signal:AbortSignal):Promise<Blob>;
 }
 function record(v:unknown):v is Record<string,unknown>{return Boolean(v)&&typeof v==='object'&&!Array.isArray(v);}
@@ -14,7 +15,7 @@ function project(v:unknown,detail=false):BeslotenPropositie{
  if(!record(v)||!string(v.id)||!v.id||typeof v.revision!=='number'||!Number.isSafeInteger(v.revision)||v.revision<0||
  !string(v.titel)||!string(v.regio)||!string(v.vastgoedtype)||!string(v.samenvatting)||
  !number(v.vraagprijs)||!number(v.jaarhuur)||!number(v.oppervlakte)||!optionalString(v.verhuursituatie)||!optionalString(v.strategie))throw new Error('Ongeldig aanbod');
- return {id:v.id,revision:v.revision,titel:v.titel,regio:v.regio,vastgoedtype:v.vastgoedtype,samenvatting:v.samenvatting,vraagprijs:v.vraagprijs,jaarhuur:v.jaarhuur,oppervlakte:v.oppervlakte,verhuursituatie:v.verhuursituatie,strategie:v.strategie,...(detail?{presentatie:projectPresentatie(v.presentatie)}:{})};
+ return {id:v.id,revision:v.revision,titel:v.titel,regio:v.regio,vastgoedtype:v.vastgoedtype,samenvatting:v.samenvatting,vraagprijs:v.vraagprijs,jaarhuur:v.jaarhuur,oppervlakte:v.oppervlakte,verhuursituatie:v.verhuursituatie,strategie:v.strategie,...(detail?{presentatie:projectPresentatie(v.presentatie),brochureBeschikbaar:v.brochureBeschikbaar===true}:{})};
 }
 /** Same-origin endpoints, no persistent cache, token resolved for each request. */
 export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
@@ -29,6 +30,18 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
    const v:unknown=await r.json();if(!record(v)||v.ok!==true||!Array.isArray(v.items)||v.items.length>24||
      !(v.nextCursor===null||(typeof v.nextCursor==='string'&&v.nextCursor.length<=512)))throw new Error('Ongeldig aanbod');
    return {items:v.items.map(item=>project(item)),nextCursor:v.nextCursor as string|null};
+  },
+  async brochure(id,revision,signal){
+   const t=await token();if(!t)throw new Error('Geen sessie');
+   const params=new URLSearchParams({id,revision:String(revision)});
+   const r=await fetch('/api/portal/aanbod/brochure?'+params,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/pdf'},cache:'no-store',credentials:'omit',redirect:'error',signal});
+   if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!=='application/pdf'||!r.body)throw new Error('Brochure niet beschikbaar');
+   const reader=r.body.getReader();const chunks:Uint8Array[]=[];let total=0;
+   try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_MEDIA_BYTES)throw new Error('Brochure te groot');chunks.push(value);}}
+   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+   const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
+   if(new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-')throw new Error('Ongeldige brochure');
+   return new Blob([bytes],{type:'application/pdf'});
   },
   async media(id,revision,item,signal){
    const t=await token();if(!t)throw new Error('Geen sessie');

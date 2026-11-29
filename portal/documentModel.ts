@@ -17,6 +17,7 @@ function amount(v:unknown){if(v===null)return null;if(typeof v!=='number'||!Numb
 export function maakDocumentModel(input:ConnectPropositie,options:{variant:DocumentVariant;mode:DocumentMode;datum:string;watermerk?:string|null}):DocumentModel{
  if(!['im','brochure'].includes(options.variant)||!['concept','vrijgegeven'].includes(options.mode)||
  !Number.isSafeInteger(input.revision)||input.revision<0||!/^\d{4}-\d{2}-\d{2}$/.test(options.datum)||!Number.isFinite(Date.parse(options.datum))||new Date(options.datum).toISOString().slice(0,10)!==options.datum)throw new Error('Ongeldige documentversie');
+ if(options.variant==='im'&&options.mode!=='concept')throw new Error('IM uitsluitend intern');
  const titel=safeText(input.titel,160),regio=safeText(input.regio,120),vastgoedtype=safeText(input.vastgoedtype,100),samenvatting=safeText(input.samenvatting,6000);
  if(!titel||!regio||!vastgoedtype||!samenvatting)throw new Error('Onvolledige presentatie');
  const p=projectPresentatie(input.presentatie);
