@@ -291,6 +291,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
       <AanbiedingsReactieDialog
         open={afwijzingOpen} onOpenChange={setAfwijzingOpen}
         defaultStatus="afgewezen"
+        afwijzingVast
         defaultObjectId={kandidaat.objectId}
         defaultRelatieId={kandidaat.relatieId}
       />
