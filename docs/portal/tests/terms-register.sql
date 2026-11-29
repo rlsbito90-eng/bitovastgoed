@@ -58,7 +58,7 @@ create table bito_portal_private.terms_evidence_withdrawals(
 );
 -- Check pin scope in the database, not in browser-supplied metadata.
 create function bito_portal_private.check_terms_release_pin()
-returns trigger language plpgsql set search_path='' as $
+returns trigger language plpgsql set search_path='' as $terms_pin$
 declare obj uuid;
 begin
  select object_id into strict obj from bito_portal_private.publications where id=new.publication_id;
@@ -68,7 +68,7 @@ begin
  or cardinality(new.fee_actions)<>(select count(distinct x) from unnest(new.fee_actions) x)
  then raise exception 'invalid_terms_pin';end if;
  return new;
-end $;
+end $terms_pin$;
 revoke all on function bito_portal_private.check_terms_release_pin() from public,anon,authenticated,service_role;
 create trigger validate_terms_release_pin before insert on bito_portal_private.terms_release_pins for each row execute function bito_portal_private.check_terms_release_pin();
 -- No grants to existing runtime roles. RLS has no permissive policies.
