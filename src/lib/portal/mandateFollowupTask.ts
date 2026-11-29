@@ -15,7 +15,7 @@ export function planMandaatOpvolgtaak(mandate: MandateStatus | undefined, now: D
   if (monitoring.fase === 'beeindigd' || monitoring.fase === 'verlopen') {
     return { actie: 'sluiten' as const, identity };
   }
-  if (!monitoring.opvolgen || mandate.status !== 'actief') return null;
+  if (mandate.status !== 'actief' || !('deadline' in monitoring) || !monitoring.opvolgen) return null;
   const dates = mandaatOpvolgdatums(mandate);
   if (!dates) return null;
   const prioriteit: TaakPrioriteit = monitoring.fase === 'urgent' ? 'urgent' : monitoring.fase === 'hoog' ? 'hoog' : 'normaal';
