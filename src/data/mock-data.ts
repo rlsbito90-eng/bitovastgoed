@@ -306,6 +306,8 @@ export interface Relatie {
 
 export interface RelatieContactpersoon {
   id: string;
+  /** Shared identity across company-specific contact records, only after explicit linking. */
+  persoonId?: string;
   relatieId: string;
   naam: string;
   functie?: string;
