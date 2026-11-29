@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import InterestAction from './InterestAction';
 import AgreementConfirmation from './AgreementConfirmation';
 import LockedOffers from './LockedOffers';
 import type {AgreementClient} from './agreementContract';
@@ -49,6 +50,6 @@ export default function AanbodOverzicht({load,detail,media,brochure,voorwaarden}
   {voorwaarden&&<LockedOffers client={voorwaarden} onUnlocked={()=>setRefresh(n=>n+1)}/>}
   {detailBusy&&<p role="status">Propositie controleren…</p>}
   {detailError&&<p role="alert">Deze propositie is niet beschikbaar.</p>}
-  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/>{selected.brochureBeschikbaar&&brochure&&<BrochureDownload key={selected.id+':'+selected.revision} id={selected.id} revision={selected.revision} load={brochure}/>} {voorwaarden&&<AgreementConfirmation key={'fee:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} kind="fee" onConfirmed={()=>{}}/>}</section>}
+  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/>{selected.brochureBeschikbaar&&brochure&&<BrochureDownload key={selected.id+':'+selected.revision} id={selected.id} revision={selected.revision} load={brochure}/>} {voorwaarden?.interest&&voorwaarden.interestStatus&&<InterestAction key={'interest:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision}/>} {voorwaarden&&<AgreementConfirmation key={'fee:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} kind="fee" onConfirmed={()=>{}}/>}</section>}
  </section>;
 }

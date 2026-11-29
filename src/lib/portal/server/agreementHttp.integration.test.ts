@@ -19,10 +19,15 @@ describe.skipIf(!enabled)('agreement HTTP and restricted DB',()=>{
    expect((await maakAgreementClient(async()=>'pending',send).locked(null)).items).toEqual([]);
    const page=await client.locked(null);expect(page.items).toHaveLength(1);const {id,revision}=page.items[0];expect(revision).toBe(7);expect(JSON.stringify(page)).not.toContain('PRIVATE CANARY');
    expect((await client.terms(id,revision,'fee')).voorwaarden).toBeNull();
+   await expect(client.interest!(id,revision)).rejects.toThrow();
    const nda=await client.terms(id,revision,'nda');expect(nda.voorwaarden?.tekst).toBe('NDA fixture');expect(nda.voorwaarden?.partij).toBeTruthy();
    expect((await raw('approved',{actie:'bevestigen',id,revision,kind:'nda',hash:nda.voorwaarden!.hash,bevoegd:true,akkoord:false})).status).toBe(400);
    expect((await raw('approved',{actie:'bevestigen',id,revision,kind:'nda',hash:'0'.repeat(64),bevoegd:true,akkoord:true})).status).toBe(409);
    const receipt=await client.accept(nda);expect(await client.accept(nda)).toEqual(receipt);expect((await client.locked(null)).items).toEqual([]);
+   expect((await client.interestStatus!(id,revision)).bewijs).toBeNull();
+   const interest=await client.interest!(id,revision);expect(interest.bewijs).toBeTruthy();expect(await client.interest!(id,revision)).toEqual(interest);expect(await client.interestStatus!(id,revision)).toEqual(interest);
+   await expect(maakAgreementClient(async()=>'pending',send).interest!(id,revision)).rejects.toThrow();
+   await expect(client.interest!(id,revision-1)).rejects.toThrow();
    const fee=await client.terms(id,revision,'fee');expect(fee.voorwaarden?.tekst).toBe('Fee fixture');expect((await client.accept(fee)).bewijs).not.toBe(receipt.bewijs);
    expect((await client.terms(id,revision-1,'nda')).voorwaarden).toBeNull();
    expect((await raw('pending',{actie:'bevestigen',id,revision,kind:'nda',hash:nda.voorwaarden!.hash,bevoegd:true,akkoord:true})).status).toBe(409);
