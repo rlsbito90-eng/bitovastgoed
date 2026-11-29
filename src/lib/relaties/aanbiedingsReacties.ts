@@ -189,6 +189,8 @@ export function reactiePipelinePatch(
   }else if(input.status==='afgewezen' && !['koopovereenkomst_getekend','transport_closing','afgerond'].includes(kandidaat.pipelineFase)){
     patch.pipelineFase='afgevallen';
     patch.interesseNiveau='koud';
+    // Explicit null is required by pipelineToDb to clear persisted follow-up fields.
+    Object.assign(patch,{volgendeActie:null,volgendeActieOmschrijving:null,volgendeActieDatum:null});
     if(!kandidaat.redenAfgevallen?.trim()){
       const reden=formatteerAfwijsredenen(input);
       if(reden)patch.redenAfgevallen=reden;
