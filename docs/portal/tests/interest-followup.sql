@@ -57,7 +57,7 @@ begin
  if existing is not null then return existing;end if;
  select t.id into task from public.taken t where t.object_id=obj and t.relatie_id=e.relation_id and t.source_kind='object_pipeline' and t.source_id=e.candidate_id and t.source_slot in ('volgende_actie','connect_interesse') and t.status in ('open','in_uitvoering','wacht_op_reactie') and t.soft_deleted_at is null
  and exists(select 1 from public.user_roles where user_id=t.owner_user_id and role in ('admin','medewerker'))
- order by case when t.source_slot='volgende_actie' then 0 else 1 end,t.created_at,t.id limit 1 for share;
+ order by case when t.source_slot='volgende_actie' then 0 else 1 end,t.created_at,t.id limit 1;
  if task is null then
   owner:=coalesce(p_explicit_owner,owner);
   if owner is null or not exists(select 1 from public.user_roles where user_id=owner and role in ('admin','medewerker')) then return null;end if;
