@@ -61,12 +61,12 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
   }
   const magAanbodZien=Boolean(auth?.aanbod&&status?.toegang&&!loading&&!unavailable);
   return <div className="portal">
-    <header className="brand"><span className="wordmark">BITO VASTGOED</span><span>Besloten investeerdersomgeving</span></header>
+    <header className="brand"><span className="wordmark">BITO CONNECT</span><span>Besloten vastgoednetwerk</span></header>
     <main className={magAanbodZien?"shell shell-aanbod":"shell"}>
       {!magAanbodZien&&<section className="intro"><p className="eyebrow">VASTGOEDINVESTERINGEN</p><h1>Toegang tot ons investeringsaanbod.</h1><p>Bekijk geselecteerde proposities, deel je aankoopcriteria en reageer op vastgoedkansen die bij jouw strategie passen.</p></section>}
       {magAanbodZien&&auth?.aanbod&&<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail}/> }
       <section className="panel" aria-label="Accounttoegang">
-        {!auth?<><h2>De investeerdersomgeving is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
+        {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:
         unavailable?<><h2>Toegang tijdelijk niet beschikbaar</h2><p>We kunnen je accountstatus niet controleren. Er wordt geen aanbod vrijgegeven.</p><button className="primary" disabled={busy} onClick={()=>refreshRef.current()}>Opnieuw controleren</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
         status?<><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p>{status.toegang?'Je toegang is gecontroleerd. Bekijk het besloten aanbod.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
@@ -76,6 +76,6 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
         {notice&&<p role="status">{notice}</p>}
       </section>
     </main>
-    <footer>Vertrouwelijke vastgoedbemiddeling · Bito Vastgoed</footer>
+    <footer>Bito Connect · Een initiatief van Bito Vastgoed</footer>
   </div>;
 }

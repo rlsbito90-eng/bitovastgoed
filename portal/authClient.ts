@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { leesPortalBrowserConfig } from '../src/lib/portal/portalConfig';
+import type { PortalBrowserConfig } from '../src/lib/portal/portalConfig';
+
+// Explicit build-time projection: only the external authentication configuration.
+declare const __BITO_CONNECT_CONFIG__: PortalBrowserConfig | null;
 import { maakAanbodClient, type AanbodClient } from './aanbodClient';
 import type { AccountStatus } from '../src/lib/portal/accountToegang';
 
@@ -14,7 +17,7 @@ export interface PortalAuth {
 const states: readonly string[] = ['in_beoordeling','goedgekeurd','afgewezen','opgeschort','ingetrokken'];
 
 export function maakPortalAuth(): PortalAuth|null {
-  const config=leesPortalBrowserConfig(import.meta.env);
+  const config=__BITO_CONNECT_CONFIG__;
   if(!config) return null;
   const client=createClient(config.authUrl,config.publishableKey,{
     auth:{flowType:'pkce',storageKey:'bito-portal-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},

@@ -115,6 +115,7 @@ jobs:
           if [ -f tsconfig.portal.json ]; then
             npx tsc -p tsconfig.portal.json --noEmit
             npm run build:portal
+            bash scripts/portal/verify-connect-bundle.sh
           fi
 
       - name: Export Fase 1.1 patch

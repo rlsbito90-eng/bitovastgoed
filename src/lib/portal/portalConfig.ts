@@ -1,4 +1,4 @@
-/** Browser configuration contains public auth identifiers only. Default off.
+/** Build-time validation and explicit public projection. Default off.
  * The server must independently verify identity and enforce the kill switch.
  */
 export interface PortalBrowserConfig {
@@ -18,7 +18,7 @@ function projectRef(value: unknown): string | null {
 export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBrowserConfig | null {
   if (env.VITE_PORTAL_ENABLED !== 'true') return null;
   const portal = projectRef(env.VITE_PORTAL_AUTH_URL);
-  const crm = projectRef(env.VITE_PORTAL_CRM_AUTH_URL);
+  const crm = projectRef(env.PORTAL_INTERNAL_AUTH_URL ?? env.VITE_PORTAL_CRM_AUTH_URL);
   const key = env.VITE_PORTAL_AUTH_PUBLISHABLE_KEY;
   // Require a modern publishable key; reject secret and legacy JWT keys.
   if (!portal || !crm || portal === crm || typeof key !== 'string' ||
