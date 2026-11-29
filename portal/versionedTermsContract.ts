@@ -20,8 +20,8 @@ export const platformTermsResponse=z.discriminatedUnion('status',[
  z.object({...accepted,nummer:revision.optional(),geldigTot:date.nullable()}).strict()
 ]);
 export const objectTermsResponse=z.discriminatedUnion('status',[
- z.object({...objectTarget,...pending}).strict(),
- z.object({...objectTarget,...accepted}).strict(),
+ z.object({...objectTarget,...pending,nummer:revision.optional(),percentageBp:z.number().int().min(1).max(10000).optional()}).strict(),
+ z.object({...objectTarget,...accepted,nummer:revision.optional(),percentageBp:z.number().int().min(1).max(10000).optional()}).strict(),
  z.object({...objectTarget,status:z.literal('niet_verplicht'),versie:z.null(),hash:z.null(),tekst:z.null(),bewijs:z.null(),datum:z.null()}).strict()
 ]);
 export const platformPdfCommand=z.object({versie:id,hash}).strict();
