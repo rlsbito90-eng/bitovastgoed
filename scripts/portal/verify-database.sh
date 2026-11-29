@@ -107,8 +107,10 @@ BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/mandateRegistra
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
+pg -f docs/portal/tests/mandate-preparation-tasks.sql
 pg -f docs/portal/tests/mandate-renewal-sweep.sql
 pg -f docs/portal/tests/assert-mandate-renewal-sweep.sql
+pg -f docs/portal/tests/assert-mandate-preparation-tasks.sql
 pg -f docs/portal/tests/mandate-invites.sql
 pg -f docs/portal/tests/mandate-renewal-proposals.sql
 pg -f docs/portal/tests/assert-mandate-renewal-proposals.sql
