@@ -19,6 +19,7 @@ export type PublicatieWorkspace=z.infer<typeof workspace>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
  | {actie:'aanmaken'}
+ | {actie:'aanmaken_standaard';inhoud:PublicatieInhoud;kenmerken:CommercialFacts}
  | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
  | {actie:'opslaan_kenmerken';id:string;expectedRevision:number;kenmerken:CommercialFacts}
  | {actie:'opslaan_media';id:string;expectedRevision:number;selectie:MediaSelectieItem[];beoordeeld:true}
@@ -39,7 +40,9 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
   if(command.actie!=='lezen'){
    if(!parsed.concept)throw new Error('Opdracht niet bevestigd');
    if(command.actie==='aanmaken'){if(parsed.concept.revision!==0||parsed.concept.status!=='concept')throw new Error('Onverwachte publicatiestatus');}
-   else {
+   else if(command.actie==='aanmaken_standaard'){
+    if(parsed.concept.revision!==2||parsed.concept.status!=='concept'||!parsed.kenmerken||JSON.stringify(parsed.concept.inhoud)!==JSON.stringify(content.parse(command.inhoud))||JSON.stringify(parsed.kenmerken)!==JSON.stringify(commercialFactsSchema.parse(command.kenmerken)))throw new Error('Standaardconcept niet bevestigd');
+   }else {
     if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+1)throw new Error('Versie niet bevestigd');
     const expected=command.actie==='publiceren'?'gepubliceerd':command.actie==='pauzeren'?'gepauzeerd':command.actie==='archiveren'?'gearchiveerd':null;
     if(expected&&parsed.concept.status!==expected)throw new Error('Status niet bevestigd');

@@ -2,8 +2,8 @@ import {useState,useRef} from 'react';
 import {Button} from '@/components/ui/button';
 import {mediaKey,valideerMediaSelectie,type DossierMediaOptie,type MediaSelectieItem} from '@/lib/portal/mediaSelectie';
 
-export default function ConnectMediaSelectie({options,saved,editable,onSave}:{options:DossierMediaOptie[];saved:MediaSelectieItem[];editable:boolean;onSave:(selection:MediaSelectieItem[])=>Promise<{ok:boolean}>}){
- const [items,setItems]=useState(saved);const [reviewed,setReviewed]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState(false);
+export default function ConnectMediaSelectie({options,saved,editable,onSave,voorselectie}:{options:DossierMediaOptie[];saved:MediaSelectieItem[];editable:boolean;voorselectie?:MediaSelectieItem[];onSave:(selection:MediaSelectieItem[])=>Promise<{ok:boolean}>}){
+ const [items,setItems]=useState(()=>saved.length?saved:voorselectie??saved);const [reviewed,setReviewed]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState(false);
  const running=useRef(false);
  const change=(next:MediaSelectieItem[])=>{setItems(next);setReviewed(false);setError(false);};
  const locked=!editable||busy;
@@ -23,7 +23,8 @@ export default function ConnectMediaSelectie({options,saved,editable,onSave}:{op
   catch{setError(true);}finally{running.current=false;setBusy(false);}
  }
  return <section className="border rounded-md p-4 space-y-4" aria-label="Beeldmateriaal selecteren">
-  <header><h3 className="font-semibold">Beeldmateriaal en documentatie</h3><p className="text-sm text-muted-foreground">Selecteer expliciet uit het bestaande dossier. Vertrouwelijke documenten worden niet aangeboden. Controleer foto's op herkenbare adressen, persoonsgegevens en overige vertrouwelijke informatie.</p></header>
+  <header><h3 className="font-semibold">Beeldmateriaal en documentatie</h3><p className="text-sm text-muted-foreground">Controleer de voorgestelde selectie uit het bestaande dossier. Vertrouwelijke documenten worden niet aangeboden. Controleer foto's op herkenbare adressen, persoonsgegevens en overige vertrouwelijke informatie.</p></header>
+  {editable&&voorselectie?.length>0&&<p className="text-sm text-muted-foreground">Foto’s en plattegronden zijn voorgeselecteerd; pas aan en bevestig de controle voordat je opslaat.</p>}
   {!options.length&&<p className="text-sm text-muted-foreground">Geen geschikte dossierbestanden beschikbaar.</p>}
   {(['foto','plattegrond','document'] as const).map(type=>{
    const rows=options.filter(o=>o.type===type);if(!rows.length)return null;

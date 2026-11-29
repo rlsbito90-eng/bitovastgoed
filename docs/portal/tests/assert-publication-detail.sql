@@ -19,7 +19,10 @@ do $$
 declare p uuid:=current_setting('portal_ci.facts_pub')::uuid; v jsonb; iss constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
 begin
  v:=bito_portal_private.runtime_offer_detail(iss,'http-approved',p);
- if v->'presentatie'->>'vergunningstatus' is distinct from 'Niet vergund' or v->'presentatie'->'rendementsbasisBevestigd' is distinct from 'true'::jsonb or v->'brochureBeschikbaar' is distinct from 'false'::jsonb then raise exception 'Facts projection failed';end if;
+ if v is null then raise exception 'Detail missing for approved fixture';end if;
+ if (v->'presentatie'->>'vergunningstatus') is distinct from 'Niet vergund' then raise exception 'Permit projection mismatch: %',v->'presentatie';end if;
+ if (v->'presentatie'->'rendementsbasisBevestigd') is distinct from 'true'::jsonb then raise exception 'Yield basis projection mismatch: %',v->'presentatie';end if;
+ if (v->'brochureBeschikbaar') is distinct from 'false'::jsonb then raise exception 'Brochure availability mismatch: %',v->'brochureBeschikbaar';end if;
  if bito_portal_private.runtime_offer_detail(iss,'http-pending',p) is not null or v::text like '%internal-only%' then raise exception 'Detail unauthorized';end if;
 end $$;
 reset role;
