@@ -11,23 +11,38 @@ create function public.is_intern_gebruiker(uuid) returns boolean language sql st
 $$;
 grant usage on schema auth to authenticated;
 create type public.contact_moment_type as enum ('email','whatsapp','telefoon','linkedin','afspraak','notitie','status_gewijzigd');
-create table public.objecten(id uuid primary key,objectnaam text not null,status text not null,is_archived boolean default false,
+create type public.object_status as enum ('te_beoordelen','beschikbaar','on_hold','onder_optie','verkocht','ingetrokken','afgevallen');
+create type public.pipeline_fase as enum ('match_gevonden','teaser_verstuurd','interesse_ontvangen','nda_verstuurd','nda_getekend','informatie_gedeeld','bezichtiging_gepland','bezichtiging_geweest','indicatieve_bieding','onderhandeling','loi_ontvangen','due_diligence','koopovereenkomst_concept','koopovereenkomst_getekend','transport_closing','afgerond','afgevallen');
+create type public.interesse_niveau as enum ('koud','lauw','warm','zeer_warm');
+create type public.volgende_actie_type as enum ('bellen','mailen','whatsapp','nda_sturen','stukken_delen','bezichtiging_plannen','bieding_opvolgen','onderhandelen','overig');
+create type public.biedingstatus as enum ('concept','ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken','verlopen');
+create type public.deal_fase as enum ('lead','introductie','interesse','bezichtiging','bieding','onderhandeling','closing','afgerond','afgevallen');
+create type public.taak_status as enum ('open','in_uitvoering','afgerond','wacht_op_reactie','geannuleerd');
+create type public.contact_moment_direction as enum ('inkomend','uitgaand','intern','n_v_t');
+create table public.objecten(id uuid primary key,objectnaam text not null,status public.object_status not null,is_archived boolean default false,
   soft_deleted_at timestamptz,pipeline_stage_id uuid,pipeline_stage_locked boolean default false,pipeline_updated_at timestamptz);
 create table public.relaties(id uuid primary key,soft_deleted_at timestamptz);
 create table public.pipeline_stages(id uuid primary key,pipeline_id uuid,slug text,sort_order int,is_active boolean default true,is_won boolean default false,is_lost boolean default false);
 create table public.object_pipeline(id uuid primary key default gen_random_uuid(),object_id uuid,relatie_id uuid,
-  pipeline_fase text,interesse_niveau text,laatste_contactdatum date,reden_afgevallen text,
-  volgende_actie text,volgende_actie_datum date,volgende_actie_omschrijving text,aangemaakt_door uuid,soft_deleted_at timestamptz,
+  pipeline_fase public.pipeline_fase,interesse_niveau public.interesse_niveau,laatste_contactdatum date,reden_afgevallen text,
+  volgende_actie public.volgende_actie_type,volgende_actie_datum date,volgende_actie_omschrijving text,aangemaakt_door uuid,soft_deleted_at timestamptz,
   unique(object_id,relatie_id));
-create table public.biedingen(id uuid primary key default gen_random_uuid(),object_id uuid,relatie_id uuid,status text);
-create table public.deals(id uuid primary key default gen_random_uuid(),object_id uuid,relatie_id uuid,fase text,soft_deleted_at timestamptz,is_archived boolean default false);
+create table public.biedingen(id uuid primary key default gen_random_uuid(),object_id uuid,relatie_id uuid,status public.biedingstatus);
+create table public.deals(id uuid primary key default gen_random_uuid(),object_id uuid,relatie_id uuid,fase public.deal_fase,soft_deleted_at timestamptz,is_archived boolean default false);
 create table public.contact_moments(id uuid primary key,object_id uuid,relatie_id uuid,type public.contact_moment_type,
-  direction text,title text,description text check(description<>'forced_fail'),outcome text,moment_date date,
+  direction public.contact_moment_direction,title text,description text check(description<>'forced_fail'),outcome text,moment_date date,
   follow_up_required boolean,is_system boolean,aangemaakt_door uuid);
 create table public.taken(id uuid primary key default gen_random_uuid(),owner_user_id uuid,source_kind text,source_id uuid,source_slot text,
-  soft_deleted_at timestamptz,status text,created_at timestamptz default now(),titel text,type_taak text,deadline date,
+  soft_deleted_at timestamptz,status public.taak_status,created_at timestamptz default now(),titel text,type_taak text,deadline date,
   deadline_tijd time,prioriteit text,relatie_id uuid,object_id uuid,deal_id uuid);
 grant select,insert,update,delete on all tables in schema public to authenticated;
+-- Mirror production internal-user RLS for the affected tables.
+do $ declare tab text; begin
+  foreach tab in array array['objecten','relaties','pipeline_stages','object_pipeline','biedingen','deals','contact_moments','taken'] loop
+    execute format('alter table public.%I enable row level security',tab);
+    execute format('create policy internal_access on public.%I for all to authenticated using (public.is_intern_gebruiker(auth.uid())) with check (public.is_intern_gebruiker(auth.uid()))',tab);
+  end loop;
+end $;
 \ir ../../supabase/migrations/20260821192500_pipeline_next_action_enum_comparison_fix.sql
 create trigger trg_sync_pipeline_next_action_task after insert or update of volgende_actie,volgende_actie_omschrijving,volgende_actie_datum,pipeline_fase,soft_deleted_at,relatie_id,object_id
 on public.object_pipeline for each row execute function public.sync_pipeline_next_action_task();
@@ -90,6 +105,14 @@ begin
   if result<>'afwijzing_historisch' or (select pipeline_fase from public.object_pipeline where id=k2)<>'bezichtiging_gepland'
     then raise exception 'Historical feedback changed current state'; end if;
 
+  -- Explicit rejection without a reason is valid; mixing it with a reason is not.
+  begin
+    perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid2,'afwijzen',current_date,
+      '{"versie":"1","status":"afgewezen","redenen":["niet_opgegeven","prijs"],"duiding":"onbekend","kanaal":"email"}','Onbekend','Onbekend');
+    raise exception 'Expected invalid mixed reason' using errcode='XX000';
+  exception when raise_exception then null;
+  end;
+
   -- Reactivation preserves historical feedback and creates an internal audit entry.
   result:=public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid,'heractiveren',current_date,null,'Nieuwe prijs',null);
   if result<>'heractivatie' or not exists(select 1 from public.object_pipeline where id=k1 and pipeline_fase='match_gevonden' and interesse_niveau='lauw')
@@ -110,8 +133,16 @@ begin
   update public.objecten set pipeline_stage_id='10000000-0000-0000-0000-000000000004' where id=oid;
   perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid,'afwijzen',current_date,feedback,'Geen interesse','Vraagprijs');
   if (select pipeline_stage_id from public.objecten where id=oid)<>'10000000-0000-0000-0000-000000000004'::uuid then raise exception 'Protected phase changed'; end if;
+  -- Manual lock also prevents fallback, even if all candidates reject.
+  update public.objecten set pipeline_stage_id='10000000-0000-0000-0000-000000000003',pipeline_stage_locked=true where id=oid;
+  perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid2,'afwijzen',current_date,
+    '{"versie":"1","status":"afgewezen","redenen":["niet_opgegeven"],"duiding":"onbekend","kanaal":"email"}','Onbekend','Reden niet opgegeven');
+  if (select pipeline_stage_id from public.objecten where id=oid)<>'10000000-0000-0000-0000-000000000003'::uuid then raise exception 'Manual phase lock ignored'; end if;
+  update public.objecten set pipeline_stage_locked=false where id=oid;
+  perform public.crm_kandidaat_afwijzing_actie(gen_random_uuid(),oid,rid2,'afwijzen',current_date,feedback,'Bevestigde afwijzing','Vraagprijs');
+  if (select pipeline_stage_id from public.objecten where id=oid)<>'10000000-0000-0000-0000-000000000001'::uuid then raise exception 'No-candidate fallback failed'; end if;
 end
-$$;
+$;
 -- Non-internal users cannot execute the workflow even with authenticated role.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$ begin
