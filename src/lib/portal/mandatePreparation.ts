@@ -15,7 +15,7 @@ export function addPreparationDays(date:string,days=DEFAULT_PREPARATION_DAYS):st
  return d.toISOString().slice(0,10);
 }
 /** Draft only, expressly added by staff before the seller sees the terms.
- * The deadline is already an explicit field in the immutable agreement.
+ * The optional hard deadline is an explicit field; internal targets are not contractual.
  * No automatic contractual obligations are inferred from this helper.
  */
-export const PREPARATION_CLAUSE_DRAFT='Vanaf het verkopersakkoord tot de eerste publicatie, uiterlijk tot en met de overeengekomen uiterste publicatiedatum, biedt verkoper het object niet opnieuw via andere partijen aan en verstrekt verkoper geen nieuwe parallelle verkoopopdracht, behoudens de uitdrukkelijk overeengekomen uitzonderingen. Deze voorbereidingsperiode telt niet mee voor de publicatie-exclusiviteitsperiode, die aanvangt bij de eerste publicatie. Indien niet tijdig wordt gepubliceerd, eindigt de voorbereidingsafspraak; een nieuwe afspraak vereist uitdrukkelijk akkoord. Het recht op opzegging volgens de overeengekomen voorwaarden blijft onverlet.';
+export const PREPARATION_CLAUSE_DRAFT='Tijdens de voorbereiding informeert de verkoper ons over andere verkoopinitiatieven en relevante wijzigingen, zodat wij de gelegenheid hebben de publicatie voor te bereiden. Bestaande onderhandelingen en uitzonderingen kunnen afzonderlijk worden vastgelegd. De voorbereiding telt niet mee voor de publicatie-exclusiviteitsperiode, die aanvangt bij eerste publicatie. Bij langdurige vertraging stemmen partijen af of de opdracht en toestemming nog actueel zijn. De verkoper kan de voorbereidingsafspraak beëindigen; een uitdrukkelijk overeengekomen uiterste publicatiedatum blijft van toepassing.';
