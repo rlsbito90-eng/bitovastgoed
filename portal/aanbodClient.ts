@@ -1,7 +1,9 @@
 import {projectPresentatie,MAX_MEDIA_BYTES,type ConnectPropositie as BeslotenPropositie,type MediaItem} from './presentatie';
+import {maakAgreementClient,type AgreementClient} from './agreementContract';
 import type {AanbodPage} from './AanbodOverzicht';
 
 export interface AanbodClient{
+ voorwaarden?:AgreementClient;
  lijst(cursor:string|null):Promise<AanbodPage>;
  detail(id:string):Promise<BeslotenPropositie|null>;
  brochure?(id:string,revision:number,signal:AbortSignal):Promise<Blob>;
@@ -24,6 +26,7 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
   return fetch(path,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error'});
  }
  return {
+  voorwaarden:maakAgreementClient(token),
   async lijst(cursor){
    const r=await post('/api/portal/aanbod'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
    if(!r.ok)throw new Error('Aanbod niet beschikbaar');

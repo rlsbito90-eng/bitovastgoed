@@ -1,0 +1,33 @@
+import {z} from 'zod';
+const id=z.string().uuid(),revision=z.number().int().positive().max(2147483647),kind=z.enum(['nda','fee']),hash=z.string().regex(/^[0-9a-f]{64}$/);
+const target={id,revision,kind};
+export const agreementRequest=z.discriminatedUnion('actie',[
+ z.object({actie:z.literal('afgeschermd'),cursor:id.nullable()}).strict(),
+ z.object({actie:z.literal('voorwaarden'),...target}).strict(),
+ z.object({actie:z.literal('bevestigen'),...target,hash,bevoegd:z.literal(true),akkoord:z.literal(true)}).strict()
+]);
+export type AgreementRequest=z.infer<typeof agreementRequest>;
+export const lockedPage=z.object({ok:z.literal(true),items:z.array(z.object({id,revision}).strict()).max(24),nextCursor:id.nullable()}).strict();
+export const termsResponse=z.object({ok:z.literal(true),id,revision,kind,voorwaarden:z.object({tekst:z.string().min(1).max(12000),hash,partij:z.string().min(1).max(250),contact:z.string().min(1).max(250)}).strict().nullable()}).strict();
+export const acceptanceResponse=z.object({ok:z.literal(true),id,revision,kind,hash,bewijs:id}).strict();
+export type LockedPage=z.infer<typeof lockedPage>;
+export type TermsResponse=z.infer<typeof termsResponse>;
+export type AcceptanceResponse=z.infer<typeof acceptanceResponse>;
+export interface AgreementClient{
+ locked:(cursor:string|null)=>Promise<LockedPage>;
+ terms:(id:string,revision:number,kind:'nda'|'fee')=>Promise<TermsResponse>;
+ accept:(terms:TermsResponse)=>Promise<AcceptanceResponse>;
+}
+export function maakAgreementClient(token:()=>Promise<string|null>,send:typeof fetch=fetch):AgreementClient{
+ async function post(cmd:AgreementRequest){
+  const t=await token();if(!t)throw Error('Geen sessie');
+  const r=await send('/api/portal/voorwaarden',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(agreementRequest.parse(cmd)),credentials:'omit',cache:'no-store',redirect:'error'});
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Voorwaarden niet beschikbaar');
+  return r.json();
+ }
+ return {
+  async locked(cursor){return lockedPage.parse(await post({actie:'afgeschermd',cursor}));},
+  async terms(id,revision,kind){const v=termsResponse.parse(await post({actie:'voorwaarden',id,revision,kind}));if(v.id!==id||v.revision!==revision||v.kind!==kind)throw Error('Onjuiste versie');return v;},
+  async accept(t){if(!t.voorwaarden)throw Error('Geen voorwaarden');const v=acceptanceResponse.parse(await post({actie:'bevestigen',id:t.id,revision:t.revision,kind:t.kind,hash:t.voorwaarden.hash,bevoegd:true,akkoord:true}));if(v.id!==t.id||v.revision!==t.revision||v.kind!==t.kind||v.hash!==t.voorwaarden.hash)throw Error('Onjuiste bevestiging');return v;}
+ };
+}

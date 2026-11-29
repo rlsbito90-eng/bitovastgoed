@@ -77,4 +77,7 @@ pg -f docs/portal/tests/agreement-draft-release.sql
 pg -f docs/portal/tests/assert-agreement-draft-release.sql
 pg -f docs/portal/tests/agreement-access-gates.sql
 pg -f docs/portal/tests/assert-agreement-access-gates.sql
+pg -f docs/portal/tests/agreement-api.sql
+pg -f docs/portal/tests/agreement-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/agreementHttp.integration.test.ts
 echo 'PORTAL_DATABASE_VERIFY_PASS'

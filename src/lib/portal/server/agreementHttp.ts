@@ -1,0 +1,31 @@
+import {agreementRequest,lockedPage,termsResponse,acceptanceResponse,type AgreementRequest} from '../../../../portal/agreementContract';
+import type {VerifiedPortalIdentity} from '../accountToegang';
+type Deps={origin:string;externalIssuer:string;internalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(r:Request)=>Promise<boolean>;execute:(identity:VerifiedPortalIdentity,cmd:AgreementRequest)=>Promise<unknown>};
+const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
+const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+const fail=(status:number)=>json(status,{ok:false});
+async function body(r:Request){
+ if(r.headers.get('Content-Type')?.split(';')[0]?.trim()!=='application/json'||!r.body)throw Error('body');
+ const reader=r.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let n=0,s='';
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>4096){await reader.cancel();throw Error('size');}s+=decoder.decode(value,{stream:true});}return JSON.parse(s+decoder.decode());}finally{reader.releaseLock();}
+}
+export function maakAgreementHttp(deps:Deps){
+ if(!issuer.test(deps.externalIssuer)||!issuer.test(deps.internalIssuer)||deps.externalIssuer===deps.internalIssuer||new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid configuration');
+ return async(r:Request)=>{
+  try{
+   const u=new URL(r.url);if(u.pathname!=='/api/portal/voorwaarden'||u.search)return fail(404);
+   if(r.method!=='POST')return fail(405);
+   if(r.headers.get('Origin')!==deps.origin)return fail(403);
+   const token=(r.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];if(!token)return fail(401);
+   if(!await deps.allowRequest(r))return fail(429);
+   const identity=await deps.verify(token);if(!identity||identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject)return fail(401);
+   let cmd:AgreementRequest;try{cmd=agreementRequest.parse(await body(r));}catch{return fail(400);}
+   const data=await deps.execute(identity,cmd);
+   if(cmd.actie==='afgeschermd')return json(200,lockedPage.parse(data));
+   const parsed=cmd.actie==='voorwaarden'?termsResponse.parse(data):acceptanceResponse.parse(data);
+   if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||parsed.kind!==cmd.kind)return fail(503);
+   if(cmd.actie==='bevestigen'&&(!('hash' in parsed)||parsed.hash!==cmd.hash))return fail(503);
+   return json(200,parsed);
+  }catch(e){if(['terms_not_available','authority_required'].includes((e as {message?:string})?.message??''))return fail(409);return fail(503);}
+ };
+}
