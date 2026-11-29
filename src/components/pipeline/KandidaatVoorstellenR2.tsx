@@ -1,3 +1,4 @@
+import { groepeerOndernemingsMatches } from '@/lib/relaties/ondernemingsKoppelingen';
 /**
  * Eén beoordeelbare shortlist per object, met dezelfde beslissingen als Relaties.
  * "Interessant" is een selectie, geen aanbieding en geen pipelinekandidaat.
@@ -31,6 +32,9 @@ export interface KandidaatVoorstellenProps {
   zoekprofielen: readonly CrmMandaatInput[];
   reedsGekoppeld: ReadonlySet<string>;
   relatieNaam: (relatieId: string) => string;
+  persoonPerRelatie?: ReadonlyMap<string,string>;
+  persoonNaam?: (persoonId:string)=>string;
+  ondernemingNaam?: (relatieId:string)=>string;
   /** Selectie is een concept; pas het bovenliggende dialoog kan koppelen. */
   onConceptGekozen?: (concept: Concept) => void;
   onOpenRelatie?: (relatieId: string, terugkeer: KandidaatTerugkeer) => void;
@@ -104,9 +108,17 @@ export function KandidaatVoorstellenR2(props: KandidaatVoorstellenProps) {
       props.relatieNaam(p.relatieId).toLocaleLowerCase('nl-NL').includes(zoekterm) ||
       p.alleRoutes.some(r=>r.naam.toLocaleLowerCase('nl-NL').includes(zoekterm)));
   });
-  const gefilterd=herstelKandidaatVolgorde(normaalGefilterd,beoordeeld,terug);
+  const groepen=groepeerOndernemingsMatches(normaalGefilterd,p=>props.persoonPerRelatie?.get(p.relatieId));
+  const gegroepeerd=groepen.flatMap(g=>g.matches);
+  const gefilterd=herstelKandidaatVolgorde(gegroepeerd,beoordeeld,terug);
+  const gedeeldePersonen=new Map(groepen.filter(g=>g.persoonId&&g.matches.length>1).map(g=>[g.persoonId!,g.matches.length]));
   const focusIndex=terug?gefilterd.findIndex(p=>p.relatieId===terug.relatieId):-1;
-  const zichtbareLimiet=Math.max(limiet,focusIndex+1);
+  let zichtbareLimiet=Math.max(limiet,focusIndex+1);
+  // Do not split a person group over pages. On return preserve previous order.
+  if(!terug&&zichtbareLimiet<gefilterd.length){
+    const grens=props.persoonPerRelatie?.get(gefilterd[zichtbareLimiet-1]?.relatieId??'');
+    if(grens&&gedeeldePersonen.has(grens))while(zichtbareLimiet<gefilterd.length&&props.persoonPerRelatie?.get(gefilterd[zichtbareLimiet].relatieId)===grens)zichtbareLimiet++;
+  }
   const voorgesteld=gefilterd.slice(0,zichtbareLimiet);
   function kiesFilter(nieuw:typeof filter) {
     setTerug(null);
@@ -240,17 +252,21 @@ export function KandidaatVoorstellenR2(props: KandidaatVoorstellenProps) {
     {gefilterd.length===0&&<p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
       Geen voorstellen in deze selectie. Pas het filter aan of gebruik ‘Alle relaties’ voor een handmatige koppeling.
     </p>}
-    {voorgesteld.map(p=>{
+    {voorgesteld.map((p,index)=>{
       const besluit=props.besluiten[p.relatieId];
       const route=p.besteRoute;
       const geselecteerd=props.geselecteerdeRelatieId===p.relatieId;
       const isAfwijkend=route.kwalificatie==='afwijkend';
+      const persoonId=props.persoonPerRelatie?.get(p.relatieId);
+      const groepsAantal=persoonId?gedeeldePersonen.get(persoonId):undefined;
+      const eersteInGroep=!!groepsAantal&&(index===0||props.persoonPerRelatie?.get(voorgesteld[index-1].relatieId)!==persoonId);
       return <article key={p.relatieId}
         data-testid="match-kandidaat-kaart" data-relatie-id={p.relatieId}
         className={`min-w-0 rounded-xl border bg-card p-3 sm:p-4 space-y-3 ${geselecteerd?'border-accent ring-1 ring-accent/40':'border-border'}`}>
+        {eersteInGroep&&persoonId&&<p className="border-b border-border pb-2 text-xs font-semibold text-muted-foreground">{props.persoonNaam?.(persoonId)||'Gekoppelde contactpersoon'} · {groepsAantal} ondernemingen</p>}
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h4 className="break-words text-sm font-semibold text-foreground">{props.relatieNaam(p.relatieId)}</h4>
+            <h4 className="break-words text-sm font-semibold text-foreground">{groepsAantal&&props.ondernemingNaam?props.ondernemingNaam(p.relatieId):props.relatieNaam(p.relatieId)}</h4>
             <p className="mt-1 break-words text-xs text-muted-foreground">
               {route.bron==='zoekprofiel'?`Zoekprofiel: ${route.naam}`:'Algemene aankoopcriteria'}
             </p>
