@@ -62,7 +62,7 @@ export default function DealDetailPage() {
 
   const relatie = store.getRelatieById(deal.relatieId);
   const object = store.getObjectById(deal.objectId);
-  const gekoppeldeKandidaat=store.pipelineKandidaten.find(k=>k.objectId===deal.objectId&&k.relatieId===deal.relatieId);
+  const gekoppeldeKandidaat=store.pipelineKandidaten?.find(k=>k.objectId===deal.objectId&&k.relatieId===deal.relatieId);
   const commercielePrioriteit=effectieveCommercielePrioriteit(gekoppeldeKandidaat?.commercielePrioriteit,object?.commercielePrioriteit);
   const { stage: trajectfase, probability: trajectKans, isTransactionPosition } = trajectory;
   const isAfgerond = deal.fase === 'afgerond';
