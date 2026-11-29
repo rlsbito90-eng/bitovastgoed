@@ -1,6 +1,7 @@
-import { useEffect,useMemo,useState } from 'react';
+import { useEffect,useMemo,useState,useRef } from 'react';
 import { toast } from 'sonner';
 import { MessageSquareText } from 'lucide-react';
+import { registreerAfwijzingAtomair } from '@/lib/relaties/kandidaatAfwijzingActie';
 import EntityPicker, { type EntityPickerItem } from '@/components/forms/EntityPicker';
 import { getRelatieNamen } from '@/lib/relatieNaam';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -42,9 +43,12 @@ export default function AanbiedingsReactieDialog({
   const [duiding,setDuiding]=useState<ReactieDuiding>('onbekend');
   const [notitie,setNotitie]=useState('');
   const [bezig,setBezig]=useState(false);
+  const requestId=useRef<string|null>(null);
+  const opslaanBezig=useRef(false);
 
   useEffect(()=>{
     if(!open)return;
+    requestId.current=null;
     setObjectId(defaultObjectId??'');setRelatieId(defaultRelatieId??'');
     setStatus(defaultStatus);setKanaal('email');setDatum(datumVandaagNL());
     setRedenen([]);setAndereReden('');setDuiding('onbekend');setNotitie('');
@@ -88,13 +92,22 @@ export default function AanbiedingsReactieDialog({
     if((reden==='anders'&&!gekozen)||(reden==='niet_opgegeven'&&gekozen))setAndereReden('');
   };
   const slaOp=async()=>{
-    if(bezig)return;
+    if(opslaanBezig.current)return;
     if(fout){toast.error(fout);return;}
     if(!store.getRelatieById(relatieId)||!object){
       toast.error('Object of relatie bestaat niet meer.');return;
     }
+    opslaanBezig.current=true;
     setBezig(true);
     try{
+      if(status==='afgewezen'){
+        requestId.current??=crypto.randomUUID();
+        const resultaat=await registreerAfwijzingAtomair(invoer,requestId.current);
+        await store.refresh();
+        toast.success(resultaat==='afwijzing_historisch'?'Historische afwijzing vastgelegd; huidige kandidaatstatus behouden.':'Afwijzing geregistreerd bij relatie én object.');
+        onOpenChange(false);
+        return;
+      }
       await registreerAanbiedingsReactie(invoer,{
         bestaandeKandidaat:kandidaat,
         bestaandeMomenten:store.contactMoments??[],
@@ -109,7 +122,7 @@ export default function AanbiedingsReactieDialog({
     }catch(e){
       toast.error(e instanceof Error?e.message:'Reactie registreren mislukt.');
       if(e instanceof ReactiePipelineNietBijgewerkt)onOpenChange(false);
-    }finally{setBezig(false);}
+    }finally{opslaanBezig.current=false;setBezig(false);}
   };
   return <Dialog open={open} onOpenChange={next=>{if(!bezig)onOpenChange(next);}}>
     <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
