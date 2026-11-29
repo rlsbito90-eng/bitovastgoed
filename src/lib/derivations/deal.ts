@@ -136,10 +136,12 @@ export function countKandidaten(input: CountKandidatenInput): KandidaatCount {
     if (r.relatieId) pipelineRelaties.add(r.relatieId);
   }
 
+  const uitgesloten = new Set((input.pipelineRows??[]).filter(r=>r.pipelineFase==='afgevallen').map(r=>`${r.objectId}|${r.relatieId}`));
   const matchRelaties = new Set<string>();
   const matches = Array.isArray(input.matches) ? input.matches : [];
   for (const m of matches) {
     if (objectId && (m as { objectId?: string }).objectId !== objectId) continue;
+    if (onlyActive && uitgesloten.has(`${m.objectId}|${m.relatieId}`)) continue;
     if (!isStrongMatch(m.score, threshold)) continue;
     const relId = (m as { relatieId?: string }).relatieId;
     if (relId) matchRelaties.add(relId);
