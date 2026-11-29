@@ -2,12 +2,16 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
+import {useDataStore} from '@/hooks/useDataStore';
+import ConnectMediaSelectie from './ConnectMediaSelectie';
+import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
 import PublicatieBeheer from './PublicatieBeheer';
 import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieCommand} from '@/lib/portal/connectPublicatieClient';
 
 /** Mounted only within the internal object detail. Feature disabled by default. */
 export default function ConnectPublicatieTab({objectId}:{objectId:string}){
  const auth=useAuth();
+ const store=useDataStore();
  const [workspace,setWorkspace]=useState<PublicatieWorkspace|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState(false);
@@ -47,5 +51,6 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
   {!busy&&!error&&workspace&&!workspace.concept&&<div className="space-y-2"><p className="text-sm">Voor dit object is nog geen publicatie aangemaakt.</p><Button onClick={()=>void command({actie:'aanmaken'})}>Publicatieconcept aanmaken</Button></div>}
   {workspace?.concept&&!error&&<PublicatieBeheer concept={workspace.concept} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
     onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
+  {workspace?.concept&&workspace.mediaSelectie!==undefined&&!error&&<ConnectMediaSelectie key={workspace.concept.id+':'+workspace.concept.revision} options={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} saved={workspace.mediaSelectie} editable={!busy&&(workspace.concept.status==='concept'||workspace.concept.status==='gepauzeerd')} onSave={selectie=>command({actie:'opslaan_media',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision,selectie,beoordeeld:true})}/>}
  </div>;
 }
