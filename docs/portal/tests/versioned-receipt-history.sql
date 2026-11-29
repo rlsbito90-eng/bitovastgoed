@@ -5,8 +5,10 @@ do $guard$ begin if current_database()<>'portal_ci' then raise exception 'Not di
 -- from mutable CRM data. Legal entity particulars are a future production mapping.
 alter table bito_portal_private.terms_evidence add column party_snapshot text,add column contact_snapshot text;
 create role portal_ci_receipt_executor nologin noinherit nobypassrls;
+create role portal_ci_receipt_internal_worker nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_receipt_internal_worker;
 grant usage on schema bito_portal_private,public to portal_ci_receipt_executor;
-grant select(id,label) on public.relaties to portal_ci_receipt_executor;
+grant select(id,label,soft_deleted_at) on public.relaties to portal_ci_receipt_executor;
 grant select(id,label,relatie_id,portal_ci_actief) on public.relatie_contactpersonen to portal_ci_receipt_executor;
 grant select(user_id,role) on public.user_roles to portal_ci_receipt_executor;
 grant select on bito_portal_private.accounts,bito_portal_private.settings,bito_portal_private.terms_versions,bito_portal_private.terms_evidence,bito_portal_private.terms_evidence_withdrawals to portal_ci_receipt_executor;
@@ -44,6 +46,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $ow
 declare a bito_portal_private.accounts%rowtype;
 begin
  select ac.* into a from bito_portal_private.accounts ac join bito_portal_private.settings s on s.singleton and s.enabled and s.test_issuer=ac.identity_issuer
+ join public.relaties r on r.id=ac.relatie_id and r.soft_deleted_at is null
  join public.relatie_contactpersonen c on c.id=ac.contactpersoon_id and c.relatie_id=ac.relatie_id and c.portal_ci_actief
  where ac.identity_issuer=p_issuer and ac.identity_subject=p_subject and ac.status='goedgekeurd';
  if not found then raise exception 'account_not_available' using errcode='42501';end if;
@@ -64,5 +67,5 @@ alter function bito_portal_private.runtime_relation_receipts(uuid,uuid,uuid) own
 revoke create on schema bito_portal_private from portal_ci_receipt_executor;
 revoke all on function bito_portal_private.snapshot_terms_party(),bito_portal_private.receipt_history_projection(uuid,uuid,uuid,uuid),bito_portal_private.runtime_own_receipts(text,text,uuid),bito_portal_private.runtime_relation_receipts(uuid,uuid,uuid) from public,anon,authenticated,service_role,portal_ci_offer_reader,portal_ci_agreement_user,portal_ci_internal_publication;
 grant execute on function bito_portal_private.runtime_own_receipts(text,text,uuid) to portal_ci_terms_worker;
-grant execute on function bito_portal_private.runtime_relation_receipts(uuid,uuid,uuid) to portal_ci_template_writer;
+grant execute on function bito_portal_private.runtime_relation_receipts(uuid,uuid,uuid) to portal_ci_receipt_internal_worker;
 commit;
