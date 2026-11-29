@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bepaalMandaatbewaking } from './mandateMonitoring';
+import { bepaalMandaatbewaking, mandaatOpvolgdatums } from './mandateMonitoring';
 import type { MandateStatus } from './connectPublicatieClient';
 
 const active = {
   status: 'actief', id: 'mandate-fixture', vorm: 'publicatie', dagen: 45,
   nawerkingMaanden: 12, partij: 'Testverkoper', akkoordOp: '2026-10-01T09:00:00+02:00',
-  uiterlijkPubliceren: '2026-10-14T23:59:59+02:00', start: '2026-10-18T10:00:00+02:00',
+  uiterlijkPubliceren: '2026-10-18T23:59:59+02:00', start: '2026-10-18T10:00:00+02:00',
   einde: '2026-12-02T10:00:00+01:00', opgezegdOp: null, reden: null,
 } as const satisfies MandateStatus;
 
@@ -48,5 +48,25 @@ describe('mandaatbewaking', () => {
     expect(bepaalMandaatbewaking(undefined, now)).toEqual({ fase: 'onbekend', opvolgen: false });
     expect(bepaalMandaatbewaking({ ...active, einde: 'invalid' }, now)).toEqual({ fase: 'onbekend', opvolgen: false });
     expect(bepaalMandaatbewaking({ ...active, einde: null }, now)).toEqual({ fase: 'onbekend', opvolgen: false });
+  });
+});
+
+describe('mandaatopvolgdatums', () => {
+  it('calculates all follow-up dates relative to the actual end', () => {
+    expect(mandaatOpvolgdatums(active)).toEqual({
+      eersteOpvolging: '2026-11-18', hogePrioriteit: '2026-11-25',
+      urgenteOpvolging: '2026-11-29', einddatum: '2026-12-02',
+    });
+  });
+  it('uses local dates at UTC midnight and across DST', () => {
+    expect(mandaatOpvolgdatums({ ...active, einde: '2026-10-26T23:30:00Z' })).toEqual({
+      eersteOpvolging: '2026-10-13', hogePrioriteit: '2026-10-20',
+      urgenteOpvolging: '2026-10-24', einddatum: '2026-10-27',
+    });
+  });
+  it('does not invent dates before the first release', () => {
+    expect(mandaatOpvolgdatums({ ...active, status: 'akkoord', start: null, einde: null })).toBeNull();
+    expect(mandaatOpvolgdatums({ ...active, einde: 'invalid' })).toBeNull();
+    expect(mandaatOpvolgdatums({ status: 'ontbreekt' })).toBeNull();
   });
 });
