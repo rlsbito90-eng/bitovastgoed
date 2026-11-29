@@ -16,11 +16,13 @@ begin
   perform bito_portal_private.runtime_document_release(a,k,1,(w->'laatsteVersie'->>'id')::uuid,null);
  end loop;
  select id,revision into strict p,rev from bito_portal_private.publications where object_id=obj;
+ if not bito_portal_private.has_versioned_terms(p) or bito_portal_private.runtime_offer_detail(issuer,sub,p) is not null then raise exception 'Legacy fallback remained accessible after official platform activation';end if;
  select relatie_id into strict party from bito_portal_private.accounts where identity_subject=sub;
  update public.objecten set status='beschikbaar',verkoper_relatie_id=party where id=obj;
  consent:=bito_portal_private.register_seller_permission(a,obj,null,party,'overeenkomst','fixture permission',now(),'besloten','regio',true,true,null,true);
  w:=bito_portal_private.runtime_internal_publication(a,obj,jsonb_build_object('objectId',obj,'actie','pauzeren','id',p,'expectedRevision',rev));rev:=(w->'concept'->>'revision')::integer;
  perform bito_portal_private.register_exclusive_mandate(a,obj,null,consent,'publicatie',45,12,now(),null,'fixture mandate','','fixture proof',true);
+ begin perform bito_portal_private.runtime_internal_publication(a,obj,jsonb_build_object('objectId',obj,'actie','publiceren','id',p,'expectedRevision',rev));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'reviewed_config_required' then raise;end if;end;
  selection:='{"clauses":[{"key":"c01"},{"key":"c03","value":"Synthetic annex"}],"fee":{"vereist":true,"percentageBp":200,"voor":["bod"]}}';
  cmd:=jsonb_build_object('actie','opslaan','publicationId',p,'objectId',obj,'expectedPublicationRevision',rev,'expectedConfigRevision',0,'selection',selection);
  begin perform bito_portal_private.runtime_object_config(a,cmd||jsonb_build_object('selection','{"clauses":[{"key":"c03"}],"fee":{"vereist":false}}'::jsonb));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'clause_parameter_required' then raise;end if;end;
