@@ -88,7 +88,7 @@ export default function DashboardPage() {
   const actieveObjecten = useMemo(() => objecten.filter(o => !o.isArchived), [objecten]);
   const aanbodvolume = useMemo(() => berekenAanbodvolume(actieveObjecten), [actieveObjecten]);
 
-  const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten), [store.zoekprofielen, store.objecten]);
+  const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
   const biedingen = useBiedingen({ all: true });
   const [opvolgingVoor, setOpvolgingVoor] = useState<AandachtItem | null>(null);
