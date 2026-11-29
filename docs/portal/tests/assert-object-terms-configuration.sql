@@ -36,6 +36,7 @@ begin
  v:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',rev,'versie',nd,'hash',v->>'hash','bevoegd',true,'akkoord',true));proof:=(v->>'bewijs')::uuid;
  if bito_portal_private.agreement_status(issuer,sub,p,rev,'interesse') is distinct from 'toegestaan' or bito_portal_private.agreement_status(issuer,sub,p,rev,'bod') is distinct from 'fee_verplicht' then raise exception 'Wrong independent fee action';end if;
  v:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',rev));
+ if v->>'percentageBp' is distinct from '200' or v->>'nummer' is distinct from '1' then raise exception 'Fee display incorrect';end if;
  perform bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',rev,'versie',fe,'hash',v->>'hash','bevoegd',true,'akkoord',true));
  w:=bito_portal_private.runtime_internal_publication(a,obj,jsonb_build_object('objectId',obj,'actie','pauzeren','id',p,'expectedRevision',rev));rev:=(w->'concept'->>'revision')::integer;
  w:=bito_portal_private.runtime_internal_publication(a,obj,jsonb_build_object('objectId',obj,'actie','publiceren','id',p,'expectedRevision',rev));rev:=(w->'concept'->>'revision')::integer;
