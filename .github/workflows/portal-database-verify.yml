@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/portal/**'
+      - 'scripts/portal/**'
       - '.github/workflows/portal-database-verify.yml'
 permissions:
   contents: read
@@ -36,16 +37,5 @@ jobs:
       PGDATABASE: portal_ci
     steps:
       - uses: actions/checkout@v4
-      - name: Synthetic CRM only
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/synthetic-crm.sql
-      - name: Test restrictive guard in disposable database
-        run: |
-          test "$PGHOST" = 127.0.0.1
-          test "$PGDATABASE" = portal_ci
-          test "$(tail -n 1 docs/portal/crm-beveiliging.staging.sql)" = 'rollback;'
-          sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > /tmp/portal-ci-guard.sql
-          psql -X -v ON_ERROR_STOP=1 -f /tmp/portal-ci-guard.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/portal/databasefundering.concept.sql
-      - name: Assert role boundaries
-        run: psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/assert-security.sql
+      - name: Verify disposable PostgreSQL database
+        run: bash scripts/portal/verify-database.sh
