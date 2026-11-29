@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -30,6 +30,8 @@ import AdminSectionCard from '@/components/admin/AdminSectionCard';
 import AdminSectionNav from '@/components/admin/AdminSectionNav';
 import { mapDbError } from '@/lib/errors';
 
+const ConnectTemplateAdmin = lazy(() => import('@/components/portal/ConnectTemplateAdmin'));
+
 type Rol = 'admin' | 'medewerker';
 
 interface GebruikerRow {
@@ -54,10 +56,12 @@ const VALID_HASHES = new Set([
 
 export default function AdminPage() {
   const location = useLocation();
+  const auth = useAuth();
+  const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && auth.isAdmin && !auth.loading;
   const [openHash, setOpenHash] = useState<string | null>(null);
 
   const jumpNaar = useCallback((hash: string) => {
-    if (!VALID_HASHES.has(hash)) return;
+    if (!VALID_HASHES.has(hash) && !(showConnectTemplates && hash === 'connect-templates')) return;
     setOpenHash(hash);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${hash}`);
@@ -65,17 +69,17 @@ export default function AdminPage() {
         document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, []);
+  }, [showConnectTemplates]);
 
   useEffect(() => {
     const raw = location.hash.replace(/^#/, '');
-    if (raw && VALID_HASHES.has(raw)) {
+    if (raw && (VALID_HASHES.has(raw) || (showConnectTemplates && raw === 'connect-templates'))) {
       setOpenHash(raw);
       requestAnimationFrame(() => {
         document.getElementById(raw)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, [location.hash]);
+  }, [location.hash, showConnectTemplates]);
 
   return (
     <div className="page-shell-narrow space-y-5">
@@ -86,7 +90,11 @@ export default function AdminPage() {
         </p>
       </div>
 
-      <AdminSectionNav onJump={jumpNaar} />
+      <AdminSectionNav onJump={jumpNaar} showConnectTemplates={showConnectTemplates} />
+
+      {showConnectTemplates && <AdminSectionCard id="connect-templates" title="Overeenkomsten & voorwaarden" subtitle="Beheer juridische concepten en goedgekeurde snapshots voor Bito Connect." icon={<ShieldCheck className="h-4 w-4" />} defaultOpen={false} forceOpen={openHash === 'connect-templates'}>
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Templatebeheer laden…</p>}><ConnectTemplateAdmin /></Suspense>
+      </AdminSectionCard>}
 
       <AdminSectionCard
         id="off-market-bronnen"
