@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,8 @@ import { useBiedingen } from '@/hooks/useBiedingen';
 import { fmtEur } from '@/lib/biedingen/format';
 import { getNegotiationPositions } from '@/lib/biedingen/progression';
 import { nl } from 'date-fns/locale';
+
+const ConnectAgreementHistory=lazy(()=>import('@/components/portal/ConnectAgreementHistory'));
 
 interface Props {
   open: boolean;
@@ -172,6 +174,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat 
           </TabsContent>
 
           <TabsContent value="documenten" className="space-y-4 pt-4">
+            {open&&import.meta.env.VITE_CONNECT_PUBLICATIE_ENABLED==='true'&&<Suspense fallback={<p className="text-sm">Digitale bevestigingen laden…</p>}><ConnectAgreementHistory key={kandidaat.objectId+':'+kandidaat.relatieId} objectId={kandidaat.objectId} relatieId={kandidaat.relatieId}/></Suspense>}
             {([
               ['teaserVerstuurd', 'teaserVerstuurdOp', 'Teaser verstuurd'],
               ['ndaVerstuurd', 'ndaVerstuurdOp', 'NDA verstuurd'],

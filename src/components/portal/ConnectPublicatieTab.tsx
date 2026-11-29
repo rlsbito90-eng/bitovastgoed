@@ -8,6 +8,7 @@ import {maakDossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
 import {projectPresentatie} from '../../../portal/presentatie';
 import {dossierMediaOpties} from '@/lib/portal/mediaSelectie';
 import PublicatieBeheer from './PublicatieBeheer';
+import ConnectAgreementHistory from './ConnectAgreementHistory';
 import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieCommand} from '@/lib/portal/connectPublicatieClient';
 
 /** Mounted only within the internal object detail. Feature disabled by default. */
@@ -63,5 +64,6 @@ export default function ConnectPublicatieTab({objectId}:{objectId:string}){
     kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
     onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
 
+  {workspace?.concept&&!error&&<ConnectAgreementHistory objectId={objectId}/>}
  </div>;
 }
