@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -24,17 +25,19 @@ const fmtBedrag = (n?: number) => n != null ? new Intl.NumberFormat('nl-NL', { s
 
 export default function ObjectPipelineSectie({ objectId }: Props) {
   const {
-    relaties, contactpersonen, contactMoments, getPipelineVoorObject, removePipelineKandidaat,
+    relaties, contactpersonen, contactMoments, getPipelineVoorObject, removePipelineKandidaat, getObjectById,
   } = useDataStore();
 
   const kandidaten = getPipelineVoorObject(objectId);
+  const objectPrioriteit = getObjectById(objectId)?.commercielePrioriteit;
+  const [prioriteitFilter,setPrioriteitFilter] = useState<CommercielePrioriteit | ''>('');
   const [sortering,setSortering] = useState<KandidaatSorteerwijze>('aanbevolen');
   const gesorteerdeKandidaten = useMemo(
-    ()=>sorteerObjectKandidaten(kandidaten,sortering,k=>{
+    ()=>sorteerObjectKandidaten(kandidaten.filter(k=>!prioriteitFilter || effectieveCommercielePrioriteit(k.commercielePrioriteit,objectPrioriteit)===prioriteitFilter),sortering,k=>{
       const rel=relaties.find(r=>r.id===k.relatieId);
       return rel?getRelatieDropdownLabel(rel,contactpersonen):'';
-    }),
-    [kandidaten,sortering,relaties,contactpersonen],
+    },objectPrioriteit),
+    [kandidaten,sortering,relaties,contactpersonen,objectPrioriteit,prioriteitFilter],
   );
   const [adding, setAdding] = useState(false);
   const [bewerken, setBewerken] = useState<PipelineKandidaat | null>(null);
@@ -119,6 +122,13 @@ export default function ObjectPipelineSectie({ objectId }: Props) {
               </select>
             </label>
           </div>
+          <label className="block text-xs text-muted-foreground mb-2">
+            <select aria-label="Filter kandidaatprioriteit" className="h-9 border border-input rounded-md bg-background px-2 text-sm text-foreground" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
+              <option value="">Alle kandidaatprioriteiten</option>
+              {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+            </select>
+          </label>
+          {gesorteerdeKandidaten.length===0&&<p className="text-sm text-muted-foreground py-2">Geen kandidaten met deze prioriteit.</p>}
           {/* Mobiele lijstweergave */}
           <div className="lg:hidden space-y-3">
             {gesorteerdeKandidaten.map(k => {
@@ -134,6 +144,7 @@ export default function ObjectPipelineSectie({ objectId }: Props) {
                       <p className="text-sm font-medium text-foreground leading-snug">
                         {rel ? getRelatieDropdownLabel(rel, contactpersonen) : '(verwijderd)'}
                       </p>
+                      <span className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(k.commercielePrioriteit,objectPrioriteit)]}</span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button type="button"
@@ -219,6 +230,7 @@ export default function ObjectPipelineSectie({ objectId }: Props) {
                           {rel ? getRelatieDropdownLabel(rel, contactpersonen) : '(verwijderd)'}
                           <ExternalLink className="h-3 w-3 opacity-60" />
                         </Link>
+                        <span className="block text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(k.commercielePrioriteit,objectPrioriteit)]}</span>
                       </td>
                       <td className="py-2 px-2"><PipelineFaseBadge fase={k.pipelineFase} /></td>
                       <td className="py-2 px-2"><InteresseNiveauBadge niveau={k.interesseNiveau} /></td>
