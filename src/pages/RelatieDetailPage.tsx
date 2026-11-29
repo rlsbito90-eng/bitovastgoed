@@ -1,5 +1,5 @@
 import HandelsnamenPanel from '@/components/relatie/HandelsnamenPanel';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { leesKandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -55,6 +55,8 @@ import ListNavigator from '@/components/ListNavigator';
 import { getListNavigation } from '@/lib/listNavigation';
 import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
 import { getPreferredBidderStage, getTrajectoryStage, isConcreteTransactionPosition } from '@/lib/lifecycle/trajectory';
+
+const ConnectRelationAgreements=lazy(()=>import('@/components/portal/ConnectRelationAgreements'));
 
 const DEALSTRUCTUUR_LABELS: Record<string, string> = {
   direct: 'Direct eigendom',
@@ -379,6 +381,7 @@ export default function RelatieDetailPage() {
 
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
+          {import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED==='true'&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id} relationId={relatie.id}/></Suspense>}
 
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />
