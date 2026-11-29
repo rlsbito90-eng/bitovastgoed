@@ -1,0 +1,51 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+import {useAuth} from '@/hooks/useAuth';
+import PublicatieBeheer from './PublicatieBeheer';
+import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieCommand} from '@/lib/portal/connectPublicatieClient';
+
+/** Mounted only within the internal object detail. Feature disabled by default. */
+export default function ConnectPublicatieTab({objectId}:{objectId:string}){
+ const auth=useAuth();
+ const [workspace,setWorkspace]=useState<PublicatieWorkspace|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState(false);
+ const [refresh,setRefresh]=useState(0);
+ const request=useRef<AbortController|null>(null);
+ const client=useMemo(()=>maakConnectPublicatieClient(async()=>{
+  const {data,error}=await supabase.auth.getSession();
+  if(error||!data.session||data.session.user.id!==auth.user?.id)return null;
+  return data.session.access_token;
+ }),[auth.user?.id]);
+ const allowed=auth.heeftToegang&&!auth.loading&&Boolean(auth.user);
+ useEffect(()=>{
+  request.current?.abort();setWorkspace(null);setError(false);
+  if(!allowed){setBusy(false);return;}
+  const ctrl=new AbortController();request.current=ctrl;setBusy(true);
+  void client.lees(objectId,ctrl.signal).then(value=>{if(!ctrl.signal.aborted)setWorkspace(value);})
+   .catch(()=>{if(!ctrl.signal.aborted)setError(true);})
+   .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
+  return()=>{request.current?.abort();};
+ },[client,objectId,allowed,refresh]);
+ async function command(cmd:PublicatieCommand){
+  if(!allowed||busy||!workspace||workspace.objectId!==objectId)return {ok:false};
+  request.current?.abort();const ctrl=new AbortController();request.current=ctrl;
+  setBusy(true);setError(false);
+  try{
+   const value=await client.voerUit(objectId,cmd,ctrl.signal);
+   if(ctrl.signal.aborted)return {ok:false};
+   setWorkspace(value);return {ok:true};
+  }catch{if(!ctrl.signal.aborted){setWorkspace(null);setError(true);}return {ok:false};}
+  finally{if(!ctrl.signal.aborted)setBusy(false);}
+ }
+ if(!allowed)return null;
+ return <div className="section-card p-4 sm:p-5 space-y-4 min-w-0">
+  <p className="text-sm text-muted-foreground">Beheer welke informatie van dit object beschikbaar wordt gesteld via Bito Connect. Het interne dossier wordt niet gedeeld.</p>
+  {busy&&!workspace&&<p role="status" className="text-sm">Publicatiegegevens laden…</p>}
+  {error&&<div role="alert" className="space-y-2"><p className="text-sm">Publicatiebeheer is niet beschikbaar of de opdracht kon niet worden bevestigd. Er wordt geen publicatiestatus aangenomen.</p><Button variant="outline" onClick={()=>setRefresh(n=>n+1)}>Opnieuw laden</Button></div>}
+  {!busy&&!error&&workspace&&!workspace.concept&&<div className="space-y-2"><p className="text-sm">Voor dit object is nog geen publicatie aangemaakt.</p><Button onClick={()=>void command({actie:'aanmaken'})}>Publicatieconcept aanmaken</Button></div>}
+  {workspace?.concept&&!error&&<PublicatieBeheer concept={workspace.concept} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
+    onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command({actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/>}
+ </div>;
+}

@@ -1,0 +1,48 @@
+import { z } from 'zod';
+import type { PublicatieConcept } from './publicatieSnapshot';
+
+const id=z.string().uuid();
+const status=z.enum(['concept','gepubliceerd','gepauzeerd','gearchiveerd']);
+const level=z.enum(['openbaar','besloten','geselecteerd','vertrouwelijk']);
+const text=z.string().max(6000);
+const amount=z.number().finite().nonnegative().nullable();
+const content=z.object({titel:z.string().max(160),regio:z.string().max(120),vastgoedtype:z.string().max(100),samenvatting:text,
+ vraagprijs:amount,jaarhuur:amount,oppervlakte:amount,verhuursituatie:z.string().max(150).nullable(),strategie:z.string().max(200).nullable()}).strict();
+const teaser=z.object({titel:z.string().max(160),regio:z.string().max(120),vastgoedtype:z.string().max(100),samenvatting:z.string().max(800)}).strict();
+const concept=z.object({id,objectId:id,revision:z.number().int().nonnegative(),status,niveau:level,inhoud:content,
+ teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500),verkoperToestemmingVersie:id.nullable()}).strict();
+const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
+const workspace=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500)}).strict();
+export type PublicatieWorkspace=z.infer<typeof workspace>;
+export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
+export type PublicatieCommand=
+ | {actie:'aanmaken'}
+ | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
+ | {actie:'publiceren'|'pauzeren'|'archiveren';id:string;expectedRevision:number};
+const endpoint='/api/internal/connect/publicatie';
+/** Internal-only API contract. No fallback to mock data or direct database writes.
+ * Backend must validate CRM bearer, object scope, role, consent and revision. */
+export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,send:typeof fetch=fetch){
+ async function request(objectId:string,command:PublicatieCommand|{actie:'lezen'},signal?:AbortSignal):Promise<PublicatieWorkspace>{
+  if(!id.safeParse(objectId).success)throw new Error('Ongeldig object');
+  const token=await getToken();
+  if(!token)throw new Error('Geen interne sessie');
+  const response=await send(endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({objectId,...command}),credentials:'omit',cache:'no-store',redirect:'error',signal});
+  if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw new Error('Publicatiebeheer niet beschikbaar');
+  const parsed=workspace.parse(await response.json());
+  if(parsed.objectId!==objectId||(parsed.concept&&parsed.concept.objectId!==objectId))throw new Error('Objectkoppeling ongeldig');
+  if(command.actie!=='lezen'){
+   if(!parsed.concept)throw new Error('Opdracht niet bevestigd');
+   if(command.actie==='aanmaken'){if(parsed.concept.revision!==0||parsed.concept.status!=='concept')throw new Error('Onverwachte publicatiestatus');}
+   else {
+    if(parsed.concept.id!==command.id||parsed.concept.revision!==command.expectedRevision+1)throw new Error('Versie niet bevestigd');
+    const expected=command.actie==='publiceren'?'gepubliceerd':command.actie==='pauzeren'?'gepauzeerd':command.actie==='archiveren'?'gearchiveerd':null;
+    if(expected&&parsed.concept.status!==expected)throw new Error('Status niet bevestigd');
+   }
+  }
+  return parsed;
+ }
+ return {lees:(objectId:string,signal?:AbortSignal)=>request(objectId,{actie:'lezen'},signal),
+  voerUit:(objectId:string,command:PublicatieCommand,signal?:AbortSignal)=>request(objectId,command,signal)};
+}
