@@ -57,21 +57,21 @@ begin
  if (select count(*) from pg_class where relnamespace='public'::regnamespace and relname in ('objecten','object_pipeline','relaties','relatie_contactpersonen') and relrowsecurity)<>4 then raise exception 'RLS lost';end if;
 end$$;
 set local role crm_fixture_external;
-do $
+do $$
 begin
  if exists(select 1 from public.relatie_contactpersonen) or exists(select 1 from public.relaties) or exists(select 1 from public.objecten) or exists(select 1 from public.object_pipeline) then raise exception 'external role can read CRM rows';end if;
  begin
   insert into public.relaties(bedrijfsnaam,handelsnamen) values('Forbidden',array['Alias']);
   raise exception 'external insert accepted';
  exception when insufficient_privilege then null;end;
-end$;
+end$$;
 reset role;
 set local role crm_fixture_internal;
-do $
+do $$
 begin
  if (select count(*) from public.relatie_contactpersonen)<>2 then raise exception 'internal CRM access lost';end if;
  update public.relaties set handelsnamen=array['Merk A'] where bedrijfsnaam='Bedrijf A';
  if (select handelsnamen from public.relaties where bedrijfsnaam='Bedrijf A')<>array['Merk A'] then raise exception 'internal write blocked';end if;
-end$;
+end$$;
 reset role;
 rollback;
