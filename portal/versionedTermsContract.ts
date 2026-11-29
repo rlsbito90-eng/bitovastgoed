@@ -16,14 +16,15 @@ const required={versie:id,hash,tekst:text};
 const pending={status:z.literal('akkoord_verplicht'),...required,bewijs:z.null(),datum:z.null()};
 const accepted={status:z.literal('geaccepteerd'),...required,bewijs:id,datum:date};
 export const platformTermsResponse=z.discriminatedUnion('status',[
- z.object({...pending,geldigTot:date.nullable()}).strict(),
- z.object({...accepted,geldigTot:date.nullable()}).strict()
+ z.object({...pending,nummer:revision.optional(),geldigTot:date.nullable()}).strict(),
+ z.object({...accepted,nummer:revision.optional(),geldigTot:date.nullable()}).strict()
 ]);
 export const objectTermsResponse=z.discriminatedUnion('status',[
  z.object({...objectTarget,...pending}).strict(),
  z.object({...objectTarget,...accepted}).strict(),
  z.object({...objectTarget,status:z.literal('niet_verplicht'),versie:z.null(),hash:z.null(),tekst:z.null(),bewijs:z.null(),datum:z.null()}).strict()
 ]);
+export const platformPdfCommand=z.object({versie:id,hash}).strict();
 export type PlatformTermsCommand=z.infer<typeof platformTermsCommand>;
 export type ObjectTermsCommand=z.infer<typeof objectTermsCommand>;
 export type PlatformTermsResponse=z.infer<typeof platformTermsResponse>;
