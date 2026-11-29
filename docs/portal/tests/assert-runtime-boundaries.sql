@@ -42,12 +42,12 @@ set local role portal_ci_review;
 select bito_portal_private.runtime_beoordeel('00000000-0000-4000-8000-000000000001',:'account_id'::uuid,0,'goedkeuren','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000010',true) as approved \gset
 \if :approved
 \else
- \quit 1
+ select 1/0;
 \endif
 select bito_portal_private.runtime_beoordeel('00000000-0000-4000-8000-000000000001',:'account_id'::uuid,1,'intrekken',null,null,false) as revoked \gset
 \if :revoked
 \else
- \quit 1
+ select 1/0;
 \endif
 reset role;
 do $$ begin
