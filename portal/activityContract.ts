@@ -1,0 +1,12 @@
+import {z} from 'zod';
+import {bidDraftSchema} from './bidContract';
+import {momentSchema} from './viewingMoments';
+const id=z.string().uuid();
+export const activityProgress=z.enum(['ontvangen','in_behandeling','contact_volgt','afgesloten']);
+export const activityKind=z.enum(['interesse','bezichtiging','bod']);
+export const activityRequest=z.object({actie:z.literal('activiteiten'),cursor:id.nullable(),type:activityKind.nullable()}).strict();
+export const activityRow=z.object({referentie:id,type:activityKind,datum:z.string().datetime({offset:true}),revision:z.number().int().positive(),titel:z.string().min(1).max(160).nullable(),publicatieId:id.nullable(),status:activityProgress,bijgewerkt:z.string().datetime({offset:true}).nullable(),momenten:z.array(momentSchema).max(5),voorkeur:z.string().max(300).nullable(),bod:bidDraftSchema.nullable()}).strict().refine(r=>Boolean(r.titel)===Boolean(r.publicatieId)&&(r.type==='bod')===Boolean(r.bod)&&(r.type==='bezichtiging'?r.momenten.length>=1:r.momenten.length===0)&&(!r.publicatieId?r.status==='ontvangen'&&r.bijgewerkt===null:true));
+export const activityPage=z.object({ok:z.literal(true),items:z.array(activityRow).max(25),nextCursor:id.nullable()}).strict();
+export type ActivityKind=z.infer<typeof activityKind>;
+export type ActivityPage=z.infer<typeof activityPage>;
+export const progressLabels={ontvangen:'Ontvangen',in_behandeling:'In behandeling',contact_volgt:'Contact volgt',afgesloten:'Afgesloten'} as const;

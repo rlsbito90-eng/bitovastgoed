@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import MijnActiviteiten from './MijnActiviteiten';
 import AanbodOverzicht from './AanbodOverzicht';
 import type { PortalAuth, Status } from './authClient';
 
@@ -10,6 +11,7 @@ const messages:Record<Status['status'],string>={
   ingetrokken:'Je toegang is beëindigd.',
 };
 export default function PortalApp({auth}:{auth:PortalAuth|null}){
+  const [tab,setTab]=useState<'aanbod'|'activiteiten'>('aanbod');
   const [mode,setMode]=useState<'login'|'register'>('login');
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState<Status|null>(null);
@@ -25,7 +27,7 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
     let timer:ReturnType<typeof setTimeout>|undefined;
     const refresh=()=>{
       const request=++seq;
-      setLoading(true);setStatus(null);setUnavailable(false);
+      setLoading(true);setStatus(null);setUnavailable(false);setTab('aanbod');
       if(timer)clearTimeout(timer);
       timer=setTimeout(()=>{
         void auth.status().then(s=>{
@@ -64,7 +66,10 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
     <header className="brand"><span className="wordmark">BITO CONNECT</span><span>Besloten vastgoednetwerk</span></header>
     <main className={magAanbodZien?"shell shell-aanbod":"shell"}>
       {!magAanbodZien&&<section className="intro"><p className="eyebrow">VASTGOEDINVESTERINGEN</p><h1>Toegang tot ons investeringsaanbod.</h1><p>Bekijk geselecteerde proposities, deel je aankoopcriteria en reageer op vastgoedkansen die bij jouw strategie passen.</p></section>}
-      {magAanbodZien&&auth?.aanbod&&<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail} media={auth.aanbod.media} brochure={auth.aanbod.brochure} voorwaarden={auth.aanbod.voorwaarden}/> }
+      {magAanbodZien&&auth?.aanbod&&<>
+       {auth.aanbod.voorwaarden?.activities&&<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button><button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button></nav>}
+       {tab==='activiteiten'&&auth.aanbod.voorwaarden?.activities?<MijnActiviteiten load={auth.aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail} media={auth.aanbod.media} brochure={auth.aanbod.brochure} voorwaarden={auth.aanbod.voorwaarden}/>}
+      </>}
       <section className="panel" aria-label="Accounttoegang">
         {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:
