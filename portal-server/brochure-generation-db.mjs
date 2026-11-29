@@ -47,6 +47,16 @@ export function createBrochureGenerationDb({host,port,database,user,password,ca,
    if(rows.length!==1||typeof rows[0].saved!=='boolean')throw new Error('Invalid generation result');
    return rows[0].saved;
   },
+  async claim(){
+   const rows=await run('select id,revision,lease from bito_portal_private.runtime_claim_brochure_job()',[]);
+   if(!rows.length)return null;
+   const row=rows[0];if(rows.length!==1||!valid(row.id,row.revision)||!uuid.test(row.lease))throw Error('Invalid job');return row;
+  },
+  async finish(job){
+   if(!job||!valid(job.id,job.revision)||!uuid.test(job.lease))throw Error('Invalid job');
+   const rows=await run('select bito_portal_private.runtime_finish_brochure_job($1::uuid,$2::integer,$3::uuid) as status',[job.id,job.revision,job.lease]);
+   if(rows.length!==1||!['gereed','wachtrij','mislukt','vervallen','verouderd'].includes(rows[0].status))throw Error('Invalid job outcome');return rows[0].status;
+  },
   async close(){await sql.end({timeout:5});}
  };
 }

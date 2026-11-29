@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 const ROLE='bito_portal_internal_publication',CI_ROLE='portal_ci_internal_publication';
-const QUERY='select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::jsonb) as workspace';
+const QUERY='select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::text::jsonb) as workspace';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function createInternalPublicationDb({host,port,database,user,password,ca,ciFixture=false}){
  const expected=ciFixture?CI_ROLE:ROLE;

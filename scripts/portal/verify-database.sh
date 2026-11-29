@@ -60,7 +60,9 @@ pg -f docs/portal/tests/assert-publication-standard.sql
 pg -f docs/portal/tests/publication-bundle.sql
 pg -f docs/portal/tests/assert-publication-bundle.sql
 pg -f docs/portal/tests/assert-publication-detail.sql
+pg -f docs/portal/tests/brochure-jobs.sql
 pg -f docs/portal/tests/publication-internal-api.sql
 pg -f docs/portal/tests/internal-publication-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/internalPublication.integration.test.ts
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/brochureJobWorker.integration.test.tsx
 echo 'PORTAL_DATABASE_VERIFY_PASS'

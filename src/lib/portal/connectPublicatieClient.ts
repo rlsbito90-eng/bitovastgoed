@@ -14,7 +14,7 @@ const teaser=z.object({titel:z.string().max(160),regio:z.string().max(120),vastg
 const concept=z.object({id,objectId:id,revision:z.number().int().nonnegative(),status,niveau:level,inhoud:content,
  teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500),verkoperToestemmingVersie:id.nullable()}).strict();
 const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
-export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),kenmerken:commercialFactsSchema.optional()}).strict();
+export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),kenmerken:commercialFactsSchema.optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
 export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
