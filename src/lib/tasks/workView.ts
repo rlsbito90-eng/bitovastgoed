@@ -157,6 +157,6 @@ export function groupTodayWork(
     const t = planningFor(task).planTijd ?? task.deadlineTijd ?? null;
     return t ? t.slice(0, 5) : '99:99';
   };
-  vandaag.sort((a, b) => timeKey(a).localeCompare(timeKey(b)) || deadlineKey(a).localeCompare(deadlineKey(b)) || compareCommercialPriority(a,b));
+  vandaag.sort((a, b) => timeKey(a).localeCompare(timeKey(b)) || (compareCommercialPriority ? deadlineKey(a).localeCompare(deadlineKey(b)) || compareCommercialPriority(a,b) : 0));
   return { achterstallig, doorgeschoven, vandaag };
 }
