@@ -1645,7 +1645,51 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
     const updated = pipelineFromDb(data);
     setPipelineKandidaten(prev => prev.map(x => x.id === id ? updated : x));
 
-    // -- AUTOMATION: kandidaat kan het Object alleen vooruit helpen, nooit afsluiten --
+    // A candidate withdrawal may roll back only the pre-exclusive sales stage.
+    // Read the other candidates and the object from the database, not stale UI state.
+    if (patch.pipelineFase === 'afgevallen') {
+      try {
+        const { KANDIDAAT_NAAR_OBJECT_STAGE } = await import('@/data/mock-data');
+        const { candidateFallbackStage } = await import('@/lib/lifecycle/trajectory');
+        const [objectResult,candidatesResult,bidsResult] = await Promise.all([
+          supabase.from('objecten').select('id,status,is_archived,soft_deleted_at,pipeline_id,pipeline_stage_id,pipeline_stage_locked,pipeline_updated_at').eq('id',updated.objectId).single(),
+          supabase.from('object_pipeline' as any).select('pipeline_fase').eq('object_id',updated.objectId).is('soft_deleted_at',null).not('pipeline_fase','in','(afgevallen,afgerond)'),
+          supabase.from('biedingen').select('id').eq('object_id',updated.objectId).eq('status','geaccepteerd').limit(1),
+        ]);
+        throwIfError(objectResult.error || candidatesResult.error || bidsResult.error);
+        const live = objectResult.data;
+        if (!live || live.status !== 'beschikbaar' || live.is_archived || live.soft_deleted_at ||
+          live.pipeline_stage_locked || bidsResult.data?.length || !live.pipeline_stage_id) return;
+        const stages = pipelineStages.filter(stage=>stage.pipelineId===live.pipeline_id);
+        const slugs=(candidatesResult.data as unknown as {pipeline_fase:PipelineKandidaat['pipelineFase']}[] ?? [])
+          .map(row=>KANDIDAAT_NAAR_OBJECT_STAGE[row.pipeline_fase] ?? 'onbekend');
+        const target=candidateFallbackStage(stages,live.pipeline_stage_id,slugs);
+        if(!target)return;
+        // Compare-and-set prevents overwriting concurrent stage changes/locks.
+        const now=new Date().toISOString();
+        let query=supabase.from('objecten').update({
+          pipeline_stage_id:target.id,pipeline_updated_at:now,
+        }).eq('id',updated.objectId).eq('pipeline_stage_id',live.pipeline_stage_id)
+          .eq('pipeline_stage_locked',false).eq('status','beschikbaar').eq('is_archived',false).is('soft_deleted_at',null);
+        query=live.pipeline_updated_at
+          ?query.eq('pipeline_updated_at',live.pipeline_updated_at)
+          :query.is('pipeline_updated_at',null);
+        const result=await query.select('id').maybeSingle();
+        throwIfError(result.error);
+        if(result.data)setObjecten(prev=>prev.map(x=>x.id===updated.objectId
+          ?{...x,pipelineStageId:target.id,pipelineUpdatedAt:now}:x));
+      } catch(e) {
+        console.warn('Herberekening objectfase mislukt:',e);
+        toast.warning('Kandidaat afgewezen; controleer de trajectfase van het object.');
+      } finally {
+        // Existing DB trigger cancels the exact candidate's canonical next-action task.
+        // Reload so the task list and object phase show the authoritative state.
+        await refresh();
+      }
+      return;
+    }
+
+    // -- AUTOMATION: kandidaat kan het Object vooruit helpen, nooit afsluiten --
     if (patch.pipelineFase) {
       try {
         if (updated.pipelineFase === 'afgevallen' || updated.pipelineFase === 'afgerond') return;
@@ -1687,7 +1731,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
         console.warn('Object pipeline-automation overgeslagen:', e);
       }
     }
-  }, [objecten, pipelineStages, pipelines]);
+  }, [objecten, pipelineStages, pipelines, refresh]);
 
 
   const removePipelineKandidaat = useCallback(async (id: string) => {
