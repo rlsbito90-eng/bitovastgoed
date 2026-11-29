@@ -1,3 +1,4 @@
+import PersoonsregisterDialog from '@/components/relatie/PersoonsregisterDialog';
 import { Link } from 'react-router-dom';
 // src/components/relatie/ContactpersonenPanel.tsx
 // Beheer van contactpersonen per relatie (vergelijkbaar met HuurdersPanel).
@@ -44,6 +45,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RelatieContactpersoon | null>(null);
   const [koppelen,setKoppelen]=useState<RelatieContactpersoon|null>(null);
+  const [persoonOpen,setPersoonOpen]=useState<string|null>(null);
 
   const openNieuw = () => { setEditing(null); setFormOpen(true); };
   const openEdit = (c: RelatieContactpersoon) => { setEditing(c); setFormOpen(true); };
@@ -124,6 +126,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                 })}
                 <button type="button" onClick={()=>void ontkoppelPersoon(c)} className="block mt-1 text-muted-foreground hover:underline">Persoonskoppeling losmaken</button>
               </div>}
+            <button type="button" onClick={()=>setPersoonOpen(c.persoonId?'persoon:'+c.persoonId:'contact:'+c.id)} className="mt-2 mr-3 text-xs text-primary hover:underline">Persoonsprofiel</button>
             {c.persoonId&&<button type="button" onClick={()=>setKoppelen(c)} className="mt-2 text-xs text-primary hover:underline">Onderneming koppelen</button>}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mt-2 text-xs text-muted-foreground">
               <div><span className="font-medium">E-mail: </span>{c.email
@@ -169,6 +172,7 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
         <Plus className="h-4 w-4 mr-1" /> Contactpersoon toevoegen
       </Button>
 
+      {persoonOpen&&<PersoonsregisterDialog key={persoonOpen} open initielePersoon={persoonOpen} onOpenChange={open=>{if(!open)setPersoonOpen(null);}}/>}
       {koppelen&&<OndernemingKoppelForm key={koppelen.id} contact={koppelen} onClose={()=>setKoppelen(null)}/>}
       {formOpen && (
         <ContactpersoonInlineForm
@@ -189,7 +193,7 @@ function OndernemingKoppelForm({contact,onClose}:{contact:RelatieContactpersoon;
   const [functie,setFunctie]=useState('');
   const [bezig,setBezig]=useState(false);
   const reeds=new Set(store.contactpersonen.filter(c=>c.persoonId===contact.persoonId).map(c=>c.relatieId));
-  const opties=store.relaties.filter(r=>r.bedrijfsnaam?.trim()&&!reeds.has(r.id)&&r.bedrijfsnaam.toLowerCase().includes(zoek.trim().toLowerCase())).sort((a,b)=>a.bedrijfsnaam.localeCompare(b.bedrijfsnaam,'nl'));
+  const opties=store.relaties.filter(r=>r.bedrijfsnaam?.trim()&&!reeds.has(r.id)&&[r.bedrijfsnaam,...(r.handelsnamen??[])].some(n=>n.toLowerCase().includes(zoek.trim().toLowerCase()))).sort((a,b)=>a.bedrijfsnaam.localeCompare(b.bedrijfsnaam,'nl'));
   const geselecteerd=opties.find(r=>r.id===doel);
   const koppel=async()=>{
     if(bezig||!contact.persoonId||!geselecteerd)return;
