@@ -153,7 +153,6 @@ jobs:
           --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
@@ -162,4 +161,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Verify isolated database role boundaries and account transactions
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: bash scripts/portal/verify-database.sh

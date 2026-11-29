@@ -31,11 +31,12 @@ jobs:
           --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
     steps:
       - uses: actions/checkout@v4
       - name: Verify disposable PostgreSQL database
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: bash scripts/portal/verify-database.sh
