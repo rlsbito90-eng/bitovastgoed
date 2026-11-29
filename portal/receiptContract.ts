@@ -20,3 +20,15 @@ export function maakOwnReceiptClient(token:()=>Promise<string|null>,send:typeof 
   return receiptPage.parse(await r.json());
  };
 }
+
+export const ownReceiptDownload=z.object({bewijs:id}).strict();
+export const relationReceiptDownload=ownReceiptDownload.extend({relatieId:id}).strict();
+/** Download only bytes returned by the authenticated server; never construct a
+ * purported signed receipt from mutable browser data. */
+export async function downloadAgreementPdf(token:string,path:string,command:unknown,filename:string,send:typeof fetch=fetch){
+ const r=await send(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/pdf'},body:JSON.stringify(command),credentials:'omit',cache:'no-store',redirect:'error'});
+ if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!=='application/pdf')throw Error('PDF niet beschikbaar');
+ const bytes=await r.arrayBuffer();if(bytes.byteLength<5||bytes.byteLength>5*1024*1024||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('Ongeldig PDF-document');
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+ const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
