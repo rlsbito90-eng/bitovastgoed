@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {downloadAgreementPdf} from '../../../portal/receiptContract';
 import {templateDraftSchema,templateKinds,templateLabels,additionalClauseCatalog} from './agreementTemplates';
 const key=z.string().regex(/^[a-z][a-z0-9_]{0,79}$/);
 const expectedRevision=z.number().int().min(0).max(2147483646);
@@ -62,6 +63,7 @@ export function maakDocumentAdminClient(token:()=>Promise<string|null>,send:type
   return r.json();
  }
  return {
+  async download(k:string,releaseId:string){const cmd=z.object({key,releaseId:snapshotId}).strict().parse({key:k,releaseId});const t=await token();if(!t)throw Error('Geen interne sessie');await downloadAgreementPdf(t,'/api/internal/connect/document-pdf',cmd,'overeenkomst-'+releaseId+'.pdf',send);},
   async history(k:string){const result=documentHistorySchema.parse(await request({actie:'historie',key:k}));if(result.key!==k)throw Error('Onjuiste historie');return result;},
   async release(cmd:Extract<DocumentAdminCommand,{actie:'vrijgeven'}>){const result=documentReleaseSchema.parse(await request(cmd));if(result.key!==cmd.key||result.snapshotId!==cmd.snapshotId)throw Error('Onjuiste vrijgave');return result;}
  };
