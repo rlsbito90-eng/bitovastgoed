@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 // src/components/relatie/ContactpersonenPanel.tsx
 // Beheer van contactpersonen per relatie (vergelijkbaar met HuurdersPanel).
 // Primair + decision maker vlaggen. Bij toevoegen: indien nog geen primair
@@ -102,6 +103,14 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                 </span>
               )}
             </div>
+            {c.persoonId && store.contactpersonen.some(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId)&&
+              <div className="mt-2 text-xs text-muted-foreground">
+                <span className="font-medium">Ook verbonden aan: </span>
+                {[...new Set(store.contactpersonen.filter(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId).map(p=>p.relatieId))].map(id=>{
+                  const onderneming=store.getRelatieById(id);
+                  return onderneming?<Link key={id} to={`/relaties/${id}`} className="inline-block mr-2 text-primary hover:underline">{onderneming.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</Link>:null;
+                })}
+              </div>}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mt-2 text-xs text-muted-foreground">
               <div><span className="font-medium">E-mail: </span>{c.email
                 ? <a href={`mailto:${c.email}`} className="hover:text-foreground break-all">{c.email}</a>:'—'}</div>
@@ -181,6 +190,16 @@ function ContactpersoonInlineForm({
     k: K, v: Omit<RelatieContactpersoon, 'id'>[K],
   ) => setForm(prev => ({ ...prev, [k]: v }));
 
+  const bestaandePersoonGroep = contact?.persoonId ? store.contactpersonen.filter(p=>p.persoonId===contact.persoonId) : [];
+  const magKoppelen = !isEdit || bestaandePersoonGroep.length <= 1;
+  const reedsBijOnderneming = new Set(store.contactpersonen.filter(p=>p.relatieId===relatieId&&p.id!==contact?.id).map(p=>p.persoonId));
+  const koppelOpties = [...new Map(store.contactpersonen.filter(p=>p.persoonId&&p.naam.trim()&&p.relatieId!==relatieId&&!!store.getRelatieById(p.relatieId)&&!reedsBijOnderneming.has(p.persoonId)).map(p=>[p.persoonId!,p])).values()]
+    .sort((a,b)=>a.naam.localeCompare(b.naam,'nl'));
+  const kiesPersoon = (id: string) => {
+    const gekozen=koppelOpties.find(p=>p.persoonId===id);
+    setForm(prev=>({...prev,persoonId:gekozen?.persoonId??contact?.persoonId,naam:prev.naam.trim()||gekozen?.naam||''}));
+  };
+
   const submit = async () => {
     if (!form.naam.trim()) {
       toast.error('Naam is verplicht');
@@ -189,7 +208,9 @@ function ContactpersoonInlineForm({
     setBezig(true);
     try {
       if (isEdit && contact) {
-        await store.updateContactpersoon(contact.id, form);
+        const patch = {...form};
+        if (patch.persoonId===contact.persoonId) delete patch.persoonId;
+        await store.updateContactpersoon(contact.id, patch);
         await store.refresh();
         toast.success('Contactpersoon bijgewerkt');
       } else {
@@ -221,6 +242,17 @@ function ContactpersoonInlineForm({
         </button>
       </div>
 
+      {magKoppelen && koppelOpties.length>0&&<div className="space-y-1.5">
+        <Label htmlFor="bestaande-persoon">Koppel aan bestaande persoon (optioneel)</Label>
+        <select id="bestaande-persoon" className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+          value={form.persoonId===contact?.persoonId?'':form.persoonId??''}
+          onChange={e=>kiesPersoon(e.target.value)}>
+          <option value="">Geen nieuwe koppeling</option>
+          {koppelOpties.map(p=><option key={p.persoonId} value={p.persoonId}>{p.naam} · {store.getRelatieById(p.relatieId)?.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</option>)}
+        </select>
+        <p className="text-xs text-muted-foreground">Koppel alleen dezelfde persoon. Functie, contactgegevens en investeringsprofiel blijven per onderneming afzonderlijk.</p>
+      </div>}
+      {!magKoppelen&&<p className="text-xs text-muted-foreground">Deze persoon is al aan meerdere ondernemingen gekoppeld.</p>}
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label>Naam *</Label>
