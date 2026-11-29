@@ -201,7 +201,7 @@ begin
     v_type := (case p_details->>'kanaal' when 'persoonlijk' then 'afspraak' when 'anders' then 'notitie' else p_details->>'kanaal' end)::public.contact_moment_type;
     v_result := case when historisch then 'afwijzing_historisch' else 'afwijzing_actueel' end;
     insert into public.contact_moments(id,object_id,relatie_id,type,direction,title,description,outcome,moment_date,aanbieding_reactie,follow_up_required,is_system,aangemaakt_door)
-      values(p_request_id,p_object_id,p_relatie_id,v_type,'inkomend','Aanbiedingsreactie: Afgewezen — '||o.titel,p_description,v_result,p_datum,p_details,false,false,auth.uid());
+      values(p_request_id,p_object_id,p_relatie_id,v_type,'inkomend','Aanbiedingsreactie: Afgewezen — '||o.objectnaam,p_description,v_result,p_datum,p_details,false,false,auth.uid());
   else
     if p_details is not null or nullif(btrim(p_description),'') is null then raise exception 'Geef een reden voor heractivatie'; end if;
     if k.id is null or k.pipeline_fase::text<>'afgevallen' or o.status<>'beschikbaar' or o.is_archived then
