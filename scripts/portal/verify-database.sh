@@ -39,4 +39,6 @@ node --experimental-strip-types portal-server/test-status-http.mjs
 pg -f docs/portal/tests/assert-http.sql
 pg -f docs/portal/tests/publication-storage.sql
 pg -f docs/portal/tests/assert-publication-storage.sql
+pg -f docs/portal/tests/publication-commands.sql
+pg -f docs/portal/tests/assert-publication-commands.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
