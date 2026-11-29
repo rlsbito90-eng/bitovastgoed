@@ -13,7 +13,7 @@ begin
    from bito_portal_private.agreement_template_versions v
    join bito_portal_private.agreement_template_reviews r on r.id=v.review_id
    left join bito_portal_private.agreement_document_releases d on d.snapshot_id=v.id
-   where v.template_key=p_key order by v.version_no desc limit 100) q
+   where v.template_key=p_key and (v.id in (select x.id from bito_portal_private.agreement_template_versions x where x.template_key=p_key order by x.version_no desc limit 99) or d.id=(select x.id from bito_portal_private.agreement_document_releases x where x.template_key=p_key order by x.official_version desc limit 1)) order by v.version_no desc limit 100) q
  ),'[]'::jsonb));
 end $history$;
 grant create on schema bito_portal_private to portal_ci_template_executor;
