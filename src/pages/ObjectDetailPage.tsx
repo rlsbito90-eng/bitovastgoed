@@ -1,3 +1,4 @@
+import CommercielePrioriteitSelect from '@/components/CommercielePrioriteitSelect';
 import { lazy, Suspense, useEffect, useRef, useState, useMemo, ReactNode } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { leesKandidaatTerugkeer, type KandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
@@ -1172,6 +1173,8 @@ export default function ObjectDetailPage() {
         const badgesBlock = (
           <div className="flex items-center gap-1.5 flex-wrap">
             <ObjectStatusBadge status={object.status} />
+            <CommercielePrioriteitSelect waarde={object.commercielePrioriteit} disabled={object.isArchived}
+              onSave={commercielePrioriteit=>store.updateObject(object.id,{commercielePrioriteit})}/>
             {object.exclusief && (
               <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium border border-accent/40 text-accent rounded-full bg-accent/15 backdrop-blur">
                 Exclusief
