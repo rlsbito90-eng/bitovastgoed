@@ -117,10 +117,10 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                 </span>
               )}
             </div>
-            {c.persoonId && store.contactpersonen.some(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId)&&
+            {c.persoonId && (store.contactpersonen??contacts).some(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId)&&
               <div className="mt-2 text-xs text-muted-foreground">
                 <span className="font-medium">Ook verbonden aan: </span>
-                {[...new Set(store.contactpersonen.filter(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId).map(p=>p.relatieId))].map(id=>{
+                {[...new Set((store.contactpersonen??contacts).filter(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId).map(p=>p.relatieId))].map(id=>{
                   const onderneming=store.getRelatieById(id);
                   return onderneming?<Link key={id} to={`/relaties/${id}`} className="inline-block mr-2 text-primary hover:underline">{onderneming.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</Link>:null;
                 })}
@@ -192,7 +192,7 @@ function OndernemingKoppelForm({contact,onClose}:{contact:RelatieContactpersoon;
   const [doel,setDoel]=useState('');
   const [functie,setFunctie]=useState('');
   const [bezig,setBezig]=useState(false);
-  const reeds=new Set(store.contactpersonen.filter(c=>c.persoonId===contact.persoonId).map(c=>c.relatieId));
+  const reeds=new Set((store.contactpersonen??[]).filter(c=>c.persoonId===contact.persoonId).map(c=>c.relatieId));
   const opties=store.relaties.filter(r=>r.bedrijfsnaam?.trim()&&!reeds.has(r.id)&&[r.bedrijfsnaam,...(r.handelsnamen??[])].some(n=>n.toLowerCase().includes(zoek.trim().toLowerCase()))).sort((a,b)=>a.bedrijfsnaam.localeCompare(b.bedrijfsnaam,'nl'));
   const geselecteerd=opties.find(r=>r.id===doel);
   const koppel=async()=>{
@@ -244,10 +244,10 @@ function ContactpersoonInlineForm({
     k: K, v: Omit<RelatieContactpersoon, 'id'>[K],
   ) => setForm(prev => ({ ...prev, [k]: v }));
 
-  const bestaandePersoonGroep = contact?.persoonId ? store.contactpersonen.filter(p=>p.persoonId===contact.persoonId) : [];
+  const bestaandePersoonGroep = contact?.persoonId ? (store.contactpersonen??[]).filter(p=>p.persoonId===contact.persoonId) : [];
   const magKoppelen = !isEdit || bestaandePersoonGroep.length <= 1;
-  const reedsBijOnderneming = new Set(store.contactpersonen.filter(p=>p.relatieId===relatieId&&p.id!==contact?.id).map(p=>p.persoonId));
-  const koppelOpties = [...new Map(store.contactpersonen.filter(p=>p.persoonId&&p.naam.trim()&&p.relatieId!==relatieId&&!!store.getRelatieById(p.relatieId)&&!reedsBijOnderneming.has(p.persoonId)).map(p=>[p.persoonId!,p])).values()]
+  const reedsBijOnderneming = new Set((store.contactpersonen??[]).filter(p=>p.relatieId===relatieId&&p.id!==contact?.id).map(p=>p.persoonId));
+  const koppelOpties = [...new Map((store.contactpersonen??[]).filter(p=>p.persoonId&&p.naam.trim()&&p.relatieId!==relatieId&&!!store.getRelatieById(p.relatieId)&&!reedsBijOnderneming.has(p.persoonId)).map(p=>[p.persoonId!,p])).values()]
     .sort((a,b)=>a.naam.localeCompare(b.naam,'nl'));
   const kiesPersoon = (id: string) => {
     const gekozen=koppelOpties.find(p=>p.persoonId===id);
