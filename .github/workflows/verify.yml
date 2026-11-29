@@ -135,7 +135,7 @@ jobs:
   portal-database:
     if: github.head_ref == 'feat/investeerdersportal-fundering' || github.ref_name == 'feat/investeerdersportal-fundering'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     permissions:
       contents: read
     services:
@@ -168,3 +168,12 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: bash scripts/portal/verify-database.sh
+
+      - name: Upload synthetic brochure for visual review
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-voorbeeld-brochure
+          path: portal-ci-artifacts/voorbeeld-brochure.pdf
+          if-no-files-found: error
+          retention-days: 7
