@@ -82,6 +82,8 @@ begin
   n:=n+1;
   insert into bito_portal_private.media_drafts values(p.id,a.id,a.digest,n,item->>'type',trim(item->>'titel'),(item->>'hoofdfoto')::boolean);
  end loop;
+ -- Only after every selected artifact passed current provenance/digest validation.
+ update bito_portal_private.publication_drafts set media_voorselectie=null where publication_id=p.id;
  update bito_portal_private.publications set revision=p.revision+1 where id=p.id;
  insert into bito_portal_private.publication_events(publication_id,revision,actie,actor_id) values(p.id,p.revision+1,'opslaan_media',p_actor);
  return p.revision+1;

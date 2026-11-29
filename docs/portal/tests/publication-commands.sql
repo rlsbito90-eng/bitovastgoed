@@ -8,6 +8,7 @@ create table bito_portal_private.publication_drafts(
  publication_id uuid primary key references bito_portal_private.publications(id) on delete restrict,
  niveau text not null default 'besloten' check(niveau in ('openbaar','besloten','geselecteerd','vertrouwelijk')),
  inhoud jsonb not null default '{}' check(jsonb_typeof(inhoud)='object'),
+ media_voorselectie jsonb check(media_voorselectie is null or (jsonb_typeof(media_voorselectie)='array' and jsonb_array_length(media_voorselectie) between 1 and 40)),
  kenmerken jsonb not null default '{}' check(jsonb_typeof(kenmerken)='object'),
  toestemming_versie uuid,
  relaties uuid[] not null default '{}',
@@ -112,6 +113,7 @@ begin
  elsif p_action='publiceren' then
   if p.status not in ('concept','gepauzeerd') then raise exception 'not_publishable';end if;
   select * into strict d from bito_portal_private.publication_drafts where publication_id=p.id;
+  if d.media_voorselectie is not null then raise exception 'media_review_required';end if;
   -- Public teaser requires a separate approved release; until implemented
   -- fail closed rather than implicitly making an open publication.
   if d.niveau='openbaar' then raise exception 'public_teaser_not_implemented';end if;

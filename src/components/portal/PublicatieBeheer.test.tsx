@@ -35,6 +35,16 @@ describe('publicatiebeheer',()=>{
   await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({expectedRevision:3,wijzigingen:expect.objectContaining({inhoud:expect.objectContaining({titel:'Nieuwe titel'})}),kenmerken:expect.objectContaining({vergunningstatus:'Niet vergund'})})));
   expect(onOpslaan).not.toHaveBeenCalled();expect(onStatus).not.toHaveBeenCalled();
  });
+ it('requires review of a persisted preselection even without other edits',async()=>{
+  const onOpslaanGeheel=vi.fn(async()=>({ok:true}));
+  const kenmerken={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,bestemming:null,vergunningstatus:null,transactievoorwaarden:null,rendementsbasisBevestigd:false};
+  const selected={bron:'foto' as const,bronId:'00000000-0000-4000-8000-000000000001',type:'foto' as const,titel:'Objectfoto 1',hoofdfoto:true};
+  render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} mediaSelectie={[]} mediaVoorselectie={[selected]} mediaOpties={[{bron:'foto',bronId:selected.bronId,type:'foto',label:'Foto',vertrouwelijk:false}]} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onOpslaanGeheel={onOpslaanGeheel} onStatus={vi.fn()}/>);
+  expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('Ik heb de geselecteerde bestanden en externe titels inhoudelijk gecontroleerd.'));
+  fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
+  await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({media:{selectie:[selected],beoordeeld:true}})));
+ });
  it('blocks publication when consent missing',()=>{
   setup({verkoperToestemmingVersie:null});
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
