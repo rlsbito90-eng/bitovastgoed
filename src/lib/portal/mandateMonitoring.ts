@@ -25,6 +25,7 @@ export function bepaalMandaatbewaking(m: MandateStatus | undefined, now: Date): 
   if (m.status === 'opgezegd' || m.status === 'toestemming_vervallen') {
     return { fase: 'beeindigd', opvolgen: false };
   }
+  if (m.status === 'actief' && !m.einde) return { fase: 'onbekend', opvolgen: false };
   const deadline = m.einde ?? m.uiterlijkPubliceren;
   const end = Date.parse(deadline);
   if (!Number.isFinite(end)) return { fase: 'onbekend', opvolgen: false };
