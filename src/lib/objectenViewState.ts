@@ -43,7 +43,7 @@ export function loadObjectenViewState(): ObjectenViewState {
       statusFilter: STATUSSEN.has(parsed.statusFilter ?? '')
         ? parsed.statusFilter as ObjectStatus
         : '',
-      prioriteitFilter: isCommercielePrioriteit(parsed.prioriteitFilter) ? parsed.prioriteitFilter : '',
+      ...(isCommercielePrioriteit(parsed.prioriteitFilter) ? {prioriteitFilter:parsed.prioriteitFilter} : {}),
       archiefView: ARCHIEF_VIEWS.has(parsed.archiefView as ObjectenArchiefView)
         ? parsed.archiefView as ObjectenArchiefView
         : 'actief',
