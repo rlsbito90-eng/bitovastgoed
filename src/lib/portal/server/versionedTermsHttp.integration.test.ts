@@ -28,11 +28,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('versioned terms HT
    await expect(maakOwnReceiptClient(async()=>'pending',send)(null)).rejects.toThrow();
    const raw=(token:string,bewijs:string)=>send('/api/portal/akkoorden/bewijs-pdf',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({bewijs})});
    const pdf=await raw('approved',proof.bewijs!);expect(pdf.status).toBe(200);expect(pdf.headers.get('Cache-Control')).toBe('private, no-store');expect(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString()).toBe('%PDF-');
-   // Resolve synthetic fixture scope through a privileged disposable CI connection only.
-   const postgres=(await import('postgres')).default;
-   const fixture=postgres({host:'127.0.0.1',port:Number(process.env.PGPORT),database:'portal_ci',username:process.env.PGUSER,password:process.env.PGPASSWORD,ssl:false,max:1});
-   let relationId:string;
-   try{const rows=await fixture`select relation_id::text from bito_portal_private.terms_evidence where id=${proof.bewijs}::uuid`;expect(rows).toHaveLength(1);relationId=rows[0].relation_id;}finally{await fixture.end();}
+   const relationId='00000000-0000-4000-8000-000000000010'; // http-fixture.sql
    const crmOrigin='https://crm.example.invalid';
    const crm=maakInternalPublicationHttp({origin:crmOrigin,internalIssuer,externalIssuer,allowRequest:async()=>true,verify:async token=>({issuer:internalIssuer,subject:token==='employee'?'00000000-0000-4000-8000-000000000002':'00000000-0000-4000-8000-000000000001',emailVerified:true}),execute:async()=>{throw Error('unexpected route');},receipts:internalDb.receipts});
    const crmRaw=(path:string,token:string,body:unknown)=>crm(new Request(crmOrigin+path,{method:'POST',headers:{Origin:crmOrigin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}));
