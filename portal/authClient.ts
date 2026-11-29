@@ -5,13 +5,13 @@ import type { PortalBrowserConfig } from '../src/lib/portal/portalConfig';
 declare const __BITO_CONNECT_CONFIG__: PortalBrowserConfig | null;
 import { maakAanbodClient, type AanbodClient } from './aanbodClient';
 import {maakVersionedTermsClient,type PlatformTermsCommand,type PlatformTermsResponse} from './versionedTermsContract';
-import {maakOwnReceiptClient,type ReceiptPage} from './receiptContract';
+import {maakOwnReceiptClient,downloadAgreementPdf,ownReceiptDownload,type ReceiptPage} from './receiptContract';
 import type { AccountStatus } from '../src/lib/portal/accountToegang';
 
 export type Status = { status: AccountStatus; toegang: boolean };
 export interface PortalAuth {
   aanbod?: AanbodClient;
-  agreements?: {platform:(cmd:PlatformTermsCommand)=>Promise<PlatformTermsResponse>;receipts:(cursor:string|null)=>Promise<ReceiptPage>};
+  agreements?: {platform:(cmd:PlatformTermsCommand)=>Promise<PlatformTermsResponse>;receipts:(cursor:string|null)=>Promise<ReceiptPage>;download:(proof:string)=>Promise<void>};
   requestLink(email:string, create:boolean):Promise<void>;
   status():Promise<Status|null>;
   signOut():Promise<void>;
@@ -34,7 +34,7 @@ export function maakPortalAuth(): PortalAuth|null {
   const terms=maakVersionedTermsClient(token);
   return {
     aanbod,
-    ...(config.versionedTerms?{agreements:{platform:terms.platform,receipts:maakOwnReceiptClient(token)}}:{}),
+    ...(config.versionedTerms?{agreements:{platform:terms.platform,receipts:maakOwnReceiptClient(token),download:async(proof:string)=>{const t=await token();if(!t)throw Error('Geen sessie');const cmd=ownReceiptDownload.parse({bewijs:proof});await downloadAgreementPdf(t,'/api/portal/akkoorden/bewijs-pdf',cmd,'akkoordbewijs-'+proof+'.pdf');}}}:{}),
     async requestLink(email,create) {
       const {error}=await client.auth.signInWithOtp({
         email,options:{shouldCreateUser:create,emailRedirectTo:window.location.origin+'/'},
