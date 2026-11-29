@@ -24,11 +24,12 @@ interface Props {
   defaultObjectId?:string;
   defaultRelatieId?:string;
   defaultStatus?:AanbiedingsReactieStatus;
+  afwijzingVast?:boolean;
 }
 const norm=(s:string)=>s.toLocaleLowerCase('nl-NL').normalize('NFKD').replace(/[\u0300-\u036f]/g,'');
 
 export default function AanbiedingsReactieDialog({
-  open,onOpenChange,defaultObjectId,defaultRelatieId,defaultStatus='informatie_gevraagd',
+  open,onOpenChange,defaultObjectId,defaultRelatieId,defaultStatus='informatie_gevraagd',afwijzingVast=false,
 }:Props){
   const store=useDataStore();
   const [objectId,setObjectId]=useState(defaultObjectId??'');
@@ -64,6 +65,7 @@ export default function AanbiedingsReactieDialog({
     })),[store.objecten]);
 
   const object=store.getObjectById(objectId);
+  const relatieNaam=relatieItems.find(item=>item.id===relatieId)?.primair;
   const kandidaat=objectId && relatieId
     ? store.getPipelineVoorObject(objectId).find(k=>k.relatieId===relatieId)
     : undefined;
@@ -81,9 +83,9 @@ export default function AanbiedingsReactieDialog({
 
   const veranderReden=(reden:ReactieReden,gekozen:boolean)=>{
     setRedenen(prev=>gekozen
-      ?prev.includes(reden)?prev:prev.length>=5?prev:[...prev,reden]
+      ?reden==='niet_opgegeven'?[reden]:prev.includes(reden)?prev:prev.filter(r=>r!=='niet_opgegeven').length>=5?prev:[...prev.filter(r=>r!=='niet_opgegeven'),reden]
       :prev.filter(r=>r!==reden));
-    if(reden==='anders'&&!gekozen)setAndereReden('');
+    if((reden==='anders'&&!gekozen)||(reden==='niet_opgegeven'&&gekozen))setAndereReden('');
   };
   const slaOp=async()=>{
     if(bezig)return;
@@ -112,13 +114,14 @@ export default function AanbiedingsReactieDialog({
   return <Dialog open={open} onOpenChange={next=>{if(!bezig)onOpenChange(next);}}>
     <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>Reactie op aanbieding registreren</DialogTitle>
+        <DialogTitle>{afwijzingVast?'Afwijzing registreren':'Reactie op aanbieding registreren'}</DialogTitle>
         <DialogDescription>
           Leg de reactie van een kandidaat vast. Er wordt niets verstuurd en
           zoekprofielen worden niet automatisch aangepast.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
+        {afwijzingVast?<div className="rounded border p-3 space-y-1"><p className="font-medium">{relatieNaam}</p><p className="text-sm text-muted-foreground">{object?.titel}</p></div>:<>
         <EntityPicker value={objectId} onChange={setObjectId} items={objectItems}
           label="Object" pickerTitle="Kies object"
           searchPlaceholder="Zoek object" emptyLabel="Kies object"/>
@@ -132,12 +135,14 @@ export default function AanbiedingsReactieDialog({
               const gekozen=e.target.value as AanbiedingsReactieStatus;
               setStatus(gekozen);
               if(gekozen==='geen_reactie'){setRedenen([]);setAndereReden('');setDuiding('onbekend');}
+              else if(gekozen!=='afgewezen')setRedenen(prev=>prev.filter(r=>r!=='niet_opgegeven'));
             }}
             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
             {Object.entries(REACTIE_STATUS_LABELS).map(([key,label])=>
               <option key={key} value={key}>{label}</option>)}
           </select>
         </div>
+        </>}
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="reactie-datum">{status==='geen_reactie'?'Datum controle':'Datum reactie'}</Label>
@@ -168,10 +173,10 @@ export default function AanbiedingsReactieDialog({
             voor uitzonderingen en blijft apart herkenbaar in rapportages.
           </p>
           <div className="grid sm:grid-cols-2 gap-x-3 gap-y-1 max-h-44 overflow-y-auto rounded border p-2">
-            {(Object.entries(REACTIE_REDEN_LABELS) as Array<[ReactieReden,string]>).map(([key,label])=>
+            {(Object.entries(REACTIE_REDEN_LABELS) as Array<[ReactieReden,string]>).filter(([key])=>key!=='niet_opgegeven'||status==='afgewezen').map(([key,label])=>
               <label key={key} className="flex items-start gap-2 text-xs cursor-pointer py-1.5">
                 <input type="checkbox" checked={redenen.includes(key)}
-                  disabled={!redenen.includes(key)&&redenen.length>=5}
+                  disabled={key!=='niet_opgegeven'&&!redenen.includes(key)&&redenen.length>=5}
                   onChange={e=>veranderReden(key,e.target.checked)}/>
                 <span>{label}</span>
               </label>)}
@@ -197,7 +202,7 @@ export default function AanbiedingsReactieDialog({
               <option key={key} value={key}>{label}</option>)}
           </select>
           <p className="text-xs text-muted-foreground">
-            Dit is jouw voorlopige duiding, geen bewezen oordeel over de koper of de prijs.
+            Koperspecifiek: zoekprofiel, strategie of omstandigheden van de koper. Objectspecifiek: prijs, kenmerken of risico’s van het object. Combinatie: beide spelen een rol. Dit blijft een voorlopige beoordeling.
           </p>
         </div>
         </>}
@@ -207,6 +212,7 @@ export default function AanbiedingsReactieDialog({
             onChange={e=>setNotitie(e.target.value)}
             placeholder="Bijv. aantrekkelijk, maar eerst de actuele huurcontracten ontvangen"/>
         </div>
+        {afwijzingVast&&<p className="rounded border p-3 text-sm text-muted-foreground">De afwijzing wordt bij object én relatie vastgelegd. Bij een actueel, niet-definitief traject wordt de kandidaat Afgevallen en Koud. Biedingshistorie en zoekprofiel blijven behouden.</p>}
         {!!fout&&<p role="alert" className="text-sm text-destructive">{fout}</p>}
       </div>
       <DialogFooter>
@@ -214,7 +220,7 @@ export default function AanbiedingsReactieDialog({
           onClick={()=>onOpenChange(false)}>Annuleren</Button>
         <Button type="button" disabled={bezig||!!fout} onClick={()=>void slaOp()}>
           <MessageSquareText className="h-4 w-4 mr-1.5"/>
-          {bezig?'Registreren…':'Reactie opslaan'}
+          {bezig?'Registreren…':afwijzingVast?'Afwijzing opslaan':'Reactie opslaan'}
         </Button>
       </DialogFooter>
     </DialogContent>
