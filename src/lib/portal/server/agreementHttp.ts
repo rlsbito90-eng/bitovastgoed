@@ -28,6 +28,6 @@ export function maakAgreementHttp(deps:Deps){
    if(parsed.id!==cmd.id||parsed.revision!==cmd.revision||parsed.kind!==cmd.kind)return fail(503);
    if(cmd.actie==='bevestigen'&&(!('hash' in parsed)||parsed.hash!==cmd.hash))return fail(503);
    return json(200,parsed);
-  }catch(e){if(['terms_not_available','authority_required','interest_not_available'].includes((e as {message?:string})?.message??''))return fail(409);return fail(503);}
+  }catch(e){if(['terms_not_available','authority_required','interest_not_available','invalid_viewing_moments'].includes((e as {message?:string})?.message??''))return fail(409);return fail(503);}
  };
 }

@@ -15,18 +15,22 @@ describe.skipIf(!enabled)('viewing request HTTP and restricted DB',()=>{
   const raw=(token:string,body:unknown)=>handler(new Request(origin+'/api/portal/voorwaarden',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}));
   try{
    const page=await client.locked(null);expect(page.items).toHaveLength(1);const {id,revision}=page.items[0];
-   await expect(client.viewing!(id,revision,'Maandag')).rejects.toThrow();
+   const d=new Date();d.setUTCDate(d.getUTCDate()+7);const day=d.toISOString().slice(0,10);d.setUTCDate(d.getUTCDate()+25);const later=d.toISOString().slice(0,10);
+   const moments=[{datum:day,tijd:'10:00'},{datum:day,tijd:'14:30'},{datum:later,tijd:'11:00'}];
+   await expect(client.viewing!(id,revision,moments,'Maandag')).rejects.toThrow();
    await client.accept(await client.terms(id,revision,'nda'));
-   expect(await client.viewingStatus!(id,revision)).toEqual({ok:true,id,revision,status:'fee_verplicht',bewijs:null});
-   expect((await client.viewing!(id,revision,'Maandag')).bewijs).toBeNull();
+   expect(await client.viewingStatus!(id,revision)).toMatchObject({ok:true,id,revision,status:'fee_verplicht',bewijs:null,momenten:[]});
+   expect((await client.viewing!(id,revision,moments,'Maandag')).bewijs).toBeNull();
    await client.accept(await client.terms(id,revision,'fee'));
    expect((await client.viewingStatus!(id,revision)).status).toBe('toegestaan');
-   const v=await client.viewing!(id,revision,'Maandagmiddag');expect(v.bewijs).toBeTruthy();
-   expect(await client.viewing!(id,revision,'Andere voorkeur')).toEqual(v);
+   const v=await client.viewing!(id,revision,moments,'Maandagmiddag');expect(v.bewijs).toBeTruthy();expect(v.momenten).toEqual(moments);
+   expect(await client.viewing!(id,revision,[moments[1]],'Andere voorkeur')).toEqual(v);
    expect(await client.viewingStatus!(id,revision)).toEqual(v);
-   await expect(maakAgreementClient(async()=>'pending',send).viewing!(id,revision,'Maandag')).rejects.toThrow();
-   await expect(client.viewing!(id,revision-1,'Maandag')).rejects.toThrow();
-   expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'Maandag',relatieId:id})).status).toBe(400);
+   await expect(maakAgreementClient(async()=>'pending',send).viewing!(id,revision,moments,'Maandag')).rejects.toThrow();
+   await expect(client.viewing!(id,revision-1,moments,'Maandag')).rejects.toThrow();
+   expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'Maandag',momenten,relatieId:id})).status).toBe(400);
+   for(const invalid of [[],[moments[0],moments[0]],[{datum:day,tijd:'10:15'}],Array(6).fill(moments[0])])expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'',momenten:invalid})).status).toBe(400);
+   expect((await raw('approved',{actie:'bezichtiging',id,revision,voorkeur:'',momenten:[{datum:'2000-01-01',tijd:'10:00'}]})).status).toBe(409);
     }finally{await db.close();}
  },30000);
 });

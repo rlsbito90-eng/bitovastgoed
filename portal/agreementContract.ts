@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {viewingMomentsSchema,viewingWindowSchema,momentSchema,type ViewingMoment} from './viewingMoments';
 const id=z.string().uuid(),revision=z.number().int().positive().max(2147483647),kind=z.enum(['nda','fee']),hash=z.string().regex(/^[0-9a-f]{64}$/);
 const target={id,revision,kind};
 export const agreementRequest=z.discriminatedUnion('actie',[
@@ -6,7 +7,7 @@ export const agreementRequest=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('interesse_status'),id,revision}).strict(),
  z.object({actie:z.literal('interesse'),id,revision}).strict(),
  z.object({actie:z.literal('bezichtiging_status'),id,revision}).strict(),
- z.object({actie:z.literal('bezichtiging'),id,revision,voorkeur:z.string().trim().max(300)}).strict(),
+ z.object({actie:z.literal('bezichtiging'),id,revision,voorkeur:z.string().trim().max(300),momenten:viewingMomentsSchema}).strict(),
  z.object({actie:z.literal('voorwaarden'),...target}).strict(),
  z.object({actie:z.literal('bevestigen'),...target,hash,bevoegd:z.literal(true),akkoord:z.literal(true)}).strict()
 ]);
@@ -15,7 +16,7 @@ export const lockedPage=z.object({ok:z.literal(true),items:z.array(z.object({id,
 export const termsResponse=z.object({ok:z.literal(true),id,revision,kind,voorwaarden:z.object({tekst:z.string().min(1).max(12000),hash,partij:z.string().min(1).max(250),contact:z.string().min(1).max(250)}).strict().nullable()}).strict();
 export const acceptanceResponse=z.object({ok:z.literal(true),id,revision,kind,hash,bewijs:id}).strict();
 export const interestResponse=z.object({ok:z.literal(true),id,revision,bewijs:id.nullable()}).strict();
-export const viewingResponse=z.object({ok:z.literal(true),id,revision,status:z.enum(['toegestaan','fee_verplicht']),bewijs:id.nullable()}).strict();
+export const viewingResponse=z.object({ok:z.literal(true),id,revision,status:z.enum(['toegestaan','fee_verplicht']),bewijs:id.nullable(),venster:viewingWindowSchema,momenten:z.array(momentSchema).max(5),voorkeur:z.string().max(300).nullable()}).strict();
 export type ViewingResponse=z.infer<typeof viewingResponse>;
 export type InterestResponse=z.infer<typeof interestResponse>;
 export type LockedPage=z.infer<typeof lockedPage>;
@@ -26,7 +27,7 @@ export interface AgreementClient{
  interestStatus?:(id:string,revision:number)=>Promise<InterestResponse>;
  interest?:(id:string,revision:number)=>Promise<InterestResponse>;
  viewingStatus?:(id:string,revision:number)=>Promise<ViewingResponse>;
- viewing?:(id:string,revision:number,voorkeur:string)=>Promise<ViewingResponse>;
+ viewing?:(id:string,revision:number,momenten:ViewingMoment[],voorkeur:string)=>Promise<ViewingResponse>;
  terms:(id:string,revision:number,kind:'nda'|'fee')=>Promise<TermsResponse>;
  accept:(terms:TermsResponse)=>Promise<AcceptanceResponse>;
 }
@@ -41,7 +42,7 @@ export function maakAgreementClient(token:()=>Promise<string|null>,send:typeof f
   async interestStatus(id,revision){const r=interestResponse.parse(await post({actie:'interesse_status',id,revision}));if(r.id!==id||r.revision!==revision)throw Error('Onjuiste propositie');return r;},
   async interest(id,revision){const r=interestResponse.parse(await post({actie:'interesse',id,revision}));if(r.id!==id||r.revision!==revision||!r.bewijs)throw Error('Interesse niet bevestigd');return r;},
   async viewingStatus(id,revision){const r=viewingResponse.parse(await post({actie:'bezichtiging_status',id,revision}));if(r.id!==id||r.revision!==revision||(r.status==='fee_verplicht'&&r.bewijs))throw Error('Onjuiste aanvraagstatus');return r;},
-  async viewing(id,revision,voorkeur){const r=viewingResponse.parse(await post({actie:'bezichtiging',id,revision,voorkeur}));if(r.id!==id||r.revision!==revision||(r.status==='toegestaan'?!r.bewijs:Boolean(r.bewijs)))throw Error('Aanvraag niet bevestigd');return r;},
+  async viewing(id,revision,momenten,voorkeur){const r=viewingResponse.parse(await post({actie:'bezichtiging',id,revision,momenten,voorkeur}));if(r.id!==id||r.revision!==revision||(r.status==='toegestaan'?!r.bewijs:Boolean(r.bewijs)))throw Error('Aanvraag niet bevestigd');return r;},
   async locked(cursor){return lockedPage.parse(await post({actie:'afgeschermd',cursor}));},
   async terms(id,revision,kind){const v=termsResponse.parse(await post({actie:'voorwaarden',id,revision,kind}));if(v.id!==id||v.revision!==revision||v.kind!==kind)throw Error('Onjuiste versie');return v;},
   async accept(t){if(!t.voorwaarden)throw Error('Geen voorwaarden');const v=acceptanceResponse.parse(await post({actie:'bevestigen',id:t.id,revision:t.revision,kind:t.kind,hash:t.voorwaarden.hash,bevoegd:true,akkoord:true}));if(v.id!==t.id||v.revision!==t.revision||v.kind!==t.kind||v.hash!==t.voorwaarden.hash)throw Error('Onjuiste bevestiging');return v;}

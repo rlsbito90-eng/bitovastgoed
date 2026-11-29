@@ -1,11 +1,12 @@
 import {z} from 'zod';
+import {momentSchema} from '../../../portal/viewingMoments';
 const id=z.string().uuid(),scope={objectId:id,relatieId:id.nullable()};
 export const followupRequest=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('interesse_historie'),...scope,cursor:id.nullable()}).strict(),
  z.object({actie:z.literal('interesse_toewijzen'),...scope,eventId:id}).strict()
 ]);
 export type FollowupRequest=z.infer<typeof followupRequest>;
-export const followupPage=z.object({ok:z.literal(true),...scope,items:z.array(z.object({eventId:id,relatieId:id,candidateId:id,relatie:z.string(),contact:z.string(),revision:z.number().int().positive(),datum:z.string().datetime({offset:true}),uitkomst:z.enum(['toegevoegd','fase_bijgewerkt','bestaand','herbeoordelen']),type:z.enum(['interesse','bezichtiging']),voorkeur:z.string().max(300).nullable(),taakId:id.nullable(),taakStatus:z.string().nullable()}).strict()).max(25),nextCursor:id.nullable()}).strict();
+export const followupPage=z.object({ok:z.literal(true),...scope,items:z.array(z.object({eventId:id,relatieId:id,candidateId:id,relatie:z.string(),contact:z.string(),revision:z.number().int().positive(),datum:z.string().datetime({offset:true}),uitkomst:z.enum(['toegevoegd','fase_bijgewerkt','bestaand','herbeoordelen']),type:z.enum(['interesse','bezichtiging']),voorkeur:z.string().max(300).nullable(),momenten:z.array(momentSchema).max(5),taakId:id.nullable(),taakStatus:z.string().nullable()}).strict()).max(25),nextCursor:id.nullable()}).strict();
 export type FollowupPage=z.infer<typeof followupPage>;
 export function maakInterestFollowupClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
  return async(cmd:FollowupRequest,signal?:AbortSignal)=>{
