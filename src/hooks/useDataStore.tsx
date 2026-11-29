@@ -1638,6 +1638,21 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
 
   const updatePipelineKandidaat = useCallback(async (id: string, patch: Partial<PipelineKandidaat>) => {
+    if (patch.pipelineFase === 'afgevallen') {
+      // Never silently withdraw an accepted buyer from an existing transaction.
+      const current=await supabase.from('object_pipeline' as any)
+        .select('object_id,relatie_id,pipeline_fase').eq('id',id).single();
+      throwIfError(current.error);
+      const row=current.data as unknown as {object_id:string;relatie_id:string;pipeline_fase:string}|null;
+      if(!row)throw new Error('Kandidaat niet gevonden.');
+      if(['koopovereenkomst_getekend','transport_closing','afgerond'].includes(row.pipeline_fase))
+        throw new Error('Definitieve transactiefase: behandel de afwijzing in het transactiedossier.');
+      const accepted=await supabase.from('biedingen').select('id')
+        .eq('object_id',row.object_id).eq('relatie_id',row.relatie_id).eq('status','geaccepteerd').limit(1);
+      throwIfError(accepted.error);
+      if(accepted.data?.length)
+        throw new Error('Deze koper heeft een geaccepteerd bod. Behandel de beëindiging eerst in het transactiedossier.');
+    }
     const { data, error } = await supabase.from('object_pipeline' as any)
       .update(pipelineToDb(patch) as any).eq('id', id).select().single();
     throwIfError(error);
