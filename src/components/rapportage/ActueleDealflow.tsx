@@ -51,7 +51,7 @@ export default function ActueleDealflow() {
   );
   const warmeRelaties = useMemo(() => relaties.filter(r => r.leadStatus === 'warm' || r.leadStatus === 'actief'), [relaties]);
 
-  const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten), [store.zoekprofielen, store.objecten]);
+  const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
   const sterkeMatches = useMemo(() => matches.filter(m => isStrongMatch(m.score)), [matches]);
 
   const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
