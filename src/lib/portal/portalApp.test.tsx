@@ -9,7 +9,7 @@ function adapter():PortalAuth {
 describe('isolated portal access screens',()=>{
   it('does not offer signup when disabled',()=>{
     render(<PortalApp auth={null}/>);
-    expect(screen.getByText('De investeerdersomgeving is nog niet geopend.')).toBeTruthy();
+    expect(screen.getByText('Bito Connect is nog niet geopend.')).toBeTruthy();
     expect(screen.queryByRole('button',{name:'Toegang aanvragen'})).toBeNull();
   });
   it('separates login from registration',async()=>{

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import PropositiePresentatie from '../../../portal/PropositiePresentatie';
 import type { PublicatieConcept, PublicatieInhoud, TeaserInhoud } from '@/lib/portal/publicatieSnapshot';
 import type { PublicatieNiveau } from '@/lib/portal/publicatieToegang';
 
@@ -14,7 +15,6 @@ interface Props {
   onStatus: (input:{id:string;expectedRevision:number;actie:'publiceren'|'pauzeren'|'archiveren'})=>Promise<{ok:boolean}>;
 }
 const niveaus:Record<PublicatieNiveau,string>={openbaar:'Openbare teaser',besloten:'Alle goedgekeurde investeerders',geselecteerd:'Geselecteerde relaties',vertrouwelijk:'Individuele accounts'};
-const euro=(v:number|null)=>v===null?'Niet vrijgegeven':new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(v);
 const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:''};
 
 /** Isolated editor: mount by object ID and revision. No direct CRM mutation.
@@ -64,12 +64,7 @@ function PublicatieEditor({concept,relatieOpties,accountOpties,onOpslaan,onStatu
     <header><h2 className="text-lg font-semibold">Publicatiebeheer</h2><p className="text-sm text-muted-foreground">Status: {concept.status} · Versie {concept.revision}</p></header>
     <div className="flex flex-wrap gap-2"><Button variant={preview?'outline':'default'} onClick={()=>setPreview(false)}>Bewerken</Button><Button variant={preview?'default':'outline'} onClick={()=>setPreview(true)}>Externe preview</Button></div>
     {preview?<div className="rounded-lg border p-4 space-y-3">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">Besloten aanbod · {draft.inhoud.regio}</p>
-      <h3 className="font-semibold text-xl break-words">{draft.inhoud.titel||'Titel ontbreekt'}</h3>
-      <p className="text-sm break-words whitespace-pre-wrap">{draft.inhoud.samenvatting}</p>
-      <div className="grid grid-cols-2 gap-3 text-sm"><div>Vraagprijs<strong className="block">{euro(draft.inhoud.vraagprijs)}</strong></div><div>Jaarhuur<strong className="block">{euro(draft.inhoud.jaarhuur)}</strong></div><div>Oppervlakte<strong className="block">{draft.inhoud.oppervlakte===null?'Niet vrijgegeven':draft.inhoud.oppervlakte+' m²'}</strong></div><div>Type<strong className="block">{draft.inhoud.vastgoedtype}</strong></div></div>
-      {draft.inhoud.verhuursituatie&&<p className="text-sm">Verhuur: {draft.inhoud.verhuursituatie}</p>}
-      {draft.inhoud.strategie&&<p className="text-sm">Strategie: {draft.inhoud.strategie}</p>}
+      <PropositiePresentatie inhoud={draft.inhoud}/>
       {draft.niveau==='openbaar'&&<div className="border-t pt-3"><p className="text-xs uppercase text-muted-foreground">Afzonderlijke openbare teaser</p><h3 className="font-semibold">{draft.teaser?.titel}</h3><p>{draft.teaser?.regio} · {draft.teaser?.vastgoedtype}</p><p className="text-sm whitespace-pre-wrap">{draft.teaser?.samenvatting}</p></div>}
       <p className="text-xs text-muted-foreground">Preview van de geselecteerde inhoud; geen bewijs dat de propositie is gepubliceerd.</p>
     </div>:<>
