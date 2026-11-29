@@ -1,0 +1,40 @@
+import {useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {mandateRegistration,type PublicatieWorkspace,type PublicatieCommand,type MandateRegistration} from '@/lib/portal/connectPublicatieClient';
+const labels={ontbreekt:'Ontbreekt',akkoord:'Akkoord vastgelegd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'};
+const fmt=(s:string)=>new Intl.DateTimeFormat('nl-NL',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Amsterdam'}).format(new Date(s));
+export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:PublicatieWorkspace;busy:boolean;onCommand:(c:PublicatieCommand)=>Promise<{ok:boolean}>}){
+ const m=workspace.mandaat,parties=workspace.mandaatPartijen??[],current=m&&m.status!=='ontbreekt'?m:null;
+ const [open,setOpen]=useState(false),[stop,setStop]=useState(false),[reason,setReason]=useState(''),[checked,setChecked]=useState(false);
+ const [form,setForm]=useState<Omit<MandateRegistration,'actie'|'expectedMandate'|'gecontroleerd'>>({partijId:parties.length===1?parties[0].id:'',vorm:'publicatie',dagen:45,nawerkingMaanden:12,akkoordOp:'',uiterlijkPubliceren:'',tekst:'',uitzonderingen:'',bewijs:'',kanaal:'email',niveau:'besloten',locatie:'regio',media:{fotos:false,documenten:false}});
+ function change<K extends keyof typeof form>(k:K,v:(typeof form)[K]){setForm(f=>({...f,[k]:v}));setChecked(false);}
+ const draft=mandateRegistration.safeParse({...form,actie:'mandaat_registreren',expectedMandate:current?.id??null,gecontroleerd:checked});
+ const canRegister=workspace.concept?.status!=='gepubliceerd'&&(!current||current.status==='opgezegd'||current.status==='verlopen');
+ const input='block w-full rounded-md border bg-background p-2 mt-1 text-sm';
+ return <section className="border rounded-md p-3 space-y-3 min-w-0"><h3 className="font-semibold text-sm">Exclusief publicatie- en samenwerkingsmandaat</h3>
+ <p className="text-sm font-medium">{m?labels[m.status]:'Mandaatstatus niet beschikbaar'}</p>
+ {current?<><p className="text-sm">{current.partij} · {current.dagen} dagen · {current.nawerkingMaanden} maanden nawerking</p><p className="text-sm">{current.einde?'Einde: '+fmt(current.einde):'Uiterlijk publiceren: '+fmt(current.uiterlijkPubliceren)}</p>{current.reden&&<p className="text-sm break-words">{current.reden}</p>}</>:<p className="text-sm text-muted-foreground">Geen exclusief akkoord. Gerichte interne bemiddeling blijft mogelijk.</p>}
+ {canRegister&&parties.length>0&&!open&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setOpen(true)}>Schriftelijk akkoord registreren</Button>}
+ {canRegister&&parties.length===0&&<p className="text-xs text-muted-foreground">Koppel eerst de bevoegde eigenaar, verkoper of aanbieder aan het object.</p>}
+ {current&&current.status!=='opgezegd'&&!stop&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setStop(true)}>Opzegging registreren</Button>}
+ {stop&&current&&<div className="space-y-2 border-t pt-3"><label className="text-sm">Reden beëindiging<textarea className={input} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label><p className="text-xs">Publicatie wordt direct gepauzeerd. Het interne dossier blijft bestaan. Dit beëindigt niet automatisch andere afspraken.</p><Button type="button" disabled={busy||!reason.trim()} onClick={()=>void onCommand({actie:'mandaat_opzeggen',expectedMandate:current.id,reden:reason.trim()})}>Opzegging bevestigen</Button> <Button type="button" variant="outline" disabled={busy} onClick={()=>setStop(false)}>Annuleren</Button></div>}
+ {open&&canRegister&&<fieldset disabled={busy} className="space-y-3 border-t pt-3">
+ <p className="text-xs text-muted-foreground">Registreer uitsluitend werkelijk ontvangen schriftelijk akkoord. Dit formulier verstuurt niets en is geen handtekening van de verkoper.</p>
+ <label className="text-sm">Contractspartij<select className={input} value={form.partijId} onChange={e=>change('partijId',e.target.value)}><option value="">Selecteer partij</option>{parties.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+ <label className="text-sm">Vorm<select className={input} value={form.vorm} onChange={e=>change('vorm',e.target.value as typeof form.vorm)}><option value="publicatie">Publicatie-exclusiviteit</option><option value="volledig">Volledige verkoopexclusiviteit</option></select></label>
+ <div className="grid grid-cols-2 gap-2"><label className="text-sm">Looptijd<select className={input} value={form.dagen} onChange={e=>change('dagen',Number(e.target.value) as typeof form.dagen)}>{[14,30,45,60,90].map(d=><option key={d} value={d}>{d} dagen</option>)}</select></label><label className="text-sm">Nawerking (maanden)<input className={input} type="number" min={0} max={12} value={form.nawerkingMaanden} onChange={e=>change('nawerkingMaanden',e.target.valueAsNumber)}/></label></div>
+ <label className="text-sm">Akkoord ontvangen (NL tijd)<input type="datetime-local" className={input} value={form.akkoordOp} onChange={e=>change('akkoordOp',e.target.value)}/></label>
+ <label className="text-sm">Uiterlijke publicatiedatum (inclusief)<input type="date" className={input} value={form.uiterlijkPubliceren} onChange={e=>change('uiterlijkPubliceren',e.target.value)}/></label>
+ <label className="text-sm">Exact overeengekomen voorwaarden<textarea className={input} rows={5} maxLength={12000} value={form.tekst} onChange={e=>change('tekst',e.target.value)}/></label>
+ <label className="text-sm">Uitzonderingen / bestaande onderhandelingen<textarea className={input} rows={2} maxLength={3000} value={form.uitzonderingen} onChange={e=>change('uitzonderingen',e.target.value)}/></label>
+ <label className="text-sm">Kanaal<select className={input} value={form.kanaal} onChange={e=>change('kanaal',e.target.value as typeof form.kanaal)}><option value="email">E-mail</option><option value="whatsapp">WhatsApp</option><option value="overeenkomst">Overeenkomst</option></select></label>
+ <label className="text-sm">Bewijsreferentie in dossier<input className={input} maxLength={500} value={form.bewijs} onChange={e=>change('bewijs',e.target.value)} placeholder="Verwijzing naar opgeslagen akkoord"/></label>
+ <label className="text-sm">Toegestane doelgroep<select className={input} value={form.niveau} onChange={e=>change('niveau',e.target.value as typeof form.niveau)}><option value="besloten">Alle goedgekeurde investeerders</option><option value="geselecteerd">Geselecteerde relaties</option><option value="vertrouwelijk">Individuele accounts</option></select></label>
+ <label className="text-sm">Maximale locatieweergave<select className={input} value={form.locatie} onChange={e=>change('locatie',e.target.value as typeof form.locatie)}>{['verborgen','regio','plaats','adres'].map(s=><option key={s} value={s}>{s}</option>)}</select></label>
+ <label className="flex gap-2 text-sm"><input type="checkbox" checked={form.media.fotos} onChange={e=>change('media',{...form.media,fotos:e.target.checked})}/> Foto's toegestaan</label>
+ <label className="flex gap-2 text-sm"><input type="checkbox" checked={form.media.documenten} onChange={e=>change('media',{...form.media,documenten:e.target.checked})}/> Documenten/plattegronden toegestaan</label>
+ <label className="flex gap-2 text-sm"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Ik heb bevoegdheid, schriftelijk akkoord, uitzonderingen en publicatiescope gecontroleerd.</label>
+ <Button type="button" disabled={busy||!draft.success} onClick={()=>{if(draft.success)void onCommand(draft.data);}}>Akkoord vastleggen</Button> <Button type="button" variant="outline" onClick={()=>setOpen(false)}>Sluiten</Button>
+ </fieldset>}
+ </section>;
+}

@@ -16,11 +16,15 @@ const concept=z.object({id,objectId:id,revision:z.number().int().nonnegative(),s
  teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500),verkoperToestemmingVersie:id.nullable()}).strict();
 const mandate=z.discriminatedUnion('status',[z.object({status:z.literal('ontbreekt')}).strict(),z.object({status:z.enum(['akkoord','actief','verlopen','opgezegd','toestemming_vervallen']),id,vorm:z.enum(['publicatie','volledig']),dagen:z.number().int(),nawerkingMaanden:z.number().int(),partij:z.string(),akkoordOp:z.string(),uiterlijkPubliceren:z.string(),start:z.string().nullable(),einde:z.string().nullable(),opgezegdOp:z.string().nullable(),reden:z.string().nullable()}).strict()]);
 export type MandateStatus=z.infer<typeof mandate>;
+export const mandateRegistration=z.object({actie:z.literal('mandaat_registreren'),expectedMandate:id.nullable(),partijId:id,vorm:z.enum(['publicatie','volledig']),dagen:z.union([z.literal(14),z.literal(30),z.literal(45),z.literal(60),z.literal(90)]),nawerkingMaanden:z.number().int().min(0).max(12),akkoordOp:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),uiterlijkPubliceren:z.iso.date(),tekst:z.string().trim().min(1).max(12000),uitzonderingen:z.string().max(3000),bewijs:z.string().trim().min(1).max(500),kanaal:z.enum(['email','whatsapp','overeenkomst']),niveau:z.enum(['besloten','geselecteerd','vertrouwelijk']),locatie:z.enum(['verborgen','regio','plaats','adres']),media:z.object({fotos:z.boolean(),documenten:z.boolean()}).strict(),gecontroleerd:z.literal(true)}).strict();
+export const mandateTermination=z.object({actie:z.literal('mandaat_opzeggen'),expectedMandate:id,reden:z.string().trim().min(1).max(500)}).strict();
+export type MandateRegistration=z.infer<typeof mandateRegistration>;
 const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
-export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),mediaVoorselectie:mediaSelectieSchema.nullable().optional(),kenmerken:commercialFactsSchema.optional(),voorwaarden:agreementDraftSchema.nullable().optional(),mandaat:mandate.optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
+export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),mediaVoorselectie:mediaSelectieSchema.nullable().optional(),kenmerken:commercialFactsSchema.optional(),voorwaarden:agreementDraftSchema.nullable().optional(),mandaat:mandate.optional(),mandaatPartijen:z.array(choice).max(3).optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
 export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
+ | MandateRegistration | z.infer<typeof mandateTermination>
  | {actie:'aanmaken'}
  | {actie:'aanmaken_standaard';inhoud:PublicatieInhoud;kenmerken:CommercialFacts;mediaVoorselectie?:MediaSelectieItem[]}
  | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
@@ -34,6 +38,7 @@ const wijzigingen=z.object({niveau:level,inhoud:content,teaser:teaser.nullable()
 const media=z.object({selectie:mediaSelectieSchema,beoordeeld:z.literal(true)}).strict();
 export const publicatieRequestSchema=z.discriminatedUnion('actie',[
  z.object({objectId:id,actie:z.literal('lezen')}).strict(),
+ mandateRegistration.extend({objectId:id}),mandateTermination.extend({objectId:id}),
  z.object({objectId:id,actie:z.literal('aanmaken')}).strict(),
  z.object({objectId:id,actie:z.literal('aanmaken_standaard'),inhoud:content,kenmerken:commercialFactsSchema,mediaVoorselectie:mediaSelectieSchema.optional()}).strict(),
  z.object({objectId:id,actie:z.literal('opslaan'),...mutation,wijzigingen}).strict(),
@@ -59,6 +64,8 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw new Error('Publicatiebeheer niet beschikbaar');
   const parsed=publicatieWorkspaceSchema.parse(await response.json());
   if(parsed.objectId!==objectId||(parsed.concept&&parsed.concept.objectId!==objectId))throw new Error('Objectkoppeling ongeldig');
+  if(command.actie==='mandaat_registreren'){if(parsed.mandaat?.status!=='akkoord'||parsed.mandaat.id===command.expectedMandate||parsed.mandaat.dagen!==command.dagen||parsed.mandaat.vorm!==command.vorm||parsed.mandaat.nawerkingMaanden!==command.nawerkingMaanden)throw Error('Mandaat niet bevestigd');return parsed;}
+  if(command.actie==='mandaat_opzeggen'){if(parsed.mandaat?.status!=='opgezegd'||parsed.mandaat.id!==command.expectedMandate||parsed.concept?.status==='gepubliceerd')throw Error('Opzegging niet bevestigd');return parsed;}
   if(command.actie!=='lezen'){
    if(!parsed.concept)throw new Error('Opdracht niet bevestigd');
    if(command.actie==='aanmaken'){if(parsed.concept.revision!==0||parsed.concept.status!=='concept')throw new Error('Onverwachte publicatiestatus');}

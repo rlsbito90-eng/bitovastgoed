@@ -3,6 +3,8 @@ begin;
 do $$ begin if current_database()<>'portal_ci' then raise exception 'Not disposable';end if;end $$;
 -- No production migration. Explicit, written seller approval is distinct
 -- from general seller permission. No implied seller fee, penalty or renewal.
+-- Actual CRM party column names; synthetic fixture only.
+alter table public.objecten add column eigenaar_relatie_id uuid references public.relaties(id),add column verkoper_relatie_id uuid references public.relaties(id),add column aanbieder_relatie_id uuid references public.relaties(id);
 create table bito_portal_private.exclusive_mandates(
  id uuid primary key default gen_random_uuid(),
  object_id uuid not null references public.objecten(id),
@@ -14,7 +16,7 @@ create table bito_portal_private.exclusive_mandates(
  agreed_at timestamptz not null,
  publish_by timestamptz not null check(publish_by>agreed_at),
  terms text not null check(length(trim(terms)) between 1 and 12000),
- terms_hash text generated always as (encode(sha256(convert_to(terms,'UTF8')),'hex')) stored,
+ terms_hash text not null check(terms_hash ~ '^[0-9a-f]{64}$'),
  exceptions text not null default '' check(length(exceptions)<=3000),
  evidence_ref text not null check(length(trim(evidence_ref)) between 1 and 500),
  registered_by uuid not null references auth.users(id),registered_at timestamptz not null default now(),
@@ -38,7 +40,7 @@ grant usage on schema public,bito_portal_private to portal_ci_mandate_executor;
 grant usage on schema bito_portal_private to portal_ci_mandate_writer;
 grant select(user_id,role) on public.user_roles to portal_ci_mandate_executor;
 grant select(id,label,soft_deleted_at) on public.relaties to portal_ci_mandate_executor;
-grant select(id) on public.objecten to portal_ci_mandate_executor;
+grant select(id,eigenaar_relatie_id,verkoper_relatie_id,aanbieder_relatie_id) on public.objecten to portal_ci_mandate_executor;
 grant select on bito_portal_private.seller_permissions,bito_portal_private.publications,bito_portal_private.media_drafts to portal_ci_mandate_executor;
 grant update(revision) on bito_portal_private.publications to portal_ci_mandate_executor;
 create policy mandate_party_read on public.relaties for select to portal_ci_mandate_executor using(true);
@@ -73,9 +75,9 @@ begin
   update bito_portal_private.exclusive_mandates set revoked_at=now(),revoked_by=p_actor,revoke_reason='Verlopen mandaat vervangen door nieuw akkoord' where id=m.id;
  end if;
  select * into s from bito_portal_private.seller_permissions where id=p_permission and object_id=p_object and revoked_at is null and (expires_at is null or expires_at>now()) and channel in ('email','whatsapp','overeenkomst');
- if not found or not exists(select 1 from public.relaties where id=s.party_id and soft_deleted_at is null) then raise exception 'current_seller_consent_required';end if;
- insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,exceptions,evidence_ref,registered_by)
- values(p_object,p_permission,s.party_id,p_scope,p_days,p_tail,p_agreed,p_publish_by,p_terms,p_exceptions,trim(p_evidence),p_actor) returning id into result;
+ if not found or not exists(select 1 from public.relaties where id=s.party_id and soft_deleted_at is null) or not exists(select 1 from public.objecten o where o.id=p_object and s.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then raise exception 'current_seller_consent_required';end if;
+ insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by)
+ values(p_object,p_permission,s.party_id,p_scope,p_days,p_tail,p_agreed,p_publish_by,p_terms,encode(sha256(convert_to(p_terms,'UTF8')),'hex'),p_exceptions,trim(p_evidence),p_actor) returning id into result;
  return result;
 end $$;
 create function bito_portal_private.exclusive_mandate_status(p_object uuid)
@@ -107,7 +109,7 @@ begin
  select * into m from bito_portal_private.exclusive_mandates where object_id=obj and revoked_at is null for update;
  if not found or (m.first_release_at is null and m.publish_by<=now()) or m.ends_at<=now() then raise exception 'exclusive_mandate_required';end if;
  select coalesce(bool_or(media_type='foto'),false),coalesce(bool_or(media_type<>'foto'),false) into images,docs from bito_portal_private.media_drafts where publication_id=new.publication_id;
- if not bito_portal_private.seller_permission_allows(obj,m.permission_id,new.niveau,case when new.kenmerken->>'adres' is not null then 'adres' else 'regio' end,images,docs) then raise exception 'current_seller_consent_required';end if;
+ if not exists(select 1 from public.objecten o where o.id=obj and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) or not bito_portal_private.seller_permission_allows(obj,m.permission_id,new.niveau,case when new.kenmerken->>'adres' is not null then 'adres' else 'regio' end,images,docs) then raise exception 'current_seller_consent_required';end if;
  if m.first_release_at is null then
   update bito_portal_private.exclusive_mandates set first_release_at=now(),ends_at=((now() at time zone 'Europe/Amsterdam')+make_interval(days=>m.duration_days)) at time zone 'Europe/Amsterdam' where id=m.id;
  end if;
@@ -116,7 +118,7 @@ begin
 end $$;
 create function bito_portal_private.exclusive_release_active(p_id uuid,p_revision integer)
 returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from bito_portal_private.exclusive_release_pins x join bito_portal_private.exclusive_mandates m on m.id=x.mandate_id join bito_portal_private.publications p on p.id=x.publication_id and p.object_id=m.object_id join bito_portal_private.seller_permissions s on s.id=m.permission_id and s.object_id=m.object_id and s.party_id=m.party_id join public.relaties r on r.id=m.party_id and r.soft_deleted_at is null where x.publication_id=p_id and x.revision=p_revision and m.revoked_at is null and m.first_release_at<=now() and m.ends_at>now() and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()) and bito_portal_private.crm_object_available(m.object_id))
+ select exists(select 1 from bito_portal_private.exclusive_release_pins x join bito_portal_private.exclusive_mandates m on m.id=x.mandate_id join bito_portal_private.publications p on p.id=x.publication_id and p.object_id=m.object_id join bito_portal_private.seller_permissions s on s.id=m.permission_id and s.object_id=m.object_id and s.party_id=m.party_id join public.relaties r on r.id=m.party_id and r.soft_deleted_at is null where x.publication_id=p_id and x.revision=p_revision and m.revoked_at is null and m.first_release_at<=now() and m.ends_at>now() and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()) and bito_portal_private.crm_object_available(m.object_id) and exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)))
 $$;
 grant create on schema bito_portal_private to portal_ci_mandate_executor;
 alter function bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean) owner to portal_ci_mandate_executor;

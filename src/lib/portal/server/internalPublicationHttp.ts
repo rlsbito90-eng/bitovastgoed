@@ -54,7 +54,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
   }catch(e){
    const code=(e as {code?:string})?.code,message=(e as {message?:string})?.message;
    if(code==='42501')return fail(403);
-   if(message==='publication_revision_conflict'||code==='23505')return fail(409);
+   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||code==='23505')return fail(409);
    if(message==='object_scope_denied')return fail(404);
    if(code==='P0001'||code==='23514'||code==='23503')return fail(422);
    return fail(503);

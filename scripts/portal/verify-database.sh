@@ -101,4 +101,7 @@ BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/activities.inte
 pg -f docs/portal/tests/assert-activities.sql
 pg -f docs/portal/tests/exclusive-mandate.sql
 pg -f docs/portal/tests/assert-exclusive-mandate.sql
+pg -f docs/portal/tests/mandate-registration.sql
+pg -f docs/portal/tests/mandate-registration-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/mandateRegistration.integration.test.ts
 echo 'PORTAL_DATABASE_VERIFY_PASS'

@@ -9,6 +9,7 @@ begin
  if exists(select 1 from bito_portal_private.runtime_offers('https://abcdefghijklmnopqrst.supabase.co/auth/v1','http-approved',null,p,1)) then raise exception 'Unmandated release visible';end if;
  update public.objecten set status='beschikbaar' where id=o;
  select relatie_id into strict r from bito_portal_private.accounts where identity_subject='http-approved';
+ update public.objecten set verkoper_relatie_id=r where id=o;
  -- Synthetic party, not a live seller. Independent written consent fixture.
  s:=bito_portal_private.register_seller_permission(a,o,null,r,'overeenkomst','fixture permission',now(),'besloten','regio',true,true,null,true);
  w:=bito_portal_private.runtime_internal_publication(a,o,jsonb_build_object('objectId',o,'actie','pauzeren','id',p,'expectedRevision',rev));
