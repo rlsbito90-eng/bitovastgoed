@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import BidAction from './BidAction';
 import ViewingAction from './ViewingAction';
 import InterestAction from './InterestAction';
+import VersionedObjectAgreement,{type ObjectTermsRequest} from './VersionedObjectAgreement';
 import AgreementConfirmation from './AgreementConfirmation';
 import LockedOffers from './LockedOffers';
 import type {AgreementClient} from './agreementContract';
@@ -12,7 +13,7 @@ import type {ConnectPropositie as BeslotenPropositie,MediaItem} from './presenta
 export interface AanbodPage {items:BeslotenPropositie[];nextCursor:string|null}
 const eur=(n:number|null)=>n===null?'Prijs op aanvraag':new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 /** External view receives only curated server DTOs. No CRM client, cache or storage. */
-export default function AanbodOverzicht({load,detail,media,brochure,voorwaarden}:{voorwaarden?:AgreementClient;load:(cursor:string|null)=>Promise<AanbodPage>;detail:(id:string)=>Promise<BeslotenPropositie|null>;media?:(id:string,revision:number,item:MediaItem,signal:AbortSignal)=>Promise<Blob>;brochure?:(id:string,revision:number,signal:AbortSignal)=>Promise<Blob>}){
+export default function AanbodOverzicht({load,detail,media,brochure,voorwaarden,versioned}:{versioned?:ObjectTermsRequest;voorwaarden?:AgreementClient;load:(cursor:string|null)=>Promise<AanbodPage>;detail:(id:string)=>Promise<BeslotenPropositie|null>;media?:(id:string,revision:number,item:MediaItem,signal:AbortSignal)=>Promise<Blob>;brochure?:(id:string,revision:number,signal:AbortSignal)=>Promise<Blob>}){
  const [refresh,setRefresh]=useState(0);
  const [feeRefresh,setFeeRefresh]=useState(0);
  const [items,setItems]=useState<BeslotenPropositie[]>([]);
@@ -50,9 +51,9 @@ export default function AanbodOverzicht({load,detail,media,brochure,voorwaarden}
   {!busy&&!error&&!filtered.length&&<p>Geen passend aanbod in deze selectie.</p>}
   {!error&&<div className="aanbod-grid">{filtered.map(i=><article key={i.id} className="panel"><p className="eyebrow">{i.vastgoedtype} · {i.regio}</p><h3>{i.titel}</h3><strong>{eur(i.vraagprijs)}</strong>{i.oppervlakte!==null&&<p>{i.oppervlakte} m²</p>}<button className="secondary" onClick={()=>void open(i.id)}>Bekijk propositie: {i.titel}</button></article>)}</div>}
   {cursor&&!error&&<button className="secondary" disabled={busy} onClick={()=>void meer()}>Meer aanbod laden</button>}
-  {voorwaarden&&<LockedOffers client={voorwaarden} onUnlocked={()=>setRefresh(n=>n+1)}/>}
+  {voorwaarden&&<LockedOffers client={voorwaarden} versioned={versioned} onUnlocked={()=>setRefresh(n=>n+1)}/>}
   {detailBusy&&<p role="status">Propositie controleren…</p>}
   {detailError&&<p role="alert">Deze propositie is niet beschikbaar.</p>}
-  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/>{selected.brochureBeschikbaar&&brochure&&<BrochureDownload key={selected.id+':'+selected.revision} id={selected.id} revision={selected.revision} load={brochure}/>} {voorwaarden?.interest&&voorwaarden.interestStatus&&<InterestAction key={'interest:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision}/>} {voorwaarden?.viewing&&voorwaarden.viewingStatus&&<ViewingAction key={'view:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} feeRefresh={feeRefresh}/>} {voorwaarden?.bid&&voorwaarden.bidStatus&&<BidAction key={'bid:'+selected.id+':'+selected.revision} client={voorwaarden} item={selected} feeRefresh={feeRefresh}/>} {voorwaarden&&<AgreementConfirmation key={'fee:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} kind="fee" onConfirmed={()=>setFeeRefresh(n=>n+1)}/>}</section>}
+  {selected&&!error&&<section className="cp-detail" aria-label="Propositiedetail"><button className="secondary" onClick={()=>{detailSeq.current++;setSelected(null);}}>Detail sluiten</button><PropositiePresentatie key={selected.id+':'+selected.revision} inhoud={selected} presentatie={selected.presentatie} loadMedia={media?(item,signal)=>media(selected.id,selected.revision,item,signal):undefined}/>{selected.brochureBeschikbaar&&brochure&&<BrochureDownload key={selected.id+':'+selected.revision} id={selected.id} revision={selected.revision} load={brochure}/>} {voorwaarden?.interest&&voorwaarden.interestStatus&&<InterestAction key={'interest:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision}/>} {voorwaarden?.viewing&&voorwaarden.viewingStatus&&<ViewingAction key={'view:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} feeRefresh={feeRefresh}/>} {voorwaarden?.bid&&voorwaarden.bidStatus&&<BidAction key={'bid:'+selected.id+':'+selected.revision} client={voorwaarden} item={selected} feeRefresh={feeRefresh}/>} {versioned?<VersionedObjectAgreement key={'fee:'+selected.id+':'+selected.revision} request={versioned} id={selected.id} revision={selected.revision} kind="buyer_fee" onConfirmed={()=>setFeeRefresh(n=>n+1)}/>:voorwaarden&&<AgreementConfirmation key={'fee:'+selected.id+':'+selected.revision} client={voorwaarden} id={selected.id} revision={selected.revision} kind="fee" onConfirmed={()=>setFeeRefresh(n=>n+1)}/>}</section>}
  </section>;
 }
