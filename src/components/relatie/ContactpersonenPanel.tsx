@@ -1,3 +1,5 @@
+import PersoonsregisterDialog from '@/components/relatie/PersoonsregisterDialog';
+import { Link } from 'react-router-dom';
 // src/components/relatie/ContactpersonenPanel.tsx
 // Beheer van contactpersonen per relatie (vergelijkbaar met HuurdersPanel).
 // Primair + decision maker vlaggen. Bij toevoegen: indien nog geen primair
@@ -42,6 +44,8 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
   const contacts = store.getContactpersonenVoorRelatie(relatieId);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RelatieContactpersoon | null>(null);
+  const [koppelen,setKoppelen]=useState<RelatieContactpersoon|null>(null);
+  const [persoonOpen,setPersoonOpen]=useState<string|null>(null);
 
   const openNieuw = () => { setEditing(null); setFormOpen(true); };
   const openEdit = (c: RelatieContactpersoon) => { setEditing(c); setFormOpen(true); };
@@ -55,6 +59,17 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
       toast.success('Contactpersoon verwijderd');
     } catch (err: any) {
       toast.error(err.message ?? 'Verwijderen mislukt');
+    }
+  };
+
+  const ontkoppelPersoon = async (c: RelatieContactpersoon) => {
+    if(!c.persoonId || !confirm('Deze contactpersoon losmaken van de andere ondernemingen? Alle contactgegevens, taken en historie blijven behouden.'))return;
+    try {
+      await store.updateContactpersoon(c.id,{persoonId:crypto.randomUUID()});
+      await store.refresh();
+      toast.success('Persoonskoppeling losgemaakt');
+    } catch {
+      toast.error('Persoonskoppeling kon niet worden losgemaakt');
     }
   };
 
@@ -102,6 +117,17 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
                 </span>
               )}
             </div>
+            {c.persoonId && (store.contactpersonen??contacts).some(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId)&&
+              <div className="mt-2 text-xs text-muted-foreground">
+                <span className="font-medium">Ook verbonden aan: </span>
+                {[...new Set((store.contactpersonen??contacts).filter(p=>p.persoonId===c.persoonId&&p.relatieId!==relatieId).map(p=>p.relatieId))].map(id=>{
+                  const onderneming=store.getRelatieById(id);
+                  return onderneming?<Link key={id} to={`/relaties/${id}`} className="inline-block mr-2 text-primary hover:underline">{onderneming.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</Link>:null;
+                })}
+                <button type="button" onClick={()=>void ontkoppelPersoon(c)} className="block mt-1 text-muted-foreground hover:underline">Persoonskoppeling losmaken</button>
+              </div>}
+            <button type="button" onClick={()=>setPersoonOpen(c.persoonId?'persoon:'+c.persoonId:'contact:'+c.id)} className="mt-2 mr-3 text-xs text-primary hover:underline">Persoonsprofiel</button>
+            {c.persoonId&&<button type="button" onClick={()=>setKoppelen(c)} className="mt-2 text-xs text-primary hover:underline">Onderneming koppelen</button>}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mt-2 text-xs text-muted-foreground">
               <div><span className="font-medium">E-mail: </span>{c.email
                 ? <a href={`mailto:${c.email}`} className="hover:text-foreground break-all">{c.email}</a>:'—'}</div>
@@ -146,6 +172,8 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
         <Plus className="h-4 w-4 mr-1" /> Contactpersoon toevoegen
       </Button>
 
+      {persoonOpen&&<PersoonsregisterDialog key={persoonOpen} open initielePersoon={persoonOpen} onOpenChange={open=>{if(!open)setPersoonOpen(null);}}/>}
+      {koppelen&&<OndernemingKoppelForm key={koppelen.id} contact={koppelen} onClose={()=>setKoppelen(null)}/>}
       {formOpen && (
         <ContactpersoonInlineForm
           relatieId={relatieId}
@@ -158,6 +186,41 @@ export default function ContactpersonenPanel({ relatieId }: Props) {
   );
 }
 
+function OndernemingKoppelForm({contact,onClose}:{contact:RelatieContactpersoon;onClose:()=>void}){
+  const store=useDataStore();
+  const [zoek,setZoek]=useState('');
+  const [doel,setDoel]=useState('');
+  const [functie,setFunctie]=useState('');
+  const [bezig,setBezig]=useState(false);
+  const reeds=new Set((store.contactpersonen??[]).filter(c=>c.persoonId===contact.persoonId).map(c=>c.relatieId));
+  const opties=store.relaties.filter(r=>r.bedrijfsnaam?.trim()&&!reeds.has(r.id)&&[r.bedrijfsnaam,...(r.handelsnamen??[])].some(n=>n.toLowerCase().includes(zoek.trim().toLowerCase()))).sort((a,b)=>a.bedrijfsnaam.localeCompare(b.bedrijfsnaam,'nl'));
+  const geselecteerd=opties.find(r=>r.id===doel);
+  const koppel=async()=>{
+    if(bezig||!contact.persoonId||!geselecteerd)return;
+    setBezig(true);
+    try{
+      await store.addContactpersoon({...leegContact(doel),persoonId:contact.persoonId,naam:contact.naam,functie:functie.trim()||undefined,isPrimair:!store.getContactpersonenVoorRelatie(doel).some(c=>c.isPrimair)});
+      await store.refresh();
+      toast.success('Onderneming gekoppeld');
+      onClose();
+    }catch{toast.error('Koppelen mislukt. Controleer of de persoon al aan deze onderneming is gekoppeld.');}
+    finally{setBezig(false);}
+  };
+  return <div className="rounded-md border border-border p-3 space-y-3">
+    <h4 className="text-sm font-semibold">Onderneming koppelen aan {contact.naam}</h4>
+    <p className="text-xs text-muted-foreground">Kies een bestaande bedrijfsrelatie. Alleen de persoonsidentiteit en naam worden overgenomen; bedrijfsspecifieke contactgegevens en investeringsprofielen blijven gescheiden.</p>
+    <Input aria-label="Zoek onderneming" value={zoek} onChange={e=>{setZoek(e.target.value);setDoel('');}} placeholder="Zoek onderneming…"/>
+    <select aria-label="Te koppelen onderneming" className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm" value={doel} onChange={e=>setDoel(e.target.value)}>
+      <option value="">Kies onderneming</option>
+      {opties.map(r=><option key={r.id} value={r.id}>{r.bedrijfsnaam}{r.kvkNummer?' · '+r.kvkNummer:''}</option>)}
+    </select>
+    <Input aria-label="Functie bij onderneming" value={functie} onChange={e=>setFunctie(e.target.value)} placeholder="Functie (optioneel)"/>
+    <div className="flex justify-end gap-2">
+      <Button type="button" variant="outline" onClick={onClose}>Annuleren</Button>
+      <Button type="button" disabled={!geselecteerd||bezig} onClick={()=>void koppel()}>{bezig?'Bezig…':'Koppelen'}</Button>
+    </div>
+  </div>;
+}
 
 function ContactpersoonInlineForm({
   relatieId,
@@ -181,6 +244,16 @@ function ContactpersoonInlineForm({
     k: K, v: Omit<RelatieContactpersoon, 'id'>[K],
   ) => setForm(prev => ({ ...prev, [k]: v }));
 
+  const bestaandePersoonGroep = contact?.persoonId ? (store.contactpersonen??[]).filter(p=>p.persoonId===contact.persoonId) : [];
+  const magKoppelen = !isEdit || bestaandePersoonGroep.length <= 1;
+  const reedsBijOnderneming = new Set((store.contactpersonen??[]).filter(p=>p.relatieId===relatieId&&p.id!==contact?.id).map(p=>p.persoonId));
+  const koppelOpties = [...new Map((store.contactpersonen??[]).filter(p=>p.persoonId&&p.naam.trim()&&p.relatieId!==relatieId&&!!store.getRelatieById(p.relatieId)&&!reedsBijOnderneming.has(p.persoonId)).map(p=>[p.persoonId!,p])).values()]
+    .sort((a,b)=>a.naam.localeCompare(b.naam,'nl'));
+  const kiesPersoon = (id: string) => {
+    const gekozen=koppelOpties.find(p=>p.persoonId===id);
+    setForm(prev=>({...prev,persoonId:gekozen?.persoonId??contact?.persoonId,naam:prev.naam.trim()||gekozen?.naam||''}));
+  };
+
   const submit = async () => {
     if (!form.naam.trim()) {
       toast.error('Naam is verplicht');
@@ -189,7 +262,9 @@ function ContactpersoonInlineForm({
     setBezig(true);
     try {
       if (isEdit && contact) {
-        await store.updateContactpersoon(contact.id, form);
+        const patch = {...form};
+        if (patch.persoonId===contact.persoonId) delete patch.persoonId;
+        await store.updateContactpersoon(contact.id, patch);
         await store.refresh();
         toast.success('Contactpersoon bijgewerkt');
       } else {
@@ -221,6 +296,17 @@ function ContactpersoonInlineForm({
         </button>
       </div>
 
+      {magKoppelen && koppelOpties.length>0&&<div className="space-y-1.5">
+        <Label htmlFor="bestaande-persoon">Koppel aan bestaande persoon (optioneel)</Label>
+        <select id="bestaande-persoon" className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+          value={form.persoonId===contact?.persoonId?'':form.persoonId??''}
+          onChange={e=>kiesPersoon(e.target.value)}>
+          <option value="">Geen nieuwe koppeling</option>
+          {koppelOpties.map(p=><option key={p.persoonId} value={p.persoonId}>{p.naam} · {store.getRelatieById(p.relatieId)?.bedrijfsnaam||'Relatie zonder bedrijfsnaam'}</option>)}
+        </select>
+        <p className="text-xs text-muted-foreground">Koppel alleen dezelfde persoon. Functie, contactgegevens en investeringsprofiel blijven per onderneming afzonderlijk.</p>
+      </div>}
+      {!magKoppelen&&<p className="text-xs text-muted-foreground">Deze persoon is al aan meerdere ondernemingen gekoppeld.</p>}
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label>Naam *</Label>

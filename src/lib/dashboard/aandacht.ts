@@ -1,3 +1,4 @@
+import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import type { Bieding, BiedingStatus } from '@/lib/biedingen/types';
 import { OPEN_BIEDING_STATUSSEN } from '@/lib/biedingen/status';
 import { localDateKey } from '@/lib/tasks/workView';
@@ -23,6 +24,7 @@ export type AandachtSignaal = 'bieding_geldigheid_verstreken' | 'open_bieding' |
 
 export interface AandachtObject {
   id: string;
+  commercielePrioriteit?: CommercielePrioriteit;
   titel: string;
   status: string;
   datumToegevoegd?: string | null;
@@ -32,6 +34,7 @@ export interface AandachtObject {
 
 export interface AandachtKandidaat {
   objectId: string;
+  commercielePrioriteit?: CommercielePrioriteit | null;
   relatieId: string;
   pipelineFase: string;
   laatsteContactdatum?: string | null;
@@ -97,6 +100,7 @@ export interface AandachtBod {
 
 export interface AandachtItem {
   objectId: string;
+  commercielePrioriteit?: CommercielePrioriteit;
   titel: string;
   signaal: AandachtSignaal;
   /** Korte kop, bijv. "Open bieding" of "16 dagen geen activiteit". */
@@ -289,6 +293,7 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
       onHold.push({
         objectId: object.id,
         titel: object.titel,
+        ...(object.commercielePrioriteit ? {commercielePrioriteit:object.commercielePrioriteit} : {}),
         signaal: 'on_hold',
         label: 'On hold',
         toelichting: activiteitTekst,
@@ -438,12 +443,15 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
     }
 
     if (signalen.length === 0) continue;
-    items.push({ ...signalen[0], extraSignalen: signalen.length - 1, overigeSignalen: signalen.slice(1).map(x => x.label) });
+    const signaal=signalen[0];
+    const bijbehorendeKandidaat=signaal.bod?.relatieId ? actieveKandidaten.find(k=>k.relatieId===signaal.bod?.relatieId) : signaal.signaal==='opvolging_kandidaat_achterstallig' ? kandidaatActieAchterstallig?.kandidaat : undefined;
+    const commercielePrioriteit=effectieveCommercielePrioriteit(bijbehorendeKandidaat?.commercielePrioriteit,object.commercielePrioriteit);
+    items.push({ ...signaal, ...(commercielePrioriteit!=='normaal'?{commercielePrioriteit}:{}), extraSignalen: signalen.length - 1, overigeSignalen: signalen.slice(1).map(x => x.label) });
   }
 
   const rang: Record<AandachtSignaal, number> = { bieding_geldigheid_verstreken: 0, open_bieding: 1, opvolging_kandidaat_achterstallig: 2, geen_activiteit: 3, geen_kandidaat: 4, on_hold: 5 };
   const opStilte = (a: AandachtItem, b: AandachtItem) => (b.dagenStil ?? -1) - (a.dagenStil ?? -1) || a.titel.localeCompare(b.titel, 'nl');
-  items.sort((a, b) => rang[a.signaal] - rang[b.signaal] || opStilte(a, b));
+  items.sort((a, b) => rang[a.signaal] - rang[b.signaal] || (rang[a.signaal]>=3 ? vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit) : 0) || opStilte(a, b));
   onHold.sort(opStilte);
   return { items, onHold };
 }

@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -34,6 +35,7 @@ export default function ObjectPipelineKanban() {
   const [propertyTypeFilter, setPropertyTypeFilter] = useState('');
   const [dealTypeFilter, setDealTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>('');
   const [kandidaatFilter, setKandidaatFilter] = useState<'' | 'met' | 'zonder'>('');
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export default function ObjectPipelineKanban() {
       if (propertyTypeFilter && o.propertyTypeId !== propertyTypeFilter) return false;
       if (dealTypeFilter && !(o.dealTypeIds ?? []).includes(dealTypeFilter)) return false;
       if (statusFilter && o.status !== statusFilter) return false;
+      if (prioriteitFilter && effectieveCommercielePrioriteit(o.commercielePrioriteit)!==prioriteitFilter) return false;
       if (kandidaatFilter) {
         const heeftKandidaten = pipelineKandidaten.some(k => k.objectId === o.id);
         if (kandidaatFilter === 'met' && !heeftKandidaten) return false;
@@ -56,7 +59,7 @@ export default function ObjectPipelineKanban() {
       }
       return true;
     });
-  }, [objecten, pipelineKandidaten, zoek, propertyTypeFilter, dealTypeFilter, statusFilter, kandidaatFilter]);
+  }, [objecten, pipelineKandidaten, zoek, propertyTypeFilter, dealTypeFilter, statusFilter, kandidaatFilter, prioriteitFilter]);
 
   const perStage = useMemo(() => {
     const map = new Map<string, typeof filtered>();
@@ -66,6 +69,7 @@ export default function ObjectPipelineKanban() {
       const sid = o.pipelineStageId ?? eersteStageId;
       if (sid && map.has(sid)) map.get(sid)!.push(o);
     });
+    for(const items of map.values()) items.sort((a,b)=>vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit));
     return map;
   }, [filtered, stages]);
 
@@ -92,8 +96,12 @@ export default function ObjectPipelineKanban() {
 
   return (
     <div className="space-y-4">
-      <div className="section-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+      <div className="section-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
         <Input placeholder="Zoek object…" value={zoek} onChange={e => setZoek(e.target.value)} />
+        <select aria-label="Filter commerciële prioriteit" className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
+          <option value="">Alle prioriteiten</option>
+          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+        </select>
         <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={propertyTypeFilter} onChange={e => setPropertyTypeFilter(e.target.value)}>
           <option value="">Elk type vastgoed</option>
           {propertyTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -169,6 +177,7 @@ export default function ObjectPipelineKanban() {
                         </div>
                         {o.plaats && <p className="text-[11px] text-muted-foreground mb-1.5 ml-5 truncate">{o.plaats}</p>}
                         <div className="flex flex-wrap items-center gap-1 mb-1.5">
+                          {effectieveCommercielePrioriteit(o.commercielePrioriteit)!=="normaal"&&<span className="text-[10px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(o.commercielePrioriteit)]}</span>}
                           {propType && <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{propType.name}</span>}
                           {dt.slice(0, 2).map((n, i) => <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-accent/10 text-accent">{n}</span>)}
                         </div>

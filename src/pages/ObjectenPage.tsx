@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useEffect, useMemo, useState } from 'react';
 import { saveListContext } from '@/lib/listNavigation';
 import { Link, useNavigate } from 'react-router-dom';
@@ -37,12 +38,13 @@ export default function ObjectenPage() {
   const [statusFilter, setStatusFilter] = useState<ObjectStatus | ''>(initialView.statusFilter);
   const [archiefView, setArchiefView] = useState<ObjectenArchiefView>(initialView.archiefView);
   const [formOpen, setFormOpen] = useState(false);
+  const [prioriteitFilter, setPrioriteitFilter] = useState<CommercielePrioriteit | ''>(initialView.prioriteitFilter ?? '');
 
   useEffect(() => {
     saveObjectenViewState({
-      zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView,
+      zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, prioriteitFilter,
     });
-  }, [zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView]);
+  }, [zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, prioriteitFilter]);
 
   const aantalArchief = objecten.filter(o => o.isArchived).length;
   const aantalActief = objecten.length - aantalArchief;
@@ -55,6 +57,7 @@ export default function ObjectenPage() {
 
   const sortOptions = useMemo<SortOption<ObjectVastgoed>[]>(() => [
     { value: 'slim', label: 'Slimme volgorde', compare: smartObjectCompare(kandidatenPerObject) },
+    { value: 'prioriteit', label: 'Commerciële prioriteit', compare: (a,b) => vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit) || smartObjectCompare(kandidatenPerObject)(a,b) },
     { value: 'nieuwste', label: 'Nieuwste eerst', compare: byDate<ObjectVastgoed>(o => o.datumToegevoegd, 'desc') },
     { value: 'gewijzigd', label: 'Laatst gewijzigd', compare: byDate<ObjectVastgoed>(o => (o as any).updatedAt ?? o.datumToegevoegd, 'desc') },
     { value: 'prijs_hl', label: 'Vraagprijs hoog-laag', compare: byNumber<ObjectVastgoed>(o => o.vraagprijs, 'desc') },
@@ -77,10 +80,10 @@ export default function ObjectenPage() {
       const matchSub = !subtypeFilter || (o.propertySubtypeIds ?? []).includes(subtypeFilter);
       const matchDeal = !dealtypeFilter || (o.dealTypeIds ?? []).includes(dealtypeFilter);
       const matchStatus = !statusFilter || o.status === statusFilter;
-      return matchZoek && matchType && matchSub && matchDeal && matchStatus;
+      return matchZoek && matchType && matchSub && matchDeal && matchStatus && (!prioriteitFilter || effectieveCommercielePrioriteit(o.commercielePrioriteit) === prioriteitFilter);
     });
     return [...list].sort(activeSort.compare);
-  }, [objecten, zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, activeSort]);
+  }, [objecten, zoek, typeFilter, subtypeFilter, dealtypeFilter, statusFilter, archiefView, activeSort, prioriteitFilter]);
 
   useEffect(() => {
     saveListContext('objecten', filtered.map(o => o.id));
@@ -179,6 +182,10 @@ export default function ObjectenPage() {
           </select>
         </div>
         <div className="sm:ml-auto">
+          <select aria-label="Filter commerciële prioriteit" className="h-10 max-w-full px-2 rounded-md border border-input bg-card text-sm mr-2" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
+            <option value="">Alle prioriteiten</option>
+            {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+          </select>
           <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
         </div>
       </div>
@@ -217,7 +224,7 @@ export default function ObjectenPage() {
                       {obj.titel}
                     </p>
                     <div className="flex items-center gap-1 shrink-0">
-                      <ObjectStatusBadge status={obj.status} />
+                      <ObjectStatusBadge status={obj.status} />{effectieveCommercielePrioriteit(obj.commercielePrioriteit)!=='normaal'&&<span className="text-xs text-muted-foreground ml-1">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(obj.commercielePrioriteit)]}</span>}
                       <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
                     </div>
                   </div>
@@ -311,7 +318,7 @@ export default function ObjectenPage() {
                             <DealtypeBadges ids={obj.dealTypeIds} max={2} variant="compact" showEmpty={false} />
                           </div>
                         </td>
-                        <td className="px-5 py-3.5"><ObjectStatusBadge status={obj.status} /></td>
+                        <td className="px-5 py-3.5"><ObjectStatusBadge status={obj.status} />{effectieveCommercielePrioriteit(obj.commercielePrioriteit)!=='normaal'&&<span className="text-xs text-muted-foreground ml-1">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(obj.commercielePrioriteit)]}</span>}</td>
                         {isArchiefView && (
                           <td className="px-5 py-3.5 text-xs">
                             {obj.isArchived ? (

@@ -1,10 +1,12 @@
+import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { PIPELINE_FASES, type InteresseNiveau, type PipelineFase } from '@/data/mock-data';
 
 export type KandidaatSorteerwijze =
-  | 'aanbevolen' | 'recent' | 'interesse' | 'fase' | 'vervolg' | 'naam';
+  | 'aanbevolen' | 'prioriteit' | 'recent' | 'interesse' | 'fase' | 'vervolg' | 'naam';
 
 export const KANDIDAAT_SORTEEROPTIES: readonly {value:KandidaatSorteerwijze;label:string}[]=[
   {value:'aanbevolen',label:'Actief eerst · opvolging'},
+  {value:'prioriteit',label:'Commerciële prioriteit · hoog eerst'},
   {value:'recent',label:'Laatste activiteit · nieuwste eerst'},
   {value:'interesse',label:'Interesse · hoogste eerst'},
   {value:'fase',label:'Pipelinefase · verst gevorderd eerst'},
@@ -14,6 +16,7 @@ export const KANDIDAAT_SORTEEROPTIES: readonly {value:KandidaatSorteerwijze;labe
 
 export interface SorteerbareKandidaat {
   id:string;
+  commercielePrioriteit?: CommercielePrioriteit | null;
   pipelineFase:PipelineFase;
   interesseNiveau:InteresseNiveau;
   matchscore?:number | null;
@@ -46,6 +49,7 @@ export function sorteerObjectKandidaten<T extends SorteerbareKandidaat>(
   kandidaten:readonly T[],
   sortering:KandidaatSorteerwijze,
   naam:(k:T)=>string,
+  objectPrioriteit?: CommercielePrioriteit | null,
 ):T[]{
   return kandidaten.map((k,index)=>({k,index})).sort((a,b)=>{
     const x=a.k,y=b.k;
@@ -57,6 +61,11 @@ export function sorteerObjectKandidaten<T extends SorteerbareKandidaat>(
           ||eerstvolgend(x.volgendeActieDatum,y.volgendeActieDatum)
           ||interesses[y.interesseNiveau]-interesses[x.interesseNiveau]
           ||nieuwsteEerst(x.laatsteContactdatum,y.laatsteContactdatum);
+        break;
+      case 'prioriteit':
+        verschil=actiefRang(x.pipelineFase)-actiefRang(y.pipelineFase)
+          ||vergelijkCommercielePrioriteit(effectieveCommercielePrioriteit(x.commercielePrioriteit,objectPrioriteit),effectieveCommercielePrioriteit(y.commercielePrioriteit,objectPrioriteit))
+          ||eerstvolgend(x.volgendeActieDatum,y.volgendeActieDatum);
         break;
       case 'recent':
         verschil=nieuwsteEerst(x.laatsteContactdatum,y.laatsteContactdatum);

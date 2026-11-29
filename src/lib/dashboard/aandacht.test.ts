@@ -386,3 +386,15 @@ describe('Aandacht nodig — gegevens bij open bieding', () => {
     expect(item.bod).toBeUndefined();
   });
 });
+
+describe('commerciële prioriteit naast bestaande attentiesignalen',()=>{
+  it('een verlopen bod gaat vóór een hoog prioritair maar stil object',()=>{
+    const r=items({objecten:[obj('H',{commercielePrioriteit:'hoog'}),obj('L',{commercielePrioriteit:'laag'})],kandidaten:[kandidaat('L')],biedingen:[bod('L',{geldigTot:'2026-11-01'})]});
+    expect(r[0].objectId).toBe('L');
+    expect(r[0].commercielePrioriteit).toBe('laag');
+  });
+  it('rangschikt gelijkwaardige stiltesignalen op commerciële prioriteit',()=>{
+    const r=items({objecten:[obj('L',{commercielePrioriteit:'laag'}),obj('H',{commercielePrioriteit:'hoog'})]});
+    expect(r.map(i=>i.objectId)).toEqual(['H','L']);
+  });
+});

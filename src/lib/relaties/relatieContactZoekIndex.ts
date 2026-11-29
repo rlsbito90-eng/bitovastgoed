@@ -17,12 +17,12 @@ export function maakContactNaamIndex(
 
 /** Ook naamloze relaties kunnen via hun geregistreerde contactpersoon worden gevonden. */
 export function matchRelatieZoekterm(
-  relatie:Pick<Relatie,'id'|'bedrijfsnaam'|'contactpersoon'>,
+  relatie:Pick<Relatie,'id'|'bedrijfsnaam'|'contactpersoon'|'handelsnamen'>,
   zoekterm:string,
   contactNaamIndex:ReadonlyMap<string,readonly string[]>,
 ):boolean{
   const zoek=zoekterm.trim().toLocaleLowerCase('nl-NL');
   if(!zoek)return true;
-  return [relatie.bedrijfsnaam,relatie.contactpersoon,...(contactNaamIndex.get(relatie.id)??[])]
+  return [relatie.bedrijfsnaam,relatie.contactpersoon,...(relatie.handelsnamen??[]),...(contactNaamIndex.get(relatie.id)??[])]
     .some(naam=>typeof naam==='string'&&naam.toLocaleLowerCase('nl-NL').includes(zoek));
 }

@@ -1,3 +1,4 @@
+import { isCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import type { ObjectStatus } from '@/data/mock-data';
 
 export type ObjectenArchiefView = 'actief' | 'archief' | 'alles';
@@ -9,6 +10,7 @@ export interface ObjectenViewState {
   dealtypeFilter: string;
   statusFilter: ObjectStatus | '';
   archiefView: ObjectenArchiefView;
+  prioriteitFilter?: CommercielePrioriteit | '';
 }
 
 const KEY = 'crm:objecten:view-state:v1';
@@ -25,6 +27,7 @@ export const DEFAULT_OBJECTEN_VIEW_STATE: ObjectenViewState = {
   dealtypeFilter: '',
   statusFilter: '',
   archiefView: 'actief',
+  prioriteitFilter: '',
 };
 
 export function loadObjectenViewState(): ObjectenViewState {
@@ -40,6 +43,7 @@ export function loadObjectenViewState(): ObjectenViewState {
       statusFilter: STATUSSEN.has(parsed.statusFilter ?? '')
         ? parsed.statusFilter as ObjectStatus
         : '',
+      ...(isCommercielePrioriteit(parsed.prioriteitFilter) ? {prioriteitFilter:parsed.prioriteitFilter} : {}),
       archiefView: ARCHIEF_VIEWS.has(parsed.archiefView as ObjectenArchiefView)
         ? parsed.archiefView as ObjectenArchiefView
         : 'actief',

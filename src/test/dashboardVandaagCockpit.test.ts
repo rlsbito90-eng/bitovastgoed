@@ -59,7 +59,7 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
 
   it('dashboard gebruikt de werklijst en TaskRow, zonder de oude Vandaag-strip, hero en KPI-kaarten', () => {
     expect(page).toContain('listTaskPlanning');
-    expect(page).toContain('groupTodayWork(taken, planningFor, nu)');
+    expect(page).toMatch(/groupTodayWork\(taken,\s*planningFor,\s*nu,\s*\(a,b\)=>vergelijkCommercielePrioriteit\(prioriteit\(a\),prioriteit\(b\)\)\)/);
     expect(page).toContain('<DashboardWerklijst');
     expect(page).toContain('<TaskRow');
     expect(page).toContain('<TaakAfrondenDialog');
@@ -69,6 +69,32 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(page).toContain('aanbodvolume={aanbodvolume}');
     expect(page).not.toContain('kpi-hero');
     expect(page.indexOf('<DashboardKengetallen')).toBeLessThan(page.indexOf('<DashboardWerklijst'));
+  });
+
+  it('commerciële prioriteit beslist alleen bij gelijkwaardige planning en nooit vóór een harde deadline', () => {
+    const voorbeelden = [
+      taak('oud-laag', {deadline:'2026-11-01'} as Partial<Taak>),
+      taak('nieuw-hoog', {deadline:'2026-11-02'} as Partial<Taak>),
+      taak('vroeg-laag', {deadline:'2026-11-03',deadlineTijd:'12:00'} as Partial<Taak>),
+      taak('laat-hoog', {deadline:'2026-11-03',deadlineTijd:'16:00'} as Partial<Taak>),
+      taak('gelijk-laag', {deadline:'2026-11-03',deadlineTijd:'16:00'} as Partial<Taak>),
+      taak('door-oud-laag'),
+      taak('door-nieuw-laag'),
+      taak('door-nieuw-hoog'),
+    ];
+    const plannenVoor = (t:Taak):TaskPlanningMeta => ({
+      ...planningFor(t),
+      planDatum:t.id.startsWith('door-oud')?'2026-10-30':t.id.startsWith('door-nieuw')?'2026-11-01':null,
+    });
+    const rank=(t:Taak)=>t.id.endsWith('-hoog')?0:2;
+    const result=groupTodayWork(voorbeelden,plannenVoor,now,(a,b)=>rank(a)-rank(b));
+    expect(ids(result.achterstallig)).toEqual(['oud-laag','nieuw-hoog']);
+    expect(ids(result.doorgeschoven)).toEqual(['door-oud-laag','door-nieuw-hoog','door-nieuw-laag']);
+    expect(ids(result.vandaag)).toEqual(['vroeg-laag','laat-hoog','gelijk-laag']);
+    // Omgekeerde invoer bewijst dat de prioriteit en niet de oorspronkelijke volgorde beslist.
+    const reversed=groupTodayWork([...voorbeelden].reverse(),plannenVoor,now,(a,b)=>rank(a)-rank(b));
+    expect(ids(reversed.vandaag)).toEqual(ids(result.vandaag));
+    expect(ids(reversed.doorgeschoven)).toEqual(ids(result.doorgeschoven));
   });
 
   it('achterstallig-kengetal komt uit dezelfde werklijst', () => {

@@ -1,3 +1,4 @@
+import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useEffect, useMemo, useState } from 'react';
 import { saveListContext } from '@/lib/listNavigation';
 import { Link, useNavigate } from 'react-router-dom';
@@ -36,12 +37,14 @@ function Sterren({ aantal }: { aantal: number }) {
 
 export default function DealsPage() {
   const navigate = useNavigate();
-  const { deals, getRelatieById, getObjectById, contactpersonen, unarchiveDeal, contactMoments, getDefaultObjectPipeline, getStagesVoorPipeline } = useDataStore();
+  const { deals, pipelineKandidaten, getRelatieById, getObjectById, contactpersonen, unarchiveDeal, contactMoments, getDefaultObjectPipeline, getStagesVoorPipeline } = useDataStore();
   const initialView = useMemo(() => loadDealsViewState(), []);
   const [zoek, setZoek] = useState(initialView.zoek);
   const [faseFilter] = useState<DealFase | ''>('');
   const [archiefView, setArchiefView] = useState<DealsArchiefView>(initialView.archiefView);
   const [formOpen, setFormOpen] = useState(false);
+  const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>(initialView.prioriteitFilter??'');
+  const prioriteitVoorDeal=(d:Deal)=>effectieveCommercielePrioriteit(pipelineKandidaten?.find(k=>k.objectId===d.objectId&&k.relatieId===d.relatieId)?.commercielePrioriteit,getObjectById(d.objectId)?.commercielePrioriteit);
   const defaultPipeline = getDefaultObjectPipeline();
   const pipelineStages = defaultPipeline ? getStagesVoorPipeline(defaultPipeline.id) : [];
   const preferredBidderStage = getPreferredBidderStage(pipelineStages);
@@ -51,8 +54,8 @@ export default function DealsPage() {
   const concreteForDeal = (deal: Deal) => isConcreteTransactionPosition(stageForDeal(deal), preferredBidderStage);
 
   useEffect(() => {
-    saveDealsViewState({ zoek, faseFilter, archiefView });
-  }, [zoek, faseFilter, archiefView]);
+    saveDealsViewState({ zoek, faseFilter, archiefView, prioriteitFilter });
+  }, [zoek, faseFilter, archiefView,prioriteitFilter]);
 
   const aantalArchief = deals.filter(d => d.isArchived).length;
   const aantalLegacy = deals.filter(d => !d.isArchived && !concreteForDeal(d)).length;
@@ -63,6 +66,7 @@ export default function DealsPage() {
     const obj = (d: Deal) => getObjectById(d.objectId);
     return [
       { value: 'slim', label: 'Slimme volgorde', compare: combine(byNumber<Deal>(stageOrderForDeal, 'desc'), byDate<Deal>(d => d.datumFollowUp, 'asc')) },
+      { value: 'prioriteit', label: 'Commerciële prioriteit', compare: (a,b)=>vergelijkCommercielePrioriteit(prioriteitVoorDeal(a),prioriteitVoorDeal(b)) || stageOrderForDeal(b)-stageOrderForDeal(a) },
       { value: 'volgende_actie', label: 'Volgende actie eerst', compare: combine(byDate<Deal>(d => d.datumFollowUp, 'asc'), byString<Deal>(d => obj(d)?.titel ?? '')) },
       { value: 'lc', label: 'Laatste contact eerst', compare: byDate<Deal>(lc, 'desc') },
       { value: 'dealwaarde', label: 'Dealwaarde hoog-laag', compare: byNumber<Deal>(d => obj(d)?.vraagprijs, 'desc') },
@@ -73,7 +77,7 @@ export default function DealsPage() {
       { value: 'gewijzigd', label: 'Laatst gewijzigd', compare: byDate<Deal>(d => (d as any).updatedAt ?? d.datumFollowUp ?? d.datumEersteContact, 'desc') },
       { value: 'nieuwste', label: 'Nieuwste eerst', compare: byDate<Deal>(d => d.datumEersteContact, 'desc') },
     ];
-  }, [contactMoments, getObjectById, pipelineStages]);
+  }, [contactMoments, getObjectById, pipelineStages,pipelineKandidaten]);
 
   const [sortValue, setSortValue] = useSortPreference('deals', 'slim', sortOptions.map(o => o.value));
   const activeSort = sortOptions.find(o => o.value === sortValue) ?? sortOptions[0];
@@ -85,10 +89,10 @@ export default function DealsPage() {
       const obj = getObjectById(d.objectId);
       const rel = getRelatieById(d.relatieId);
       const matchZoek = !zoek || obj?.titel.toLowerCase().includes(zoek.toLowerCase()) || (rel?.bedrijfsnaam ?? '').toLowerCase().includes(zoek.toLowerCase()) || getRelatieNaamCompact(rel, contactpersonen).toLowerCase().includes(zoek.toLowerCase());
-      return matchZoek;
+      return matchZoek&&(!prioriteitFilter||prioriteitVoorDeal(d)===prioriteitFilter);
     });
     return [...list].sort(activeSort.compare);
-  }, [deals, archiefView, zoek, faseFilter, contactpersonen, getObjectById, getRelatieById, activeSort]);
+  }, [deals, archiefView, zoek, faseFilter, contactpersonen, getObjectById, getRelatieById, activeSort,prioriteitFilter,pipelineKandidaten]);
 
   useEffect(() => {
     saveListContext('deals', filtered.map(d => d.id));
@@ -145,6 +149,10 @@ export default function DealsPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Zoek op object of relatie..." className="pl-9 h-10" value={zoek} onChange={e => setZoek(e.target.value)} />
         </div>
+        <select aria-label="Filter commerciële prioriteit" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
+          <option value="">Alle prioriteiten</option>
+          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+        </select>
         <div className="sm:ml-auto">
           <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
         </div>
@@ -192,6 +200,7 @@ export default function DealsPage() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <TrajectoryStageBadge objectId={deal.objectId} />
+                      {prioriteitVoorDeal(deal)!=='normaal'&&<span className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[prioriteitVoorDeal(deal)]}</span>}
                       {!concreteForDeal(deal) && !deal.isArchived && <span className="text-[10px] font-semibold text-warning border border-warning/30 bg-warning/10 rounded-full px-1.5 py-0.5">Legacy</span>}
                       <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
                     </div>
@@ -237,6 +246,7 @@ export default function DealsPage() {
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-2 flex-wrap">
                             <TrajectoryStageBadge objectId={deal.objectId} />
+                      {prioriteitVoorDeal(deal)!=='normaal'&&<span className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[prioriteitVoorDeal(deal)]}</span>}
                       {!concreteForDeal(deal) && !deal.isArchived && <span className="text-[10px] font-semibold text-warning border border-warning/30 bg-warning/10 rounded-full px-1.5 py-0.5">Legacy</span>}
                             {!deal.isArchived && !deal.datumFollowUp && <GeenActieBadge />}
                             {!deal.isArchived && isVerlopen(deal.datumFollowUp) && <GeenActieBadge variant="verlopen" date={deal.datumFollowUp} />}

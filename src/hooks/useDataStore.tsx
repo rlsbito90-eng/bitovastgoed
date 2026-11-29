@@ -1,3 +1,5 @@
+import {normaliseerHandelsnamen} from '@/lib/relaties/handelsnamen';
+import { isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // src/hooks/useDataStore.tsx
 // Centrale datastore voor Bito Vastgoed CRM.
 // - Laadt alle entiteiten bij login
@@ -88,6 +90,7 @@ const throwIfError = (error: any) => {
 const relatieFromDb = (r: any): Relatie => ({
   id: r.id,
   bedrijfsnaam: r.bedrijfsnaam ?? '',
+  handelsnamen: Array.isArray(r.handelsnamen) ? normaliseerHandelsnamen(r.handelsnamen,r.bedrijfsnaam) : undefined,
   contactpersoon: r.contactpersoon ?? '',
   type: r.type_partij ?? 'belegger',
   commercialRoles: leesCommercieleRollen(r.commercial_roles),
@@ -155,6 +158,7 @@ const relatieFromDb = (r: any): Relatie => ({
 });
 
 const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
+  handelsnamen: r.handelsnamen === undefined ? undefined : normaliseerHandelsnamen(r.handelsnamen,r.bedrijfsnaam),
   bedrijfsnaam: r.bedrijfsnaam !== undefined ? (r.bedrijfsnaam?.trim() || '') : undefined,
   contactpersoon: r.contactpersoon !== undefined ? (r.contactpersoon || null) : undefined,
   type_partij: r.type,
@@ -227,6 +231,7 @@ const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
 
 const contactpersoonFromDb = (c: any): RelatieContactpersoon => ({
   id: c.id,
+  persoonId: c.persoon_id ?? undefined,
   relatieId: c.relatie_id,
   naam: c.naam ?? '',
   functie: c.functie ?? undefined,
@@ -242,6 +247,7 @@ const contactpersoonFromDb = (c: any): RelatieContactpersoon => ({
 });
 
 const contactpersoonToDb = (c: Partial<RelatieContactpersoon>) => cleanPayload({
+  persoon_id: c.persoonId,
   relatie_id: c.relatieId,
   naam: c.naam !== undefined ? (c.naam?.trim() || '') : undefined,
   functie: c.functie !== undefined ? (c.functie || null) : undefined,
@@ -283,6 +289,7 @@ function mapAppObjectStatusNaarDb(s: any): string {
 
 const objectFromDb = (o: any): ObjectVastgoed => ({
   id: o.id,
+  commercielePrioriteit: isCommercielePrioriteit(o.commerciele_prioriteit) ? o.commerciele_prioriteit : undefined,
   crmObjectnummer: o.crm_objectnummer ?? undefined,
   titel: o.objectnaam ?? '',
   internReferentienummer: o.intern_referentienummer ?? undefined,
@@ -406,6 +413,7 @@ const objectFromDb = (o: any): ObjectVastgoed => ({
 });
 
 export const objectToDb = (o: Partial<ObjectVastgoed>) => cleanPayload({
+  commerciele_prioriteit: o.commercielePrioriteit,
   objectnaam: o.titel !== undefined ? (o.titel || 'Onbekend object') : undefined,
   intern_referentienummer: o.internReferentienummer !== undefined ? (o.internReferentienummer || null) : undefined,
   anoniem: o.anoniem,
@@ -780,6 +788,7 @@ const dealKandidaatFromDb = (r: any): DealKandidaat => ({
 // MAPPERS — PIPELINE
 const pipelineFromDb = (r: any): PipelineKandidaat => ({
   id: r.id,
+  commercielePrioriteit: isCommercielePrioriteit(r.commerciele_prioriteit) ? r.commerciele_prioriteit : r.commerciele_prioriteit === null ? null : undefined,
   objectId: r.object_id,
   relatieId: r.relatie_id,
   zoekprofielId: r.zoekprofiel_id ?? undefined,
@@ -811,6 +820,7 @@ const pipelineFromDb = (r: any): PipelineKandidaat => ({
 });
 
 const pipelineToDb = (p: Partial<PipelineKandidaat>) => cleanPayload({
+  commerciele_prioriteit: p.commercielePrioriteit,
   object_id: p.objectId,
   relatie_id: p.relatieId,
   zoekprofiel_id: p.zoekprofielId !== undefined ? (p.zoekprofielId || null) : undefined,

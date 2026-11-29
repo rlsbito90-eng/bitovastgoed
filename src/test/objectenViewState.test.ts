@@ -32,6 +32,11 @@ describe('objectenViewState', () => {
     });
   });
 
+  it('onthoudt commerciële prioriteit bij terugkeer naar de objectlijst',()=>{
+    saveObjectenViewState({...DEFAULT_OBJECTEN_VIEW_STATE,prioriteitFilter:'laag'});
+    expect(loadObjectenViewState().prioriteitFilter).toBe('laag');
+  });
+
   it('verwerpt onbekende enumwaarden', () => {
     sessionStorage.setItem('crm:objecten:view-state:v1', JSON.stringify({
       zoek: 'x',
