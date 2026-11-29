@@ -41,3 +41,40 @@ export function ondernemingenVoorPersoon<T extends OndernemingContactKoppeling>(
 ): string[] {
   return [...new Set(koppelingen.filter(k => k.persoonId === persoonId).map(k => k.relatieId))];
 }
+
+/** Only an unambiguous, explicitly linked contact can identify a proposal.
+ * Never group a company with multiple contacts by its primary contact or name.
+ */
+export function maakEenduidigePersoonIndex(
+  contacten: readonly { id: string; relatieId: string; persoonId?: string | null }[],
+): ReadonlyMap<string,string> {
+  const perRelatie = new Map<string, typeof contacten[number][]>();
+  for (const contact of contacten) {
+    const lijst=perRelatie.get(contact.relatieId)??[];
+    lijst.push(contact);
+    perRelatie.set(contact.relatieId,lijst);
+  }
+  const index=new Map<string,string>();
+  for(const [relatieId,lijst] of perRelatie) {
+    const persoonId=lijst.length===1?lijst[0].persoonId:null;
+    if(persoonId)index.set(relatieId,persoonId);
+  }
+  return index;
+}
+/** A warning is based only on explicitly linked identities, not names. */
+export function vindDubbelePersoonSelecties(
+  geselecteerd: Iterable<string>,
+  reedsGekoppeld: Iterable<string>,
+  persoonPerRelatie: ReadonlyMap<string,string>,
+): string[][] {
+  const nieuw=[...new Set(geselecteerd)];
+  const groepen=new Map<string,Set<string>>();
+  for(const id of [...nieuw,...reedsGekoppeld]){
+    const persoon=persoonPerRelatie.get(id);
+    if(!persoon)continue;
+    const set=groepen.get(persoon)??new Set<string>();
+    set.add(id);
+    groepen.set(persoon,set);
+  }
+  return [...groepen.values()].filter(ids=>ids.size>1&&nieuw.some(id=>ids.has(id))).map(ids=>[...ids]);
+}
