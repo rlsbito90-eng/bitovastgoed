@@ -1,3 +1,4 @@
+import { isCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import type { DealFase } from '@/data/mock-data';
 
 export type DealsArchiefView = 'actief' | 'archief' | 'alles';
@@ -6,6 +7,7 @@ export interface DealsViewState {
   zoek: string;
   faseFilter: DealFase | '';
   archiefView: DealsArchiefView;
+  prioriteitFilter?: CommercielePrioriteit | '';
 }
 
 const KEY = 'crm:deals:view-state:v1';
@@ -19,6 +21,7 @@ export const DEFAULT_DEALS_VIEW_STATE: DealsViewState = {
   zoek: '',
   faseFilter: '',
   archiefView: 'actief',
+  prioriteitFilter: '',
 };
 
 export function loadDealsViewState(): DealsViewState {
@@ -31,6 +34,7 @@ export function loadDealsViewState(): DealsViewState {
       faseFilter: FASES.has(parsed.faseFilter ?? '')
         ? parsed.faseFilter as DealFase
         : '',
+      prioriteitFilter: isCommercielePrioriteit(parsed.prioriteitFilter) ? parsed.prioriteitFilter : '',
       archiefView: ARCHIEF_VIEWS.has(parsed.archiefView as DealsArchiefView)
         ? parsed.archiefView as DealsArchiefView
         : 'actief',
