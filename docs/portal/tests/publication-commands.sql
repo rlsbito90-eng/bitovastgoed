@@ -9,6 +9,7 @@ create table bito_portal_private.publication_drafts(
  niveau text not null default 'besloten' check(niveau in ('openbaar','besloten','geselecteerd','vertrouwelijk')),
  inhoud jsonb not null default '{}' check(jsonb_typeof(inhoud)='object'),
  media_voorselectie jsonb check(media_voorselectie is null or (jsonb_typeof(media_voorselectie)='array' and jsonb_array_length(media_voorselectie) between 1 and 40)),
+ voorwaarden jsonb,
  kenmerken jsonb not null default '{}' check(jsonb_typeof(kenmerken)='object'),
  toestemming_versie uuid,
  relaties uuid[] not null default '{}',

@@ -18,6 +18,25 @@ grant select(id,status,relatie_id,contactpersoon_id) on bito_portal_private.acco
 create policy internal_api_relations on public.relaties for select to portal_ci_publication_executor using(true);
 create policy internal_api_contacts on public.relatie_contactpersonen for select to portal_ci_publication_executor using(true);
 create policy internal_api_accounts on bito_portal_private.accounts for select to portal_ci_publication_executor using(true);
+-- Draft validation shared with the internal command; empty text is allowed until release.
+create function bito_portal_private.valid_agreement_draft(v jsonb)
+returns boolean language plpgsql immutable set search_path='' as $$
+declare n jsonb; f jsonb; a jsonb;
+begin
+ if v is null or jsonb_typeof(v)<>'object' then return false;end if;
+ if (select count(*) from jsonb_object_keys(v))<>2 or not(v ?& array['nda','koperfee']) then return false;end if;
+ n:=v->'nda';f:=v->'koperfee';a:=f->'voor';
+ if jsonb_typeof(n) is distinct from 'object' or jsonb_typeof(f) is distinct from 'object' or jsonb_typeof(a) is distinct from 'array' then return false;end if;
+ return coalesce((select count(*) from jsonb_object_keys(n))=2 and n ?& array['vereist','tekst'] and
+  (select count(*) from jsonb_object_keys(f))=3 and f ?& array['vereist','tekst','voor'] and
+  jsonb_typeof(n->'vereist')='boolean' and jsonb_typeof(f->'vereist')='boolean' and
+  jsonb_typeof(n->'tekst')='string' and jsonb_typeof(f->'tekst')='string' and
+  length(n->>'tekst')<=12000 and length(f->>'tekst')<=12000 and jsonb_array_length(a) between 1 and 3 and a ? 'bod' and
+  not exists(select 1 from jsonb_array_elements(a) x where jsonb_typeof(x)<>'string' or x#>>'{}' not in ('introductie','bezichtiging','bod')) and
+  jsonb_array_length(a)=(select count(distinct x) from jsonb_array_elements(a) x),false);
+end $$;
+revoke all on function bito_portal_private.valid_agreement_draft(jsonb) from public,anon,authenticated,service_role;
+grant execute on function bito_portal_private.valid_agreement_draft(jsonb) to portal_ci_publication_executor;
 create function bito_portal_private.runtime_internal_publication(p_actor uuid,p_object uuid,p_command jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare p bito_portal_private.publications%rowtype; d bito_portal_private.publication_drafts%rowtype;
@@ -64,6 +83,10 @@ begin
    accts:=array(select x::uuid from jsonb_array_elements_text(changes->'accountMachtigingen') x);
    if act='opslaan_geheel' then
     perform bito_portal_private.runtime_save_publication_bundle(p_actor,p.id,rev,changes->>'niveau',changes->'inhoud',p_command->'kenmerken',rels,accts,p_command->'media'->'selectie',coalesce((p_command->'media'->>'beoordeeld')::boolean,false));
+    if p_command ? 'voorwaarden' then
+     if not bito_portal_private.valid_agreement_draft(p_command->'voorwaarden') then raise exception 'invalid_agreement_draft';end if;
+     update bito_portal_private.publication_drafts set voorwaarden=p_command->'voorwaarden' where publication_id=p.id;
+    end if;
    else perform bito_portal_private.runtime_publication_command(p_actor,'opslaan',p.id,null,rev,changes->>'niveau',changes->'inhoud',d.toestemming_versie,rels,accts);end if;
   elsif act='opslaan_kenmerken' then perform bito_portal_private.runtime_publication_command(p_actor,act,p.id,null,rev,null,p_command->'kenmerken');
   elsif act='opslaan_media' then perform bito_portal_private.runtime_save_media(p_actor,p.id,rev,p_command->'selectie',(p_command->>'beoordeeld')::boolean);
@@ -91,7 +114,7 @@ begin
  return jsonb_build_object('ok',true,'objectId',p_object,'concept',c,
   'relatieOpties',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'label',r.label) order by r.label,r.id) from (select distinct r.id,coalesce(nullif(r.label,''),'Relatie') label from public.relaties r join bito_portal_private.accounts a on a.relatie_id=r.id and a.status='goedgekeurd' join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and c.portal_ci_actief order by 2,1 limit 500) r),'[]'::jsonb),
   'accountOpties',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'label',a.label) order by a.label,a.id) from (select a.id,coalesce(nullif(r.label,''),'Account')||' · '||left(a.id::text,8) label from bito_portal_private.accounts a join public.relaties r on r.id=a.relatie_id join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and c.portal_ci_actief where a.status='goedgekeurd' order by 2,1 limit 500) a),'[]'::jsonb))
-  ||case when p.id is null then '{}'::jsonb else jsonb_build_object('kenmerken',facts,'mediaSelectie',media,'mediaVoorselectie',d.media_voorselectie,'brochureStatus',(select j.status from bito_portal_private.brochure_jobs j where j.publication_id=p.id and j.revision=p.released_revision and p.status='gepubliceerd')) end;
+  ||case when p.id is null then '{}'::jsonb else jsonb_build_object('kenmerken',facts,'mediaSelectie',media,'mediaVoorselectie',d.media_voorselectie,'voorwaarden',d.voorwaarden,'brochureStatus',(select j.status from bito_portal_private.brochure_jobs j where j.publication_id=p.id and j.revision=p.released_revision and p.status='gepubliceerd')) end;
 end $$;
 grant create on schema bito_portal_private to portal_ci_publication_executor;
 alter function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) owner to portal_ci_publication_executor;

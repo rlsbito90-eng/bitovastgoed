@@ -21,3 +21,6 @@ Bij een verkooppositie kan de vergoeding geheel aan verkoperszijde liggen. Een k
 
 ## Standaardinstelling bevestigd
 Gebruiker bepaalt: feebevestiging koper staat standaard AAN voor elk nieuw concept en wordt handmatig UIT gezet bij afwijkende afspraken/verkooppositie. Bewaar expliciete uit-stand bij heropenen; geen automatische herinschakeling. NDA blijft onafhankelijk (voorlopig aan zoals in het eerdere ontwerp); feepercentage en juridische tekst niet automatisch invullen. Ingeschakelde maar lege voorwaarden zijn geldig als werkconcept, niet als vrijgegeven beleid. Voorlopig standaard bevestiging vóór bezichtiging en bod, configureerbaar. Nieuwe controlled schakelaarcomponent en concept/finalisatiehelpers; nog niet gemonteerd in de publicatie-editor, opslag en runtime-gates volgen.
+
+## Standaardinstelling gewijzigd
+Gebruiker: NDA standaard UIT, koperfee standaard AAN. Expliciete opgeslagen instelling prevaleert. Gezamenlijke conceptopslag bevat voorwaarden, ook onvolledige werktekst. Nieuwe DB-testfase initialiseert standaardwaarden en pinnt gevalideerde voorwaarden atomair bij release; lege vereiste tekst blokkeert vrijgave. Oude fixturepublicaties niet automatisch gemigreerd. De voorwaarden zijn nog geen operationele gate op bestaande externe endpoints; vóór livegang moeten alle lees- en actiekanalen worden aangesloten.

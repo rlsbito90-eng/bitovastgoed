@@ -24,7 +24,7 @@ describe('independent NDA and buyer fee requirements',()=>{
 
 describe('new concept defaults',()=>{
  it('starts buyer fee enabled, with no invented fee terms',()=>{
-  const d=maakAgreementConcept();expect(d.koperfee.vereist).toBe(true);expect(d.koperfee.tekst).toBe('');
+  const d=maakAgreementConcept();expect(d.nda.vereist).toBe(false);expect(d.koperfee.vereist).toBe(true);expect(d.koperfee.tekst).toBe('');
   expect(()=>finaliseerAgreementConcept(d)).toThrow();
  });
  it('preserves explicit off and independent NDA setting on reopen',()=>{

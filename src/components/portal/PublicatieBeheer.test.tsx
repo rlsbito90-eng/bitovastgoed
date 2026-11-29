@@ -45,6 +45,16 @@ describe('publicatiebeheer',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
   await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({media:{selectie:[selected],beoordeeld:true}})));
  });
+ it('persists independent agreement switches in the combined save',async()=>{
+  const onOpslaanGeheel=vi.fn(async()=>({ok:true}));
+  const kenmerken={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,bestemming:null,vergunningstatus:null,transactievoorwaarden:null,rendementsbasisBevestigd:false};
+  render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} voorwaarden={{nda:{vereist:false,tekst:''},koperfee:{vereist:true,tekst:'',voor:['bod']}}} mediaSelectie={[]} mediaOpties={[]} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onOpslaanGeheel={onOpslaanGeheel} onStatus={vi.fn()}/>);
+  expect(screen.getByRole('switch',{name:'NDA vereist'}).getAttribute('aria-checked')).toBe('false');
+  expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('switch',{name:'Feebevestiging koper vereist'}));
+  fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
+  await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({voorwaarden:{nda:{vereist:false,tekst:''},koperfee:{vereist:false,tekst:'',voor:['bod']}}})));
+ });
  it('blocks publication when consent missing',()=>{
   setup({verkoperToestemmingVersie:null});
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);

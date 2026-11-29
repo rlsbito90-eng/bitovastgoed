@@ -73,4 +73,6 @@ pg -f docs/portal/publicatiemandaat.concept.sql
 pg -f docs/portal/tests/assert-seller-permission.sql
 pg -f docs/portal/tests/agreement-policy.sql
 pg -f docs/portal/tests/assert-agreement-policy.sql
+pg -f docs/portal/tests/agreement-draft-release.sql
+pg -f docs/portal/tests/assert-agreement-draft-release.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
