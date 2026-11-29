@@ -1,3 +1,4 @@
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -93,6 +94,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
         'zoekprofielId',
       ];
       const patch: any = { ...form };
+      if (form.commercielePrioriteit === kandidaat.commercielePrioriteit) delete patch.commercielePrioriteit;
       // Deze velden zijn voortaan alleen een projectie van de centrale biedingenmodule.
       delete patch.biedingBedrag;
       delete patch.biedingVoorwaarden;
@@ -166,6 +168,14 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
                   ))}
                 </select>
               </div>
+            </div>
+            <div>
+              <Label htmlFor="kandidaat-prioriteit">Commerciële prioriteit</Label>
+              <select id="kandidaat-prioriteit" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={form.commercielePrioriteit ?? ''} onChange={e=>set('commercielePrioriteit',e.target.value ? e.target.value as CommercielePrioriteit : null)}>
+                <option value="">Volgt object · {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(object?.commercielePrioriteit)]}</option>
+                {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
+              </select>
             </div>
             {kandidaat.pipelineFase==='afgevallen'&&<div className="rounded-md border border-border p-3 space-y-2">
               <div className="text-sm font-medium">Kandidaat opnieuw activeren</div>
