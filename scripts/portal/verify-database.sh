@@ -116,6 +116,10 @@ pg -f docs/portal/tests/versioned-terms-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/versionedTermsHttp.integration.test.ts
 pg -f docs/portal/tests/agreement-template-storage.sql
 pg -f docs/portal/tests/assert-agreement-template-storage.sql
+pg -f docs/portal/tests/template-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/templateAdmin.integration.test.ts
+pg -f docs/portal/tests/agreement-document-release.sql
+pg -f docs/portal/tests/assert-agreement-document-release.sql
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
