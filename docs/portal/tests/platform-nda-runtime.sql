@@ -52,7 +52,7 @@ begin
    current_evidence:=true;
   end if;
  end if;
- return jsonb_build_object('versie',v.id,'hash',v.terms_hash,'tekst',v.terms,'geldigTot',v.valid_until,'status',case when current_evidence then 'geaccepteerd' else 'akkoord_verplicht' end,'bewijs',case when current_evidence then e.id else null end,'datum',case when current_evidence then e.accepted_at else null end);
+ return jsonb_build_object('versie',v.id,'nummer',v.version_no,'hash',v.terms_hash,'tekst',v.terms,'geldigTot',v.valid_until,'status',case when current_evidence then 'geaccepteerd' else 'akkoord_verplicht' end,'bewijs',case when current_evidence then e.id else null end,'datum',case when current_evidence then e.accepted_at else null end);
 end $platform_nda$;
 grant create on schema bito_portal_private to portal_ci_terms_executor;
 alter function bito_portal_private.runtime_platform_nda(text,text,jsonb) owner to portal_ci_terms_executor;
