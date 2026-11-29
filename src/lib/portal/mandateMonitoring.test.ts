@@ -36,7 +36,7 @@ describe('mandaatbewaking', () => {
     expect(bepaalMandaatbewaking({
       ...active, status: 'akkoord', start: null, einde: null,
     }, new Date('2026-10-12T10:00:00+02:00'))).toMatchObject({
-      fase: 'voorbereiding', opvolgen: false, deadline: active.uiterlijkPubliceren,
+      fase: 'voorbereiding_achterstallig', opvolgen: false, streefdatum: '2026-10-08', hardeDeadline: active.uiterlijkPubliceren,
     });
   });
 
@@ -87,4 +87,15 @@ describe('canonical renewal task plan', () => {
     expect(planMandaatOpvolgtaak({...active,status:'opgezegd'},new Date(dates[0]))).toMatchObject({actie:'sluiten'});
     expect(planMandaatOpvolgtaak(active,new Date('2026-11-17T12:00:00+01:00'))).toBeNull();
   });
+});
+
+describe('internal preparation target versus hard deadline',()=>{
+ const awaiting={...active,status:'akkoord' as const,start:null,einde:null,uiterlijkPubliceren:null};
+ it('does not expire an agreement for missing the internal target',()=>{
+  expect(bepaalMandaatbewaking(awaiting,new Date('2026-10-07T12:00:00+02:00'))).toMatchObject({fase:'voorbereiding',streefdatum:'2026-10-08'});
+  expect(bepaalMandaatbewaking(awaiting,new Date('2026-10-12T12:00:00+02:00'))).toMatchObject({fase:'voorbereiding_achterstallig',hardeDeadline:null,opvolgen:false});
+ });
+ it('expires an explicitly agreed hard deadline at its exact cutoff',()=>{
+  expect(bepaalMandaatbewaking({...awaiting,uiterlijkPubliceren:'2026-10-09T00:00:00+02:00'},new Date('2026-10-09T00:00:00+02:00'))).toMatchObject({fase:'verlopen'});
+ });
 });
