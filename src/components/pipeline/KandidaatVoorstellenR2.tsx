@@ -35,6 +35,7 @@ export interface KandidaatVoorstellenProps {
   persoonPerRelatie?: ReadonlyMap<string,string>;
   persoonNaam?: (persoonId:string)=>string;
   ondernemingNaam?: (relatieId:string)=>string;
+  handelsnamenVoor?: (relatieId:string)=>readonly string[];
   /** Selectie is een concept; pas het bovenliggende dialoog kan koppelen. */
   onConceptGekozen?: (concept: Concept) => void;
   onOpenRelatie?: (relatieId: string, terugkeer: KandidaatTerugkeer) => void;
@@ -106,6 +107,7 @@ export function KandidaatVoorstellenR2(props: KandidaatVoorstellenProps) {
       :p.prioriteit==='niet_aanbevolen'&&!interessant;
     return inFilter && (!zoekterm ||
       props.relatieNaam(p.relatieId).toLocaleLowerCase('nl-NL').includes(zoekterm) ||
+      (props.handelsnamenVoor?.(p.relatieId)??[]).some(n=>n.toLocaleLowerCase('nl-NL').includes(zoekterm)) ||
       p.alleRoutes.some(r=>r.naam.toLocaleLowerCase('nl-NL').includes(zoekterm)));
   });
   const groepen=groepeerOndernemingsMatches(normaalGefilterd,p=>props.persoonPerRelatie?.get(p.relatieId));
