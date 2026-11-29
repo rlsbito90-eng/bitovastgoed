@@ -45,4 +45,6 @@ pg -f docs/portal/tests/publication-media.sql
 pg -f docs/portal/tests/assert-publication-media.sql
 pg -f docs/portal/tests/publication-brochure.sql
 pg -f docs/portal/tests/assert-publication-brochure.sql
+pg -f docs/portal/tests/brochure-http-fixture.sql
+node --experimental-strip-types portal-server/test-brochure-http.mjs
 echo 'PORTAL_DATABASE_VERIFY_PASS'
