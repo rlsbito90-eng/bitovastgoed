@@ -139,6 +139,7 @@ export function groupTodayWork(
   tasks: Taak[],
   planningFor: (task: Taak) => TaskPlanningMeta,
   now: Date,
+  compareCommercialPriority: (a: Taak,b: Taak)=>number = ()=>0,
 ): TodayWorkGroups {
   const open = tasks.filter(t => isOpenTaskStatus(t.status) && t.status !== 'wacht_op_reactie');
   const achterstallig: Taak[] = [];
@@ -151,11 +152,11 @@ export function groupTodayWork(
     else if (isTaskPlannedToday(task, planning, now)) vandaag.push(task);
   }
   achterstallig.sort((a, b) => deadlineKey(a).localeCompare(deadlineKey(b)));
-  doorgeschoven.sort((a, b) => (planningFor(a).planDatum ?? '').localeCompare(planningFor(b).planDatum ?? ''));
+  doorgeschoven.sort((a, b) => (planningFor(a).planDatum ?? '').localeCompare(planningFor(b).planDatum ?? '') || compareCommercialPriority(a,b));
   const timeKey = (task: Taak) => {
     const t = planningFor(task).planTijd ?? task.deadlineTijd ?? null;
     return t ? t.slice(0, 5) : '99:99';
   };
-  vandaag.sort((a, b) => timeKey(a).localeCompare(timeKey(b)));
+  vandaag.sort((a, b) => timeKey(a).localeCompare(timeKey(b)) || deadlineKey(a).localeCompare(deadlineKey(b)) || compareCommercialPriority(a,b));
   return { achterstallig, doorgeschoven, vandaag };
 }
