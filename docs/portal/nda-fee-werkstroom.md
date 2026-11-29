@@ -24,3 +24,6 @@ Gebruiker bepaalt: feebevestiging koper staat standaard AAN voor elk nieuw conce
 
 ## Standaardinstelling gewijzigd
 Gebruiker: NDA standaard UIT, koperfee standaard AAN. Expliciete opgeslagen instelling prevaleert. Gezamenlijke conceptopslag bevat voorwaarden, ook onvolledige werktekst. Nieuwe DB-testfase initialiseert standaardwaarden en pinnt gevalideerde voorwaarden atomair bij release; lege vereiste tekst blokkeert vrijgave. Oude fixturepublicaties niet automatisch gemigreerd. De voorwaarden zijn nog geen operationele gate op bestaande externe endpoints; vóór livegang moeten alle lees- en actiekanalen worden aangesloten.
+
+## Externe leescontrole
+De synthetische database-upgrade houdt NDA-vrije releases zichtbaar voor gemachtigde accounts; zonder geconfigureerde policy of nog te bevestigen NDA worden volledige lijst, detail en bestanden geweigerd. Afgesloten discovery voor NDA toont uitsluitend een opaque publicatie-id en versie, voorlopig geen commerciële teaser. Echte veilige teaser moet expliciet worden vrijgegeven. Acceptatie mag nooit bestaande account-/object-/mandaatrechten vervangen. Fee vereist alleen op gekozen actiestappen (biedingen nog niet geïmplementeerd). Externe routes en UI volgen.
