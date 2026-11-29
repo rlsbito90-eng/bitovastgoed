@@ -1,3 +1,4 @@
+import {normaliseerHandelsnamen} from '@/lib/relaties/handelsnamen';
 import { isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // src/hooks/useDataStore.tsx
 // Centrale datastore voor Bito Vastgoed CRM.
@@ -89,6 +90,7 @@ const throwIfError = (error: any) => {
 const relatieFromDb = (r: any): Relatie => ({
   id: r.id,
   bedrijfsnaam: r.bedrijfsnaam ?? '',
+  handelsnamen: Array.isArray(r.handelsnamen) ? normaliseerHandelsnamen(r.handelsnamen,r.bedrijfsnaam) : undefined,
   contactpersoon: r.contactpersoon ?? '',
   type: r.type_partij ?? 'belegger',
   commercialRoles: leesCommercieleRollen(r.commercial_roles),
@@ -156,6 +158,7 @@ const relatieFromDb = (r: any): Relatie => ({
 });
 
 const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
+  handelsnamen: r.handelsnamen === undefined ? undefined : normaliseerHandelsnamen(r.handelsnamen,r.bedrijfsnaam),
   bedrijfsnaam: r.bedrijfsnaam !== undefined ? (r.bedrijfsnaam?.trim() || '') : undefined,
   contactpersoon: r.contactpersoon !== undefined ? (r.contactpersoon || null) : undefined,
   type_partij: r.type,
