@@ -18,6 +18,7 @@ export const TASK_SOURCE_SLOTS = {
   CONNECT_BEZICHTIGING: 'connect_bezichtiging',
   CONNECT_BOD: 'connect_bod',
   MANDAAT_VERLENGING: 'mandaat_verlenging',
+  MANDAAT_VOORBEREIDING: 'mandaat_voorbereiding',
 } as const;
 
 export type TaskSourceKind = typeof TASK_SOURCE_KINDS[keyof typeof TASK_SOURCE_KINDS];
@@ -117,5 +118,14 @@ export function mandateRenewalIdentity(mandateId: string): TaskSourceIdentity {
     sourceKind: TASK_SOURCE_KINDS.CONNECT_MANDAAT,
     sourceId: mandateId,
     sourceSlot: TASK_SOURCE_SLOTS.MANDAAT_VERLENGING,
+  };
+}
+
+/** The preparation deadline is internal, never a condition of publication. */
+export function mandatePreparationIdentity(mandateId: string): TaskSourceIdentity {
+  return {
+    sourceKind: TASK_SOURCE_KINDS.CONNECT_MANDAAT,
+    sourceId: mandateId,
+    sourceSlot: TASK_SOURCE_SLOTS.MANDAAT_VOORBEREIDING,
   };
 }
