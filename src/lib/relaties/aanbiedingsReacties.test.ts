@@ -65,6 +65,26 @@ describe('Matching 3: reacties op daadwerkelijke aanbiedingen',()=>{
       pipelineFase:'onderhandeling',redenAfgevallen:'Anders',laatsteContactdatum:'2026-11-11',
     }),nee)).toEqual({});
   });
+  it('actuele definitieve afwijzing in onderhandeling sluit kandidaatopvolging',()=>{
+    const nee=reactie({status:'afgewezen',redenen:['prijs']});
+    expect(reactiePipelinePatch(kandidaat({pipelineFase:'onderhandeling',volgendeActie:'bellen'}),nee)).toMatchObject({
+      pipelineFase:'afgevallen',interesseNiveau:'koud',volgendeActie:null,
+      volgendeActieOmschrijving:null,volgendeActieDatum:null,
+    });
+    for(const fase of ['koopovereenkomst_getekend','transport_closing','afgerond'] as const){
+      expect(reactiePipelinePatch(kandidaat({pipelineFase:fase}),nee).pipelineFase).toBeUndefined();
+    }
+  });
+  it('onbekende reden is zelfstandig en levert geen inhoudelijk marktsignaal',()=>{
+    const nee=reactie({status:'afgewezen',redenen:['niet_opgegeven'],duiding:'beide'});
+    expect(controleerReactie(nee,'2026-11-11')).toBeNull();
+    expect(controleerReactie({...nee,redenen:['niet_opgegeven','prijs']},'2026-11-11')).not.toBeNull();
+    expect(controleerReactie({...nee,status:'interesse'},'2026-11-11')).not.toBeNull();
+    const events=['r1','r2','r3'].map(id=>gebeurtenis(id,'afgewezen',{
+      aanbiedingReactie:{versie:'1',status:'afgewezen',redenen:['niet_opgegeven'],duiding:'onbekend',kanaal:'whatsapp'},
+    }));
+    expect(marktsignaalVoorObject('o1',events).patronen).toEqual([]);
+  });
   it('stilte is interne notitie, nooit afwijzing of contact',()=>{
     const input=reactie({status:'geen_reactie',redenen:[]});
     const evt=maakReactieMoment(input);
