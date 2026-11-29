@@ -112,6 +112,8 @@ pg -f docs/portal/tests/object-terms-runtime.sql
 pg -f docs/portal/tests/versioned-agreement-gate.sql
 pg -f docs/portal/tests/versioned-agreement-cutover.sql
 pg -f docs/portal/tests/assert-object-terms-runtime.sql
+pg -f docs/portal/tests/versioned-terms-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/versionedTermsHttp.integration.test.ts
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
 pg -f docs/portal/tests/assert-mandate-renewal-tasks.sql
