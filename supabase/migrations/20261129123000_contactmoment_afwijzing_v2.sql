@@ -6,7 +6,7 @@ alter table public.contact_moments
 
 alter table public.contact_moments drop constraint if exists contact_moments_aanbieding_reactie_shape_check;
 
-do $
+do $$
 begin
   if not exists (select 1 from pg_constraint
       where conrelid='public.contact_moments'::regclass
@@ -98,7 +98,9 @@ begin
        or cm.aanbieding_reactie is distinct from p_details
        or cm.description is distinct from p_description
        or cm.moment_date is distinct from p_datum
-       or cm.outcome not in ('afwijzing_actueel','afwijzing_historisch','heractivatie') then
+       or cm.outcome is null
+       or (p_action='afwijzen' and cm.outcome not in ('afwijzing_actueel','afwijzing_historisch'))
+       or (p_action='heractiveren' and cm.outcome<>'heractivatie') then
       raise exception 'Registratie-ID is al gebruikt met andere gegevens';
     end if;
     return cm.outcome;
@@ -119,7 +121,8 @@ begin
        or not coalesce(p_details->>'duiding' in ('koper','object','beide','onbekend'),false)
        or jsonb_typeof(p_details->'redenen') is distinct from 'array'
        or not coalesce(p_details->>'kanaal' in ('email','whatsapp','telefoon','linkedin','persoonlijk','anders'),false)
-       or nullif(btrim(p_reason),'') is null then
+       or nullif(btrim(p_reason),'') is null
+       or nullif(btrim(p_description),'') is null then
       raise exception 'Ongeldige afwijzingsgegevens';
     end if;
     if jsonb_array_length(p_details->'redenen') not between 1 and 5
@@ -127,7 +130,14 @@ begin
           <> jsonb_array_length(p_details->'redenen') then
       raise exception 'Kies één tot vijf verschillende redenen';
     end if;
-    historisch := k.laatste_contactdatum is not null and p_datum<k.laatste_contactdatum;
+    if not ((p_details->'redenen') <@ '["prijs","rendement","locatie","vastgoedtype","oppervlakte","verhuur","onderhoud","financiering","vergunningen","risico","timing","documentatie","voorwaarden","anders","niet_opgegeven"]'::jsonb)
+       or ((p_details->'redenen') ? 'niet_opgegeven' and jsonb_array_length(p_details->'redenen')<>1)
+       or ((p_details->'redenen') ? 'anders' and (jsonb_typeof(p_details->'andereReden') is distinct from 'string' or coalesce(length(btrim(p_details->>'andereReden')),0) not between 1 and 500)) then
+      raise exception 'Ongeldige reden of toelichting';
+    end if;
+    historisch := (k.laatste_contactdatum is not null and p_datum<k.laatste_contactdatum)
+      or exists(select 1 from public.contact_moments c where c.object_id=p_object_id and c.relatie_id=p_relatie_id
+        and c.outcome='heractivatie' and c.moment_date>p_datum);
     if not historisch then
       if k.pipeline_fase::text in ('koopovereenkomst_getekend','transport_closing','afgerond')
          or exists(select 1 from public.biedingen b where b.object_id=p_object_id
