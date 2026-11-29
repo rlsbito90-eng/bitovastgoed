@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import PlatformAgreementGate from './PlatformAgreementGate';
+import MyAgreements from './MyAgreements';
 import MijnActiviteiten from './MijnActiviteiten';
 import AanbodOverzicht from './AanbodOverzicht';
 import type { PortalAuth, Status } from './authClient';
@@ -11,7 +13,7 @@ const messages:Record<Status['status'],string>={
   ingetrokken:'Je toegang is beëindigd.',
 };
 export default function PortalApp({auth}:{auth:PortalAuth|null}){
-  const [tab,setTab]=useState<'aanbod'|'activiteiten'>('aanbod');
+  const [tab,setTab]=useState<'aanbod'|'activiteiten'|'overeenkomsten'>('aanbod');
   const [mode,setMode]=useState<'login'|'register'>('login');
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState<Status|null>(null);
@@ -66,15 +68,19 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
     <header className="brand"><span className="wordmark">BITO CONNECT</span><span>Besloten vastgoednetwerk</span></header>
     <main className={magAanbodZien?"shell shell-aanbod":"shell"}>
       {!magAanbodZien&&<section className="intro"><p className="eyebrow">VASTGOEDINVESTERINGEN</p><h1>Toegang tot ons investeringsaanbod.</h1><p>Bekijk geselecteerde proposities, deel je aankoopcriteria en reageer op vastgoedkansen die bij jouw strategie passen.</p></section>}
-      {magAanbodZien&&auth?.aanbod&&<>
-       {auth.aanbod.voorwaarden?.activities&&<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button><button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button></nav>}
-       {tab==='activiteiten'&&auth.aanbod.voorwaarden?.activities?<MijnActiviteiten load={auth.aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={auth.aanbod.lijst} detail={auth.aanbod.detail} media={auth.aanbod.media} brochure={auth.aanbod.brochure} voorwaarden={auth.aanbod.voorwaarden}/>}
-      </>}
+      {magAanbodZien&&auth?.aanbod&&(()=>{
+       const aanbod=auth.aanbod;
+       const content=<>
+        {(aanbod.voorwaarden?.activities||auth.agreements)&&<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}</nav>}
+        {tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden}/>}
+       </>;
+       return auth.agreements?<PlatformAgreementGate request={auth.agreements.platform}>{content}</PlatformAgreementGate>:content;
+      })()}
       <section className="panel" aria-label="Accounttoegang">
         {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:
         unavailable?<><h2>Toegang tijdelijk niet beschikbaar</h2><p>We kunnen je accountstatus niet controleren. Er wordt geen aanbod vrijgegeven.</p><button className="primary" disabled={busy} onClick={()=>refreshRef.current()}>Opnieuw controleren</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
-        status?<><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p>{status.toegang?'Je toegang is gecontroleerd. Bekijk het besloten aanbod.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
+        status?<><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p>{status.toegang?'Je accountstatus is gecontroleerd. Eventuele vereiste akkoorden worden afzonderlijk gecontroleerd.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
         <><div className="tabs"><button type="button" aria-pressed={mode==='login'} disabled={busy} onClick={()=>{setMode('login');setNotice('');}}>Inloggen</button><button type="button" aria-pressed={mode==='register'} disabled={busy} onClick={()=>{setMode('register');setNotice('');}}>Toegang aanvragen</button></div>
         <h2>{mode==='login'?'Welkom terug':'Toegang aanvragen'}</h2><p>{mode==='login'?'Ontvang een beveiligde inloglink per e-mail.':'Verifieer je e-mailadres. Wij beoordelen daarna je aanvraag.'}</p>
         <form onSubmit={submit}><label htmlFor="email">E-mailadres</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Verwerken…':mode==='login'?'Inloglink aanvragen':'Verificatielink aanvragen'}</button></form></>}
