@@ -93,4 +93,7 @@ pg -f docs/portal/tests/assert-viewing.sql
 pg -f docs/portal/tests/bid-runtime.sql
 pg -f supabase/migrations/20261116083421_biedboek_append_only_audit_events.sql
 pg -f docs/portal/tests/assert-bid-runtime.sql
+pg -f docs/portal/tests/bid-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/bidHttp.integration.test.ts
+pg -f docs/portal/tests/assert-bid-http.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
