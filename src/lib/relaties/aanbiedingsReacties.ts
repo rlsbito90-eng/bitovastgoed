@@ -3,11 +3,11 @@ import type { PipelineKandidaat } from '@/data/mock-data';
 import type { AanbiedKanaal } from './aanbiedingRegistreren';
 
 export type AanbiedingsReactieStatus = 'interesse'|'informatie_gevraagd'|'afgewezen'|'geen_reactie';
-export type ReactieDuiding = 'koper'|'object'|'onbekend';
+export type ReactieDuiding = 'koper'|'object'|'beide'|'onbekend';
 export type ReactieReden =
   | 'prijs' | 'rendement' | 'locatie' | 'vastgoedtype' | 'oppervlakte'
   | 'verhuur' | 'onderhoud' | 'financiering' | 'vergunningen'
-  | 'risico' | 'timing' | 'documentatie' | 'voorwaarden' | 'anders';
+  | 'risico' | 'timing' | 'documentatie' | 'voorwaarden' | 'anders' | 'niet_opgegeven';
 
 export const REACTIE_STATUS_LABELS:Record<AanbiedingsReactieStatus,string>={
   interesse:'Interesse',informatie_gevraagd:'Aanvullende informatie gevraagd',
@@ -28,10 +28,12 @@ export const REACTIE_REDEN_LABELS:Record<ReactieReden,string>={
   documentatie:'Aanvullende documentatie',
   voorwaarden:'Transactievoorwaarden',
   anders:'Andere reden',
+  niet_opgegeven:'Reden niet opgegeven',
 };
 export const REACTIE_DUIDING_LABELS:Record<ReactieDuiding,string>={
   koper:'Mogelijk koperspecifiek',
   object:'Mogelijk objectspecifiek',
+  beide:'Mogelijk combinatie van beide',
   onbekend:'Nog niet te bepalen',
 };
 
@@ -107,6 +109,8 @@ export function controleerReactie(invoer:ReactieInvoer,vandaag:string):string|nu
     return 'Kies maximaal vijf verschillende geldige redenen.';
   if(invoer.status==='afgewezen' && invoer.redenen.length===0)
     return 'Kies minimaal één redencategorie bij een afwijzing.';
+  if(invoer.redenen.includes('niet_opgegeven') && (invoer.status!=='afgewezen' || invoer.redenen.length!==1))
+    return 'Reden niet opgegeven is alleen een zelfstandige afwijzingscategorie.';
   if(invoer.redenen.includes('anders') && !invoer.andereReden?.trim())
     return 'Beschrijf de andere reden kort, zodat deze later onderzocht kan worden.';
   if((invoer.andereReden?.length??0)>500)
@@ -182,7 +186,7 @@ export function reactiePipelinePatch(
     if(VROEGE_FASEN.has(kandidaat.pipelineFase) &&
       (kandidaat.interesseNiveau==='koud'||kandidaat.interesseNiveau==='lauw'))
       patch.interesseNiveau='warm';
-  }else if(input.status==='afgewezen' && VROEGE_FASEN.has(kandidaat.pipelineFase)){
+  }else if(input.status==='afgewezen' && !['koopovereenkomst_getekend','transport_closing','afgerond'].includes(kandidaat.pipelineFase)){
     patch.pipelineFase='afgevallen';
     patch.interesseNiveau='koud';
     if(!kandidaat.redenAfgevallen?.trim()){
@@ -235,7 +239,7 @@ export function marktsignaalVoorObject(
   const patronen=Object.entries(redenTellingen)
     // Verschillende vrije omschrijvingen onder 'anders' vormen samen
     // geen bewezen inhoudelijk patroon; wel een aparte dashboardbucket.
-    .filter(([reden,aantal])=>reden!=='anders' && aantal>=3 && reacties.length>=3)
+    .filter(([reden,aantal])=>reden!=='anders' && reden!=='niet_opgegeven' && aantal>=3 && reacties.length>=3)
     .map(([reden,aantal])=>({
       reden:reden as ReactieReden,aantal,reacties:reacties.length,
       label:REACTIE_REDEN_LABELS[reden as ReactieReden],
@@ -273,7 +277,7 @@ export function koopsignaalVoorRelatie(
   const patronen=Object.entries(redenen)
     // Verschillende vrije omschrijvingen onder 'anders' vormen samen
     // geen bewezen inhoudelijk patroon; wel een aparte dashboardbucket.
-    .filter(([reden,aantal])=>reden!=='anders' && aantal>=3 && reacties.length>=3)
+    .filter(([reden,aantal])=>reden!=='anders' && reden!=='niet_opgegeven' && aantal>=3 && reacties.length>=3)
     .map(([reden,aantal])=>({
       reden:reden as ReactieReden,
       aantal,reacties:reacties.length,
