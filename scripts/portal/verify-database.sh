@@ -113,14 +113,16 @@ pg -f docs/portal/tests/versioned-agreement-gate.sql
 pg -f docs/portal/tests/versioned-agreement-cutover.sql
 pg -f docs/portal/tests/versioned-receipt-history.sql
 pg -f docs/portal/tests/assert-object-terms-runtime.sql
-pg -f docs/portal/tests/versioned-terms-http-fixture.sql
-BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/versionedTermsHttp.integration.test.ts
 pg -f docs/portal/tests/agreement-template-storage.sql
 pg -f docs/portal/tests/assert-agreement-template-storage.sql
 pg -f docs/portal/tests/template-http-fixture.sql
 pg -f docs/portal/tests/agreement-document-release.sql
 pg -f docs/portal/tests/assert-agreement-document-release.sql
 pg -f docs/portal/tests/agreement-template-history.sql
+pg -f docs/portal/tests/platform-document-activation.sql
+pg -f docs/portal/tests/assert-platform-document-activation.sql
+pg -f docs/portal/tests/versioned-terms-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/versionedTermsHttp.integration.test.ts
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/templateAdmin.integration.test.ts
 node --test portal-server/test-mandate-sweep-runner.mjs
 pg -f docs/portal/tests/mandate-renewal-tasks.sql
