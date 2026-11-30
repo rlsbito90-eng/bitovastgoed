@@ -45,4 +45,22 @@ describe('server identity verifier',()=>{
   const proof={claims:async()=>claims,user:async()=>{t+=61000;return user;}};
   expect(await maakIdentityVerifier(issuer,proof,()=>t)(token)).toBeNull();
  });
+ it('checks the exact verified session on every request and denies revoked sessions',async()=>{
+  const sessionActive=vi.fn(async(_issuer:string,_subject:string,_session:string)=>true);
+  const proof={claims:async()=>claims,user:async()=>user,sessionActive};
+  const verify=maakIdentityVerifier(issuer,proof,now);
+  expect(await verify(token)).toEqual({issuer,subject:sub,emailVerified:true});
+  expect(sessionActive).toHaveBeenCalledWith(issuer,sub,session);
+  sessionActive.mockResolvedValue(false);
+  expect(await verify(token)).toBeNull();
+  sessionActive.mockRejectedValue(new Error('session store unavailable'));
+  expect(await verify(token)).toBeNull();
+  expect(sessionActive).toHaveBeenCalledTimes(3);
+ });
+ it('never sends unverified session claims to the current session store',async()=>{
+  const sessionActive=vi.fn(async()=>true);
+  const verify=maakIdentityVerifier(issuer,{claims:async()=>({...claims,session_id:'invalid'}),user:async()=>user,sessionActive},now);
+  expect(await verify(token)).toBeNull();
+  expect(sessionActive).not.toHaveBeenCalled();
+ });
 });
