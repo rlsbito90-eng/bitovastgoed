@@ -51,12 +51,13 @@ export type LiveAccessCheck=(identity:VerifiedPortalIdentity)=>Promise<boolean>;
 /** Read-only current access check, independent of registration. No cached approval.
  * The port must check current CRM relation/contact and session policy; every
  * sensitive database operation must still enforce authorization atomically. */
-export function protectConnectAccess(handler:(r:Request)=>Promise<Response>,verify:(token:string)=>Promise<VerifiedPortalIdentity|null>,issuer:string,check:LiveAccessCheck){
+export function protectConnectAccess(handler:(r:Request)=>Promise<Response>,verify:(token:string)=>Promise<VerifiedPortalIdentity|null>,issuer:string,check:LiveAccessCheck,allowRequest?:(r:Request)=>Promise<boolean>){
  return async(r:Request)=>{
   const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'}});
   try{
    const token=(r.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
    if(!token)return deny(401);
+   if(allowRequest&&await allowRequest(r)!==true)return deny(429);
    const identity=await verify(token);
    if(!identity||identity.issuer!==issuer||identity.emailVerified!==true||!identity.subject)return deny(401);
    if(await check(identity)!==true)return deny(403);
@@ -105,13 +106,18 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const verifyInternal=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey});
  const verifyExternal=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.external.publishableKey,sessionActive:ports.externalSessionActive});
  const verifyApplicant=maakStagingApplicantLookup({enabled:true,externalIssuer,internalIssuer,externalSecret:config.external.serverSecret});
- const allowRequest=async(request:Request)=>{try{return await ports.allowRequest(request)===true;}catch{return false;}};
+ const rateDecisions=new WeakMap<Request,Promise<boolean>>();
+ const allowRequest=(request:Request)=>{
+  const existing=rateDecisions.get(request);if(existing)return existing;
+  const decision=Promise.resolve().then(()=>ports.allowRequest(request)).then(v=>v===true,()=>false);
+  rateDecisions.set(request,decision);return decision;
+ };
  const external={origin:config.origins.portal,externalIssuer,internalIssuer,verify:verifyExternal,allowRequest};
  const internal={origin:config.origins.crm,externalIssuer,internalIssuer,verify:verifyInternal,allowRequest};
  const review=ports.bindVerifiedReview(verifyApplicant);
  if(typeof review!=='function')throw Error('Missing verified source review');
  const liveAccess=maakLiveCrmAccess(ports.liveAccessDb,externalIssuer,verifyApplicant);
- const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess);
+ const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess,allowRequest);
  const handlers:StagingHandlers={
   offerList:ports.offers?.offerList?protect(ports.offers.offerList):undefined,
   offerDetail:ports.offers?.offerDetail?protect(ports.offers.offerDetail):undefined,
