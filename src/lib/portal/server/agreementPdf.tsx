@@ -26,7 +26,9 @@ export async function renderAgreementReceipt(raw:ReceiptRow){
  const e=receiptRow.parse(raw);checked(e.tekst,e.hash);
  if(!e.partij||!e.contact)throw Error('Historical party snapshot unavailable');
  return render(<Pdf title={receiptTitles[e.soort]} classification="DIGITAAL AKKOORDBEWIJS - VERTROUWELIJK" text={e.tekst} metadata={[
-  'Ontvanger: '+e.partij,'Vertegenwoordiger: '+e.contact,'Bevoegdheid verklaard: ja','Akkoord op: '+new Date(e.datum).toISOString(),
+  'Ontvanger: '+e.partij,'Vertegenwoordiger: '+e.contact,
+  ...(e.registratie?['Vestigingsadres: '+e.registratie.partij.adres,'Land van registratie: '+e.registratie.partij.land,'Registratienummer: '+e.registratie.partij.registratienummer,'Oorspronkelijk registratiebewijs: '+e.registratie.bewijs,'Partij en bevoegdheid intern gecontroleerd op: '+new Date(e.registratie.gecontroleerdOp).toISOString()]:['Volledige juridische partijgegevens niet in dit bewijs vastgelegd.']),
+  'Bevoegdheid verklaard: ja','Akkoord op: '+new Date(e.datum).toISOString(),
   'Voorwaardenversie: '+e.versie,'Bewijsnummer: '+e.bewijs,'Voorwaarden-ID: '+e.voorwaardenId,
   ...(e.objectId?['Objectreferentie: '+e.objectId]:[]),'Status bewijs: '+(e.ingetrokken?'ingetrokken':'geregistreerd (historisch bewijs, geen toegangsrecht)'),
   'SHA-256 tekst: '+e.hash
