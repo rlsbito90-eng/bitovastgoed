@@ -8,6 +8,7 @@ import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementHttp} from './agreementHttp';
 import {maakBrochureHttp} from './brochureHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
+import type {VerifiedPortalIdentity} from '../accountToegang';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
 type InternalDeps=Parameters<typeof maakInternalPublicationHttp>[0];
@@ -44,7 +45,26 @@ export function assertConnectStagingTargets(config:ConnectStagingConfig){
  maakConnectStagingRouter(config,{});
  return {internalIssuer:issuer(crm.projectRef),externalIssuer:issuer(external.projectRef)};
 }
+export type LiveAccessCheck=(identity:VerifiedPortalIdentity)=>Promise<boolean>;
+/** Read-only current access check, independent of registration. No cached approval.
+ * The port must check current CRM relation/contact and session policy; every
+ * sensitive database operation must still enforce authorization atomically. */
+export function protectConnectAccess(handler:(r:Request)=>Promise<Response>,verify:(token:string)=>Promise<VerifiedPortalIdentity|null>,issuer:string,check:LiveAccessCheck){
+ return async(r:Request)=>{
+  const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'}});
+  try{
+   const token=(r.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
+   if(!token)return deny(401);
+   const identity=await verify(token);
+   if(!identity||identity.issuer!==issuer||identity.emailVerified!==true||!identity.subject)return deny(401);
+   if(await check(identity)!==true)return deny(403);
+   return await handler(r);
+  }catch{return deny(503);}
+ };
+}
 type StagingPorts={
+ // Required; never reuse the registration query, which can create accounts.
+ liveAccess:LiveAccessCheck;
  allowRequest:(request:Request)=>Promise<boolean>;
  statusDb:StatusDeps['db'];
  internal:Omit<InternalDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'|'accountInbox'|'onboardingReview'|'sellerOrigin'>;
@@ -64,7 +84,7 @@ type StagingPorts={
  * registered by import and no cloud credentials or connections are inferred. */
 export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:StagingPorts){
  const {internalIssuer,externalIssuer}=assertConnectStagingTargets(config);
- if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function')throw Error('Missing required staging boundary');
+ if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function'||typeof ports.liveAccess!=='function')throw Error('Missing required staging boundary');
  const verifyInternal=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey});
  const verifyExternal=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.external.publishableKey});
  const verifyApplicant=maakStagingApplicantLookup({enabled:true,externalIssuer,internalIssuer,externalSecret:config.external.serverSecret});
@@ -73,14 +93,20 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const internal={origin:config.origins.crm,externalIssuer,internalIssuer,verify:verifyInternal,allowRequest};
  const review=ports.bindVerifiedReview(verifyApplicant);
  if(typeof review!=='function')throw Error('Missing verified source review');
+ const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,ports.liveAccess);
  const handlers:StagingHandlers={
-  ...ports.offers,
+  offerList:ports.offers?.offerList?protect(ports.offers.offerList):undefined,
+  offerDetail:ports.offers?.offerDetail?protect(ports.offers.offerDetail):undefined,
+  media:ports.offers?.media?protect(ports.offers.media):undefined,
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal}),
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...ports.terms,...external}),
-  objectActions:maakAgreementHttp({...external,execute:ports.actions}),
-  brochure:maakBrochureHttp({...external,readBrochure:ports.brochure}),
+  objectActions:protect(maakAgreementHttp({...external,execute:ports.actions})),
+  brochure:protect(maakBrochureHttp({...external,readBrochure:ports.brochure})),
   sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:ports.seller}),
  };
+ const terms=handlers.terms!;
+ const protectedTerms=protect(terms);
+ handlers.terms=request=>{const path=new URL(request.url).pathname;return path==='/api/portal/akkoorden/registratie'||path==='/api/portal/akkoorden/registratie-pdf'?terms(request):protectedTerms(request);};
  return maakConnectStagingRouter(config,handlers);
 }
