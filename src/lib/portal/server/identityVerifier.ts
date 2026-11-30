@@ -23,11 +23,12 @@ export function maakIdentityVerifier(issuer:string,proof:AuthProof,now=()=>Date.
     claims.is_anonymous===true||typeof claims.sub!=='string'||!uuid.test(claims.sub)||
     typeof claims.session_id!=='string'||!uuid.test(claims.session_id)||
     typeof claims.exp!=='number'||!Number.isFinite(claims.exp)||claims.exp<=now()/1000||
-    (claims.nbf!==undefined&&(typeof claims.nbf!=='number'||claims.nbf>now()/1000)))return null;
+    (claims.nbf!==undefined&&(typeof claims.nbf!=='number'||!Number.isFinite(claims.nbf)||claims.nbf>now()/1000)))return null;
    const user=await proof.user(token);
-   if(!record(user)||user.id!==claims.sub||user.is_anonymous===true||typeof user.email!=='string'||!user.email||
-     typeof user.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(user.email_confirmed_at)))return null;
+   if(!record(user)||user.id!==claims.sub||user.is_anonymous===true||user.deleted_at!=null||typeof user.email!=='string'||!user.email.trim()||
+     typeof user.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(user.email_confirmed_at))||Date.parse(user.email_confirmed_at)>now())return null;
    if(user.banned_until!=null&&(typeof user.banned_until!=='string'||!Number.isFinite(Date.parse(user.banned_until))||Date.parse(user.banned_until)>now()))return null;
+   if(claims.exp<=now()/1000)return null;
    return {issuer,subject:claims.sub,emailVerified:true};
   }catch{return null;}
  };
