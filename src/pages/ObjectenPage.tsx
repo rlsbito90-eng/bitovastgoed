@@ -20,6 +20,7 @@ import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { supabase } from '@/integrations/supabase/client';
 import type { Bieding } from '@/lib/biedingen/types';
+import { bar, factor, relevantOffer, displayFee, type FeeDisplay } from '@/lib/objecten/commercieelOverzicht';
 import SortDropdown from '@/components/SortDropdown';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
@@ -34,10 +35,6 @@ import {
 
 const decimal = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const pct = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 2 }) + '%';
-const positive = (n?: number | null): n is number => n != null && Number.isFinite(n) && n > 0;
-const bar = (o: ObjectVastgoed) => positive(o.vraagprijs) && positive(o.huurinkomsten) ? o.huurinkomsten / o.vraagprijs * 100 : undefined;
-const factor = (o: ObjectVastgoed) => positive(o.vraagprijs) && positive(o.huurinkomsten) ? o.vraagprijs / o.huurinkomsten : undefined;
-
 function Priority({ value }: { value?: CommercielePrioriteit }) {
   const p = effectieveCommercielePrioriteit(value);
   return <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
@@ -45,24 +42,13 @@ function Priority({ value }: { value?: CommercielePrioriteit }) {
     <span className={p === 'hoog' ? 'text-foreground' : 'text-muted-foreground'}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</span>
   </span>;
 }
-type FeeDisplay = { amount?: number; percentage?: number; basis: string };
 function Fee({ fee }: { fee?: FeeDisplay }) {
   if (!fee) return <span className="text-muted-foreground">—</span>;
-  return <div title={fee.basis} className="leading-snug">
+  const basis = fee.basis + (fee.bidAmount != null ? " " + formatCurrency(fee.bidAmount) : "");
+  return <div title={basis} className="leading-snug">
     <span className="font-medium font-mono-data whitespace-nowrap">{fee.amount != null ? formatCurrency(fee.amount) : fee.percentage != null ? pct(fee.percentage) : '—'}</span>
-    <p className="text-[11px] text-muted-foreground mt-0.5">{fee.amount != null && fee.percentage != null ? pct(fee.percentage) + ' · ' : ''}{fee.basis}</p>
+    <p className="text-[11px] text-muted-foreground mt-0.5">{fee.amount != null && fee.percentage != null ? pct(fee.percentage) + ' · ' : ''}{basis}</p>
   </div>;
-}
-// Do not revive an older bid after the latest buyer offer was withdrawn or rejected.
-function relevantOffer(items: Bieding[], today: string): Bieding | undefined {
-  const latest = new Map<string, Bieding>();
-  for (const b of [...items].sort((a,b) => b.bieddatum.localeCompare(a.bieddatum) || b.createdAt.localeCompare(a.createdAt))) {
-    if (b.richting === 'van_koper' && b.status !== 'concept' && !latest.has(b.relatieId)) latest.set(b.relatieId,b);
-  }
-  return [...latest.values()].filter(b => positive(b.bedrag) && b.currency === 'EUR' &&
-    (b.status === 'geaccepteerd' || (['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd'].includes(b.status) && (!b.geldigTot || b.geldigTot.slice(0,10) >= today))))
-    .sort((a,b) => Number(b.status === 'geaccepteerd') - Number(a.status === 'geaccepteerd') ||
-      Number(b.isBestOffer) - Number(a.isBestOffer) || (b.bedrag ?? 0) - (a.bedrag ?? 0))[0];
 }
 export default function ObjectenPage() {
   const navigate = useNavigate();
@@ -104,22 +90,11 @@ export default function ObjectenPage() {
     for (const o of objecten) {
       const row = rows.get(o.id);
       if (feeLoading || feeError || !row) continue;
-      if (row.feeSource === 'deal') {
-        result.set(o.id,{amount:row.dealFeeReference,percentage:row.dealId ? dealsById.get(row.dealId)?.commissiePct : undefined,basis:row.realizedAt ? 'Gerealiseerd' : 'Dealfee'});
-        continue;
-      }
-      if (percentLoading || percentError || offersLoading || offersError) {
-        if (row.objectForecastFeeReference != null) result.set(o.id,{amount:row.objectForecastFeeReference,basis:'Opgeslagen prognose'});
-        continue;
-      }
-      const percentage = percentages.get(o.id);
-      const bid = o.isArchived ? undefined : relevantOffer(byObject.get(o.id) ?? [],today);
-      const base = bid?.bedrag ?? o.vraagprijs;
-      if (!o.isArchived && percentage != null && Number.isFinite(percentage) && percentage >= 0 && positive(base)) {
-        result.set(o.id,{amount:Math.round(base*percentage/100),percentage,basis:bid ? 'Bod ' + formatCurrency(base) : 'Vraagprijs'});
-      } else if (row.objectForecastFeeReference != null || percentage != null) {
-        result.set(o.id,{amount:row.objectForecastFeeReference,percentage,basis:o.isArchived ? 'Historische prognose' : percentage == null ? 'Vaste/prognosefee' : 'Opgeslagen prognose'});
-      }
+      const bid = o.isArchived ? undefined : relevantOffer(byObject.get(o.id) ?? [], today);
+      const fee = displayFee(o, row, percentages.get(o.id),
+        row.dealId ? dealsById.get(row.dealId)?.commissiePct : undefined,
+        bid, !percentLoading && !percentError && !offersLoading && !offersError);
+      if (fee) result.set(o.id, fee);
     }
     return result;
   },[objecten,feeRows,feeLoading,feeError,deals,offers,offersLoading,offersError,pipelineKandidaten,percentages,percentLoading,percentError]);
@@ -307,7 +282,7 @@ export default function ObjectenPage() {
       ) : (
         <>
           {/* Mobile cards */}
-          <div className="md:hidden space-y-2">
+          <div className="lg:hidden space-y-2">
             {filtered.map(obj => {
               const integriteit = getObjectIntegriteitVoorObject(obj);
               const rendement = bar(obj);
@@ -374,16 +349,16 @@ export default function ObjectenPage() {
           </div>
 
           {/* Desktop table */}
-          <div className="hidden md:block section-card overflow-hidden">
+          <div className="hidden lg:block section-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     <th className="text-left px-5 py-3 field-label">Object</th>
                     <th className="text-right px-3 py-3 field-label whitespace-nowrap">Vraagprijs</th>
-                    <th className="text-right px-3 py-3 field-label">BAR</th>
-                    <th className="text-right px-3 py-3 field-label">Factor</th>
-                    <th className="text-left px-3 py-3 field-label">Fee</th>
+                    <th className="text-right px-3 py-3 field-label" title="Bruto jaarhuur / vraagprijs">BAR</th>
+                    <th className="text-right px-3 py-3 field-label" title="Vraagprijs / bruto jaarhuur">Factor</th>
+                    <th className="text-left px-3 py-3 field-label" title="Feeprognose of geregistreerde dealfee">Fee</th>
                     <th className="text-left px-3 py-3 field-label">Trajectfase</th>
                     <th className="text-left px-3 py-3 field-label">Status</th>
                     <th className="text-left px-3 py-3 field-label">Prioriteit</th>
@@ -394,7 +369,7 @@ export default function ObjectenPage() {
                   {filtered.map(obj => {
                     const integriteit = getObjectIntegriteitVoorObject(obj);
                     const rendement = bar(obj);
-              const huurFactor = factor(obj);
+                    const huurFactor = factor(obj);
                     return (
                       <tr
                         key={obj.id}
