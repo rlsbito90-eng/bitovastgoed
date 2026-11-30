@@ -22,7 +22,23 @@ begin
  if (select status from bito_portal_private.accounts where id=a)<>'in_beoordeling' or exists(select 1 from bito_portal_private.terms_evidence where account_id=a) then raise exception 'Failed source check created proof';end if;
  approved:=bito_portal_private.runtime_approve_verified_source(admin,cmd,email);proof:=(approved->>'akkoordbewijs')::uuid;
  if proof is null or approved->>'akkoordOp' is distinct from reg->>'datum' then raise exception 'Verified approval failed';end if;
+ if not bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Approved live access denied';end if;
+ if bito_portal_private.runtime_live_access(issuer,sub,'wrong@example.invalid') or bito_portal_private.runtime_live_access(issuer,'unknown',email) or bito_portal_private.runtime_live_access('wrong',sub,email) then raise exception 'Incorrect live identity accepted';end if;
+ update public.relaties set soft_deleted_at=now() where id=rel;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Deleted relation accepted';end if;
+ update public.relaties set soft_deleted_at=null,kvk_nummer='99999999' where id=rel;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Changed legal party accepted';end if;
+ update public.relaties set kvk_nummer='12345678' where id=rel;
+ update public.relatie_contactpersonen set email='different@example.invalid' where id=rel;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Changed contact email accepted';end if;
+ update public.relatie_contactpersonen set email='legal-source@example.invalid',portal_ci_actief=false where id=rel;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Inactive contact accepted';end if;
+ update public.relatie_contactpersonen set portal_ci_actief=true where id=rel;
+ if not bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Restored fixture access denied';end if;
+ if has_function_privilege('authenticated','bito_portal_private.runtime_live_access(text,text,text)','EXECUTE') or has_table_privilege('portal_ci_live_access_worker','bito_portal_private.accounts','SELECT,INSERT,UPDATE,DELETE') or has_function_privilege('portal_ci_live_access_worker','bito_portal_private.runtime_registreer(text,text)','EXECUTE') then raise exception 'Live access privilege bypass';end if;
  perform bito_portal_private.runtime_inbox_transition(admin,a,1,'opschorten');
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Suspended account accepted';end if;
+
  req:=jsonb_build_object('accountId',a,'expectedRevision',2,'registratiebewijs',reg->>'bewijs','akkoordbewijs',proof,'relatieId',rel,'contactpersoonId',rel,'partij',party,'ongewijzigdGecontroleerd',true,'referentie','Synthetic verified reactivation');
  update public.relatie_contactpersonen set email='changed@example.invalid' where id=rel;
  begin perform bito_portal_private.runtime_reactivate_verified_source(admin,req,email);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_party_conflict' then raise;end if;end;
