@@ -144,4 +144,6 @@ pg -f docs/portal/tests/assert-mandate-invites.sql
 pg -f docs/portal/tests/onboarding-nda-evidence.sql
 pg -f docs/portal/tests/assert-onboarding-nda-evidence.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/onboardingNda.integration.test.ts
+pg -f docs/portal/tests/onboarding-nda-binding.sql
+pg -f docs/portal/tests/assert-onboarding-nda-binding.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
