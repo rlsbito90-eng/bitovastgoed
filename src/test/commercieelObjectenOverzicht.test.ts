@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bar, factor, displayFee, relevantOffer } from '@/lib/objecten/commercieelOverzicht';
+import { bar, factor, displayFee, relevantOffer, overviewStage } from '@/lib/objecten/commercieelOverzicht';
 import type { Bieding } from '@/lib/biedingen/types';
 import type { UnifiedFeeRecord } from '@/lib/lifecycle/feeReporting';
 import { byNumber } from '@/lib/sorting/comparators';
@@ -21,6 +21,12 @@ describe('commercieel objectenoverzicht', () => {
     expect(factor({vraagprijs:100,huurinkomsten:0})).toBeUndefined();
     expect(bar({vraagprijs:100})).toBeUndefined();
   });
+  it('gebruikt dezelfde defaultfase als Dealflow en respecteert opgeslagen fase', () => {
+    const stages=[{id:'b',slug:'onderhandeling',name:'Onderhandeling',sortOrder:90},{id:'a',slug:'lead',name:'Lead',sortOrder:10}];
+    expect(overviewStage({},stages)?.id).toBe('a');
+    expect(overviewStage({pipelineStageId:'b'},stages)?.id).toBe('b');
+    expect(overviewStage({pipelineStageId:'unknown'},stages)).toBeUndefined();
+  });
   it('sorteert ontbrekende rendementen achteraan', () => {
     expect([{},o,{vraagprijs:100,huurinkomsten:10}].sort(byNumber(bar,'desc'))).toEqual([{vraagprijs:100,huurinkomsten:10},o,{}]);
     expect([{},o,{vraagprijs:100,huurinkomsten:10}].sort(byNumber(factor,'asc'))).toEqual([{vraagprijs:100,huurinkomsten:10},o,{}]);
@@ -30,9 +36,11 @@ describe('commercieel objectenoverzicht', () => {
     expect(displayFee(o,row,2,undefined,undefined,true)).toMatchObject({amount:6200,basis:'Vraagprijs'});
     expect(displayFee(o,row,2,undefined,offer({bodKarakter:'indicatief'}),true)?.basis).toBe('Indicatief bod');
   });
-  it('behoudt vaste fees, handmatig afwijkende bedragen en nul', () => {
+  it('behoudt vaste fees en toont afwijkende opgeslagen prognose apart', () => {
     expect(displayFee(o,row,undefined,undefined,offer(),true)).toEqual({amount:6200,basis:'Vaste/prognosefee'});
-    expect(displayFee(o,{...row,objectForecastFeeReference:5000},2,undefined,offer(),true)).toMatchObject({amount:5000,basis:'Afwijkende prognose · controleer'});
+    expect(displayFee(o,{...row,objectForecastFeeReference:5000},2,undefined,offer(),true)).toMatchObject({amount:5400,basis:'Bod',storedAmount:5000});
+    expect(displayFee(o,{...row,objectForecastFeeReference:5400},2,undefined,offer(),true)).toMatchObject({amount:5400,basis:'Bod'});
+    expect(displayFee(o,{...row,objectForecastFeeReference:5400},2,undefined,undefined,true)).toMatchObject({amount:6200,basis:'Vraagprijs',storedAmount:5400});
     expect(displayFee(o,{...row,objectForecastFeeReference:0},undefined,undefined,offer(),true)?.amount).toBe(0);
   });
   it('laat concrete dealfee en gerealiseerde fee voorgaan', () => {
