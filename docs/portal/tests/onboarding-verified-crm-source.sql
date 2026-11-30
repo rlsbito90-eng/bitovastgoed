@@ -73,4 +73,20 @@ revoke create on schema bito_portal_private from portal_ci_onboarding_review_exe
 revoke all on function bito_portal_private.normalize_legal_source(text),bito_portal_private.assert_legal_source(uuid,uuid,jsonb,text),bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text),bito_portal_private.runtime_reactivate_verified_source(uuid,jsonb,text) from public,anon,authenticated,service_role,portal_ci_registration,portal_ci_review,portal_ci_terms_worker,portal_ci_offer_reader,portal_ci_internal_publication,portal_ci_inbox_worker;
 revoke execute on function bito_portal_private.runtime_approve_onboarding(uuid,jsonb,boolean),bito_portal_private.runtime_reactivate_onboarding(uuid,jsonb,boolean) from portal_ci_onboarding_review_worker;
 grant execute on function bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text),bito_portal_private.runtime_reactivate_verified_source(uuid,jsonb,text) to portal_ci_onboarding_review_worker;
+-- Cut over inbox display to actual CRM source names after historical tests.
+-- The explicit synthetic active predicate is retained pending real revocation policy.
+grant select(bedrijfsnaam) on public.relaties to portal_ci_inbox_executor;
+grant select(naam) on public.relatie_contactpersonen to portal_ci_inbox_executor;
+create or replace function bito_portal_private.runtime_inbox_contacts(p_actor uuid,p_account uuid,p_revision integer,p_email text)
+returns jsonb language plpgsql stable security definer set search_path='' as $contacts$
+begin
+ if not exists(select 1 from public.user_roles where user_id=p_actor and role='admin') then raise exception 'internal_actor_required' using errcode='42501';end if;
+ if not exists(select 1 from bito_portal_private.accounts a join bito_portal_private.settings s on s.singleton and s.test_issuer=a.identity_issuer where a.id=p_account and a.revision=p_revision) then raise exception 'onboarding_review_conflict';end if;
+ if p_email is null or length(p_email)>254 or p_email<>lower(btrim(p_email)) or p_email !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$' then return '[]'::jsonb;end if;
+ return coalesce((select jsonb_agg(q.item order by q.id) from (
+ select c.id,jsonb_build_object('relatieId',r.id,'contactpersoonId',c.id,'label',left(r.bedrijfsnaam||' — '||c.naam,500)) item
+ from public.relatie_contactpersonen c join public.relaties r on r.id=c.relatie_id and r.soft_deleted_at is null
+ where c.portal_ci_actief and lower(trim(c.email))=p_email and nullif(trim(c.naam),'') is not null and nullif(trim(r.bedrijfsnaam),'') is not null order by c.id limit 11) q),'[]'::jsonb);
+end $contacts$;
+revoke select(label) on public.relaties,public.relatie_contactpersonen from portal_ci_inbox_executor;
 commit;
