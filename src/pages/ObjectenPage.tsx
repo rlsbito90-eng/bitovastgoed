@@ -13,7 +13,13 @@ import type { ObjectStatus, ObjectVastgoed } from '@/data/mock-data';
 import ObjectQuickCreateDialog from '@/components/forms/ObjectQuickCreateDialog';
 import PageHeader from '@/components/PageHeader';
 import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
-import { PropertyTypeBadge, SubtypeBadges, DealtypeBadges } from '@/components/TaxonomieBadges';
+import { PropertyTypeBadge } from '@/components/TaxonomieBadges';
+import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
+import { getTrajectoryStage } from '@/lib/lifecycle/trajectory';
+import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
+import { useBiedingen } from '@/hooks/useBiedingen';
+import { supabase } from '@/integrations/supabase/client';
+import type { Bieding } from '@/lib/biedingen/types';
 import SortDropdown from '@/components/SortDropdown';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
@@ -26,9 +32,97 @@ import {
   loadObjectenViewState, saveObjectenViewState, type ObjectenArchiefView,
 } from '@/lib/objectenViewState';
 
+const decimal = (n: number) => n.toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const pct = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 2 }) + '%';
+const positive = (n?: number | null): n is number => n != null && Number.isFinite(n) && n > 0;
+const bar = (o: ObjectVastgoed) => positive(o.vraagprijs) && positive(o.huurinkomsten) ? o.huurinkomsten / o.vraagprijs * 100 : undefined;
+const factor = (o: ObjectVastgoed) => positive(o.vraagprijs) && positive(o.huurinkomsten) ? o.vraagprijs / o.huurinkomsten : undefined;
+
+function Priority({ value }: { value?: CommercielePrioriteit }) {
+  const p = effectieveCommercielePrioriteit(value);
+  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+    <span aria-hidden="true" className={`h-2 w-2 rounded-full shrink-0 ${p === 'hoog' ? 'bg-amber-500' : p === 'laag' ? 'bg-muted-foreground/40' : 'bg-muted-foreground'}`} />
+    <span className={p === 'hoog' ? 'text-foreground' : 'text-muted-foreground'}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</span>
+  </span>;
+}
+type FeeDisplay = { amount?: number; percentage?: number; basis: string };
+function Fee({ fee }: { fee?: FeeDisplay }) {
+  if (!fee) return <span className="text-muted-foreground">—</span>;
+  return <div title={fee.basis} className="leading-snug">
+    <span className="font-medium font-mono-data whitespace-nowrap">{fee.amount != null ? formatCurrency(fee.amount) : fee.percentage != null ? pct(fee.percentage) : '—'}</span>
+    <p className="text-[11px] text-muted-foreground mt-0.5">{fee.amount != null && fee.percentage != null ? pct(fee.percentage) + ' · ' : ''}{fee.basis}</p>
+  </div>;
+}
+// Do not revive an older bid after the latest buyer offer was withdrawn or rejected.
+function relevantOffer(items: Bieding[], today: string): Bieding | undefined {
+  const latest = new Map<string, Bieding>();
+  for (const b of [...items].sort((a,b) => b.bieddatum.localeCompare(a.bieddatum) || b.createdAt.localeCompare(a.createdAt))) {
+    if (b.richting === 'van_koper' && b.status !== 'concept' && !latest.has(b.relatieId)) latest.set(b.relatieId,b);
+  }
+  return [...latest.values()].filter(b => positive(b.bedrag) && b.currency === 'EUR' &&
+    (b.status === 'geaccepteerd' || (['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd'].includes(b.status) && (!b.geldigTot || b.geldigTot.slice(0,10) >= today))))
+    .sort((a,b) => Number(b.status === 'geaccepteerd') - Number(a.status === 'geaccepteerd') ||
+      Number(b.isBestOffer) - Number(a.isBestOffer) || (b.bedrag ?? 0) - (a.bedrag ?? 0))[0];
+}
 export default function ObjectenPage() {
   const navigate = useNavigate();
-  const { objecten, unarchiveObject, pipelineKandidaten } = useDataStore();
+  const { objecten, unarchiveObject, pipelineKandidaten, deals, pipelineStages, getDefaultObjectPipeline } = useDataStore();
+  const pipelineId = getDefaultObjectPipeline()?.id;
+  const stages = useMemo(() => pipelineStages.filter(s => s.pipelineId === pipelineId), [pipelineStages,pipelineId]);
+  const { rows: feeRows, loading: feeLoading, error: feeError } = useUnifiedFeeReporting();
+  const { items: offers, loading: offersLoading, error: offersError } = useBiedingen({ all: true });
+  const [percentages, setPercentages] = useState<Map<string,number>>(new Map());
+  const [percentError, setPercentError] = useState(false);
+  const [percentLoading, setPercentLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { data,error } = await (supabase as any).from('objecten').select('id, verwachte_fee_pct').not('verwachte_fee_pct','is',null);
+        if (error) throw error;
+        if (active) setPercentages(new Map<string,number>((data ?? []).map((row:any) => [row.id,Number(row.verwachte_fee_pct)])));
+      } catch {
+        if (active) setPercentError(true);
+      } finally {
+        if (active) setPercentLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+  const fees = useMemo(() => {
+    const rows = new Map(feeRows.map(row => [row.objectId,row]));
+    const dealsById = new Map(deals.map(d => [d.id,d]));
+    const byObject = new Map<string,Bieding[]>();
+    const rejected = new Set(pipelineKandidaten.filter(k => k.pipelineFase === 'afgevallen').map(k => k.objectId + ':' + k.relatieId));
+    for (const b of offers) {
+      if (rejected.has(b.objectId + ':' + b.relatieId) && b.status !== 'geaccepteerd') continue;
+      const list = byObject.get(b.objectId) ?? [];
+      list.push(b); byObject.set(b.objectId,list);
+    }
+    const today = new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Amsterdam'});
+    const result = new Map<string,FeeDisplay>();
+    for (const o of objecten) {
+      const row = rows.get(o.id);
+      if (feeLoading || feeError || !row) continue;
+      if (row.feeSource === 'deal') {
+        result.set(o.id,{amount:row.dealFeeReference,percentage:row.dealId ? dealsById.get(row.dealId)?.commissiePct : undefined,basis:row.realizedAt ? 'Gerealiseerd' : 'Dealfee'});
+        continue;
+      }
+      if (percentLoading || percentError || offersLoading || offersError) {
+        if (row.objectForecastFeeReference != null) result.set(o.id,{amount:row.objectForecastFeeReference,basis:'Opgeslagen prognose'});
+        continue;
+      }
+      const percentage = percentages.get(o.id);
+      const bid = o.isArchived ? undefined : relevantOffer(byObject.get(o.id) ?? [],today);
+      const base = bid?.bedrag ?? o.vraagprijs;
+      if (!o.isArchived && percentage != null && Number.isFinite(percentage) && percentage >= 0 && positive(base)) {
+        result.set(o.id,{amount:Math.round(base*percentage/100),percentage,basis:bid ? 'Bod ' + formatCurrency(base) : 'Vraagprijs'});
+      } else if (row.objectForecastFeeReference != null || percentage != null) {
+        result.set(o.id,{amount:row.objectForecastFeeReference,percentage,basis:o.isArchived ? 'Historische prognose' : percentage == null ? 'Vaste/prognosefee' : 'Opgeslagen prognose'});
+      }
+    }
+    return result;
+  },[objecten,feeRows,feeLoading,feeError,deals,offers,offersLoading,offersError,pipelineKandidaten,percentages,percentLoading,percentError]);
   const { propertyTypes, propertySubtypes, dealTypes, subtypesForType } = usePropertyTaxonomie();
   const initialView = useMemo(() => loadObjectenViewState(), []);
   const [zoek, setZoek] = useState(initialView.zoek);
@@ -62,11 +156,15 @@ export default function ObjectenPage() {
     { value: 'gewijzigd', label: 'Laatst gewijzigd', compare: byDate<ObjectVastgoed>(o => (o as any).updatedAt ?? o.datumToegevoegd, 'desc') },
     { value: 'prijs_hl', label: 'Vraagprijs hoog-laag', compare: byNumber<ObjectVastgoed>(o => o.vraagprijs, 'desc') },
     { value: 'prijs_lh', label: 'Vraagprijs laag-hoog', compare: byNumber<ObjectVastgoed>(o => o.vraagprijs, 'asc') },
+    { value: 'bar', label: 'BAR hoog-laag', compare: byNumber<ObjectVastgoed>(bar, 'desc') },
+    { value: 'factor', label: 'Factor laag-hoog', compare: byNumber<ObjectVastgoed>(factor, 'asc') },
+    { value: 'fee', label: 'Fee hoog-laag', compare: byNumber<ObjectVastgoed>(o => fees.get(o.id)?.amount, 'desc') },
+    { value: 'fase', label: 'Trajectfase · verst gevorderd', compare: byNumber<ObjectVastgoed>(o => getTrajectoryStage(o, stages)?.sortOrder, 'desc') },
     { value: 'plaats', label: 'Plaats A-Z', compare: byString<ObjectVastgoed>(o => o.plaats) },
     { value: 'status', label: 'Status', compare: combine(byString<ObjectVastgoed>(o => o.status), byString<ObjectVastgoed>(o => o.titel)) },
     { value: 'type', label: 'Type vastgoed', compare: combine(byString<ObjectVastgoed>(o => propertyTypes.find(p => p.id === o.propertyTypeId)?.name ?? o.type ?? ''), byString<ObjectVastgoed>(o => o.titel)) },
     { value: 'kandidaten', label: 'Aantal kandidaten', compare: byNumber<ObjectVastgoed>(o => kandidatenPerObject.get(o.id) ?? 0, 'desc') },
-  ], [kandidatenPerObject, propertyTypes]);
+  ], [kandidatenPerObject, propertyTypes, fees, stages]);
 
   const [sortValue, setSortValue] = useSortPreference('objecten', 'slim', sortOptions.map(o => o.value));
   const activeSort = sortOptions.find(o => o.value === sortValue) ?? sortOptions[0];
@@ -190,6 +288,7 @@ export default function ObjectenPage() {
         </div>
       </div>
 
+      {(Boolean(feeError) || offersError || percentError) && <p role="status" className="text-xs text-muted-foreground">Feegegevens deels niet beschikbaar; getoonde opgeslagen prognoses zijn niet herberekend.</p>}
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Building2 />}
@@ -211,7 +310,8 @@ export default function ObjectenPage() {
           <div className="md:hidden space-y-2">
             {filtered.map(obj => {
               const integriteit = getObjectIntegriteitVoorObject(obj);
-              const rendement = obj.huurinkomsten && obj.vraagprijs ? ((obj.huurinkomsten / obj.vraagprijs) * 100).toFixed(1) : null;
+              const rendement = bar(obj);
+              const huurFactor = factor(obj);
               return (
                 <Link
                   key={obj.id}
@@ -224,7 +324,7 @@ export default function ObjectenPage() {
                       {obj.titel}
                     </p>
                     <div className="flex items-center gap-1 shrink-0">
-                      <ObjectStatusBadge status={obj.status} />{effectieveCommercielePrioriteit(obj.commercielePrioriteit)!=='normaal'&&<span className="text-xs text-muted-foreground ml-1">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(obj.commercielePrioriteit)]}</span>}
+                      <ObjectStatusBadge status={obj.status} />
                       <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
                     </div>
                   </div>
@@ -252,18 +352,21 @@ export default function ObjectenPage() {
                   )}
                   <div className="flex flex-wrap gap-1 mt-2">
                     <PropertyTypeBadge id={obj.propertyTypeId} fallbackAssetClass={obj.type} variant="compact" showEmpty={false} />
-                    <SubtypeBadges ids={obj.propertySubtypeIds} max={2} variant="compact" showEmpty={false} />
-                    <DealtypeBadges ids={obj.dealTypeIds} max={1} variant="compact" showEmpty={false} />
+                    <Priority value={obj.commercielePrioriteit} />
+                    <TrajectoryStageBadge objectId={obj.id} fallback="—" />
                   </div>
                   <div className="flex items-baseline justify-between gap-2 mt-2 pt-2 border-t border-border/60">
                     <span className="text-sm text-foreground font-mono-data truncate">
                       {formatCurrency(obj.vraagprijs)}
                     </span>
-                    {rendement && (
-                      <span className="text-xs text-success font-mono-data shrink-0">
-                        {rendement}%
-                      </span>
-                    )}
+                    <div className="text-right text-xs font-mono-data">
+                      <p>BAR {rendement != null ? decimal(rendement) + '%' : '—'}</p>
+                      <p className="text-muted-foreground">Factor {huurFactor != null ? decimal(huurFactor) + '×' : '—'}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-start justify-between gap-2 mt-2 text-xs">
+                    <span className="text-muted-foreground">Fee</span>
+                    <Fee fee={fees.get(obj.id)} />
                   </div>
                 </Link>
               );
@@ -273,21 +376,25 @@ export default function ObjectenPage() {
           {/* Desktop table */}
           <div className="hidden md:block section-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[980px] text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
                     <th className="text-left px-5 py-3 field-label">Object</th>
-                    <th className="text-right px-5 py-3 field-label">Prijs</th>
-                    <th className="text-right px-5 py-3 field-label hidden lg:table-cell">Rendement</th>
-                    <th className="text-left px-5 py-3 field-label hidden lg:table-cell">Classificatie</th>
-                    <th className="text-left px-5 py-3 field-label">Status</th>
+                    <th className="text-right px-3 py-3 field-label whitespace-nowrap">Vraagprijs</th>
+                    <th className="text-right px-3 py-3 field-label">BAR</th>
+                    <th className="text-right px-3 py-3 field-label">Factor</th>
+                    <th className="text-left px-3 py-3 field-label">Fee</th>
+                    <th className="text-left px-3 py-3 field-label">Trajectfase</th>
+                    <th className="text-left px-3 py-3 field-label">Status</th>
+                    <th className="text-left px-3 py-3 field-label">Prioriteit</th>
                     {isArchiefView && <th className="text-left px-5 py-3 field-label">Archief</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
                   {filtered.map(obj => {
                     const integriteit = getObjectIntegriteitVoorObject(obj);
-                    const rendement = obj.huurinkomsten && obj.vraagprijs ? ((obj.huurinkomsten / obj.vraagprijs) * 100).toFixed(1) : null;
+                    const rendement = bar(obj);
+              const huurFactor = factor(obj);
                     return (
                       <tr
                         key={obj.id}
@@ -306,19 +413,15 @@ export default function ObjectenPage() {
                             {obj.crmObjectnummer && (obj.plaats || obj.provincie) && <span> · </span>}
                             {[obj.plaats, obj.provincie].filter(Boolean).join(', ')}
                           </p>
+                          <div className="mt-1"><PropertyTypeBadge id={obj.propertyTypeId} fallbackAssetClass={obj.type} variant="compact" showEmpty={false} /></div>
                         </td>
-                        <td className="px-5 py-3.5 text-right font-mono-data text-foreground">{formatCurrency(obj.vraagprijs)}</td>
-                        <td className="px-5 py-3.5 text-right hidden lg:table-cell font-mono-data">
-                          {rendement ? <span className="text-success">{rendement}%</span> : <span className="text-muted-foreground">—</span>}
-                        </td>
-                        <td className="px-5 py-3.5 hidden lg:table-cell">
-                          <div className="flex flex-wrap gap-1">
-                            <PropertyTypeBadge id={obj.propertyTypeId} fallbackAssetClass={obj.type} variant="compact" showEmpty={false} />
-                            <SubtypeBadges ids={obj.propertySubtypeIds} max={2} variant="compact" showEmpty={false} />
-                            <DealtypeBadges ids={obj.dealTypeIds} max={2} variant="compact" showEmpty={false} />
-                          </div>
-                        </td>
-                        <td className="px-5 py-3.5"><ObjectStatusBadge status={obj.status} />{effectieveCommercielePrioriteit(obj.commercielePrioriteit)!=='normaal'&&<span className="text-xs text-muted-foreground ml-1">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(obj.commercielePrioriteit)]}</span>}</td>
+                        <td className="px-3 py-3.5 text-right font-mono-data text-foreground whitespace-nowrap">{formatCurrency(obj.vraagprijs)}</td>
+                        <td className="px-3 py-3.5 text-right font-mono-data whitespace-nowrap">{rendement != null ? decimal(rendement) + '%' : <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-3 py-3.5 text-right font-mono-data whitespace-nowrap">{huurFactor != null ? decimal(huurFactor) + '×' : <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-3 py-3.5"><Fee fee={fees.get(obj.id)} /></td>
+                        <td className="px-3 py-3.5"><TrajectoryStageBadge objectId={obj.id} fallback="—" /></td>
+                        <td className="px-3 py-3.5"><ObjectStatusBadge status={obj.status} /></td>
+                        <td className="px-3 py-3.5"><Priority value={obj.commercielePrioriteit} /></td>
                         {isArchiefView && (
                           <td className="px-5 py-3.5 text-xs">
                             {obj.isArchived ? (
