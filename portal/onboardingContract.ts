@@ -7,7 +7,7 @@ export const onboardingCommand=z.discriminatedUnion('actie',[
 ]);
 const base={accountRevision:rev,versie:id,nummer:rev.min(1),hash,tekst:z.string().min(1).max(12000),geldigTot:date.nullable(),toegang:z.literal(false)};
 export const onboardingResponse=z.discriminatedUnion('status',[
- z.object({...base,status:z.literal('akkoord_verplicht'),bewijs:z.null(),datum:z.null(),partij:z.null()}).strict(),
+ z.object({...base,status:z.literal('akkoord_verplicht'),bewijs:z.null(),datum:z.null(),partij:z.null(),correctieReden:z.enum(['partijgegevens','vertegenwoordiger','bevoegdheid','overig']).optional()}).strict(),
  z.object({...base,status:z.literal('registratieakkoord'),bewijs:id,datum:date,partij:onboardingParty}).strict()
 ]);
 export type OnboardingParty=z.infer<typeof onboardingParty>;
