@@ -81,7 +81,7 @@ begin
  select * into a from bito_portal_private.accounts where id=p_account and status='in_beoordeling';
  if not found then raise exception 'onboarding_review_conflict';end if;
  select * into v from bito_portal_private.terms_versions where kind='platform_nda' and valid_from<=now() order by version_no desc limit 1;
- select * into o from bito_portal_private.onboarding_nda_evidence where account_id=a.id and account_revision=a.revision order by accepted_at desc,id desc limit 1;
+ select * into o from bito_portal_private.onboarding_nda_evidence where account_id=a.id and account_revision=a.revision order by (version_id=v.id) desc nulls last,accepted_at desc,id desc limit 1;
  return jsonb_build_object('accountId',a.id,'revision',a.revision,'bewijs',case when o.id is null then null else jsonb_build_object('id',o.id,'partij',o.party,'versie',o.version_id,'hash',o.terms_hash,'datum',o.accepted_at,'actueel',coalesce(o.version_id=v.id and o.terms_hash=v.terms_hash and (v.valid_until is null or v.valid_until>now()) and exists(select 1 from bito_portal_private.platform_document_activations x where x.terms_id=v.id) and not exists(select 1 from bito_portal_private.terms_version_withdrawals w where w.version_id=v.id),false)) end);
 end $read$;
 
