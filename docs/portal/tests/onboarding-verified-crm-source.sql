@@ -89,4 +89,39 @@ begin
  where c.portal_ci_actief and lower(trim(c.email))=p_email and nullif(trim(c.naam),'') is not null and nullif(trim(r.bedrijfsnaam),'') is not null order by c.id limit 11) q),'[]'::jsonb);
 end $contacts$;
 revoke select(label) on public.relaties,public.relatie_contactpersonen from portal_ci_inbox_executor;
+-- Dedicated read-only live access port. No registration or mutation grants.
+create role portal_ci_live_access_executor nologin noinherit nobypassrls;
+create role portal_ci_live_access_worker nologin noinherit nobypassrls;
+grant usage on schema public,bito_portal_private to portal_ci_live_access_executor;
+grant usage on schema bito_portal_private to portal_ci_live_access_worker;
+grant select on bito_portal_private.accounts,bito_portal_private.settings,bito_portal_private.onboarding_nda_bindings to portal_ci_live_access_executor;
+grant select(id,bedrijfsnaam,kvk_nummer,vestigingsadres,vestigingspostcode,vestigingsplaats,vestigingsland,soft_deleted_at) on public.relaties to portal_ci_live_access_executor;
+grant select(id,relatie_id,naam,email,portal_ci_actief) on public.relatie_contactpersonen to portal_ci_live_access_executor;
+create policy live_access_accounts on bito_portal_private.accounts for select to portal_ci_live_access_executor using(true);
+create policy live_access_settings on bito_portal_private.settings for select to portal_ci_live_access_executor using(true);
+create policy live_access_bindings on bito_portal_private.onboarding_nda_bindings for select to portal_ci_live_access_executor using(true);
+create policy live_access_relations on public.relaties for select to portal_ci_live_access_executor using(true);
+create policy live_access_contacts on public.relatie_contactpersonen for select to portal_ci_live_access_executor using(true);
+grant execute on function bito_portal_private.normalize_legal_source(text) to portal_ci_live_access_executor;
+create function bito_portal_private.runtime_live_access(p_issuer text,p_subject text,p_email text)
+returns boolean language sql stable security definer set search_path='' as $access$
+ select exists(
+ select 1 from bito_portal_private.accounts a
+ join bito_portal_private.settings s on s.singleton and s.enabled and s.test_issuer=a.identity_issuer
+ join public.relaties r on r.id=a.relatie_id and r.soft_deleted_at is null
+ join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and c.portal_ci_actief
+ join lateral(select b.relation_id,b.contact_id,b.verified_party from bito_portal_private.onboarding_nda_bindings b where b.account_id=a.id order by b.approved_revision desc limit 1) b on b.relation_id=r.id and b.contact_id=c.id
+ where a.identity_issuer=p_issuer and a.identity_subject=p_subject and a.status='goedgekeurd'
+ and p_email is not null and length(p_email) between 1 and 254 and p_email=lower(btrim(p_email)) and p_email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+ and lower(btrim(c.email))=p_email
+ and not exists(select 1 from (values
+ ('naam',r.bedrijfsnaam),('registratienummer',r.kvk_nummer),('adres',r.vestigingsadres||' '||r.vestigingspostcode||' '||r.vestigingsplaats),('land',r.vestigingsland),('vertegenwoordiger',c.naam)
+ ) x(k,v) where bito_portal_private.normalize_legal_source(x.v)='' or bito_portal_private.normalize_legal_source(x.v) is distinct from bito_portal_private.normalize_legal_source(b.verified_party->>x.k))
+ )
+$access$;
+grant create on schema bito_portal_private to portal_ci_live_access_executor;
+alter function bito_portal_private.runtime_live_access(text,text,text) owner to portal_ci_live_access_executor;
+revoke create on schema bito_portal_private from portal_ci_live_access_executor;
+revoke all on function bito_portal_private.runtime_live_access(text,text,text) from public,anon,authenticated,service_role;
+grant execute on function bito_portal_private.runtime_live_access(text,text,text) to portal_ci_live_access_worker;
 commit;
