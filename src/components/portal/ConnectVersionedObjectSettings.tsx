@@ -2,18 +2,18 @@ import {useEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {additionalClauseCatalog,newObjectTermsSelection,objectConfigCommand,type ObjectTermsSelection,type ObjectConfigWorkspace,type ObjectConfigCommand} from '@/lib/portal/objectTermsConfigClient';
 type Client=(cmd:ObjectConfigCommand,signal?:AbortSignal)=>Promise<ObjectConfigWorkspace>;
-export default function ConnectVersionedObjectSettings({client,publicationId,objectId,publicationRevision,disabled,onReady}:{client:Client;publicationId:string;objectId:string;publicationRevision:number;disabled:boolean;onReady:(ready:boolean)=>void}){
+export default function ConnectVersionedObjectSettings({client,publicationId,objectId,publicationRevision,disabled,onReady}:{client:Client;publicationId:string;objectId:string;publicationRevision:number;disabled:boolean;onReady:(revision:number|null)=>void}){
  const [workspace,setWorkspace]=useState<ObjectConfigWorkspace|null>(null),[selection,setSelection]=useState(newObjectTermsSelection),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reviewer,setReviewer]=useState(''),[reference,setReference]=useState(''),[confirm,setConfirm]=useState(false),[refresh,setRefresh]=useState(0);
  const req=useRef<AbortController|null>(null),lock=useRef(false);
  const scope={publicationId,objectId};const config=workspace?.config;
  const dirty=JSON.stringify(selection)!==JSON.stringify(config?.selection??newObjectTermsSelection());
  const ready=!!config?.reviewed&&!dirty&&!busy&&!error&&workspace?.publicationRevision===publicationRevision;
- useEffect(()=>{onReady(ready);},[ready,onReady]);
+ useEffect(()=>{onReady(ready?config!.revision:null);},[ready,config?.revision,onReady]);
  useEffect(()=>{const ctrl=new AbortController();req.current=ctrl;setWorkspace(null);setBusy(true);setError('');void client({actie:'lezen',...scope},ctrl.signal).then(w=>{if(!ctrl.signal.aborted){if(w.publicationRevision!==publicationRevision)throw Error('Publicatierevisie gewijzigd');setWorkspace(w);setSelection(w.config?.selection??newObjectTermsSelection());}}).catch(()=>{if(!ctrl.signal.aborted)setError('Objectvoorwaarden niet beschikbaar.');}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});return()=>req.current?.abort();},[client,publicationId,objectId,publicationRevision,refresh]);
- function change(next:ObjectTermsSelection){setSelection(next);setConfirm(false);onReady(false);}
+ function change(next:ObjectTermsSelection){setSelection(next);setConfirm(false);onReady(null);}
  const expected={...scope,expectedPublicationRevision:publicationRevision,expectedConfigRevision:config?.revision??0};
  async function execute(cmd:ObjectConfigCommand){
-  if(disabled||busy||lock.current||!workspace)return;lock.current=true;setBusy(true);setError('');onReady(false);
+  if(disabled||busy||lock.current||!workspace)return;lock.current=true;setBusy(true);setError('');onReady(null);
   const ctrl=new AbortController();req.current=ctrl;try{const w=await client(cmd,ctrl.signal);if(!ctrl.signal.aborted){setWorkspace(w);setSelection(w.config?.selection??newObjectTermsSelection());setReviewer('');setReference('');setConfirm(false);}}
   catch(e){if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'Opdracht niet bevestigd');}
   finally{lock.current=false;if(!ctrl.signal.aborted)setBusy(false);}
