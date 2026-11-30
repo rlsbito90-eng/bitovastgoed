@@ -9,8 +9,9 @@ import {agreementPdfResponse,renderAgreementReceipt,renderAgreementDocument} fro
 import {z} from 'zod';
 import {objectConfigCommand,objectConfigWorkspace,matchesObjectConfig,type ObjectConfigCommand} from '../objectTermsConfigClient';
 import {onboardingReviewCommand,onboardingReviewWorkspace,onboardingApproval,onboardingCorrection,reactivationWorkspace,reactivationResult,type OnboardingReviewCommand} from '../onboardingReviewClient';
+import {inboxCommand,inboxPage,inboxTransition,transitionStatus,type InboxCommand} from '../accountInboxClient';
 import type {VerifiedPortalIdentity} from '../accountToegang';
-type Dependencies={onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+type Dependencies={accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -25,6 +26,8 @@ export function maakInternalPublicationHttp(deps:Dependencies){
  return async(request:Request)=>{
   try{
    const url=new URL(request.url);
+   const accountInbox=url.pathname==='/api/internal/connect/accounts';
+   if(accountInbox&&url.origin!==deps.origin)return fail(404);
    const onboardingReview=url.pathname==='/api/internal/connect/onboarding-review';
    if(onboardingReview&&url.origin!==deps.origin)return fail(404);
    const activation=url.pathname==='/api/internal/connect/platform-activering';
@@ -43,7 +46,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
    const invite=url.pathname==='/api/internal/connect/mandaatlink';
    const followup=url.pathname==='/api/internal/connect/interesse';
-   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation&&!onboardingReview)||url.search)return fail(404);
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation&&!onboardingReview&&!accountInbox)||url.search)return fail(404);
    if(request.method!=='POST')return fail(405);
    if(request.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -51,6 +54,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(!await deps.allowRequest(request))return fail(429);
    const actor=await deps.verify(token);
    if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(accountInbox){if(!deps.accountInbox)return fail(503);let cmd;try{cmd=inboxCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.accountInbox(actor.subject,cmd);if(cmd.actie==='lezen'){const w=inboxPage.parse(raw);return cmd.cursor&&w.items.some(x=>x.id<=cmd.cursor!)?fail(503):response(200,w);}const w=inboxTransition.parse(raw);return w.accountId===cmd.accountId&&w.revision===cmd.expectedRevision+1&&w.status===transitionStatus[cmd.statusActie]?response(200,w):fail(503);}
    if(onboardingReview){if(!deps.onboardingReview)return fail(503);let cmd;try{cmd=onboardingReviewCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.onboardingReview(actor.subject,cmd);if(cmd.actie==='heractivatie_lezen'){const w=reactivationWorkspace.parse(raw);return w.accountId===cmd.accountId?response(200,w):fail(503);}if(cmd.actie==='heractiveren'){const w=reactivationResult.parse(raw);return w.accountId===cmd.accountId&&w.revision===cmd.expectedRevision+1&&w.registratiebewijs===cmd.registratiebewijs&&w.akkoordbewijs===cmd.akkoordbewijs?response(200,w):fail(503);}if(cmd.actie==='lezen'){const result=onboardingReviewWorkspace.parse(raw);return result.accountId===cmd.accountId?response(200,result):fail(503);}if(cmd.actie==='correctie'){const result=onboardingCorrection.parse(raw);return result.accountId===cmd.accountId&&result.revision===cmd.expectedRevision+1&&result.vervangenBewijs===cmd.bewijs?response(200,result):fail(503);}const result=onboardingApproval.parse(raw);return result.accountId===cmd.accountId&&result.revision===cmd.expectedRevision+1&&result.registratiebewijs===cmd.bewijs?response(200,result):fail(503);}
    if(activation){if(!deps.platformActivation)return fail(503);let cmd;try{cmd=platformActivationCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.platformActivation(actor.subject,cmd);if(cmd.actie==='lezen')return response(200,platformActivationStatus.parse(raw));const result=platformActivationResult.parse(raw);return result.releaseId===cmd.releaseId&&result.hash===cmd.hash?response(200,result):fail(503);}
    if(objectConfig){if(!deps.objectConfig)return fail(503);let cmd;try{cmd=objectConfigCommand.parse(await readBody(request));}catch{return fail(400);}const w=objectConfigWorkspace.parse(await deps.objectConfig(actor.subject,cmd));return matchesObjectConfig(cmd,w)?response(200,w):fail(503);}
