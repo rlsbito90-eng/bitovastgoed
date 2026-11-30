@@ -159,4 +159,8 @@ pg -f docs/portal/tests/onboarding-evidence-replacement.sql
 pg -f docs/portal/tests/assert-onboarding-evidence-replacement.sql
 pg -f docs/portal/tests/onboarding-replacement-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/onboardingReplacement.integration.test.ts
+pg -f docs/portal/tests/account-inbox-runtime.sql
+pg -f docs/portal/tests/assert-account-inbox-runtime.sql
+pg -f docs/portal/tests/account-inbox-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/accountInbox.integration.test.ts
 echo 'PORTAL_DATABASE_VERIFY_PASS'

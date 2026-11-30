@@ -23,6 +23,13 @@ describe('PortalAccountInbox',()=>{
     fireEvent.change(screen.getByLabelText('CRM-relatie en contactpersoon'),{target:{value:JSON.stringify(['r','c'])}});
     expect((screen.getByRole('button',{name:'Goedkeuren'}) as HTMLButtonElement).disabled).toBe(true);
   });
+  it('does not expose another account contact options',()=>{
+    const second={...account,id:'b',naam:'Andere investeerder'};
+    const other={relatieId:'r2',contactpersoonId:'c2',label:'Ander bedrijf'};
+    render(<PortalAccountInbox accounts={[account,second]} contactOpties={[]} contactOptiesPerAccount={{a:[contact],b:[other]}} onBeoordeel={vi.fn()}/>);
+    selectAccount();expect(screen.getByRole('option',{name:contact.label})).toBeTruthy();expect(screen.queryByRole('option',{name:other.label})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/Andere investeerder/}));expect(screen.queryByRole('option',{name:contact.label})).toBeNull();expect(screen.getByRole('option',{name:other.label})).toBeTruthy();
+  });
   it('rejects stale confirmation after background refresh',()=>{
     const onBeoordeel=vi.fn(async()=>({ok:true}));
     const {rerender}=render(<PortalAccountInbox accounts={[account]} contactOpties={[contact]} onBeoordeel={onBeoordeel}/>);
