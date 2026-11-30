@@ -29,6 +29,18 @@ begin
  begin perform bito_portal_private.runtime_reactivate_onboarding(admin,req,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_reactivation_unavailable' then raise;end if;end;
  raise exception 'rollback_withdrawal';
  exception when raise_exception then if sqlerrm<>'rollback_withdrawal' then raise;end if;end;
+ begin
+ insert into bito_portal_private.terms_version_withdrawals(version_id,withdrawn_by,reason) values((reg->>'versie')::uuid,admin,'Synthetic version withdrawal');
+ if bito_portal_private.runtime_reactivation_read(admin,a)->'bewijs' is distinct from 'null'::jsonb then raise exception 'Withdrawn version eligible';end if;
+ begin perform bito_portal_private.runtime_reactivate_onboarding(admin,req,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_reactivation_unavailable' then raise;end if;end;
+ raise exception 'rollback_version_withdrawal';
+ exception when raise_exception then if sqlerrm<>'rollback_version_withdrawal' then raise;end if;end;
+ begin
+ update bito_portal_private.settings set enabled=false where singleton;
+ if bito_portal_private.runtime_reactivation_read(admin,a)->'bewijs' is distinct from 'null'::jsonb then raise exception 'Disabled portal eligible';end if;
+ begin perform bito_portal_private.runtime_reactivate_onboarding(admin,req,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
+ raise exception 'rollback_disable';
+ exception when raise_exception then if sqlerrm<>'rollback_disable' then raise;end if;end;
  if bito_portal_private.runtime_beoordeel(admin,a,2,'goedkeuren',rel,rel,true) then raise exception 'Legacy approval bypass';end if;
  result:=bito_portal_private.runtime_reactivate_onboarding(admin,req,true);
  if result->>'akkoordbewijs' is distinct from e::text or result->>'akkoordOp' is distinct from reg->>'datum' or result->>'revision' is distinct from '3' then raise exception 'Reactivation receipt incorrect';end if;
