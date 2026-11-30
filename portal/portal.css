@@ -19,3 +19,20 @@
 .cp-detail{display:grid;gap:1rem;min-width:0}
 .cp-detail>button:first-child{width:auto;justify-self:start}
 @media(max-width:600px){.aanbod-filters{grid-template-columns:1fr}.aanbod-grid{grid-template-columns:1fr}.aanbod-filters select{min-height:44px}}
+
+/* Connect V1 — approved photography, focused navigation and actions */
+.offer-cover{aspect-ratio:16/9;background:#e8e1d7;border-radius:8px;overflow:hidden;display:grid;place-items:center;color:#455462;font-size:.8rem;text-align:center}
+.offer-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cp-actions{display:grid;gap:.8rem;border-top:4px solid #b17a35}
+.cp-actions>h3,.cp-actions>p{margin:0}
+.cp-gallery{background:#e8e1d7}
+.cp-gallery-image{aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden}
+.cp-gallery-image img{width:100%;height:100%;object-fit:contain;display:block}
+.cp-gallery-nav{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.7rem;background:#fff;color:#072438}
+.cp-gallery-nav span{font-size:.85rem;text-align:center;overflow-wrap:anywhere}
+.cp-gallery-nav button{background:#fff;color:#072438;border:1px solid #ded5c9;border-radius:7px;padding:.65rem;min-height:44px}
+.connect-welcome{margin:0 0 1.25rem}
+.connect-welcome h1{font-size:clamp(1.7rem,3vw,2.4rem);margin:.3rem 0}
+.connect-welcome p{color:#455462;margin:.25rem 0}
+@media(max-width:850px){.shell-aanbod>section.panel{order:initial}.shell-aanbod .tabs{flex-wrap:wrap}.shell-aanbod .tabs button{min-height:44px;flex:1 1 125px}}
+@media(max-width:600px){.cp-gallery-nav{gap:.35rem}.cp-gallery-nav button{padding:.5rem}.cp-actions{padding:1rem}.shell-aanbod{padding-top:1.5rem}}
