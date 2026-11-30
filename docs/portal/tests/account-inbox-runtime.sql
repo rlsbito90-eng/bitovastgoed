@@ -3,7 +3,7 @@ begin;
 do $guard$ begin if current_database()<>'portal_ci' then raise exception 'Not disposable';end if;end $guard$;
 -- Staging-shaped internal list, identity lookup and lifecycle control.
 -- No production migrations or public API permissions.
-alter table public.relatie_contactpersonen add column email text;
+-- Existing CRM-source fixture already supplies the email column.
 update public.relatie_contactpersonen set email='synthetic-inbox@example.invalid' where id='00000000-0000-4000-8000-000000000010';
 create role portal_ci_inbox_executor nologin noinherit nobypassrls;
 create role portal_ci_inbox_worker nologin noinherit nobypassrls;

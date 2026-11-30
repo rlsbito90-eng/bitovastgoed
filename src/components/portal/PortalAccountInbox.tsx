@@ -23,13 +23,14 @@ interface Props {
   onAccountCorrected?:(result:OnboardingCorrection)=>void;
   onAccountReactivated?:(result:ReactivationResult)=>void;
   contactOpties: readonly PortalContactOptie[];
+  contactOptiesPerAccount?:Readonly<Record<string,readonly PortalContactOptie[]>>;
   onBeoordeel(request: { accountId:string; expectedRevision:number; actie:BeoordelingsActie }): Promise<{ok:boolean}>;
 }
 const labels = { in_beoordeling:'In beoordeling', goedgekeurd:'Goedgekeurd', afgewezen:'Afgewezen', opgeschort:'Opgeschort', ingetrokken:'Ingetrokken' } as const;
 const matchLabels = { uniek_contact:'Contactpersoon gevonden', alleen_relatie:'Relatie gevonden', meerdere_matches:'Meerdere overeenkomsten', geen_match:'Geen bestaande koppeling' } as const;
 
 /** Isolated view, not registered as a CRM route until real authorized API exists. */
-export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated}:Props) {
+export default function PortalAccountInbox({accounts, contactOpties, contactOptiesPerAccount,onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated}:Props) {
   const [filter,setFilter]=useState<keyof typeof labels|'alle'>('in_beoordeling');
   const [selectedId,setSelectedId]=useState('');
   const [contactKey,setContactKey]=useState('');
@@ -38,7 +39,8 @@ export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel
   const [confirm,setConfirm]=useState<{accountId:string;expectedRevision:number;actie:BeoordelingsActie;contactLabel?:string}|null>(null);
   const selected=accounts.find(a=>a.id===selectedId);
   const keyOf=(c:PortalContactOptie)=>JSON.stringify([c.relatieId,c.contactpersoonId]);
-  const contact=contactOpties.find(c=>keyOf(c)===contactKey);
+  const scopedOptions=contactOptiesPerAccount?(selected?contactOptiesPerAccount[selected.id]??[]:[]):contactOpties;
+  const contact=scopedOptions.find(c=>keyOf(c)===contactKey);
   function vraagBevestiging(actie:BeoordelingsActie) { if(selected) setConfirm({accountId:selected.id,expectedRevision:selected.revision,actie,contactLabel:actie.type==='goedkeuren'?contact?.label:undefined}); }
   function select(id:string) { setSelectedId(id); setContactKey(''); setConfirm(null); setMessage(''); }
   async function uitvoeren() {
@@ -64,12 +66,13 @@ export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel
       </div>
       <div className="rounded-lg border p-4 space-y-3 min-w-0">
         {!selected?<p className="text-sm text-muted-foreground">Selecteer een account om te beoordelen.</p>:<>
-          <h2 className="font-semibold break-words">{selected.naam}</h2><p className="text-sm break-all">{selected.email}</p><p className="text-sm">{labels[selected.status]} · {matchLabels[selected.koppeling]}</p>
+          <h2 className="font-semibold break-words">{selected.naam}</h2><p className="text-sm break-all">{selected.email||'Geen geverifieerd e-mailadres'}</p><p className="text-sm">{labels[selected.status]} · {matchLabels[selected.koppeling]}</p>
           {selected.status==='in_beoordeling'&&<>
             <label className="block text-sm font-medium" htmlFor="portal-contact">CRM-relatie en contactpersoon</label>
             <select id="portal-contact" className="w-full rounded-md border bg-background p-2 text-sm" value={contactKey} disabled={pending} onChange={e=>{setContactKey(e.target.value);setConfirm(null);}}>
-              <option value="">Selecteer een gecontroleerde koppeling</option>{contactOpties.map(c=><option key={keyOf(c)} value={keyOf(c)}>{c.label}</option>)}
+              <option value="">Selecteer een gecontroleerde koppeling</option>{scopedOptions.map(c=><option key={keyOf(c)} value={keyOf(c)}>{c.label}</option>)}
             </select>
+            {contactOptiesPerAccount&&scopedOptions.length===0&&<p className="text-sm text-muted-foreground">Geen selecteerbare geverifieerde CRM-contactmatch. Controleer de bestaande relatiegegevens; maak geen automatische nieuwe relatie aan.</p>}
             {!selected.emailGeverifieerd&&<p className="text-sm text-muted-foreground">Goedkeuren kan pas na e-mailverificatie.</p>}
             {onboardingReview&&<OnboardingReviewPanel key={selected.id+':'+selected.revision} client={onboardingReview} accountId={selected.id} revision={selected.revision} contact={contact} emailVerified={selected.emailGeverifieerd} disabled={pending} onApproved={onAccountApproved} onCorrected={onAccountCorrected}/>}
             <div className="flex flex-wrap gap-2">{!onboardingReview&&<Button disabled={!selected.emailGeverifieerd||!contact||pending} onClick={()=>contact&&vraagBevestiging({type:'goedkeuren',relatieId:contact.relatieId,contactpersoonId:contact.contactpersoonId})}>Goedkeuren</Button>}<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'afwijzen'})}>Afwijzen</Button></div>
