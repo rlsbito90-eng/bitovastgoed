@@ -141,4 +141,6 @@ pg -f docs/portal/tests/assert-mandate-renewal-proposals.sql
 pg -f docs/portal/tests/initial-mandate-timing.sql
 pg -f docs/portal/tests/assert-initial-mandate-timing.sql
 pg -f docs/portal/tests/assert-mandate-invites.sql
+pg -f docs/portal/tests/onboarding-nda-evidence.sql
+pg -f docs/portal/tests/assert-onboarding-nda-evidence.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
