@@ -25,7 +25,7 @@ export function ConnectAccountWorkspace({client,review}:{client:Client;review:Re
 }
 export default function ConnectAccountAdmin(){
  const auth=useAuth();
- const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session.access_token:null;};return {client:maakAccountInboxClient(token),review:maakOnboardingReviewClient(token)};},[auth.user?.id]);
+ const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakAccountInboxClient(token),review:maakOnboardingReviewClient(token)};},[auth.user?.id]);
  if(auth.loading||!auth.isAdmin||!auth.user||import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED!=='true')return null;
  return <ConnectAccountWorkspace key={auth.user.id} {...clients}/>;
 }
