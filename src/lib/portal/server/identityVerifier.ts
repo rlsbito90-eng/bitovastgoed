@@ -2,9 +2,12 @@ import { createClient } from '@supabase/supabase-js';
 import type { VerifiedPortalIdentity } from '../accountToegang';
 
 type VerifiedUser = { issuer:string; subject:string; emailVerified:boolean };
+/** Must use the current external provider's authoritative session store, never JWT claims alone. */
+export type LiveSessionCheck=(issuer:string,subject:string,sessionId:string)=>Promise<boolean>;
 interface AuthProof {
   claims(token:string):Promise<unknown>;
   user(token:string):Promise<unknown>;
+  sessionActive?:LiveSessionCheck;
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
@@ -28,12 +31,13 @@ export function maakIdentityVerifier(issuer:string,proof:AuthProof,now=()=>Date.
    if(!record(user)||user.id!==claims.sub||user.is_anonymous===true||user.deleted_at!=null||typeof user.email!=='string'||!user.email.trim()||
      typeof user.email_confirmed_at!=='string'||!Number.isFinite(Date.parse(user.email_confirmed_at))||Date.parse(user.email_confirmed_at)>now())return null;
    if(user.banned_until!=null&&(typeof user.banned_until!=='string'||!Number.isFinite(Date.parse(user.banned_until))||Date.parse(user.banned_until)>now()))return null;
+   if(proof.sessionActive&&await proof.sessionActive(issuer,claims.sub,claims.session_id)!==true)return null;
    if(claims.exp<=now()/1000)return null;
    return {issuer,subject:claims.sub,emailVerified:true};
   }catch{return null;}
  };
 }
-export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKey:string}):((token:string)=>Promise<VerifiedPortalIdentity|null>){
+export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKey:string;sessionActive?:LiveSessionCheck}):((token:string)=>Promise<VerifiedPortalIdentity|null>){
  if(!issuerPattern.test(config.issuer)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey))
   throw new Error('Ongeldige server-authconfiguratie');
  const client=createClient(config.issuer.slice(0,-'/auth/v1'.length),config.publishableKey,{
@@ -41,6 +45,7 @@ export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKe
   global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})},
  });
  return maakIdentityVerifier(config.issuer,{
+  sessionActive:config.sessionActive,
   async claims(token){const {data,error}=await client.auth.getClaims(token);return error?null:data?.claims??null;},
   async user(token){const {data,error}=await client.auth.getUser(token);return error?null:data.user;},
  });
