@@ -54,3 +54,45 @@ Commit `6e8f3e2b58ef44d7501b7b5bfc31af9fc41cc43b`: Verify 5.311 tests geslaagd (
 5. Publish approved synthetic object only with verified seller mandate. Check separate object NDA and buyer fee gating and proof history.
 6. Verify account and object isolation, direct API access, no private paths, expired/revoked links, concurrent changes, false identities and roles.
 7. Record explicit acceptance per scenario, build/commit/migration IDs, test environment identities, and rollback/kill switch. No live customers, no production release.
+
+## Aanvulling — integraal ontwikkelblok 30-11-2026
+
+### Geverifieerde basis
+
+Commit `fefb2a8dcbcc1ea6108a65a12f34c5413895b7ac`: Verify 5.319 tests (22 overgeslagen), 969 bestanden geslaagd; Portal database verify en CRM kandidaten UX releasecontrole groen. Aparte prioriteit/ondernemingencontrole overgeslagen.
+
+- https://github.com/rlsbito90-eng/bitovastgoed/actions/runs/46461161417
+- https://github.com/rlsbito90-eng/bitovastgoed/actions/runs/46461161631
+
+### Nieuwe integratie
+
+- `onboarding-verified-crm-source.sql`: restrictieve wrapper voor goedkeuren en heractiveren, actuele geverifieerde e-mail uit de serverprovider, volledige bestaande juridische bronvelden, relatie- en contactrijvergrendeling in dezelfde transactie. Oude goedkeurings- en heractivatiecommando's niet langer rechtstreeks uitvoerbaar voor de runtime-reviewworker na installatie. Geen nieuwe legal scope bij eerder gebonden account; ook ongebonden historische bewijzen blokkeren. SQL/HTTP-regressie groen op `926a4452ac2c3cbe0839bbbf12c73cdb6ee19e76`, run 46489313431.
+- `connectStagingRouter.ts`: expliciete paden en scheiding interne CRM, externe investeerder en verkoper. Geen wildcard of oude accountreviewroute, ontbrekende adapters blijven 503, uitsluitend POST en exact toegestane origin, private/no-store responses. De router is in de nieuwe broncontrole-integratie gebruikt; database-run 46489725521 op `bd4008ddd0e4ae8ecc017caac2a218cdfac8d496` groen.
+- `connectStagingComposition.ts`: expliciete opt-in stagingconfiguratie; projectallowlist, uitsluiting van productie/shadow, afzonderlijke interne en externe issuer, bestaande tokenverifiers en actuele externe directory, rate-limit port en concrete bestaande HTTP-handlercompositie. Geen netwerk-/projectconfiguratie bij import; geen live runtime credentials. Ontbrekende versioned aanbod-/media-adapters worden niet automatisch door oude workflows vervangen. Nieuwe CI vereist.
+
+### Read-only bronverificatie van het daadwerkelijke CRM-schema
+
+Metadata uit information_schema/pg_catalog bevestigd; geen dossiers, e-mails, persoonsgegevens, secrets of productie-inhoud gelezen.
+
+| Bron | Bevestigd / afwijking |
+|---|---|
+| public.relaties | bedrijfsnaam, kvk_nummer, vestigingsadres, vestigingspostcode, vestigingsplaats, vestigingsland, soft_deleted_at |
+| public.relaties.handelsnamen | ARRAY, NOT NULL; handelsnamen zijn geen zelfstandig geïdentificeerde juridische rechtspersonen |
+| public.relatie_contactpersonen | naam, email, relatie_id, persoon_id (uuid NOT NULL), unique(relatie_id,persoon_id); FK relatie_id met ON DELETE CASCADE |
+| Relatie/contact activering | echte relaties hebben soft_deleted_at; geen portal_ci_actief of label kolom op werkelijke contacttabel. Vóór migratie expliciet operationeel intrekkings-/actiefbeleid vastleggen, niet een synthetische vlag veronderstellen |
+| RLS | relaties, relatie_contactpersonen, user_roles RLS aan; FORCE RLS uit. Dit bewijst niet dat alle policies/grants voldoende zijn |
+| bito_portal_private | geen kolommen/tabellen aangetroffen bij de metadataquery van het actieve project |
+
+De huidige test-SQL gebruikt bestaande veldnamen maar ook synthetische label/actief-kolommen in oudere kernfuncties. Die mogen in een echte migratie niet ongemerkt worden gekopieerd. Ook moet de bestaande ON DELETE CASCADE voor contactpersonen worden afgestemd op historische bewijsbewaring en referentiële restricties, zonder normale CRM-verwijderprocessen te breken. Geen juridische entiteit afleiden uit handelsnaam of gedeelde persoon-ID.
+
+### Formele migratievolgorde (voorbereid, NIET uitgevoerd)
+
+1. Maak uitsluitend na expliciete toestemming geïsoleerde staging CRM-database en externe Auth-project aan. Bevestig projectrefs, regio/kosten, domeinbescherming, onafhankelijke credentials en synthetische dataset. De huidige actieve CRM en inactieve BAG-shadow zijn uitgesloten.
+2. Breng bestaand CRM-schema en migratiegeschiedenis reproduceerbaar naar staging met schema-only, geen productiedata. Verifieer rollen, auth bootstrap en private opslag. Leg baseline vast.
+3. Leid stagingmigraties af uit de geteste concepten in `docs/portal` en de afhankelijkheidsvolgorde in `scripts/portal/verify-database.sh`: CRM-afscherming/bronnen, account+audit, publicaties/media/brochures, verkopersmandaat, versieregister/bewijzen, officiële documenten, voorwaardenconfiguratie, onboarding/accountlevenscyclus, inbox en verified-source. Synthetische rollen, wachtwoorden, testissuers, fixture-data, rollback-tests en duplicatieve functieversies niet als productie- of stagingmigratie kopiëren.
+4. Ontwerp echte contact-actiefpredicate en verwijder-/intrekkingsbeleid, gebruik actuele legal source mapping en expliciete juridische entiteit. Voeg provider-email-at-acceptance en actuele contact/partij/identity-verificatie bij alle externe access gates toe vóór vrijgave; de nieuwe wrapper controleert goedkeuring/heractivatie maar nog niet iedere latere CRM-mutatie of sessie-intrekking.
+5. Formele migration files alleen uit beoordeelde schemawijzigingen in geïsoleerde staging genereren; review advisors, RLS/grants, storage, dependency graph, hash, rollback/kill switch. Geen migration toepassen op bestaand actief project.
+6. Verbind echte beperkte database- en objectstorage-adapters met de servercompositie, distributed rate limiter, provider directory en expliciete versioned list/detail/media. Eerst CI, daarna live stagingacceptatie via browser. Test dat foutieve projecten en origins niet opstarten.
+7. Geen echte documenten of mails; synthetic officiële NDA's alleen in staging. Definitieve juridische teksten apart beoordelen. Productievrijgave afzonderlijk.
+
+Open blokkade: er is geen geautoriseerde aparte cloud-stagingomgeving. Geen echte migraties, deployment, secretconfiguratie, productiedatabaseaanpassing of extra kosten geïnitieerd. De volgende fase vereist afzonderlijk akkoord op de staginginrichting en kosten, niet opnieuw een reeks geïsoleerde features.
