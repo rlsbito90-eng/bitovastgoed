@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import RegistrationNda from './RegistrationNda';
 import PlatformAgreementGate from './PlatformAgreementGate';
 import MyAgreements from './MyAgreements';
 import MijnActiviteiten from './MijnActiviteiten';
@@ -76,11 +77,12 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
        </>;
        return auth.agreements?<PlatformAgreementGate request={auth.agreements.platform} download={auth.agreements.downloadPlatform}>{content}</PlatformAgreementGate>:content;
       })()}
+      {!loading&&!unavailable&&status?.status==='in_beoordeling'&&auth?.onboarding&&<RegistrationNda request={auth.onboarding.request} download={auth.onboarding.download}/>}
       <section className="panel" aria-label="Accounttoegang">
         {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:
         unavailable?<><h2>Toegang tijdelijk niet beschikbaar</h2><p>We kunnen je accountstatus niet controleren. Er wordt geen aanbod vrijgegeven.</p><button className="primary" disabled={busy} onClick={()=>refreshRef.current()}>Opnieuw controleren</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
-        status?<><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p>{status.toegang?'Je accountstatus is gecontroleerd. Eventuele vereiste akkoorden worden afzonderlijk gecontroleerd.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
+        status?<><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p>{status.toegang?'Je accountstatus is gecontroleerd. Eventuele vereiste akkoorden worden afzonderlijk gecontroleerd.':status.status==='in_beoordeling'&&auth?.onboarding?'Je aanvraag is in behandeling. Voltooi de registratie en geheimhouding hierboven.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
         <><div className="tabs"><button type="button" aria-pressed={mode==='login'} disabled={busy} onClick={()=>{setMode('login');setNotice('');}}>Inloggen</button><button type="button" aria-pressed={mode==='register'} disabled={busy} onClick={()=>{setMode('register');setNotice('');}}>Toegang aanvragen</button></div>
         <h2>{mode==='login'?'Welkom terug':'Toegang aanvragen'}</h2><p>{mode==='login'?'Ontvang een beveiligde inloglink per e-mail.':'Verifieer je e-mailadres. Wij beoordelen daarna je aanvraag.'}</p>
         <form onSubmit={submit}><label htmlFor="email">E-mailadres</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Verwerken…':mode==='login'?'Inloglink aanvragen':'Verificatielink aanvragen'}</button></form></>}
