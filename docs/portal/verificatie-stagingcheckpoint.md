@@ -34,3 +34,11 @@ Dit is geen bewijs van productiebeveiliging, juridische geldigheid, echte afleve
 ## Afbakening
 
 Geen uitbreiding met tussenpersonen, toestemming voor commerciële doorverstrekking, automatische notificatiebezorging of nieuwe commerciële workflows voordat de bestaande basis en onboarding stabiel zijn. De eerder overeengekomen commerciële uitgangspunten blijven behouden.
+
+## Aanvulling 30-11-2026 — onboarding en accountlevenscyclus
+
+Op `6dbb80b2a3fd5903d279af17a862191ce35d3515` zijn Verify (5307 geslaagde tests, 19 overgeslagen), Portal database verify en CRM kandidaten UX releasecontrole groen. Registratie vóór goedkeuring, atomaire binding, teruggeven ter correctie, behoud oorspronkelijk akkoordmoment en juridische gegevens in het PDF-bewijs zijn in disposable CI geverifieerd.
+
+Nieuwe stap: expliciete heractivatie van een opgeschort account, uitsluitend dezelfde laatste gecontroleerde contractspartij en contactpersoon, actueel niet-ingetrokken officieel platformakkoord, actuele provideridentiteit, admin, exacte accountrevisie, onafhankelijke hercontrole en referentie. Heractivatie maakt geen nieuw akkoordbewijs aan; aparte append-only audit. Definitief ingetrokken accounts blijven uitgesloten. Nieuwe CI vereist.
+
+Open: als een bestaand bewijs voor dezelfde partij/contactpersoon en dezelfde NDA-versie onbruikbaar is of juridische gegevens materieel veranderen, mag de unieke historische bewijsidentiteit niet worden overschreven. De nieuwe registratieflow kan een bestaand bewijs in diezelfde scope niet zomaar vervangen. Ontwerp daarvoor een afzonderlijke gecontroleerde vervangings-/intrekkingsprocedure, inclusief bewijsversies en alle runtime-gates, vóór operationalisering. Geen automatische e-mails. De echte externe providerverificatie, juridische CRM-bronvelden, accountlijst en operationele API/router ontbreken nog. Niet naar productie.
