@@ -18,6 +18,11 @@ describe('isolated portal browser configuration',()=>{
     expect(leesPortalBrowserConfig(config)?.versionedTerms).toBeUndefined();
     expect(leesPortalBrowserConfig({...config,VITE_CONNECT_VERSIONED_TERMS_ENABLED:'true'})?.versionedTerms).toBe(true);
   });
+  it('requires both explicit versioned terms and onboarding opt-ins',()=>{
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_ONBOARDING_NDA_ENABLED:'true'})?.onboardingNda).toBeUndefined();
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_VERSIONED_TERMS_ENABLED:'true'})?.onboardingNda).toBeUndefined();
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_VERSIONED_TERMS_ENABLED:'true',VITE_CONNECT_ONBOARDING_NDA_ENABLED:'true'})?.onboardingNda).toBe(true);
+  });
   it('rejects untrusted or noncanonical authentication origins',()=>{
     for(const url of ['http://abcdefghijklmnopqrst.supabase.co','https://abcdefghijklmnopqrst.supabase.co.evil.invalid','https://abcdefghijklmnopqrst.supabase.co/auth/v1','https://user@abcdefghijklmnopqrst.supabase.co','https://abcdefghijklmnopqrst.supabase.co?x=1']){
       expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_URL:url})).toBeNull();
