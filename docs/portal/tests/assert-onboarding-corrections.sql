@@ -20,7 +20,7 @@ begin
  if bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}')->>'status' is distinct from 'akkoord_verplicht' or (select toegang from bito_portal_private.runtime_account_status(issuer,sub)) then raise exception 'Correction granted access';end if;
  party:=party||'{"adres":"Correct address"}'::jsonb;
  corrected:=bito_portal_private.runtime_onboarding_nda(issuer,sub,cmd||jsonb_build_object('accountRevision',1,'partij',party));
- if corrected->>'bewijs' is not distinct from old_proof->>'bewijs' or not exists(select 1 from bito_portal_private.onboarding_nda_evidence where id=(old_proof->>'bewijs')::uuid and party->>'adres'='Wrong address' and account_revision=0) then raise exception 'Original registration overwritten';end if;
+ if corrected->>'bewijs' is not distinct from old_proof->>'bewijs' or not exists(select 1 from bito_portal_private.onboarding_nda_evidence e where e.id=(old_proof->>'bewijs')::uuid and e.party->>'adres'='Wrong address' and e.account_revision=0) then raise exception 'Original registration overwritten';end if;
  approval:=jsonb_build_object('accountId',a,'expectedRevision',1,'bewijs',old_proof->>'bewijs','relatieId',rel,'contactpersoonId',rel,'partij',party,'bevoegdheidGecontroleerd',true,'partijGecontroleerd',true,'referentie','Synthetic corrected registry check');
  begin perform bito_portal_private.runtime_approve_onboarding(admin,approval,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
  w:=bito_portal_private.runtime_approve_onboarding(admin,approval||jsonb_build_object('bewijs',corrected->>'bewijs'),true);
