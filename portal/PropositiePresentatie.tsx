@@ -36,6 +36,32 @@ function MediaViewer({items,load}:{items:MediaItem[];load?:MediaLoader}){
   </div>}
  </section>;
 }
+function PhotoGallery({items,load}:{items:MediaItem[];load:MediaLoader}){
+ const photos=items.filter(i=>i.type==='foto');
+ const main=photos.find(i=>i.hoofdfoto)??photos[0];
+ const [choice,setChoice]=useState<string|null>(null);
+ const photo=photos.find(i=>i.id===choice)??main;
+ const [result,setResult]=useState<{key:string;url:string}|null>(null);
+ const [failed,setFailed]=useState<string|null>(null);
+ const key=photo?photo.id+':'+photo.bytes+':'+photo.mime:'';
+ useEffect(()=>{
+  if(!photo)return;
+  const ctrl=new AbortController();let url:string|undefined;
+  setResult(null);setFailed(null);
+  void load(photo,ctrl.signal).then(blob=>{
+   if(ctrl.signal.aborted)return;
+   if(blob.type!==photo.mime||blob.size!==photo.bytes){setFailed(key);return;}
+   url=URL.createObjectURL(blob);setResult({key,url});
+  }).catch(()=>{if(!ctrl.signal.aborted)setFailed(key);});
+  return()=>{ctrl.abort();if(url)URL.revokeObjectURL(url);};
+ },[photo,load,key]);
+ if(!photo)return null;
+ const n=photos.indexOf(photo);
+ return <section className="cp-gallery" aria-label="Fotogalerij">
+  <div className="cp-gallery-image">{result?.key===key?<img src={result.url} alt={photo.titel}/>:<p role="status">{failed===key?'Foto niet beschikbaar':'Foto controleren…'}</p>}</div>
+  <div className="cp-gallery-nav"><button type="button" disabled={n===0} onClick={()=>setChoice(photos[n-1].id)}>Vorige</button><span>{n+1} / {photos.length} · {photo.titel}</span><button type="button" disabled={n===photos.length-1} onClick={()=>setChoice(photos[n+1].id)}>Volgende</button></div>
+ </section>;
+}
 /** Same presentation for internal preview and external detail. No guessed
  * address, yield, area type, price conditions, photo or lease income. */
 export default function PropositiePresentatie({inhoud,presentatie,loadMedia}:{inhoud:PublicatieInhoud;presentatie?:Presentatie;loadMedia?:MediaLoader}){
@@ -48,6 +74,7 @@ export default function PropositiePresentatie({inhoud,presentatie,loadMedia}:{in
   ...(inhoud.verhuursituatie?[['Verhuursituatie',inhoud.verhuursituatie]]:[]),...(inhoud.strategie?[['Strategie',inhoud.strategie]]:[])];
  return <article className="cp-presentation" aria-label="Propositiepresentatie">
   <header className="cp-hero"><p className="cp-kicker">BITO CONNECT · BESLOTEN AANBOD</p><h2>{inhoud.titel||'Titel ontbreekt'}</h2><p>{[inhoud.vastgoedtype,inhoud.regio].filter(Boolean).join(' · ')}</p>{p?.peildatum&&<small>Gegevens per {p.peildatum.split('-').reverse().join('-')}</small>}</header>
+  {loadMedia&&p?.media.some(i=>i.type==='foto')&&<PhotoGallery items={p.media} load={loadMedia}/>}
   <div className="cp-metrics">
    <div><span>Vraagprijs</span><strong>{inhoud.vraagprijs===null?'Op aanvraag':euro(inhoud.vraagprijs)}</strong>{p?.prijsconditie&&<small>{p.prijsconditie}</small>}</div>
    {inhoud.jaarhuur!==null&&<div><span>Jaarhuur</span><strong>{euro(inhoud.jaarhuur)}</strong><small>{p?.huurgrondslag??'Huurgrondslag niet gespecificeerd'}</small></div>}
@@ -57,7 +84,7 @@ export default function PropositiePresentatie({inhoud,presentatie,loadMedia}:{in
   <section className="cp-section"><h3>Objectomschrijving</h3><p className="cp-description">{inhoud.samenvatting||'Nog geen omschrijving vrijgegeven.'}</p></section>
   <section className="cp-section"><h3>Objectkenmerken</h3><dl className="cp-facts">{facts.filter(([,value])=>Boolean(value)).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
   {p?.transactievoorwaarden&&<section className="cp-section"><h3>Transactievoorwaarden</h3><p className="cp-description">{p.transactievoorwaarden}</p></section>}
-  <MediaViewer items={p?.media??[]} load={loadMedia}/>
+  <MediaViewer items={loadMedia?(p?.media??[]).filter(i=>i.type!=='foto'):p?.media??[]} load={loadMedia}/>
   <p className="cp-footer">Vertrouwelijke informatie · Controleer de vrijgegeven gegevens en documentatie bij je beoordeling.</p>
  </article>;
 }
