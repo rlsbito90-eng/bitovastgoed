@@ -25,6 +25,16 @@ describe('registration NDA',()=>{
   expect(request).toHaveBeenLastCalledWith({actie:'bevestigen',versie,hash,accountRevision:0,partij,bevoegd:true,akkoord:true});
   expect(screen.getByText(/Je hebt nog geen toegang tot vastgoedaanbod/)).toBeTruthy();
  });
+ it('shows a correction reason and obtains a fresh consent at the reopened revision',async()=>{
+  const request=vi.fn(async(c:OnboardingCommand):Promise<OnboardingResponse>=>c.actie==='lezen'?{...pending,accountRevision:1,correctieReden:'vertegenwoordiger'}:{...pending,status:'registratieakkoord',accountRevision:1,bewijs,datum:'2026-11-30T04:00:00Z',partij:c.partij});
+  render(<RegistrationNda request={request} download={vi.fn(async()=>{})}/>);
+  await screen.findByText(/Je registratie is ter correctie teruggegeven/);
+  const button=screen.getByRole('button',{name:'Registratieakkoord bevestigen'}) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fill();screen.getAllByRole('checkbox').forEach(x=>fireEvent.click(x));fireEvent.click(button);
+  await screen.findByText(/Je registratieakkoord is ontvangen/);
+  expect(request).toHaveBeenLastCalledWith({actie:'bevestigen',versie,hash,accountRevision:1,partij,bevoegd:true,akkoord:true});
+ });
  it('rejects a response for another party',async()=>{
   const request=vi.fn(async(c:OnboardingCommand):Promise<OnboardingResponse>=>c.actie==='lezen'?pending:{...pending,status:'registratieakkoord',bewijs,datum:'2026-11-30T04:00:00Z',partij:{...c.partij,naam:'Other'}});
   render(<RegistrationNda request={request} download={vi.fn(async()=>{})}/>);
