@@ -14,13 +14,12 @@ import ObjectQuickCreateDialog from '@/components/forms/ObjectQuickCreateDialog'
 import PageHeader from '@/components/PageHeader';
 import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
 import { PropertyTypeBadge } from '@/components/TaxonomieBadges';
-import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
-import { getTrajectoryStage } from '@/lib/lifecycle/trajectory';
+import type { TrajectoryStageLike } from '@/lib/lifecycle/trajectory';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { supabase } from '@/integrations/supabase/client';
 import type { Bieding } from '@/lib/biedingen/types';
-import { bar, factor, relevantOffer, displayFee, type FeeDisplay } from '@/lib/objecten/commercieelOverzicht';
+import { bar, factor, relevantOffer, displayFee, overviewStage, type FeeDisplay } from '@/lib/objecten/commercieelOverzicht';
 import SortDropdown from '@/components/SortDropdown';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
@@ -42,12 +41,19 @@ function Priority({ value }: { value?: CommercielePrioriteit }) {
     <span className={p === 'hoog' ? 'text-foreground' : 'text-muted-foreground'}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</span>
   </span>;
 }
+function Stage({ stage }: { stage?: TrajectoryStageLike }) {
+  if (!stage) return <span className="text-xs text-muted-foreground">Geen fase</span>;
+  return <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-1 text-xs font-medium" title={stage.name}>
+    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full shrink-0" style={{backgroundColor:stage.color ?? 'currentColor'}} />{stage.name}
+  </span>;
+}
 function Fee({ fee }: { fee?: FeeDisplay }) {
   if (!fee) return <span className="text-muted-foreground">—</span>;
   const basis = fee.basis + (fee.bidAmount != null ? " " + formatCurrency(fee.bidAmount) : "");
-  return <div title={basis} className="leading-snug">
+  return <div title={fee.storedAmount != null ? basis + " · Opgeslagen prognose " + formatCurrency(fee.storedAmount) : basis} className="leading-snug">
     <span className="font-medium font-mono-data whitespace-nowrap">{fee.amount != null ? formatCurrency(fee.amount) : fee.percentage != null ? pct(fee.percentage) : '—'}</span>
     <p className="text-[11px] text-muted-foreground mt-0.5">{fee.amount != null && fee.percentage != null ? pct(fee.percentage) + ' · ' : ''}{basis}</p>
+    {fee.storedAmount != null && <p className="text-[10px] text-muted-foreground">Prognose: {formatCurrency(fee.storedAmount)}</p>}
   </div>;
 }
 export default function ObjectenPage() {
@@ -134,7 +140,7 @@ export default function ObjectenPage() {
     { value: 'bar', label: 'BAR hoog-laag', compare: byNumber<ObjectVastgoed>(bar, 'desc') },
     { value: 'factor', label: 'Factor laag-hoog', compare: byNumber<ObjectVastgoed>(factor, 'asc') },
     { value: 'fee', label: 'Fee hoog-laag', compare: byNumber<ObjectVastgoed>(o => fees.get(o.id)?.amount, 'desc') },
-    { value: 'fase', label: 'Trajectfase · verst gevorderd', compare: byNumber<ObjectVastgoed>(o => getTrajectoryStage(o, stages)?.sortOrder, 'desc') },
+    { value: 'fase', label: 'Trajectfase · verst gevorderd', compare: byNumber<ObjectVastgoed>(o => overviewStage(o, stages)?.sortOrder, 'desc') },
     { value: 'plaats', label: 'Plaats A-Z', compare: byString<ObjectVastgoed>(o => o.plaats) },
     { value: 'status', label: 'Status', compare: combine(byString<ObjectVastgoed>(o => o.status), byString<ObjectVastgoed>(o => o.titel)) },
     { value: 'type', label: 'Type vastgoed', compare: combine(byString<ObjectVastgoed>(o => propertyTypes.find(p => p.id === o.propertyTypeId)?.name ?? o.type ?? ''), byString<ObjectVastgoed>(o => o.titel)) },
@@ -328,7 +334,7 @@ export default function ObjectenPage() {
                   <div className="flex flex-wrap gap-1 mt-2">
                     <PropertyTypeBadge id={obj.propertyTypeId} fallbackAssetClass={obj.type} variant="compact" showEmpty={false} />
                     <Priority value={obj.commercielePrioriteit} />
-                    <TrajectoryStageBadge objectId={obj.id} fallback="—" />
+                    <Stage stage={overviewStage(obj, stages)} />
                   </div>
                   <div className="flex items-baseline justify-between gap-2 mt-2 pt-2 border-t border-border/60">
                     <span className="text-sm text-foreground font-mono-data truncate">
@@ -394,7 +400,7 @@ export default function ObjectenPage() {
                         <td className="px-3 py-3.5 text-right font-mono-data whitespace-nowrap">{rendement != null ? decimal(rendement) + '%' : <span className="text-muted-foreground">—</span>}</td>
                         <td className="px-3 py-3.5 text-right font-mono-data whitespace-nowrap">{huurFactor != null ? decimal(huurFactor) + '×' : <span className="text-muted-foreground">—</span>}</td>
                         <td className="px-3 py-3.5"><Fee fee={fees.get(obj.id)} /></td>
-                        <td className="px-3 py-3.5"><TrajectoryStageBadge objectId={obj.id} fallback="—" /></td>
+                        <td className="px-3 py-3.5"><Stage stage={overviewStage(obj, stages)} /></td>
                         <td className="px-3 py-3.5"><ObjectStatusBadge status={obj.status} /></td>
                         <td className="px-3 py-3.5"><Priority value={obj.commercielePrioriteit} /></td>
                         {isArchiefView && (
