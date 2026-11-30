@@ -17,7 +17,8 @@ begin
  if not exists(select 1 from bito_portal_private.onboarding_corrections where registration_id=(old_proof->>'bewijs')::uuid and requested_by=admin and new_revision=1) or not exists(select 1 from bito_portal_private.access_events where account_id=a and event_type='registratie_correctie' and account_revision=1 and previous_status='in_beoordeling' and new_status='in_beoordeling') then raise exception 'Audit missing';end if;
  begin perform bito_portal_private.runtime_request_onboarding_correction(admin,req);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
  begin perform bito_portal_private.runtime_onboarding_nda(issuer,sub,cmd);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'terms_revision_conflict' then raise;end if;end;
- if bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}')->>'status' is distinct from 'akkoord_verplicht' or (select toegang from bito_portal_private.runtime_account_status(issuer,sub)) then raise exception 'Correction granted access';end if;
+ w:=bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}');
+ if w->>'correctieReden' is distinct from 'partijgegevens' or w ? 'referentie' or w->>'status' is distinct from 'akkoord_verplicht' or (select toegang from bito_portal_private.runtime_account_status(issuer,sub)) then raise exception 'Correction granted access';end if;
  party:=party||'{"adres":"Correct address"}'::jsonb;
  corrected:=bito_portal_private.runtime_onboarding_nda(issuer,sub,cmd||jsonb_build_object('accountRevision',1,'partij',party));
  if corrected->>'bewijs' is not distinct from old_proof->>'bewijs' or not exists(select 1 from bito_portal_private.onboarding_nda_evidence e where e.id=(old_proof->>'bewijs')::uuid and e.party->>'adres'='Wrong address' and e.account_revision=0) then raise exception 'Original registration overwritten';end if;
