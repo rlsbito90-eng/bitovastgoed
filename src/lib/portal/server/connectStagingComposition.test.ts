@@ -73,3 +73,16 @@ describe('live CRM access adapter',()=>{
   }
  });
 });
+
+describe('protected request resource boundary',()=>{
+ it('rate limits before provider and CRM calls',async()=>{
+  const issuer='https://'+external+'.supabase.co/auth/v1';
+  const handler=vi.fn(async()=>new Response('allowed'));
+  const check=vi.fn(async()=>true);
+  const verify=vi.fn(async()=>({issuer,subject:'synthetic',emailVerified:true}));
+  const request=new Request(config.origins.portal+'/api/portal/aanbod',{method:'POST',headers:{Authorization:'Bearer synthetic'}});
+  const route=protectConnectAccess(handler,verify,issuer,check,async()=>false);
+  expect((await route(request)).status).toBe(429);
+  expect(verify).not.toHaveBeenCalled();expect(check).not.toHaveBeenCalled();expect(handler).not.toHaveBeenCalled();
+ });
+});
