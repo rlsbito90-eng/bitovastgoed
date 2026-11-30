@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
+import {maakConnectStagingRouter} from './connectStagingRouter';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakOnboardingClient} from '../../../../portal/onboardingContract';
@@ -25,8 +26,12 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('verified CRM legal
   const inbox=maakAccountInboxService({...inboxDb,externalIssuer,verifyApplicant});
   const internal=(review:typeof strict.review)=>maakInternalPublicationHttp({origin:crmOrigin,internalIssuer,externalIssuer,allowRequest:async()=>true,verify:async()=>({issuer:internalIssuer,subject:admin,emailVerified:true}),execute:async()=>{throw Error('wrong route');},onboardingReview:review,accountInbox:inbox});
   const portal=maakVersionedTermsHttp({origin:portalOrigin,internalIssuer,externalIssuer,allowRequest:async()=>true,verify:async()=>({issuer:externalIssuer,subject,emailVerified:true}),platform:ext.platform,object:ext.object,onboarding:ext.onboarding});
-  const send=sendTo(internal(strict.review),crmOrigin),client=maakOnboardingReviewClient(async()=>'admin',send),old=maakOnboardingReviewClient(async()=>'admin',sendTo(internal(legacy.review),crmOrigin)),account=maakAccountInboxClient(async()=>'admin',send),reg=maakOnboardingClient(async()=>'applicant',sendTo(portal,portalOrigin));
+  const routeConfig={environment:'staging' as const,enabled:true,origins:{crm:crmOrigin,portal:portalOrigin,seller:portalOrigin},productionOrigins:['https://production.example.invalid']};
+  const route=maakConnectStagingRouter(routeConfig,{internal:internal(strict.review),terms:portal});
+  const oldRoute=maakConnectStagingRouter(routeConfig,{internal:internal(legacy.review)});
+  const send=sendTo(route,crmOrigin),client=maakOnboardingReviewClient(async()=>'admin',send),old=maakOnboardingReviewClient(async()=>'admin',sendTo(oldRoute,crmOrigin)),account=maakAccountInboxClient(async()=>'admin',send),reg=maakOnboardingClient(async()=>'applicant',sendTo(route,portalOrigin));
   try{
+   expect((await route(new Request(portalOrigin+'/api/internal/connect/accounts',{method:'POST',headers:{Origin:portalOrigin,Authorization:'Bearer admin'}}))).status).toBe(404);
    const w=await reg({actie:'lezen'});const p=await reg({actie:'bevestigen',versie:w.versie,hash:w.hash,accountRevision:0,partij,bevoegd:true,akkoord:true});if(p.status!=='registratieakkoord')throw Error('missing proof');
    const cmd:OnboardingReviewApprove={actie:'goedkeuren',accountId,expectedRevision:0,bewijs:p.bewijs,relatieId:rel,contactpersoonId:rel,partij,bevoegdheidGecontroleerd:true,partijGecontroleerd:true,referentie:'Synthetic verified source'};
    await expect(client.approve(cmd)).rejects.toThrow();
