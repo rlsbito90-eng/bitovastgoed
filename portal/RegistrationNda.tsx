@@ -6,7 +6,7 @@ const labels:Record<keyof OnboardingParty,string>={naam:'Officiële naam contrac
 export default function RegistrationNda({request,download}:{request:(c:OnboardingCommand)=>Promise<OnboardingResponse>;download:(versie:string,hash:string)=>Promise<void>}){
  const [value,setValue]=useState<OnboardingResponse|null>(null),[party,setParty]=useState(empty),[authority,setAuthority]=useState(false),[agree,setAgree]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(false),[pdfBusy,setPdfBusy]=useState(false),[pdfError,setPdfError]=useState(false),[reload,setReload]=useState(0);
  const seq=useRef(0),locked=useRef(false);
- useEffect(()=>{const n=++seq.current;setValue(null);setBusy(true);setError(false);setAuthority(false);setAgree(false);void request({actie:'lezen'}).then(v=>{if(n===seq.current){setValue(v);if(v.partij)setParty(v.partij);else if(v.correctieReden)setParty(empty());}}).catch(()=>{if(n===seq.current)setError(true);}).finally(()=>{if(n===seq.current)setBusy(false);});return()=>{seq.current++;};},[request,reload]);
+ useEffect(()=>{const n=++seq.current;setValue(null);setBusy(true);setError(false);setAuthority(false);setAgree(false);void request({actie:'lezen'}).then(v=>{if(n===seq.current){setValue(v);if(v.status==='registratieakkoord')setParty(v.partij);else if(v.correctieReden)setParty(empty());}}).catch(()=>{if(n===seq.current)setError(true);}).finally(()=>{if(n===seq.current)setBusy(false);});return()=>{seq.current++;};},[request,reload]);
  async function accept(){
   const p=onboardingParty.safeParse(party);if(!p.success||!value||value.status!=='akkoord_verplicht'||!authority||!agree||busy||locked.current)return;
   const n=++seq.current;locked.current=true;setBusy(true);setError(false);
