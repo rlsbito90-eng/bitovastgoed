@@ -49,4 +49,24 @@ describe('besloten aanbodinterface',()=>{
   expect(screen.getByRole('button',{name:'Bekijk propositie: Testobject'})).toBeTruthy();
   expect(screen.queryByText('Testomschrijving')).toBeNull();
  });
+
+ it('uses only explicitly released cover metadata and validates media response',async()=>{
+  const photo={id:'00000000-0000-4000-8000-000000000001',type:'foto',titel:'Vrijgegeven gevel',mime:'image/jpeg',bytes:3,hoofdfoto:true} as const;
+  const presentation={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,media:[photo]};
+  const row={...item,presentatie:presentation};
+  const media=vi.fn(async()=>new Blob(['bad'],{type:'image/png'}));
+  render(<AanbodOverzicht load={async()=>({items:[row],nextCursor:null})} detail={async()=>row} media={media}/>);
+  await screen.findByRole('button',{name:'Bekijk propositie: Testobject'});
+  await waitFor(()=>expect(media).toHaveBeenCalledWith('p',1,photo,expect.any(AbortSignal)));
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.getByText('Geen foto beschikbaar')).toBeTruthy();
+ });
+ it('never requests a non-designated photo as a cover',async()=>{
+  const photo={id:'00000000-0000-4000-8000-000000000001',type:'foto',titel:'Andere foto',mime:'image/jpeg',bytes:3} as const;
+  const row={...item,presentatie:{oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,media:[photo]}};
+  const media=vi.fn(async()=>new Blob(['abc'],{type:'image/jpeg'}));
+  render(<AanbodOverzicht load={async()=>({items:[row],nextCursor:null})} detail={async()=>row} media={media}/>);
+  await screen.findByRole('button',{name:'Bekijk propositie: Testobject'});
+  expect(media).not.toHaveBeenCalled();
+ });
 });
