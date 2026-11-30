@@ -153,4 +153,6 @@ pg -f docs/portal/tests/onboarding-review-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/onboardingReview.integration.test.ts
 pg -f docs/portal/tests/onboarding-reactivation.sql
 pg -f docs/portal/tests/assert-onboarding-reactivation.sql
+pg -f docs/portal/tests/onboarding-reactivation-http-fixture.sql
+BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/onboardingReactivation.integration.test.ts
 echo 'PORTAL_DATABASE_VERIFY_PASS'
