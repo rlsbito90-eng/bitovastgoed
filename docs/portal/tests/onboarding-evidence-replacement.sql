@@ -147,4 +147,18 @@ begin
  if not bito_portal_private.beoordeel_account(p_actor,a.id,a.revision,'goedkeuren',rel,contact,true) then raise exception 'onboarding_review_conflict';end if;
  return jsonb_build_object('accountId',a.id,'revision',a.revision+1,'status','goedgekeurd','registratiebewijs',o.id,'akkoordbewijs',e,'akkoordOp',o.accepted_at);
 end $approve$;
+grant select(old_evidence_id,new_evidence_id,account_id) on bito_portal_private.onboarding_evidence_replacements to portal_ci_receipt_executor;
+create policy replacement_receipt_read on bito_portal_private.onboarding_evidence_replacements for select to portal_ci_receipt_executor using(true);
+create or replace function bito_portal_private.receipt_history_projection(p_rel uuid,p_account uuid,p_contact uuid,p_after uuid,p_proof uuid)
+returns jsonb language sql stable security invoker set search_path='' as $projection$
+ select coalesce(jsonb_agg(q.item order by q.id),'[]'::jsonb)
+ from (
+  select e.id,jsonb_build_object('bewijs',e.id,'soort',v.kind,'objectId',v.object_id,'voorwaardenId',v.id,'versie',v.version_no,'hash',e.terms_hash,'tekst',v.terms,'partij',e.party_snapshot,'contact',e.contact_snapshot,'datum',e.accepted_at,'bevoegd',e.authority_attested,'ingetrokken',exists(select 1 from bito_portal_private.terms_evidence_withdrawals w where w.evidence_id=e.id)) || case when b.registration_id is not null then jsonb_build_object('registratie',jsonb_build_object('bewijs',b.registration_id,'partij',b.verified_party,'gecontroleerdOp',b.reviewed_at)) else '{}'::jsonb end || case when e.replaces_evidence_id is not null or x.new_evidence_id is not null then jsonb_build_object('bewijsrevisie',e.evidence_revision,'vervangt',e.replaces_evidence_id,'vervangenDoor',x.new_evidence_id) else '{}'::jsonb end item
+  from bito_portal_private.terms_evidence e join bito_portal_private.terms_versions v on v.id=e.version_id and v.terms_hash=e.terms_hash
+  left join bito_portal_private.onboarding_nda_bindings b on b.evidence_id=e.id and b.account_id=e.account_id and b.relation_id=e.relation_id and b.contact_id=e.contact_id
+  left join bito_portal_private.onboarding_evidence_replacements x on x.old_evidence_id=e.id and x.account_id=e.account_id
+  where e.relation_id=p_rel and (p_account is null or (e.account_id=p_account and e.contact_id=p_contact))
+  and (p_after is null or e.id>p_after) and (p_proof is null or e.id=p_proof) order by e.id limit 26
+ ) q
+$projection$;
 commit;
