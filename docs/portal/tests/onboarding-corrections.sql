@@ -30,7 +30,7 @@ begin
  perform pg_advisory_xact_lock(739128,1);
  select ac.* into a from bito_portal_private.accounts ac join bito_portal_private.settings s on s.singleton and s.enabled and s.test_issuer=ac.identity_issuer where ac.id=(p_cmd->>'accountId')::uuid and ac.status='in_beoordeling' and ac.revision::text=p_cmd->>'expectedRevision' and ac.revision<2147483647 for update of ac;
  if not found then raise exception 'onboarding_review_conflict';end if;
- select * into o from bito_portal_private.onboarding_nda_evidence where account_id=a.id and account_revision=a.revision order by accepted_at desc,id desc limit 1;
+ select * into o from bito_portal_private.onboarding_nda_evidence where account_id=a.id and account_revision=a.revision order by (version_id=(select v.id from bito_portal_private.terms_versions v where v.kind='platform_nda' and v.valid_from<=now() order by v.version_no desc limit 1)) desc nulls last,accepted_at desc,id desc limit 1;
  if not found or o.id::text is distinct from p_cmd->>'bewijs' or exists(select 1 from bito_portal_private.onboarding_nda_bindings b where b.registration_id=o.id) then raise exception 'onboarding_review_conflict';end if;
  insert into bito_portal_private.onboarding_corrections(account_id,registration_id,old_revision,new_revision,reason,reference,requested_by) values(a.id,o.id,a.revision,a.revision+1,p_cmd->>'reden',trim(p_cmd->>'referentie'),p_actor) returning id into correction;
  update bito_portal_private.accounts set revision=a.revision+1,updated_at=now() where id=a.id and revision=a.revision and status='in_beoordeling';
