@@ -15,6 +15,7 @@ export function createOnboardingReviewFixtureDb({host,port,database,user,passwor
  return {async review(actor,cmd){
   if(!uuid.test(actor)||!cmd||!uuid.test(cmd.accountId))throw Error('Invalid scope');
   if(cmd.actie==='lezen')return query('select bito_portal_private.runtime_onboarding_review_read($1::uuid,$2::uuid) as result',[actor,cmd.accountId]);
+  if(cmd.actie==='correctie'){const {actie,...correction}=cmd;const json=JSON.stringify(correction);if(Buffer.byteLength(json)>4096)throw Error('Invalid correction size');return query('select bito_portal_private.runtime_request_onboarding_correction($1::uuid,$2::text::jsonb) as result',[actor,json]);}
   if(cmd.actie!=='goedkeuren'||!Number.isInteger(cmd.expectedRevision)||cmd.expectedRevision<0)throw Error('Invalid review');
   const {actie,...approval}=cmd;
   const json=JSON.stringify(approval);if(Buffer.byteLength(json)>8192)throw Error('Invalid review size');
