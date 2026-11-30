@@ -14,6 +14,11 @@ describe('agreement PDF integrity',()=>{
   expect(Buffer.from(await renderAgreementReceipt(full)).subarray(0,5).toString()).toBe('%PDF-');
   await expect(renderAgreementReceipt({...full,registratie:{...full.registratie,partij:{...full.registratie.partij,naam:'Other party'}}})).rejects.toThrow();
   await expect(renderAgreementReceipt({...full,registratie:{...full.registratie,gecontroleerdOp:'2026-11-28T12:00:00Z'}})).rejects.toThrow();
+  const older={...full,ingetrokken:true,bewijsrevisie:1,vervangt:null,vervangenDoor:id2};
+  const newer={...full,bewijs:id2,bewijsrevisie:2,vervangt:id,vervangenDoor:null};
+  for(const item of [older,newer])expect(Buffer.from(await renderAgreementReceipt(item)).subarray(0,5).toString()).toBe('%PDF-');
+  await expect(renderAgreementReceipt({...older,ingetrokken:false})).rejects.toThrow();
+  await expect(renderAgreementReceipt({...newer,vervangt:null})).rejects.toThrow();
   await expect(renderAgreementDocument({...doc,releaseId:null,versie:null,vrijgegevenOp:null})).rejects.toThrow('Official release required');
   await expect(renderAgreementReceipt({...proof,tekst:'Changed'})).rejects.toThrow('hash mismatch');
   await expect(renderAgreementReceipt({...proof,partij:null})).rejects.toThrow('snapshot unavailable');
