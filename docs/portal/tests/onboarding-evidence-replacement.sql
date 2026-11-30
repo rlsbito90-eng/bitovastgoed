@@ -27,7 +27,7 @@ create policy replacement_read on bito_portal_private.onboarding_evidence_replac
 create policy replacement_insert on bito_portal_private.onboarding_evidence_replacements for insert to portal_ci_onboarding_review_executor with check(true);
 grant insert(evidence_revision,replaces_evidence_id) on bito_portal_private.terms_evidence to portal_ci_onboarding_review_executor;
 grant insert(evidence_id,withdrawn_by,reason) on bito_portal_private.terms_evidence_withdrawals to portal_ci_onboarding_review_executor;
-create policy replacement_withdrawal_insert on bito_portal_private.terms_evidence_withdrawals for insert to portal_ci_onboarding_review_executor with check(exists(select 1 from bito_portal_private.onboarding_nda_bindings b where b.evidence_id=evidence_id));
+create policy replacement_withdrawal_insert on bito_portal_private.terms_evidence_withdrawals for insert to portal_ci_onboarding_review_executor with check(exists(select 1 from bito_portal_private.onboarding_nda_bindings b where b.evidence_id=terms_evidence_withdrawals.evidence_id));
 
 create function bito_portal_private.validate_evidence_revision()
 returns trigger language plpgsql security definer set search_path='' as $revision$
@@ -129,7 +129,8 @@ begin
  select * into previous from bito_portal_private.terms_evidence where version_id=v.id and account_id=a.id and relation_id=rel and contact_id=contact order by evidence_revision desc limit 1;
  if previous.id is not null then
   if p_cmd->>'vervangAkkoordbewijs' is distinct from previous.id::text then raise exception 'evidence_review_required';end if;
-  select * into prior from bito_portal_private.onboarding_nda_bindings b where b.evidence_id=previous.id and b.account_id=a.id and b.relation_id=rel and b.contact_id=contact and b.verified_party=o.party and b.approved_revision<a.revision;
+  select * into prior from bito_portal_private.onboarding_nda_bindings b where b.evidence_id=previous.id and b.account_id=a.id and b.relation_id=rel and b.contact_id=contact and b.verified_party=o.party and b.approved_revision<a.revision and a.relatie_id=rel and a.contactpersoon_id=contact
+  and b.approved_revision=(select max(x.approved_revision) from bito_portal_private.onboarding_nda_bindings x where x.account_id=a.id);
   if not found or previous.evidence_revision>=2147483647 then raise exception 'evidence_review_required';end if;
   insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(previous.id,p_actor,'Technisch vervangen na nieuw registratieakkoord; historisch bewijs blijft behouden') on conflict(evidence_id) do nothing;
   insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,accepted_at,valid_until,evidence_revision,replaces_evidence_id)
