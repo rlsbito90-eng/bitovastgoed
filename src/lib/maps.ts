@@ -1,11 +1,8 @@
 /**
- * Bouwt een Google Maps zoek-URL uit losse adresvelden.
- * Werkt zowel op desktop (opent maps.google.com) als op mobiel
- * (iOS/Android herkennen deze universele link en kunnen doorrouteren
- * naar de geïnstalleerde kaartapplicatie).
- *
- * Retourneert null als er onvoldoende locatiegegevens zijn om iets
- * zinnigs te zoeken (geen straat, geen postcode, geen plaats).
+ * Bouwt een Google Maps navigatie-URL uit losse adresvelden.
+ * De universele HTTPS-link opent de Google Maps-app wanneer die beschikbaar
+ * is en valt anders terug op de kaart in de browser. Zonder voldoende
+ * locatiegegevens retourneert de functie null.
  */
 export function buildMapsUrl(parts: {
   adres?: string | null;
@@ -20,7 +17,6 @@ export function buildMapsUrl(parts: {
   const provincie = parts.provincie?.trim();
   const land = parts.land?.trim() || 'Nederland';
 
-  // Minimaal iets bruikbaars vereist
   if (!adres && !postcode && !plaats) return null;
 
   const segments = [
@@ -30,8 +26,8 @@ export function buildMapsUrl(parts: {
     land,
   ].filter((s): s is string => !!s && s.length > 0);
 
-  const query = encodeURIComponent(segments.join(', '));
-  return `https://www.google.com/maps/search/?api=1&query=${query}`;
+  const destination = encodeURIComponent(segments.join(', '));
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&dir_action=navigate`;
 }
 
 /**
