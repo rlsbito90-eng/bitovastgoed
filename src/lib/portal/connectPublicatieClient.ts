@@ -32,7 +32,8 @@ export type PublicatieCommand=
  | {actie:'opslaan_kenmerken';id:string;expectedRevision:number;kenmerken:CommercialFacts}
  | {actie:'opslaan_media';id:string;expectedRevision:number;selectie:MediaSelectieItem[];beoordeeld:true}
  | {actie:'toestemming_koppelen';id:string;expectedRevision:number}
- | {actie:'publiceren'|'pauzeren'|'archiveren';id:string;expectedRevision:number};
+ | {actie:'publiceren';id:string;expectedRevision:number;expectedConfigRevision?:number}
+ | {actie:'pauzeren'|'archiveren';id:string;expectedRevision:number};
 const mutation={id,expectedRevision:z.number().int().min(0).max(2147483644)};
 const wijzigingen=z.object({niveau:level,inhoud:content,teaser:teaser.nullable(),relatieMachtigingen:z.array(id).max(500),accountMachtigingen:z.array(id).max(500)}).strict();
 const media=z.object({selectie:mediaSelectieSchema,beoordeeld:z.literal(true)}).strict();
@@ -46,7 +47,7 @@ export const publicatieRequestSchema=z.discriminatedUnion('actie',[
  z.object({objectId:id,actie:z.literal('opslaan_kenmerken'),...mutation,kenmerken:commercialFactsSchema}).strict(),
  z.object({objectId:id,actie:z.literal('opslaan_media'),...mutation,...media.shape}).strict(),
  z.object({objectId:id,actie:z.literal('toestemming_koppelen'),...mutation}).strict(),
- z.object({objectId:id,actie:z.literal('publiceren'),...mutation}).strict(),
+ z.object({objectId:id,actie:z.literal('publiceren'),...mutation,expectedConfigRevision:z.number().int().positive().max(2147483646).optional()}).strict(),
  z.object({objectId:id,actie:z.literal('pauzeren'),...mutation}).strict(),
  z.object({objectId:id,actie:z.literal('archiveren'),...mutation}).strict()
 ]);
