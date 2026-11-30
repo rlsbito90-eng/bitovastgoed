@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import AccountReactivationPanel from './AccountReactivationPanel';
 import OnboardingReviewPanel from './OnboardingReviewPanel';
-import type {maakOnboardingReviewClient,OnboardingApproval,OnboardingCorrection} from '@/lib/portal/onboardingReviewClient';
+import type {maakOnboardingReviewClient,OnboardingApproval,OnboardingCorrection,ReactivationResult} from '@/lib/portal/onboardingReviewClient';
 import { Button } from '@/components/ui/button';
 import type { BeoordelingsActie, BeoordelingsAccount } from '@/lib/portal/accountBeoordeling';
 
@@ -20,6 +21,7 @@ interface Props {
   onboardingReview?:ReturnType<typeof maakOnboardingReviewClient>;
   onAccountApproved?:(result:OnboardingApproval)=>void;
   onAccountCorrected?:(result:OnboardingCorrection)=>void;
+  onAccountReactivated?:(result:ReactivationResult)=>void;
   contactOpties: readonly PortalContactOptie[];
   onBeoordeel(request: { accountId:string; expectedRevision:number; actie:BeoordelingsActie }): Promise<{ok:boolean}>;
 }
@@ -27,7 +29,7 @@ const labels = { in_beoordeling:'In beoordeling', goedgekeurd:'Goedgekeurd', afg
 const matchLabels = { uniek_contact:'Contactpersoon gevonden', alleen_relatie:'Relatie gevonden', meerdere_matches:'Meerdere overeenkomsten', geen_match:'Geen bestaande koppeling' } as const;
 
 /** Isolated view, not registered as a CRM route until real authorized API exists. */
-export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected}:Props) {
+export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated}:Props) {
   const [filter,setFilter]=useState<keyof typeof labels|'alle'>('in_beoordeling');
   const [selectedId,setSelectedId]=useState('');
   const [contactKey,setContactKey]=useState('');
@@ -72,9 +74,10 @@ export default function PortalAccountInbox({accounts, contactOpties, onBeoordeel
             {onboardingReview&&<OnboardingReviewPanel key={selected.id+':'+selected.revision} client={onboardingReview} accountId={selected.id} revision={selected.revision} contact={contact} emailVerified={selected.emailGeverifieerd} disabled={pending} onApproved={onAccountApproved} onCorrected={onAccountCorrected}/>}
             <div className="flex flex-wrap gap-2">{!onboardingReview&&<Button disabled={!selected.emailGeverifieerd||!contact||pending} onClick={()=>contact&&vraagBevestiging({type:'goedkeuren',relatieId:contact.relatieId,contactpersoonId:contact.contactpersoonId})}>Goedkeuren</Button>}<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'afwijzen'})}>Afwijzen</Button></div>
           </>}
+          {selected.status==='opgeschort'&&onboardingReview&&<AccountReactivationPanel key={selected.id+':'+selected.revision} client={onboardingReview} accountId={selected.id} revision={selected.revision} emailVerified={selected.emailGeverifieerd} disabled={pending} onReactivated={onAccountReactivated}/>}
           <div className="flex flex-wrap gap-2">
           {selected.status==='goedgekeurd'&&<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'opschorten'})}>Opschorten</Button>}
-          {(selected.status==='opgeschort'||selected.status==='afgewezen')&&<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'herbeoordelen'})}>Opnieuw beoordelen</Button>}
+          {(selected.status==='opgeschort'||selected.status==='afgewezen')&&<Button variant="outline" disabled={pending} onClick={()=>vraagBevestiging({type:'herbeoordelen'})}>{selected.status==='opgeschort'&&onboardingReview?'Nieuwe registratie beoordelen':'Opnieuw beoordelen'}</Button>}
           {selected.status!=='ingetrokken'&&<Button variant="destructive" disabled={pending} onClick={()=>vraagBevestiging({type:'intrekken'})}>Intrekken</Button>}
           </div>
           {confirm&&<div className="border rounded-md p-3 space-y-2" role="group" aria-label="Bevestig beoordeling"><p className="text-sm">Bevestig: {confirm.actie.type}{confirm.contactLabel?' — '+confirm.contactLabel:''}. Intrekken is definitief.</p><div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={()=>void uitvoeren()}>{pending?'Verwerken…':'Bevestigen'}</Button><Button variant="outline" disabled={pending} onClick={()=>setConfirm(null)}>Annuleren</Button></div></div>}
