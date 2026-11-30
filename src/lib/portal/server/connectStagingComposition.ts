@@ -1,5 +1,5 @@
 import {maakConnectStagingRouter,type StagingHandlers} from './connectStagingRouter';
-import {maakSupabaseIdentityVerifier} from './identityVerifier';
+import {maakSupabaseIdentityVerifier,type LiveSessionCheck} from './identityVerifier';
 import {maakStagingApplicantLookup} from './applicantDirectory';
 import {maakAccountInboxService} from './accountInboxService';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
@@ -80,6 +80,8 @@ export function maakLiveCrmAccess(db:RegistrationQuery,externalIssuer:string,loo
 type StagingPorts={
  // Required; never reuse the registration query, which can create accounts.
  liveAccessDb:RegistrationQuery;
+ // Authoritative external-provider session store, not a local token cache.
+ externalSessionActive:LiveSessionCheck;
  allowRequest:(request:Request)=>Promise<boolean>;
  statusDb:StatusDeps['db'];
  internal:Omit<InternalDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'|'accountInbox'|'onboardingReview'|'sellerOrigin'>;
@@ -99,9 +101,9 @@ type StagingPorts={
  * registered by import and no cloud credentials or connections are inferred. */
 export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:StagingPorts){
  const {internalIssuer,externalIssuer}=assertConnectStagingTargets(config);
- if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function'||typeof ports.liveAccessDb?.query!=='function'||ports.liveAccessDb===ports.statusDb)throw Error('Missing required staging boundary');
+ if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function'||typeof ports.externalSessionActive!=='function'||typeof ports.liveAccessDb?.query!=='function'||ports.liveAccessDb===ports.statusDb)throw Error('Missing required staging boundary');
  const verifyInternal=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey});
- const verifyExternal=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.external.publishableKey});
+ const verifyExternal=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.external.publishableKey,sessionActive:ports.externalSessionActive});
  const verifyApplicant=maakStagingApplicantLookup({enabled:true,externalIssuer,internalIssuer,externalSecret:config.external.serverSecret});
  const allowRequest=async(request:Request)=>{try{return await ports.allowRequest(request)===true;}catch{return false;}};
  const external={origin:config.origins.portal,externalIssuer,internalIssuer,verify:verifyExternal,allowRequest};
