@@ -41,7 +41,7 @@ begin
  or not exists(select 1 from bito_portal_private.terms_evidence_withdrawals where evidence_id=e and reason='Synthetic earlier withdrawal')
  then raise exception 'Historical proof/audit not preserved';end if;
  if bito_portal_private.runtime_platform_nda(issuer,sub,'{"actie":"lezen"}')->>'bewijs' is distinct from replacement::text or bito_portal_private.current_object_terms(vers,a,rel,rel) is distinct from replacement then raise exception 'Current evidence wrong';end if;
- if jsonb_array_length(bito_portal_private.runtime_own_receipts(issuer,sub,null,null))<>2 then raise exception 'Historical receipts missing';end if;
+ if jsonb_array_length(bito_portal_private.runtime_own_receipts(issuer,sub,null,null))<>2 or bito_portal_private.runtime_own_receipts(issuer,sub,null,e)->0->>'vervangenDoor' is distinct from replacement::text or bito_portal_private.runtime_own_receipts(issuer,sub,null,replacement)->0->>'vervangt' is distinct from e::text then raise exception 'Historical receipts missing';end if;
  begin perform bito_portal_private.runtime_approve_onboarding(admin,req,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
  insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(replacement,admin,'Synthetic latest withdrawal');
  if bito_portal_private.runtime_platform_nda(issuer,sub,'{"actie":"lezen"}')->>'status' is distinct from 'akkoord_verplicht' or bito_portal_private.current_object_terms(vers,a,rel,rel) is not null then raise exception 'Fallback to historic evidence';end if;
