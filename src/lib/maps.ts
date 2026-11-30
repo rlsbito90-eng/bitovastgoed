@@ -1,8 +1,8 @@
 /**
- * Bouwt een Google Maps navigatie-URL uit losse adresvelden.
- * De universele HTTPS-link opent de Google Maps-app wanneer die beschikbaar
- * is en valt anders terug op de kaart in de browser. Zonder voldoende
- * locatiegegevens retourneert de functie null.
+ * Bouwt een route-URL uit losse adresvelden.
+ * Op iPhone/iPad opent de locatie direct in Apple Kaarten, dat standaard
+ * beschikbaar is op iOS. Op andere apparaten opent Google Maps met dezelfde
+ * bestemming. Beide URLs werken ook als browserfallback.
  */
 export function buildMapsUrl(parts: {
   adres?: string | null;
@@ -27,6 +27,14 @@ export function buildMapsUrl(parts: {
   ].filter((s): s is string => !!s && s.length > 0);
 
   const destination = encodeURIComponent(segments.join(', '));
+  const isAppleMobile = typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+  if (isAppleMobile) {
+    return `https://maps.apple.com/?daddr=${destination}`;
+  }
+
   return `https://www.google.com/maps/dir/?api=1&destination=${destination}&dir_action=navigate`;
 }
 

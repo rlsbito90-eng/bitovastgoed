@@ -1305,7 +1305,7 @@ export default function ObjectDetailPage() {
               <HeaderChip
                 icon={MapPin}
                 href={mapsUrl ?? undefined}
-                title={mapsUrl ? 'Start route in Google Maps' : undefined}
+                title={mapsUrl ? 'Start route in je kaartapp' : undefined}
               >
                 {locatieLabel}
               </HeaderChip>
