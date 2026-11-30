@@ -12,6 +12,69 @@ const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const rid = '00000000-0000-4000-8000-000000000011';
 const oid = '00000000-0000-4000-8000-000000000021';
 
+const pipelineId = '00000000-0000-4000-8000-000000000060';
+const secondObjectId = '00000000-0000-4000-8000-000000000022';
+const demoStages = [
+  ['lead','Lead',10], ['gekwalificeerd','Gekwalificeerd',20],
+  ['in_voorbereiding','In voorbereiding',30], ['in_verkoop','In verkoop / matching',40],
+  ['kandidaten_benaderd','Kandidaten benaderd',50], ['nda_dataroom','NDA / dataroom',60],
+  ['bezichtigingen','Bezichtigingen',70], ['biedingen_ontvangen','Biedingen ontvangen',80],
+  ['onderhandeling','Onderhandeling',90], ['preferred_bidder','Preferred bidder / exclusiviteit',95],
+  ['loi','LOI / intentie',100], ['due_diligence','Due diligence',110],
+  ['koopovereenkomst','Koopovereenkomst',120], ['closing','Closing / notaris',130],
+  ['afgerond','Afgerond',140], ['afgevallen','Afgevallen',999],
+].map(([slug,name,sort_order],i) => ({
+  id: '00000000-0000-4000-8000-' + String(100+i).padStart(12,'0'),
+  pipeline_id:pipelineId,slug,name,sort_order,is_active:true,is_won:slug==='afgerond',is_lost:slug==='afgevallen',
+  color:slug==='afgerond'?'#22c55e':'#64748b',created_at:now,
+}));
+const demoStageId = (slug:string) => demoStages.find(s=>s.slug===slug)?.id;
+const demoBidId = '00000000-0000-4000-8000-000000000071';
+
+// Upgrade existing browser-local demo data without replacing user-created
+// records or overwriting explicit values. This never runs against Supabase.
+export function enrichCommercialDemo(d: Db): Db {
+  if (d.__commercial_demo_v1?.length) return d;
+  if (!d.pipelines?.length) d.pipelines = [{id:pipelineId,name:'Object Pipeline',entity_type:'object',is_default:true,is_active:true,created_at:now}];
+  if (!d.pipeline_stages?.length && d.pipelines.some(p=>p.id===pipelineId)) d.pipeline_stages = demoStages.map(s=>({...s}));
+  const first = d.objecten?.find(o=>o.id===oid);
+  const second = d.objecten?.find(o=>o.id===secondObjectId);
+  for (const [o,slug,pct,amount] of [[first,'biedingen_ontvangen',2,8000],[second,'in_voorbereiding',1.5,11925]] as const) {
+    if (!o) continue;
+    if (o.pipeline_stage_id === undefined && d.pipeline_stages?.some(s=>s.id===demoStageId(slug))) {
+      o.pipeline_id=pipelineId; o.pipeline_stage_id=demoStageId(slug);
+    }
+    if (o.verwachte_fee_pct===undefined && o.verwachte_fee_bedrag===undefined) {
+      o.verwachte_fee_pct=pct; o.verwachte_fee_bedrag=amount;
+    }
+  }
+  if (!d.biedingen) d.biedingen=[];
+  if (first && d.relaties?.some(r=>r.id===rid) && !d.biedingen.some(b=>b.object_id===oid)) {
+    d.biedingen.push({id:demoBidId,object_id:oid,relatie_id:rid,bedrag:400000,currency:'EUR',bieddatum:now.slice(0,10),status:'ontvangen',offer_type:'openingsbod',bod_karakter:'formeel',richting:'van_koper',financieringsvoorbehoud:'onbekend',dd_voorbehoud:'onbekend',is_best_offer:true,is_final_offer:false,created_at:now,updated_at:now});
+  }
+  d.__commercial_demo_v1=[{id:'applied'}];
+  return d;
+}
+
+// Read-only simulation of the canonical reporting view, computed from the
+// current local rows so edits to a fee or deal are reflected on refresh.
+function demoFeeReporting(d:Db):Row[] {
+  return (d.objecten??[]).filter(o=>o.soft_deleted_at==null).map(o=>{
+    const deals=(d.deals??[]).filter(x=>x.object_id===o.id&&x.soft_deleted_at==null);
+    const realized=deals.filter(x=>x.closed_at&&x.fase==='afgerond').sort((a,b)=>String(b.closed_at).localeCompare(String(a.closed_at)))[0];
+    const stage=d.pipeline_stages?.find(s=>s.id===o.pipeline_stage_id);
+    const threshold=d.pipeline_stages?.find(s=>s.pipeline_id===stage?.pipeline_id&&s.slug==='preferred_bidder');
+    const active=deals.filter(x=>!x.is_archived);
+    const accepted=(d.biedingen??[]).filter(b=>b.object_id===o.id&&b.status==='geaccepteerd').sort((a,b)=>String(b.accepted_at??b.updated_at).localeCompare(String(a.accepted_at??a.updated_at))).map(b=>active.find(x=>x.id===b.deal_id)).find(Boolean);
+    const concrete=stage&&threshold&&stage.sort_order>=threshold.sort_order ? (accepted??(active.length===1?active[0]:undefined)) : undefined;
+    const deal=realized??concrete;
+    const forecast=o.verwachte_fee_bedrag??null;
+    return {object_id:o.id,deal_id:deal?.id??null,fee_source:deal?'deal':'object',
+      pipeline_fee:realized||o.is_archived?0:deal?deal.commissie_bedrag??0:forecast??0,
+      realized_fee:realized?.commissie_bedrag??0,realized_at:realized?.closed_at??null,
+      object_forecast_fee_reference:forecast,deal_fee_reference:deal?.commissie_bedrag??null};
+  });
+}
 function seededDb(): Db {
   return {
     user_roles: [{ id: '00000000-0000-4000-8000-000000000031', user_id: USER_ID, role: 'admin' }],
@@ -53,7 +116,7 @@ function readDb(): Db {
 
 let memoryDb: Db | null = null;
 function db(): Db {
-  if (!memoryDb) memoryDb = readDb();
+  if (!memoryDb) memoryDb = enrichCommercialDemo(readDb());
   return memoryDb;
 }
 function persist() {
@@ -116,7 +179,7 @@ class Query {
   explain() { return Promise.resolve({ data: null, error: null }); }
   private run() {
     const d = db();
-    const rows = d[this.table] ?? (d[this.table] = []);
+    const rows = this.table === 'object_fee_reporting' ? demoFeeReporting(d) : d[this.table] ?? (d[this.table] = []);
     const matches = (r: Row) => this.filters.every(f => f(r));
     let output: Row[] = [];
     if (this.action === 'select') output = rows.filter(matches);
