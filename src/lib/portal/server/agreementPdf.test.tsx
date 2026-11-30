@@ -10,6 +10,10 @@ describe('agreement PDF integrity',()=>{
   const doc={snapshotId:id,conceptRevisie:4,titel:'Algemene geheimhoudingsovereenkomst',tekst,hash,goedgekeurdOp:datum,reviewer:'Synthetic reviewer',reviewReference:'Synthetic ref',releaseId:id2,versie:1,vrijgegevenOp:datum};
   const proof={bewijs:id,soort:'platform_nda' as const,objectId:null,voorwaardenId:id2,versie:1,hash,tekst,partij:'Synthetic company',contact:'Synthetic contact',datum,bevoegd:true as const,ingetrokken:false};
   for(const pdf of [await renderAgreementDocument(doc),await renderAgreementReceipt(proof)]){expect(Buffer.from(pdf).subarray(0,5).toString()).toBe('%PDF-');expect(pdf.length).toBeGreaterThan(1000);}
+  const full={...proof,registratie:{bewijs:id2,partij:{naam:'Synthetic company',vertegenwoordiger:'Synthetic contact',adres:'Synthetic address',land:'Nederland',registratienummer:'12345678'},gecontroleerdOp:datum}};
+  expect(Buffer.from(await renderAgreementReceipt(full)).subarray(0,5).toString()).toBe('%PDF-');
+  await expect(renderAgreementReceipt({...full,registratie:{...full.registratie,partij:{...full.registratie.partij,naam:'Other party'}}})).rejects.toThrow();
+  await expect(renderAgreementReceipt({...full,registratie:{...full.registratie,gecontroleerdOp:'2026-11-28T12:00:00Z'}})).rejects.toThrow();
   await expect(renderAgreementDocument({...doc,releaseId:null,versie:null,vrijgegevenOp:null})).rejects.toThrow('Official release required');
   await expect(renderAgreementReceipt({...proof,tekst:'Changed'})).rejects.toThrow('hash mismatch');
   await expect(renderAgreementReceipt({...proof,partij:null})).rejects.toThrow('snapshot unavailable');
