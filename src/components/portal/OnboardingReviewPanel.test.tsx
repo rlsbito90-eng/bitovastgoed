@@ -19,6 +19,20 @@ describe('internal onboarding review',()=>{
   fireEvent.click(button);await waitFor(()=>expect(onApproved).toHaveBeenCalledTimes(1));
   expect(client.approve).toHaveBeenCalledWith({actie:'goedkeuren',accountId:id,expectedRevision:0,bewijs:proofId,relatieId:rel,contactpersoonId:contactId,partij,bevoegdheidGecontroleerd:true,partijGecontroleerd:true,referentie:'Synthetic manual verification'});
  });
+ it('requests a correction only after an explicit reason and reference',async()=>{
+  const client={read:vi.fn(async()=>({accountId:id,revision:0,bewijs:proof})),approve:vi.fn(),correct:vi.fn(async()=>({accountId:id,revision:1,status:'in_beoordeling' as const,vervangenBewijs:proofId,correctie:finalId}))};
+  const onCorrected=vi.fn();
+  render(<OnboardingReviewPanel client={client} accountId={id} revision={0} contact={contact} emailVerified disabled={false} onCorrected={onCorrected}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Registratiebewijs laden'}));await screen.findByText('Actuele NDA aanvaard');
+  fireEvent.click(screen.getByRole('button',{name:'Registratie ter correctie teruggeven'}));
+  const confirm=screen.getByRole('button',{name:'Correctie bevestigen'}) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(screen.getByRole('combobox',{name:'Reden'}),{target:{value:'vertegenwoordiger'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Interne correctiereferentie'}),{target:{value:'Synthetic independent check'}});
+  fireEvent.click(confirm);await waitFor(()=>expect(onCorrected).toHaveBeenCalledTimes(1));
+  expect(client.correct).toHaveBeenCalledWith({actie:'correctie',accountId:id,expectedRevision:0,bewijs:proofId,reden:'vertegenwoordiger',referentie:'Synthetic independent check'});
+  expect(client.approve).not.toHaveBeenCalled();
+ });
  it('blocks an outdated NDA even with selected CRM contact',async()=>{
   const client={read:vi.fn(async()=>({accountId:id,revision:0,bewijs:{...proof,actueel:false}})),approve:vi.fn()};
   render(<OnboardingReviewPanel client={client} accountId={id} revision={0} contact={contact} emailVerified disabled={false}/>);
