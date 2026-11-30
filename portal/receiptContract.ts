@@ -1,8 +1,9 @@
 import {z} from 'zod';
+import {onboardingParty} from './onboardingContract';
 const id=z.string().uuid(),hash=z.string().regex(/^[0-9a-f]{64}$/),date=z.string().datetime({offset:true});
 export const receiptRow=z.object({
- bewijs:id,soort:z.enum(['platform_nda','object_nda','buyer_fee']),objectId:id.nullable(),voorwaardenId:id,versie:z.number().int().positive(),hash,tekst:z.string().min(1).max(12000),partij:z.string().min(1).max(250).nullable(),contact:z.string().min(1).max(250).nullable(),datum:date,bevoegd:z.literal(true),ingetrokken:z.boolean()
-}).strict().refine(x=>(x.soort==='platform_nda')===(x.objectId===null));
+ bewijs:id,soort:z.enum(['platform_nda','object_nda','buyer_fee']),objectId:id.nullable(),voorwaardenId:id,versie:z.number().int().positive(),hash,tekst:z.string().min(1).max(12000),partij:z.string().min(1).max(250).nullable(),contact:z.string().min(1).max(250).nullable(),datum:date,bevoegd:z.literal(true),ingetrokken:z.boolean(),registratie:z.object({bewijs:id,partij:onboardingParty,gecontroleerdOp:date}).strict().optional()
+}).strict().refine(x=>(x.soort==='platform_nda')===(x.objectId===null)).refine(x=>!x.registratie||(x.soort==='platform_nda'&&x.partij===x.registratie.partij.naam&&x.contact===x.registratie.partij.vertegenwoordiger&&Date.parse(x.registratie.gecontroleerdOp)>=Date.parse(x.datum)));
 export const receiptRows=z.array(receiptRow).max(26);
 export const receiptPage=z.object({items:z.array(receiptRow).max(25),nextCursor:id.nullable()}).strict();
 export const ownReceiptCommand=z.object({cursor:id.nullable()}).strict();
