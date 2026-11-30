@@ -14,14 +14,15 @@ export function createOnboardingReviewFixtureDb({host,port,database,user,passwor
  }
  return {async review(actor,cmd){
   if(!uuid.test(actor)||!cmd||!uuid.test(cmd.accountId))throw Error('Invalid scope');
+  if(cmd.actie==='heractivatie_lezen')return query('select bito_portal_private.runtime_reactivation_read($1::uuid,$2::uuid) as result',[actor,cmd.accountId]);
   if(cmd.actie==='lezen')return query('select bito_portal_private.runtime_onboarding_review_read($1::uuid,$2::uuid) as result',[actor,cmd.accountId]);
   if(cmd.actie==='correctie'){const {actie,...correction}=cmd;const json=JSON.stringify(correction);if(Buffer.byteLength(json)>4096)throw Error('Invalid correction size');return query('select bito_portal_private.runtime_request_onboarding_correction($1::uuid,$2::text::jsonb) as result',[actor,json]);}
-  if(cmd.actie!=='goedkeuren'||!Number.isInteger(cmd.expectedRevision)||cmd.expectedRevision<0)throw Error('Invalid review');
+  if((cmd.actie!=='goedkeuren'&&cmd.actie!=='heractiveren')||!Number.isInteger(cmd.expectedRevision)||cmd.expectedRevision<0)throw Error('Invalid review');
   const {actie,...approval}=cmd;
   const json=JSON.stringify(approval);if(Buffer.byteLength(json)>8192)throw Error('Invalid review size');
-  const identity=await query('select bito_portal_private.runtime_onboarding_review_identity($1::uuid,$2::uuid,$3::integer) as result',[actor,cmd.accountId,cmd.expectedRevision]);
+  const identity=await query(actie==='heractiveren'?'select bito_portal_private.runtime_reactivation_identity($1::uuid,$2::uuid,$3::integer) as result':'select bito_portal_private.runtime_onboarding_review_identity($1::uuid,$2::uuid,$3::integer) as result',[actor,cmd.accountId,cmd.expectedRevision]);
   const verified=await verifyApplicant(identity.issuer,identity.subject);
   const matches=verified?.issuer===identity.issuer&&verified?.subject===identity.subject&&verified?.emailVerified===true;
-  return query('select bito_portal_private.runtime_approve_onboarding($1::uuid,$2::text::jsonb,$3::boolean) as result',[actor,json,matches]);
+  return query(actie==='heractiveren'?'select bito_portal_private.runtime_reactivate_onboarding($1::uuid,$2::text::jsonb,$3::boolean) as result':'select bito_portal_private.runtime_approve_onboarding($1::uuid,$2::text::jsonb,$3::boolean) as result',[actor,json,matches]);
  },async close(){await sql.end({timeout:5});}};
 }
