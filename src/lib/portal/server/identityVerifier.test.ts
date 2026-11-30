@@ -19,14 +19,14 @@ describe('server identity verifier',()=>{
  });
  it('rejects wrong issuer, expired token, wrong audience, anonymous identity and missing session',async()=>{
   const {proof,verify}=setup();
-  for(const patch of [{iss:'https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1'},{exp:now()/1000},{aud:'anon'},{role:'service_role'},{is_anonymous:true},{session_id:null}]){
+  for(const patch of [{iss:'https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1'},{exp:now()/1000},{aud:'anon'},{role:'service_role'},{is_anonymous:true},{session_id:null},{nbf:NaN},{nbf:Infinity}]){
    proof.claims.mockResolvedValue({...claims,...patch});expect(await verify(token)).toBeNull();
   }
   expect(proof.user).not.toHaveBeenCalled();
  });
  it('rejects unverified, deleted, banned or mismatching current user',async()=>{
   const {proof,verify}=setup();
-  for(const v of [null,{...user,email_confirmed_at:null},{...user,id:session},{...user,is_anonymous:true},{...user,banned_until:'2027-01-01T00:00:00Z'}]){
+  for(const v of [null,{...user,email_confirmed_at:null},{...user,deleted_at:'2026-11-28T12:00:00Z'},{...user,email:'   '},{...user,email_confirmed_at:'2027-01-01T00:00:00Z'},{...user,id:session},{...user,is_anonymous:true},{...user,banned_until:'2027-01-01T00:00:00Z'}]){
    proof.user.mockResolvedValue(v);expect(await verify(token)).toBeNull();
   }
  });
@@ -39,5 +39,10 @@ describe('server identity verifier',()=>{
  it('refuses unsafe URL and secret keys before creating client',()=>{
   expect(()=>maakSupabaseIdentityVerifier({issuer:issuer+'/other',publishableKey:'sb_publishable_test'})).toThrow();
   expect(()=>maakSupabaseIdentityVerifier({issuer,publishableKey:'sb_secret_test'})).toThrow();
+ });
+ it('rejects a token that expires during the provider lookup',async()=>{
+  let t=now();
+  const proof={claims:async()=>claims,user:async()=>{t+=61000;return user;}};
+  expect(await maakIdentityVerifier(issuer,proof,()=>t)(token)).toBeNull();
  });
 });
