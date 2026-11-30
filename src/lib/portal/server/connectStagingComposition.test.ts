@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
-import {assertConnectStagingTargets,protectConnectAccess,type ConnectStagingConfig} from './connectStagingComposition';
+import {assertConnectStagingTargets,protectConnectAccess,maakLiveCrmAccess,LIVE_ACCESS_SQL,type ConnectStagingConfig} from './connectStagingComposition';
 const crm='abcdefghijklmnopqrst',external='zyxwvutsrqponmlkjihg',production='aaaaaaaaaaaaaaaaaaaa',shadow='bbbbbbbbbbbbbbbbbbbb';
 const config:ConnectStagingConfig={environment:'staging',enabled:true,origins:{crm:'https://crm-staging.example.invalid',portal:'https://portal-staging.example.invalid',seller:'https://portal-staging.example.invalid'},productionOrigins:['https://crm.example.invalid','https://portal.example.invalid'],crm:{projectRef:crm,publishableKey:'sb_publishable_crm_test'},external:{projectRef:external,publishableKey:'sb_publishable_external_test',serverSecret:'sb_secret_external_test'},databaseProjectRef:crm,reservedProjectRefs:[production,shadow],approvedStagingProjectRefs:[crm,external]};
 describe('Connect staging target preflight',()=>{
@@ -40,5 +40,36 @@ describe('live access boundary',()=>{
   verify.mockResolvedValue(identity);check.mockRejectedValue(new Error('private database details'));
   expect((await protect(request())).status).toBe(503);
   expect(handler).not.toHaveBeenCalled();
+ });
+});
+
+describe('live CRM access adapter',()=>{
+ const issuer='https://'+external+'.supabase.co/auth/v1';
+ const identity={issuer,subject:'synthetic-subject',emailVerified:true};
+ it('uses only current verified provider email and static bound read query',async()=>{
+  const db={query:vi.fn(async(_sql:string,_values:readonly string[])=>({rows:[{allowed:true}]}))};
+  const lookup=vi.fn(async()=>({...identity,email:' Person@Example.Invalid '}));
+  const check=maakLiveCrmAccess(db,issuer,lookup);
+  expect(await check(identity)).toBe(true);
+  expect(db.query).toHaveBeenCalledWith(LIVE_ACCESS_SQL,[issuer,identity.subject,'person@example.invalid']);
+  lookup.mockResolvedValue({...identity,email:'changed@example.invalid'});
+  db.query.mockResolvedValue({rows:[{allowed:false}]});
+  expect(await check(identity)).toBe(false);
+  expect(db.query).toHaveBeenLastCalledWith(LIVE_ACCESS_SQL,[issuer,identity.subject,'changed@example.invalid']);
+ });
+ it('rejects mismatched identities without a database call',async()=>{
+  const db={query:vi.fn(async()=>({rows:[{allowed:true}]}))};
+  const lookup=vi.fn(async()=>({...identity,email:'person@example.invalid',subject:'different'}));
+  const check=maakLiveCrmAccess(db,issuer,lookup);
+  expect(await check(identity)).toBe(false);
+  expect(await check({...identity,emailVerified:false})).toBe(false);
+  expect(db.query).not.toHaveBeenCalled();
+ });
+ it('rejects ambiguous database output and never treats strings as approval',async()=>{
+  const lookup=async()=>({...identity,email:'person@example.invalid'});
+  for(const rows of [[],[{allowed:'true'}],[{allowed:true},{allowed:false}]]){
+   const check=maakLiveCrmAccess({query:async()=>({rows})},issuer,lookup);
+   await expect(check(identity)).rejects.toThrow();
+  }
  });
 });
