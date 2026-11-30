@@ -38,6 +38,7 @@ language sql stable security invoker set search_path='' as $reusable$
  join bito_portal_private.terms_evidence e on e.id=b.evidence_id and e.account_id=a.id and e.relation_id=r.id and e.contact_id=c.id and e.version_id=o.version_id and e.terms_hash=o.terms_hash and e.accepted_at=o.accepted_at and e.authority_attested
  join bito_portal_private.terms_versions v on v.id=e.version_id and v.kind='platform_nda' and v.terms_hash=e.terms_hash
  where a.id=p_account and b.approved_revision<a.revision
+ and b.approved_revision=(select max(last_binding.approved_revision) from bito_portal_private.onboarding_nda_bindings last_binding where last_binding.account_id=a.id)
  and v.id=(select x.id from bito_portal_private.terms_versions x where x.kind='platform_nda' and x.valid_from<=now() order by x.version_no desc limit 1)
  and exists(select 1 from bito_portal_private.platform_document_activations x where x.terms_id=v.id)
  and e.accepted_at>=v.valid_from and e.accepted_at<=now() and (v.valid_until is null or v.valid_until>now()) and (e.valid_until is null or e.valid_until>now())
