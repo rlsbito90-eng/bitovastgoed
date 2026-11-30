@@ -96,3 +96,16 @@ De huidige test-SQL gebruikt bestaande veldnamen maar ook synthetische label/act
 7. Geen echte documenten of mails; synthetic officiële NDA's alleen in staging. Definitieve juridische teksten apart beoordelen. Productievrijgave afzonderlijk.
 
 Open blokkade: er is geen geautoriseerde aparte cloud-stagingomgeving. Geen echte migraties, deployment, secretconfiguratie, productiedatabaseaanpassing of extra kosten geïnitieerd. De volgende fase vereist afzonderlijk akkoord op de staginginrichting en kosten, niet opnieuw een reeks geïsoleerde features.
+
+## Besluit — kosteloze ontwikkelroute V1 (30-11-2026)
+
+De eigenaar kiest expliciet voor ontwikkeling zonder aanvullende betaalde testomgeving. Dit besluit vervangt de eerdere cloud-stagingblokkade voor verdere ontwikkeling, maar niet de vrijgavecriteria voor productie.
+
+- Geen nieuwe Supabase-projecten, branches, Vercel-projecten, betaalde diensten of cloudresources. Actieve CRM en BAG-shadow blijven uitgesloten.
+- GitHub Actions op bestaande standaard runners en lokale wegwerpdatabases met uitsluitend synthetische gegevens; geen betaalde runners, extra opslag of cloud-auth. Bij dreigende extra kosten stoppen.
+- Automatische Vercel-deployments voor `feat/investeerdersportal-fundering` zijn in vercel.json uitgeschakeld. Controleer daadwerkelijke providerstatus; geen handmatige deployments.
+- Gebruik de bestaande PostgreSQL 17 fixture en guard in scripts/portal/verify-database.sh. Geen echte CRM-connectie of secrets. Bouw een afzonderlijke schema-realistische fixture op uit bevestigde metadata, niet uit productiegegevens; houd synthetische testrollen buiten formele migraties.
+- Test actuele relation/contact binding, juridische partij, intrekking en sessievaliditeit, versioned aanbod/media en backendcompositie via geïsoleerde adapters. Test dubbele identiteiten, directe toegang, oude links, concurrerende wijzigingen en ontbrekende dependencies fail-closed.
+- Test interne CRM en externe portal met afzonderlijke gesimuleerde issuers, fictieve gebruikers, private testopslag en geblokkeerde echte mail. Bewijs per scenario of het een unit-, database-, HTTP- of echte browser/provider-test betreft; simulatie is geen provideracceptatie.
+- De formele cloudmigratie, echte provider/session/revocation, hosting, storage, distributed rate limiter en afgeschermde browseracceptatie blijven open tot afzonderlijk geautoriseerde geïsoleerde acceptatie. Geen versoepeling van security of juridische vrijgave om kosten te vermijden.
+- Geen merge naar main, productievrijgave of activering van juridische concepten zonder afzonderlijk akkoord.
