@@ -12,7 +12,8 @@ begin
  req:=jsonb_build_object('accountId',a,'expectedRevision',0,'bewijs',reg->>'bewijs','relatieId',rel,'contactpersoonId',rel,'partij',party,'bevoegdheidGecontroleerd',true,'partijGecontroleerd',true,'referentie','Synthetic manual check');
  approval:=bito_portal_private.runtime_approve_onboarding(admin,req,true);
  e:=(approval->>'akkoordbewijs')::uuid;
- if not bito_portal_private.runtime_beoordeel(admin,a,1,'opschorten',null,null,false) or not bito_portal_private.runtime_beoordeel(admin,a,2,'herbeoordelen',null,null,false) then raise exception 'Reopening failed';end if;
+ if not bito_portal_private.runtime_beoordeel(admin,a,1,'opschorten',null,null,false) then raise exception 'Initial suspension failed';end if;
+ if not bito_portal_private.runtime_beoordeel(admin,a,2,'herbeoordelen',null,null,false) then raise exception 'Reopening failed';end if;
  -- Existing invalid evidence is retained as historical proof.
  insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(e,admin,'Synthetic earlier withdrawal');
  if (select toegang from bito_portal_private.runtime_account_status(issuer,sub)) then raise exception 'Pending account has access';end if;
@@ -45,7 +46,9 @@ begin
  begin perform bito_portal_private.runtime_approve_onboarding(admin,req,true);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
  insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(replacement,admin,'Synthetic latest withdrawal');
  if bito_portal_private.runtime_platform_nda(issuer,sub,'{"actie":"lezen"}')->>'status' is distinct from 'akkoord_verplicht' or bito_portal_private.current_object_terms(vers,a,rel,rel) is not null then raise exception 'Fallback to historic evidence';end if;
- if not bito_portal_private.runtime_beoordeel(admin,a,4,'opschorten',null,null,false) or bito_portal_private.runtime_reactivation_read(admin,a)->'bewijs' is distinct from 'null'::jsonb then raise exception 'Historical reactivation allowed';end if;
+ if not bito_portal_private.runtime_beoordeel(admin,a,4,'opschorten',null,null,false) then raise exception 'Suspension failed';end if;
+ if (select status from bito_portal_private.accounts where id=a) is distinct from 'opgeschort' or (select revision from bito_portal_private.accounts where id=a) is distinct from 5 then raise exception 'Suspension not persisted';end if;
+ if bito_portal_private.runtime_reactivation_read(admin,a)->'bewijs' is distinct from 'null'::jsonb then raise exception 'Historical reactivation allowed';end if;
  if has_table_privilege('portal_ci_onboarding_review_worker','bito_portal_private.onboarding_evidence_replacements','SELECT,INSERT,UPDATE,DELETE') or has_column_privilege('portal_ci_terms_executor','bito_portal_private.terms_evidence','evidence_revision','INSERT') then raise exception 'Replacement boundary exposed';end if;
 end $test$;
 rollback;
