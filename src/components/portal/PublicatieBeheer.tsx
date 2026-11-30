@@ -37,7 +37,7 @@ interface Props {
   accountOpties: readonly MachtigingOptie[];
   /** Server must check rights, recipient IDs, version and consent independently. */
   onOpslaan: (input:{id:string;expectedRevision:number;wijzigingen:Wijzigingen})=>Promise<{ok:boolean}>;
-  onStatus: (input:{id:string;expectedRevision:number;actie:'publiceren'|'pauzeren'|'archiveren'})=>Promise<{ok:boolean}>;
+  onStatus: (input:{id:string;expectedRevision:number;expectedConfigRevision?:number;actie:'publiceren'|'pauzeren'|'archiveren'})=>Promise<{ok:boolean}>;
 }
 const niveaus:Record<PublicatieNiveau,string>={openbaar:'Openbare teaser',besloten:'Alle goedgekeurde investeerders',geselecteerd:'Geselecteerde relaties',vertrouwelijk:'Individuele accounts'};
 const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:''};
@@ -60,17 +60,17 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
   const pendingReview=integrated&&Boolean(mediaVoorselectie?.length);
   const mediaDirty=integrated&&JSON.stringify(media)!==JSON.stringify(mediaVoorselectie??mediaSelectie);
   const saveMedia=mediaDirty||(pendingReview&&mediaReviewed);
-  const [versionedReady,setVersionedReady]=useState(false);
+  const [versionedReady,setVersionedReady]=useState<number|null>(null);
   const agreementEnabled=!versionedClient&&integrated&&voorwaarden!==undefined;
   const agreementDirty=agreementEnabled&&JSON.stringify(agreements)!==JSON.stringify(voorwaarden);
-  const agreementReady=versionedClient?versionedReady:!agreementEnabled||(()=>{try{finaliseerAgreementConcept(agreements);return true;}catch{return false;}})();
+  const agreementReady=versionedClient?versionedReady!==null:!agreementEnabled||(()=>{try{finaliseerAgreementConcept(agreements);return true;}catch{return false;}})();
   const dirty=coreDirty||factsDirty||saveMedia||agreementDirty;
   const currentPresentation=integrated?projectPresentatie(facts):presentatie;
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const [preview,setPreview]=useState(false);
   const [confirmed,setConfirmed]=useState(false);
-  const onVersionedReady=useCallback((ready:boolean)=>{setVersionedReady(ready);if(!ready)setConfirmed(false);},[]);
+  const onVersionedReady=useCallback((revision:number|null)=>{setVersionedReady(revision);setConfirmed(false);},[]);
   const editable=concept.status==='concept'||concept.status==='gepauzeerd';
   const locked=busy||Boolean(parentBusy)||!editable;
   const saveBlocked=locked||!dirty||(mediaDirty&&!mediaReviewed);
@@ -97,7 +97,7 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
       const base={id:concept.id,expectedRevision:concept.revision,wijzigingen};
       const result=action==='opslaan'?(integrated&&onOpslaanGeheel?
         await onOpslaanGeheel({...base,kenmerken:commercialFactsSchema.parse(facts),...(agreementEnabled?{voorwaarden:agreements}:{}),...(saveMedia?{media:{selectie:valideerMediaSelectie(media,mediaOpties??[]),beoordeeld:true as const}}:{})}):
-        await onOpslaan(base)):await onStatus({id:concept.id,expectedRevision:concept.revision,actie:action});
+        await onOpslaan(base)):await onStatus({id:concept.id,expectedRevision:concept.revision,actie:action,...(action==='publiceren'&&versionedClient&&versionedReady!==null?{expectedConfigRevision:versionedReady}:{})});
       setNotice(result.ok?'Opdracht verwerkt. Vernieuw het dossier voor de actuele versie.':'Opdracht niet verwerkt. Controleer de actuele gegevens.');
       if(result.ok)setConfirmed(false);
       // Keep dirty until parent loads new server revision.
