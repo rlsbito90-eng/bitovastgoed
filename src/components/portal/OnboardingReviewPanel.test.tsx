@@ -33,6 +33,25 @@ describe('internal onboarding review',()=>{
   expect(client.correct).toHaveBeenCalledWith({actie:'correctie',accountId:id,expectedRevision:0,bewijs:proofId,reden:'vertegenwoordiger',referentie:'Synthetic independent check'});
   expect(client.approve).not.toHaveBeenCalled();
  });
+ it('requires explicit replacement consent for the exact earlier proof',async()=>{
+  const vervanging={akkoordbewijs:finalId,relatieId:rel,contactpersoonId:contactId,bewijsrevisie:1,zelfdePartij:true};
+  const client={read:vi.fn(async()=>({accountId:id,revision:3,bewijs:proof,vervanging})),approve:vi.fn(async()=>({accountId:id,revision:4,status:'goedgekeurd' as const,registratiebewijs:proofId,akkoordbewijs:termsId,akkoordOp:datum}))};
+  render(<OnboardingReviewPanel client={client} accountId={id} revision={3} contact={contact} emailVerified disabled={false}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Registratiebewijs laden'}));await screen.findByText('Bestaand akkoordbewijs · revisie 1');
+  const button=screen.getByRole('button',{name:'Account goedkeuren en akkoord koppelen'}) as HTMLButtonElement;
+  const boxes=screen.getAllByRole('checkbox');fireEvent.click(boxes[0]);fireEvent.click(boxes[1]);
+  fireEvent.change(screen.getByRole('textbox',{name:'Controle-/bewijsreferentie'}),{target:{value:'Synthetic renewed review'}});expect(button.disabled).toBe(true);
+  fireEvent.click(boxes[2]);expect(button.disabled).toBe(false);fireEvent.click(button);
+  await waitFor(()=>expect(client.approve).toHaveBeenCalledWith({actie:'goedkeuren',accountId:id,expectedRevision:3,bewijs:proofId,relatieId:rel,contactpersoonId:contactId,partij,bevoegdheidGecontroleerd:true,partijGecontroleerd:true,referentie:'Synthetic renewed review',vervangAkkoordbewijs:finalId}));
+ });
+ it('blocks replacement when party details changed',async()=>{
+  const client={read:vi.fn(async()=>({accountId:id,revision:3,bewijs:proof,vervanging:{akkoordbewijs:finalId,relatieId:rel,contactpersoonId:contactId,bewijsrevisie:1,zelfdePartij:false}})),approve:vi.fn()};
+  render(<OnboardingReviewPanel client={client} accountId={id} revision={3} contact={contact} emailVerified disabled={false}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Registratiebewijs laden'}));await screen.findByText(/Partijgegevens gewijzigd/);
+  screen.getAllByRole('checkbox').forEach(x=>fireEvent.click(x));
+  fireEvent.change(screen.getByRole('textbox',{name:'Controle-/bewijsreferentie'}),{target:{value:'Synthetic renewed review'}});
+  expect((screen.getByRole('button',{name:'Account goedkeuren en akkoord koppelen'}) as HTMLButtonElement).disabled).toBe(true);expect(client.approve).not.toHaveBeenCalled();
+ });
  it('blocks an outdated NDA even with selected CRM contact',async()=>{
   const client={read:vi.fn(async()=>({accountId:id,revision:0,bewijs:{...proof,actueel:false}})),approve:vi.fn()};
   render(<OnboardingReviewPanel client={client} accountId={id} revision={0} contact={contact} emailVerified disabled={false}/>);
