@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {onboardingParty} from '../../../portal/onboardingContract';
 const id=z.string().uuid(),revision=z.number().int().nonnegative().max(2147483647),hash=z.string().regex(/^[a-f0-9]{64}$/),date=z.string().datetime({offset:true});
 export const reviewRead=z.object({actie:z.literal('lezen'),accountId:id}).strict();
-export const reviewApprove=z.object({actie:z.literal('goedkeuren'),accountId:id,expectedRevision:revision,bewijs:id,relatieId:id,contactpersoonId:id,partij:onboardingParty,bevoegdheidGecontroleerd:z.literal(true),partijGecontroleerd:z.literal(true),referentie:z.string().trim().min(1).max(500)}).strict();
+export const reviewApprove=z.object({actie:z.literal('goedkeuren'),accountId:id,expectedRevision:revision,bewijs:id,relatieId:id,contactpersoonId:id,partij:onboardingParty,bevoegdheidGecontroleerd:z.literal(true),partijGecontroleerd:z.literal(true),referentie:z.string().trim().min(1).max(500),vervangAkkoordbewijs:id.optional()}).strict();
 export const reviewCorrection=z.object({actie:z.literal('correctie'),accountId:id,expectedRevision:revision,bewijs:id,reden:z.enum(['partijgegevens','vertegenwoordiger','bevoegdheid','overig']),referentie:z.string().trim().min(1).max(500)}).strict();
 export const onboardingCorrection=z.object({accountId:id,revision,status:z.literal('in_beoordeling'),vervangenBewijs:id,correctie:id}).strict();
 export type OnboardingCorrection=z.infer<typeof onboardingCorrection>;
@@ -11,7 +11,7 @@ export const reactivationRead=z.object({actie:z.literal('heractivatie_lezen'),ac
 export const reactivationCommand=z.object({actie:z.literal('heractiveren'),accountId:id,expectedRevision:revision,registratiebewijs:id,akkoordbewijs:id,relatieId:id,contactpersoonId:id,partij:onboardingParty,ongewijzigdGecontroleerd:z.literal(true),referentie:z.string().trim().min(1).max(500)}).strict();
 export const reactivationWorkspace=z.object({accountId:id,revision,bewijs:z.object({registratiebewijs:id,akkoordbewijs:id,relatieId:id,contactpersoonId:id,partij:onboardingParty,datum:date,versie:id,hash}).strict().nullable()}).strict();
 export const onboardingReviewCommand=z.discriminatedUnion('actie',[reviewRead,reviewApprove,reviewCorrection,reactivationRead,reactivationCommand]);
-export const onboardingReviewWorkspace=z.object({accountId:id,revision,bewijs:z.object({id,partij:onboardingParty,versie:id,hash,datum:date,actueel:z.boolean()}).strict().nullable()}).strict();
+export const onboardingReviewWorkspace=z.object({accountId:id,revision,bewijs:z.object({id,partij:onboardingParty,versie:id,hash,datum:date,actueel:z.boolean()}).strict().nullable(),vervanging:z.object({akkoordbewijs:id,relatieId:id,contactpersoonId:id,bewijsrevisie:z.number().int().positive(),zelfdePartij:z.boolean()}).strict().optional()}).strict();
 export const onboardingApproval=z.object({accountId:id,revision,status:z.literal('goedgekeurd'),registratiebewijs:id,akkoordbewijs:id,akkoordOp:date}).strict();
 export const reactivationResult=onboardingApproval.extend({heractivatie:id}).strict();
 export type ReactivationCommand=z.infer<typeof reactivationCommand>;
