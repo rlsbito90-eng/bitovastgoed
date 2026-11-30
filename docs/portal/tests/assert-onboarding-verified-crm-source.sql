@@ -40,4 +40,37 @@ begin
  if has_function_privilege('portal_ci_onboarding_review_worker','bito_portal_private.runtime_approve_onboarding(uuid,jsonb,boolean)','EXECUTE') or has_function_privilege('portal_ci_onboarding_review_worker','bito_portal_private.runtime_reactivate_onboarding(uuid,jsonb,boolean)','EXECUTE') or has_function_privilege('authenticated','bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text)','EXECUTE') or has_table_privilege('portal_ci_onboarding_review_worker','public.relaties','UPDATE') then raise exception 'Source-check bypass';end if;
 end $test$;
 rollback;
+-- Independent CRM-shaped source contract; no legacy label or synthetic active flag.
+-- Temporary tables are transaction-local and never replace the earlier fixtures.
+begin;
+do $guard$ begin if current_database()<>'portal_ci' then raise exception 'Not disposable';end if;end $guard$;
+create temp table realistic_relations (
+ id uuid primary key, bedrijfsnaam text, kvk_nummer text,
+ vestigingsadres text, vestigingspostcode text, vestigingsplaats text,
+ vestigingsland text, soft_deleted_at timestamptz, handelsnamen text[] not null
+) on commit drop;
+create temp table realistic_contacts (
+ id uuid primary key, relatie_id uuid not null references realistic_relations(id) on delete cascade,
+ persoon_id uuid not null, naam text, email text, unique(relatie_id,persoon_id)
+) on commit drop;
+do $realistic$
+declare r uuid:=gen_random_uuid(); r2 uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
+begin
+ insert into realistic_relations values
+ (r,'Synthetic Legal BV','12345678','Example 1','1234 AB','Example','Nederland',null,array['Trade Alias']),
+ (r2,'Other Legal BV','87654321','Example 2','1234 AB','Example','Nederland',null,array['Trade Alias']);
+ insert into realistic_contacts values (c,r,p,'Synthetic Person','person@example.invalid'),(gen_random_uuid(),r2,p,'Synthetic Person','person@example.invalid');
+ if (select count(*) from realistic_contacts where persoon_id=p)<>2 then raise exception 'Shared person fixture missing';end if;
+ if (select count(*) from realistic_contacts x join realistic_relations y on y.id=x.relatie_id where lower(trim(x.email))='person@example.invalid' and y.soft_deleted_at is null)<>2 then raise exception 'Ambiguous identity fixture missing';end if;
+ begin
+  insert into realistic_contacts values(gen_random_uuid(),r,p,'Duplicate','other@example.invalid');
+  raise exception 'Duplicate contact accepted';
+ exception when unique_violation then null;end;
+ update realistic_relations set soft_deleted_at=now() where id=r2;
+ if (select count(*) from realistic_contacts x join realistic_relations y on y.id=x.relatie_id where lower(trim(x.email))='person@example.invalid' and y.soft_deleted_at is null)<>1 then raise exception 'Soft delete source fixture failed';end if;
+ delete from realistic_relations where id=r;
+ if exists(select 1 from realistic_contacts where id=c) then raise exception 'Cascade source fixture failed';end if;
+ if not exists(select 1 from realistic_contacts where relatie_id=r2 and persoon_id=p) then raise exception 'Other relationship lost';end if;
+end $realistic$;
+rollback;
 select 'PASS: locked CRM legal source, current verified email, no old approval bypass and stable proof on reactivation' as result;
