@@ -27,10 +27,12 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('object configurati
    const selection:ObjectTermsSelection={...newObjectTermsSelection(),clauses:[{key:'c01'}]};
    const save={actie:'opslaan' as const,...scope,expectedPublicationRevision:rev,expectedConfigRevision:0,selection};
    const saved=await config(save);expect(saved.config?.fee).toBe('Synthetic fee 2,00% ex btw');expect(saved.config?.reviewed).toBe(false);
-   await expect(pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev})).rejects.toThrow();
+   await expect(pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev,expectedConfigRevision:1})).rejects.toThrow();
    const reviewed=await config({actie:'beoordelen',...scope,expectedPublicationRevision:rev,expectedConfigRevision:1,reviewer:'Synthetic reviewer',reference:'Synthetic HTTP review'});
    expect(reviewed.config?.reviewed).toBe(true);
-   w=await pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev});rev=w.concept!.revision;
+   await expect(pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev})).rejects.toThrow();
+   await expect(pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev,expectedConfigRevision:2})).rejects.toThrow();
+   w=await pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:rev,expectedConfigRevision:1});rev=w.concept!.revision;
    expect(w.concept?.status).toBe('gepubliceerd');
    const ndaTarget={id,revision:rev,soort:'object_nda' as const},feeTarget={id,revision:rev,soort:'buyer_fee' as const};
    const nda=await terms.object({actie:'lezen',...ndaTarget});expect(nda.status).toBe('akkoord_verplicht');
@@ -41,7 +43,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('object configurati
    if(fee.status!=='akkoord_verplicht')throw Error('Unexpected fee');
    expect(fee.percentageBp).toBe(200);
    const feeProof=await terms.object({actie:'bevestigen',...feeTarget,versie:fee.versie,hash:fee.hash,bevoegd:true,akkoord:true});
-   w=await pub.voerUit(objectId,{actie:'pauzeren',id,expectedRevision:rev});w=await pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:w.concept!.revision});
+   w=await pub.voerUit(objectId,{actie:'pauzeren',id,expectedRevision:rev});w=await pub.voerUit(objectId,{actie:'publiceren',id,expectedRevision:w.concept!.revision,expectedConfigRevision:1});
    expect((await terms.object({actie:'lezen',...ndaTarget,revision:w.concept!.revision})).bewijs).toBe(ndaProof.bewijs);
    expect((await terms.object({actie:'lezen',...feeTarget,revision:w.concept!.revision})).bewijs).toBe(feeProof.bewijs);
    await expect(terms.object({actie:'lezen',...feeTarget})).rejects.toThrow();
