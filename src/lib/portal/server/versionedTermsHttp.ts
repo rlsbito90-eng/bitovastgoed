@@ -18,10 +18,10 @@ const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{stat
  'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'
 }});
 const fail=(status:number)=>json(status,{ok:false});
-async function readBody(r:Request){
+async function readBody(r:Request,maxBytes=2048){
  if(r.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!r.body)throw Error('body');
  const reader=r.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let n=0,s='';
- try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>8192){await reader.cancel();throw Error('body');}s+=decoder.decode(value,{stream:true});}
+ try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>maxBytes){await reader.cancel();throw Error('body');}s+=decoder.decode(value,{stream:true});}
  return JSON.parse(s+decoder.decode());}finally{reader.releaseLock();}
 }
 export function maakVersionedTermsHttp(deps:Deps){
@@ -38,7 +38,7 @@ export function maakVersionedTermsHttp(deps:Deps){
    if(!await deps.allowRequest(r))return fail(429);
    const identity=await deps.verify(token);
    if(!identity||identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject)return fail(401);
-   let body:unknown;try{body=await readBody(r);}catch{return fail(400);}
+   let body:unknown;try{body=await readBody(r,onboarding?8192:2048);}catch{return fail(400);}
    if(onboarding){if(!deps.onboarding)return fail(503);const cmd=onboardingCommand.safeParse(body);if(!cmd.success)return fail(400);const result=onboardingResponse.parse(await deps.onboarding(identity,cmd.data));return matchesOnboarding(cmd.data,result)?json(200,result):fail(503);}
    if(onboardingPdf){if(!deps.onboarding)return fail(503);const cmd=platformPdfCommand.safeParse(body);if(!cmd.success)return fail(400);const result=onboardingResponse.parse(await deps.onboarding(identity,{actie:'lezen'}));if(result.versie!==cmd.data.versie||result.hash!==cmd.data.hash)return fail(409);return agreementPdfResponse(await renderPlatformNdaPreview({status:'akkoord_verplicht',versie:result.versie,nummer:result.nummer,hash:result.hash,tekst:result.tekst,geldigTot:result.geldigTot,bewijs:null,datum:null}),'geheimhoudingsovereenkomst-versie-'+result.nummer+'.pdf');}
    if(ndaPdf){const cmd=platformPdfCommand.safeParse(body);if(!cmd.success)return fail(400);const result=platformTermsResponse.parse(await deps.platform(identity,{actie:'lezen'}));if(result.versie!==cmd.data.versie||result.hash!==cmd.data.hash)return fail(409);return agreementPdfResponse(await renderPlatformNdaPreview(result),'geheimhoudingsovereenkomst-versie-'+result.nummer+'.pdf');}
