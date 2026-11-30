@@ -9,6 +9,8 @@ import {maakAgreementHttp} from './agreementHttp';
 import {maakBrochureHttp} from './brochureHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
+import {normalizedEmail} from './crmPartyMatch';
+import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
 type InternalDeps=Parameters<typeof maakInternalPublicationHttp>[0];
@@ -62,9 +64,22 @@ export function protectConnectAccess(handler:(r:Request)=>Promise<Response>,veri
   }catch{return deny(503);}
  };
 }
+export const LIVE_ACCESS_SQL='select bito_portal_private.runtime_live_access($1::text,$2::text,$3::text) as allowed';
+/** A dedicated least-privilege query connection; do not use registration or admin credentials. */
+export function maakLiveCrmAccess(db:RegistrationQuery,externalIssuer:string,lookup:VerifyApplicant):LiveAccessCheck{
+ return async identity=>{
+  if(identity.issuer!==externalIssuer||identity.emailVerified!==true||!identity.subject||identity.subject.length>255)return false;
+  const current=await lookup(identity.issuer,identity.subject);
+  const email=current?.issuer===identity.issuer&&current.subject===identity.subject&&current.emailVerified===true?normalizedEmail(current.email):null;
+  if(!email)return false;
+  const {rows}=await db.query(LIVE_ACCESS_SQL,[identity.issuer,identity.subject,email]);
+  if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('allowed' in rows[0])||typeof rows[0].allowed!=='boolean')throw Error('Invalid live access response');
+  return rows[0].allowed;
+ };
+}
 type StagingPorts={
  // Required; never reuse the registration query, which can create accounts.
- liveAccess:LiveAccessCheck;
+ liveAccessDb:RegistrationQuery;
  allowRequest:(request:Request)=>Promise<boolean>;
  statusDb:StatusDeps['db'];
  internal:Omit<InternalDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'|'accountInbox'|'onboardingReview'|'sellerOrigin'>;
@@ -84,7 +99,7 @@ type StagingPorts={
  * registered by import and no cloud credentials or connections are inferred. */
 export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:StagingPorts){
  const {internalIssuer,externalIssuer}=assertConnectStagingTargets(config);
- if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function'||typeof ports.liveAccess!=='function')throw Error('Missing required staging boundary');
+ if(typeof ports.allowRequest!=='function'||typeof ports.bindVerifiedReview!=='function'||typeof ports.liveAccessDb?.query!=='function'||ports.liveAccessDb===ports.statusDb)throw Error('Missing required staging boundary');
  const verifyInternal=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey});
  const verifyExternal=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.external.publishableKey});
  const verifyApplicant=maakStagingApplicantLookup({enabled:true,externalIssuer,internalIssuer,externalSecret:config.external.serverSecret});
@@ -93,7 +108,8 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const internal={origin:config.origins.crm,externalIssuer,internalIssuer,verify:verifyInternal,allowRequest};
  const review=ports.bindVerifiedReview(verifyApplicant);
  if(typeof review!=='function')throw Error('Missing verified source review');
- const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,ports.liveAccess);
+ const liveAccess=maakLiveCrmAccess(ports.liveAccessDb,externalIssuer,verifyApplicant);
+ const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess);
  const handlers:StagingHandlers={
   offerList:ports.offers?.offerList?protect(ports.offers.offerList):undefined,
   offerDetail:ports.offers?.offerDetail?protect(ports.offers.offerDetail):undefined,
