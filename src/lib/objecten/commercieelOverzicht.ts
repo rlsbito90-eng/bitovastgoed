@@ -1,7 +1,13 @@
 import type { Bieding } from '@/lib/biedingen/types';
 import type { UnifiedFeeRecord } from '@/lib/lifecycle/feeReporting';
+import type { TrajectoryStageLike, ObjectStageLike } from '@/lib/lifecycle/trajectory';
 
-export type FeeDisplay = { amount?: number; percentage?: number; basis: string; bidAmount?: number };
+// Same default as ObjectPipelineFaseSectie and ObjectPipelineKanban.
+export function overviewStage<T extends TrajectoryStageLike>(o: ObjectStageLike, stages: readonly T[]): T | undefined {
+  return o.pipelineStageId ? stages.find(s=>s.id===o.pipelineStageId) : [...stages].sort((a,b)=>a.sortOrder-b.sortOrder)[0];
+}
+
+export type FeeDisplay = { amount?: number; percentage?: number; basis: string; bidAmount?: number; storedAmount?: number };
 type ObjectFinancials = { vraagprijs?: number; huurinkomsten?: number; isArchived?: boolean };
 const positive = (n?: number | null): n is number => n != null && Number.isFinite(n) && n > 0;
 const validFee = (n?: number | null): n is number => n != null && Number.isFinite(n) && n >= 0;
@@ -35,15 +41,17 @@ export function displayFee(o: ObjectFinancials, row: UnifiedFeeRecord, percentag
   if (o.isArchived) return saved != null || p != null ? { amount:saved,percentage:p,basis:'Historische prognose' } : undefined;
   if (p == null) return saved != null ? { amount:saved,basis:'Vaste/prognosefee' } : undefined;
   const price = positive(o.vraagprijs) ? o.vraagprijs : undefined;
-  // The detail form permits an independently edited amount. If amount and
-  // percentage disagree, do not silently override an explicit fee arrangement.
-  if (saved != null && price != null && Math.abs(saved - Math.round(price*p/100)) > 1) {
-    return { amount:saved,percentage:p,basis:'Afwijkende prognose · controleer' };
+  // A registered percentage is the basis for this display-only forecast.
+  // Keep the stored amount as a separate reference when it differs.
+  if (bid && positive(bid.bedrag)) {
+    const amount=Math.round(bid.bedrag*p/100);
+    return {amount,percentage:p,bidAmount:bid.bedrag,
+      basis:bid.status === 'geaccepteerd' ? 'Geaccepteerd bod' : bid.bodKarakter === 'indicatief' || bid.offerType === 'indicatief' ? 'Indicatief bod' : 'Bod',
+      ...(saved!=null && Math.abs(saved-amount)>1 ? {storedAmount:saved} : {})};
   }
-  if (bid && positive(bid.bedrag)) return {
-    amount:Math.round(bid.bedrag*p/100),percentage:p,bidAmount:bid.bedrag,
-    basis:bid.status === 'geaccepteerd' ? 'Geaccepteerd bod' : bid.bodKarakter === 'indicatief' || bid.offerType === 'indicatief' ? 'Indicatief bod' : 'Bod',
-  };
-  if (price != null) return { amount:Math.round(price*p/100),percentage:p,basis:'Vraagprijs' };
+  if (price != null) {
+    const amount=Math.round(price*p/100);
+    return {amount,percentage:p,basis:'Vraagprijs',...(saved!=null && Math.abs(saved-amount)>1 ? {storedAmount:saved} : {})};
+  }
   return { amount:saved,percentage:p,basis:'Opgeslagen prognose' };
 }
