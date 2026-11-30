@@ -55,6 +55,21 @@ describe('publicatiebeheer',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
   await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({voorwaarden:{nda:{vereist:false,tekst:''},koperfee:{vereist:false,tekst:'',voor:['bod']}}})));
  });
+ it('sends the exact reviewed object terms revision and blocks after a local fee change',async()=>{
+  const publicationId='20000000-0000-4000-8000-000000000001',objectId='20000000-0000-4000-8000-000000000002';
+  const onStatus=vi.fn(async()=>({ok:true}));
+  const client=vi.fn(async()=>({publicationId,objectId,publicationRevision:3,available:[{key:'buyer_fee_nl',version:1}],config:{revision:7,selection:{clauses:[],fee:{vereist:true as const,percentageBp:200,voor:['bod' as const]}},sources:[{key:'buyer_fee_nl',releaseId:'20000000-0000-4000-8000-000000000003',version:1}],nda:null,fee:'Synthetic fee',reviewed:true}}));
+  render(<PublicatieBeheer concept={{...concept,id:publicationId,objectId}} versionedClient={client} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onStatus={onStatus}/>);
+  const review=screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement;
+  await waitFor(()=>expect(review.disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'1,5%'}));
+  await waitFor(()=>expect(review.disabled).toBe(true));
+  fireEvent.click(screen.getByRole('button',{name:'Wijzigingen verwerpen'}));
+  await waitFor(()=>expect(review.disabled).toBe(false));
+  fireEvent.click(review);
+  fireEvent.click(screen.getByRole('button',{name:'Publicatie bevestigen'}));
+  await waitFor(()=>expect(onStatus).toHaveBeenCalledWith({id:publicationId,expectedRevision:3,expectedConfigRevision:7,actie:'publiceren'}));
+ });
  it('blocks publication when consent missing',()=>{
   setup({verkoperToestemmingVersie:null});
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
