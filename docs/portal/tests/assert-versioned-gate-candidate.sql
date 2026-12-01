@@ -8,7 +8,7 @@ end $guard$;
 -- Bridge only for this rehearsal: the other historical functions still
 -- reference the fixture issuer. Neither issuer setting is a live connection.
 alter table bito_portal_private.settings add column external_issuer text;
-update bito_portal_private.settings set external_issuer=test_issuer where singleton;
+update bito_portal_private.settings set external_issuer=test_issuer,test_issuer=null where singleton;
 -- CREATE OR REPLACE must preserve the tested owners and ACLs.
 create temporary table prior_gate_acl on commit drop as
 select oid,proowner,proacl from pg_proc where pronamespace='bito_portal_private'::regnamespace and proname in ('eligible_offers_internal','runtime_offers','runtime_locked_offers','runtime_v1_offer_page','runtime_v1_locked_page','runtime_live_access','agreement_status','pin_release_agreements','runtime_inbox_contacts','runtime_approve_onboarding','reusable_onboarding_binding','runtime_platform_nda','runtime_own_receipts','runtime_activities','runtime_contact_control','runtime_contact_control_read','runtime_approve_verified_source','runtime_reactivate_verified_source','runtime_reactivate_onboarding','runtime_reactivation_identity','runtime_inbox_rows','runtime_inbox_transition','runtime_request_onboarding_correction','runtime_onboarding_nda','runtime_onboarding_review_identity','runtime_registreer');
@@ -42,12 +42,15 @@ begin
  on conflict(publication_id,revision) do update set nda_required=false,nda_text=null,fee_required=false,fee_text=null,fee_actions='{}';
  if not exists(select 1 from bito_portal_private.eligible_offers_internal(issuer,sub,null,p,1)) then raise exception 'Negative test lost underlying offer eligibility';end if;
  if bito_portal_private.agreement_status(issuer,sub,p,rev,'detail') is distinct from 'niet_ingesteld' or exists(select 1 from bito_portal_private.runtime_offers(issuer,sub,null,p,1)) or exists(select 1 from bito_portal_private.runtime_locked_offers(issuer,sub,null,p,1)) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is not null then raise exception 'Legacy policy allowed unpinned release';end if;
+ update bito_portal_private.settings set external_issuer=null where singleton;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) or exists(select 1 from bito_portal_private.eligible_offers_internal(issuer,sub,null,p,1)) then raise exception 'Missing configured issuer did not fail closed';end if;
+ update bito_portal_private.settings set external_issuer=issuer where singleton;
+ if not bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Issuer restoration did not restore account access';end if;
  -- Contact restriction still suspends the approved account through the
  -- migrated inbox transition; a rollback restores the original fixture.
  perform bito_portal_private.runtime_contact_control(actor,rel,contact,(ctl->>'revision')::integer,true,'Synthetic candidate test');
  if exists(select 1 from bito_portal_private.accounts where id=a and status='goedgekeurd') or bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Migrated contact control failed to suspend access';end if;
- update bito_portal_private.settings set external_issuer=null where singleton;
- if bito_portal_private.runtime_live_access(issuer,sub,email) or exists(select 1 from bito_portal_private.eligible_offers_internal(issuer,sub,null,p,1)) then raise exception 'Missing configured issuer did not fail closed';end if;
+
 end $test$;
 rollback;
 select 'PASS: 26 reconciled functions, strict versioned gates, configured issuer, contact restriction and preserved ACLs' as result;
