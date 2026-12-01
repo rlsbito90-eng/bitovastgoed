@@ -40,4 +40,28 @@ describe('PortalAccountInbox',()=>{
     expect(onBeoordeel).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Het dossier is gewijzigd');
   });
+  it('searches only the loaded page and clears selected review when search changes',()=>{
+    const second={...account,id:'b',naam:'Andere investeerder',email:'other@example.invalid'};
+    render(<PortalAccountInbox accounts={[account,second]} contactOpties={[contact]} onBeoordeel={vi.fn()}/>);
+    selectAccount();
+    fireEvent.click(screen.getByRole('button',{name:'Afwijzen'}));
+    fireEvent.change(screen.getByLabelText('Zoeken op deze pagina'),{target:{value:'other@example.invalid'}});
+    expect(screen.queryByRole('button',{name:/Test investeerder/})).toBeNull();
+    expect(screen.queryByRole('group',{name:'Bevestig beoordeling'})).toBeNull();
+    expect(screen.getByRole('button',{name:/Andere investeerder/})).toBeTruthy();
+    expect(screen.getByText(/1 van 2 geladen accounts/)).toBeTruthy();
+  });
+  it('locks account selection and mutations while another review is being submitted',()=>{
+    const second={...account,id:'b',naam:'Andere investeerder'};
+    const onBeoordeel=vi.fn();
+    const {rerender}=render(<PortalAccountInbox accounts={[account,second]} contactOpties={[contact]} onBeoordeel={onBeoordeel}/>);
+    selectAccount();fireEvent.click(screen.getByRole('button',{name:'Afwijzen'}));
+    rerender(<PortalAccountInbox parentBusy accounts={[account,second]} contactOpties={[contact]} onBeoordeel={onBeoordeel}/>);
+    expect(screen.getByRole('button',{name:/Andere investeerder/})).toBeDisabled();
+    expect(screen.getByLabelText('Zoeken op deze pagina')).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Bevestigen'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button',{name:'Bevestigen'}));
+    expect(onBeoordeel).not.toHaveBeenCalled();
+  });
+
 });
