@@ -9,6 +9,11 @@ end $guard$;
 \ir ../migration-candidates/02-publication-authority.sql
 \ir ../migration-candidates/03-legal-evidence.sql
 \ir ../migration-candidates/04-publication-media.sql
+-- Minimal synthetic FK target only. The real taken table is a CRM prerequisite,
+-- not part of the migration candidate. No task writes outside this rollback.
+create table public.taken(id uuid primary key);
+\ir ../migration-candidates/05-commercial-transactions.sql
+\ir ../migration-candidates/06-runtime-support.sql
 do $test$
 declare r text; t text; p uuid; consent uuid; mandate uuid; terms uuid; asset uuid;
  obj constant uuid:='00000000-0000-4000-8000-000000000010'; actor constant uuid:='00000000-0000-4000-8000-000000000001'; other_party constant uuid:='00000000-0000-4000-8000-000000000011';
@@ -58,7 +63,7 @@ begin
   raise exception 'unexpected_success';
  exception when check_violation then null;end;
 
- if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r')<>37 then raise exception 'Unexpected candidate table count';end if;
+ if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r')<>46 then raise exception 'Unexpected candidate table count';end if;
  if exists(select 1 from bito_portal_private.terms_versions) or exists(select 1 from bito_portal_private.platform_document_activations) or exists(select 1 from bito_portal_private.prepared_media) or exists(select 1 from bito_portal_private.brochure_jobs) then raise exception 'Unexpected legal or media activation';end if;
  begin
   insert into bito_portal_private.terms_versions(kind,version_no,terms,terms_hash,issued_by) values('platform_nda',1,'Synthetic terms',repeat('0',64),actor);
@@ -73,7 +78,16 @@ begin
  insert into bito_portal_private.prepared_media(object_id,bron,bron_id,media_type,mime,data) values(obj,'foto',gen_random_uuid(),'foto','image/png',decode('89504e470d0a1a0a','hex')) returning id into asset;
  if not exists(select 1 from bito_portal_private.prepared_media where id=asset and digest=sha256(data)) then raise exception 'Media digest incorrect';end if;
  if exists(select 1 from bito_portal_private.media_releases) then raise exception 'Prepared media released implicitly';end if;
+ if exists(select 1 from bito_portal_private.interest_events) or exists(select 1 from bito_portal_private.bid_receipts) or exists(select 1 from bito_portal_private.offer_email_preferences) or exists(select 1 from bito_portal_private.request_budgets) then raise exception 'Unexpected transaction or runtime activation';end if;
+ begin
+  insert into bito_portal_private.request_budgets(surface,window_start,client_key,used) values('portal',now(),'raw-client-key',1);
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
+ begin
+  insert into bito_portal_private.request_budgets(surface,window_start,client_key,used) values('portal',now(),repeat('a',64),601);
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
 end $test$;
 rollback;
-do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
-select 'PASS: candidates 01-04; disabled, no client grants, RLS, permission FK, evidence hash, media scope, rollback' as result;
+do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
+select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
