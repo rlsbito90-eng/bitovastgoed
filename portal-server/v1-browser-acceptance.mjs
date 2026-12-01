@@ -114,6 +114,13 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await bid.getByRole('checkbox',{name:/Ik bevestig dat dit mijn voorstel/}).check();
     await bid.getByRole('button',{name:'Bod definitief versturen',exact:true}).click();
     await bid.getByText(/Bod ontvangen/).waitFor();
+    await page.getByRole('button',{name:'Mijn zoekprofiel',exact:true}).click();
+    const profile=page.getByRole('region',{name:'Mijn zoekprofiel',exact:true});
+    const profileLink=profile.getByRole('link',{name:/Investeringsprofiel doorgeven/});
+    assert.equal(await profileLink.getAttribute('href'),'https://bitovastgoed.nl/investeringsprofiel/');
+    assert.equal(await profileLink.getAttribute('rel'),'noopener noreferrer');
+    // Do not navigate to or submit the real website intake.
+    await visual('07-zoekprofiel-mobiel');
     await page.getByRole('button',{name:'Mijn activiteiten',exact:true}).click();
     await page.getByRole('button',{name:'Bekijk registratie',exact:true}).nth(2).waitFor();
     assert.equal(await page.getByRole('button',{name:'Bekijk registratie',exact:true}).count(),3);
@@ -126,6 +133,15 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await page.getByText('Je toegang is tijdelijk opgeschort.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Investeringsaanbod',exact:true}).count(),0);
     assert.equal(await page.getByRole('region',{name:'Propositiedetail',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Mijn zoekprofiel',exact:true}).count(),0);
+    await visual('08-account-opgeschort');
+    await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
+    await page.getByRole('button',{name:'Inloglink aanvragen',exact:true}).waitFor();
+    await visual('09-inloggen-desktop');
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('button',{name:'Toegang aanvragen',exact:true}).click();
+    await page.getByRole('button',{name:'Verificatielink aanvragen',exact:true}).waitFor();
+    await visual('10-registratie-mobiel');
    },
    async close(){try{await browser.close();}finally{await server.close();}}
   };
