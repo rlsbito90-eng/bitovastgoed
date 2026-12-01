@@ -42,6 +42,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Check dedicated development branch deployment guard
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: node -e 'const c=require("./vercel.json");if(c.git?.deploymentEnabled?.["feat/investeerdersportal-fundering"]!==false)throw Error("Development branch deployment must remain disabled");'
       - name: Ensure PDF text extraction is available
         run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
       - name: Verify disposable PostgreSQL database
@@ -66,5 +69,14 @@ jobs:
         with:
           name: connect-v1-visuele-acceptatie
           path: portal-ci-artifacts/v1-visual/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload disposable V1 catalog inventory
+        if: success() && github.head_ref == 'feat/investeerdersportal-fundering'
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-v1-migratie-inventaris
+          path: portal-ci-artifacts/v1-release/catalog.json
           if-no-files-found: error
           retention-days: 7
