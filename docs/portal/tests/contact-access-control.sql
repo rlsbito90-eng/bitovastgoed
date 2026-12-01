@@ -106,4 +106,20 @@ returns boolean language sql stable security definer set search_path='' as $acce
  ) x(k,v) where bito_portal_private.normalize_legal_source(x.v)='' or bito_portal_private.normalize_legal_source(x.v) is distinct from bito_portal_private.normalize_legal_source(b.verified_party->>x.k))
  )
 $access$;
+create function bito_portal_private.runtime_contact_control_read(p_actor uuid,p_relation uuid,p_contact uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $read$
+declare v integer; blocked boolean; n integer;
+begin
+ if not exists(select 1 from public.user_roles where user_id=p_actor and role='admin') then raise exception 'internal_actor_required' using errcode='42501';end if;
+ if not exists(select 1 from public.relatie_contactpersonen c join public.relaties r on r.id=c.relatie_id and r.soft_deleted_at is null where c.id=p_contact and r.id=p_relation) then raise exception 'contact_scope_conflict';end if;
+ select revision,e.blocked into v,blocked from bito_portal_private.contact_access_events e where relation_id=p_relation and contact_id=p_contact order by revision desc limit 1;
+ select count(*) into n from bito_portal_private.accounts a join bito_portal_private.settings s on s.singleton and s.test_issuer=a.identity_issuer where a.relatie_id=p_relation and a.contactpersoon_id=p_contact and a.status='goedgekeurd';
+ return jsonb_build_object('relatieId',p_relation,'contactpersoonId',p_contact,'revision',coalesce(v,0),'geblokkeerd',coalesce(blocked,false),'goedgekeurd',n);
+end $read$;
+grant create on schema bito_portal_private to portal_ci_contact_control_executor;
+alter function bito_portal_private.runtime_contact_control_read(uuid,uuid,uuid) owner to portal_ci_contact_control_executor;
+revoke create on schema bito_portal_private from portal_ci_contact_control_executor;
+revoke all on function bito_portal_private.runtime_contact_control_read(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function bito_portal_private.runtime_contact_control_read(uuid,uuid,uuid) to portal_ci_contact_control_worker;
+
 commit;
