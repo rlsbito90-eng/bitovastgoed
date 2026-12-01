@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {maakIdentityVerifier,maakSupabaseIdentityVerifier} from './identityVerifier';
+import {maakIdentityVerifier,maakSupabaseIdentityVerifier,maakLiveSessionCheck,LIVE_SESSION_SQL} from './identityVerifier';
 const issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
 const sub='00000000-0000-4000-8000-000000000001';
 const session='00000000-0000-4000-8000-000000000002';
@@ -62,5 +62,31 @@ describe('server identity verifier',()=>{
   const verify=maakIdentityVerifier(issuer,{claims:async()=>({...claims,session_id:'invalid'}),user:async()=>user,sessionActive},now);
   expect(await verify(token)).toBeNull();
   expect(sessionActive).not.toHaveBeenCalled();
+ });
+});
+
+describe('restricted provider session database adapter',()=>{
+ it('queries only the exact verified user and session and never caches approval',async()=>{
+  const db={query:vi.fn(async(_statement:string,_values:readonly string[])=>({rows:[{allowed:true}]}))};
+  const check=maakLiveSessionCheck(db,issuer);
+  expect(await check(issuer,sub,session)).toBe(true);
+  expect(db.query).toHaveBeenCalledWith(LIVE_SESSION_SQL,[sub,session]);
+  db.query.mockResolvedValue({rows:[{allowed:false}]});
+  expect(await check(issuer,sub,session)).toBe(false);
+  expect(db.query).toHaveBeenCalledTimes(2);
+ });
+ it('rejects invalid provider and malformed identifiers without a query',async()=>{
+  const db={query:vi.fn(async()=>({rows:[{allowed:true}]}))};
+  const check=maakLiveSessionCheck(db,issuer);
+  expect(await check('https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1',sub,session)).toBe(false);
+  expect(await check(issuer,'invalid',session)).toBe(false);
+  expect(await check(issuer,sub,'invalid')).toBe(false);
+  expect(db.query).not.toHaveBeenCalled();
+ });
+ it('rejects malformed or unavailable session database responses',async()=>{
+  for(const rows of [[],[{allowed:'true'}],[{allowed:true},{allowed:false}]]){
+   await expect(maakLiveSessionCheck({query:async()=>({rows})},issuer)(issuer,sub,session)).rejects.toThrow();
+  }
+  await expect(maakLiveSessionCheck({query:async()=>{throw Error('offline');}},issuer)(issuer,sub,session)).rejects.toThrow();
  });
 });
