@@ -1,5 +1,7 @@
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from '@playwright/test';
@@ -31,6 +33,17 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
    const response=await router(new Request(portalOrigin+url.pathname+url.search,{method:request.method(),headers,...(body?{body}: {})}));
    await intercepted.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
   });
+  const artifacts=join(repository,'portal-ci-artifacts','v1-visual');
+  await mkdir(artifacts,{recursive:true});
+  async function visual(name){
+   await page.evaluate(()=>document.fonts.ready);
+   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);
+   assert.equal(overflow,false,'Horizontal overflow: '+name);
+   await page.screenshot({path:join(artifacts,name+'.png'),fullPage:true,animations:'disabled'});
+  }
+  async function decodedImage(selector){
+   await page.waitForFunction(selector=>{const img=document.querySelector(selector);return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0;},selector);
+  }
   async function acceptAgreement(section,button){
    const area=page.getByRole('region',{name:section,exact:true});
    await area.getByRole('checkbox',{name:/Ik verklaar bevoegd/}).check();
@@ -45,10 +58,21 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     assert.equal(await page.getByRole('button',{name:/^Bekijk propositie:/}).count(),0);
     await page.getByRole('button',{name:'Bekijk NDA',exact:true}).click();
     await acceptAgreement('Aanvullende geheimhoudingsovereenkomst','Aanvullende NDA bevestigen');
+    await page.getByRole('button',{name:/^Bekijk propositie:/}).waitFor();
+    await decodedImage('.offer-cover img');
+    await visual('01-aanbod-desktop');
+    await page.setViewportSize({width:390,height:844});
+    await visual('02-aanbod-mobiel');
+    await page.setViewportSize({width:1280,height:900});
     await page.getByRole('button',{name:/^Bekijk propositie:/}).click();
     await page.getByRole('region',{name:'Propositiedetail',exact:true}).waitFor();
+    await decodedImage('.cp-gallery-image img');
+    await visual('03-propositie-desktop');
+    await page.setViewportSize({width:390,height:844});
+    await visual('04-propositie-mobiel');
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Brochure downloaden (PDF)',exact:true}).click()]);
     assert.match(download.suggestedFilename(),/^Bito-Connect-Brochure-v[0-9]+[.]pdf$/);
+    await download.saveAs(join(artifacts,'browser-brochure.pdf'));
     await page.getByRole('button',{name:'Interesse tonen',exact:true}).click();
     await page.getByText(/Je interesse is geregistreerd/).waitFor();
     const viewing=page.getByRole('region',{name:'Bezichtiging aanvragen',exact:true});
@@ -76,6 +100,9 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await page.getByRole('button',{name:'Mijn activiteiten',exact:true}).click();
     await page.getByRole('button',{name:'Bekijk registratie',exact:true}).nth(2).waitFor();
     assert.equal(await page.getByRole('button',{name:'Bekijk registratie',exact:true}).count(),3);
+    await visual('05-activiteiten-mobiel');
+    await page.setViewportSize({width:1280,height:900});
+    await visual('06-activiteiten-desktop');
    },
    async assertRevoked(){
     await page.getByRole('button',{name:'Status vernieuwen',exact:true}).click();
