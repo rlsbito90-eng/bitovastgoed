@@ -48,18 +48,27 @@ returns table(mime text,data bytea) language sql stable security definer set sea
  where bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email)
  and bito_portal_private.versioned_agreement_status(p_issuer,p_subject,p_id,p_revision,'media')='toegestaan'
 $media$;
+create function bito_portal_private.runtime_v1_brochure(p_issuer text,p_subject text,p_email text,p_id uuid,p_revision integer)
+returns table(data bytea) language sql stable security definer set search_path='' as $brochure$
+ select b.data from bito_portal_private.runtime_brochure(p_issuer,p_subject,p_id,p_revision) b
+ where bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email)
+ and bito_portal_private.versioned_agreement_status(p_issuer,p_subject,p_id,p_revision,'brochure')='toegestaan'
+$brochure$;
 create role portal_ci_v1_offer_reader nologin noinherit nobypassrls;
 grant usage on schema bito_portal_private to portal_ci_v1_offer_reader;
 grant create on schema bito_portal_private to portal_ci_offer_executor;
 alter function bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer) owner to portal_ci_offer_executor;
 alter function bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid) owner to portal_ci_offer_executor;
 alter function bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid) owner to portal_ci_offer_executor;
+alter function bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer) owner to portal_ci_offer_executor;
 revoke create on schema bito_portal_private from portal_ci_offer_executor;
-revoke all on function bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer),bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid),bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid) from public,anon,authenticated,service_role,portal_ci_offer_reader;
-grant execute on function bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer),bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid),bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid) to portal_ci_v1_offer_reader;
+revoke all on function bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer),bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid),bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid),bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer) from public,anon,authenticated,service_role,portal_ci_offer_reader;
+grant execute on function bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer),bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid),bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid),bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer) to portal_ci_v1_offer_reader;
 do $test$ begin
  if has_function_privilege('authenticated','bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer)','EXECUTE') or has_function_privilege('portal_ci_v1_offer_reader','bito_portal_private.runtime_offers(text,text,uuid,uuid,integer)','EXECUTE') or has_table_privilege('portal_ci_v1_offer_reader','bito_portal_private.publications','SELECT') then raise exception 'V1 offer role bypass';end if;
  if exists(select 1 from bito_portal_private.runtime_v1_offer_page('wrong','unknown','unknown@example.invalid',null,25)) then raise exception 'Unknown account received offers';end if;
  if bito_portal_private.runtime_v1_offer_detail('wrong','unknown','unknown@example.invalid','00000000-0000-4000-8000-000000000001') is not null then raise exception 'Unknown account received detail';end if;
+ if exists(select 1 from bito_portal_private.runtime_v1_brochure('wrong','unknown','unknown@example.invalid','00000000-0000-4000-8000-000000000001',1)) then raise exception 'Unknown account received brochure';end if;
+ if has_function_privilege('authenticated','bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer)','EXECUTE') or has_function_privilege('portal_ci_v1_offer_reader','bito_portal_private.runtime_brochure(text,text,uuid,integer)','EXECUTE') then raise exception 'Brochure role bypass';end if;
 end $test$;
 commit;
