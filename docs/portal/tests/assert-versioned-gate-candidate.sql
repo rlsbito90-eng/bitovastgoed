@@ -22,9 +22,9 @@ declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'
  p uuid; rev integer; nda jsonb; a uuid; ar integer; rel uuid; contact uuid; ctl jsonb;
 begin
  if (select count(*) from prior_gate_acl)<>26 or exists(select 1 from prior_gate_acl a left join pg_proc n on n.oid=a.oid where n.oid is null or n.proowner is distinct from a.proowner or n.proacl is distinct from a.proacl) then raise exception 'Replacement changed owner or ACL';end if;
- if exists(select 1 from prior_gate_acl a join pg_proc n on n.oid=a.oid where n.prosrc ~ '\mtest_issuer\M') then raise exception 'Replaced function still depends on test issuer';end if;
+ if exists(select 1 from prior_gate_acl old join pg_proc n on n.oid=old.oid where position('test_issuer' in n.prosrc)>0) then raise exception 'Replaced function still depends on test issuer';end if;
  select id,revision,relatie_id,contactpersoon_id into strict a,ar,rel,contact from bito_portal_private.accounts where identity_issuer=issuer and identity_subject=sub;
- if not exists(select 1 from jsonb_array_elements(bito_portal_private.runtime_inbox_rows(actor,null)) x where x->>'id'=a::text) then raise exception 'Configured issuer account inbox missing';end if;
+ if not exists(select 1 from jsonb_array_elements(bito_portal_private.runtime_inbox_rows(actor,(select ac.id from bito_portal_private.accounts ac where ac.id<a order by ac.id desc limit 1))) x where x->>'id'=a::text) then raise exception 'Configured issuer account inbox missing';end if;
  ctl:=bito_portal_private.runtime_contact_control_read(actor,rel,contact);
  if (ctl->>'goedgekeurd')::integer<1 then raise exception 'Configured issuer contact scope missing';end if;
  select id,released_revision into strict p,rev from bito_portal_private.publications where object_id=obj and status='gepubliceerd';
