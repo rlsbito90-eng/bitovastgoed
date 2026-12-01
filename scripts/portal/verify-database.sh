@@ -186,6 +186,8 @@ pg -f docs/portal/tests/media-source-cutover.sql
 pg -f docs/portal/tests/assert-media-source-cutover.sql
 pg -f docs/portal/tests/action-transaction-cutover.sql
 node portal-server/test-action-concurrency.mjs
+pg -f docs/portal/tests/request-budget.sql
+pg -f docs/portal/tests/assert-request-budget.sql
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
