@@ -37,4 +37,25 @@ describe('database account-status adapter',()=>{
   db.query.mockRejectedValue(new Error('private connection details'));
   expect(await status('token')).toEqual({ok:false,reden:'niet_beschikbaar'});
  });
+ it('checks current legal authority before exposing approved account access',async()=>{
+  const {db,leesConfig,verifieerPortalToken}=setup();
+  const controleerActueleToegang=vi.fn(async(_identity:typeof identity)=>true);
+  const status=maakDatabaseAccountStatus({db,leesConfig,verifieerPortalToken,controleerActueleToegang});
+  db.query.mockResolvedValue({rows:[{status:'goedgekeurd',toegang:true}]});
+  expect(await status('token')).toEqual({ok:true,status:'goedgekeurd',toegang:true});
+  expect(controleerActueleToegang).toHaveBeenCalledWith(identity);
+  controleerActueleToegang.mockResolvedValue(false);
+  expect(await status('token')).toEqual({ok:true,status:'goedgekeurd',toegang:false});
+  controleerActueleToegang.mockRejectedValue(new Error('current access unavailable'));
+  expect(await status('token')).toEqual({ok:false,reden:'niet_beschikbaar'});
+ });
+ it('does not require approved-account checks for initial registration or suspended accounts',async()=>{
+  const {db,leesConfig,verifieerPortalToken}=setup();
+  const controleerActueleToegang=vi.fn(async()=>{throw Error('unexpected approval check');});
+  const status=maakDatabaseAccountStatus({db,leesConfig,verifieerPortalToken,controleerActueleToegang});
+  expect(await status('token')).toEqual({ok:true,status:'in_beoordeling',toegang:false});
+  db.query.mockResolvedValue({rows:[{status:'opgeschort',toegang:true}]});
+  expect(await status('token')).toEqual({ok:true,status:'opgeschort',toegang:false});
+  expect(controleerActueleToegang).not.toHaveBeenCalled();
+ });
 });
