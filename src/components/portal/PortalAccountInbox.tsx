@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import ContactAccessPanel from './ContactAccessPanel';
+import type {maakContactControlClient,ContactControlResult} from '@/lib/portal/contactControlClient';
 import AccountReactivationPanel from './AccountReactivationPanel';
 import OnboardingReviewPanel from './OnboardingReviewPanel';
 import type {maakOnboardingReviewClient,OnboardingApproval,OnboardingCorrection,ReactivationResult} from '@/lib/portal/onboardingReviewClient';
@@ -18,6 +20,8 @@ export interface PortalContactOptie {
 }
 interface Props {
   accounts: readonly PortalInboxItem[];
+  contactControl?:ReturnType<typeof maakContactControlClient>;
+  onContactChanged?:(result:ContactControlResult)=>void;
   onboardingReview?:ReturnType<typeof maakOnboardingReviewClient>;
   onAccountApproved?:(result:OnboardingApproval)=>void;
   onAccountCorrected?:(result:OnboardingCorrection)=>void;
@@ -30,7 +34,7 @@ const labels = { in_beoordeling:'In beoordeling', goedgekeurd:'Goedgekeurd', afg
 const matchLabels = { uniek_contact:'Contactpersoon gevonden', alleen_relatie:'Relatie gevonden', meerdere_matches:'Meerdere overeenkomsten', geen_match:'Geen bestaande koppeling' } as const;
 
 /** Isolated view, not registered as a CRM route until real authorized API exists. */
-export default function PortalAccountInbox({accounts, contactOpties, contactOptiesPerAccount,onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated}:Props) {
+export default function PortalAccountInbox({accounts, contactOpties, contactOptiesPerAccount,onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated,contactControl,onContactChanged}:Props) {
   const [filter,setFilter]=useState<keyof typeof labels|'alle'>('in_beoordeling');
   const [selectedId,setSelectedId]=useState('');
   const [contactKey,setContactKey]=useState('');
@@ -67,6 +71,7 @@ export default function PortalAccountInbox({accounts, contactOpties, contactOpti
       <div className="rounded-lg border p-4 space-y-3 min-w-0">
         {!selected?<p className="text-sm text-muted-foreground">Selecteer een account om te beoordelen.</p>:<>
           <h2 className="font-semibold break-words">{selected.naam}</h2><p className="text-sm break-all">{selected.email||'Geen geverifieerd e-mailadres'}</p><p className="text-sm">{labels[selected.status]} · {matchLabels[selected.koppeling]}</p>
+          {contactControl&&onContactChanged&&selected.relatieId&&selected.contactpersoonId&&<ContactAccessPanel key={selected.id+':'+selected.revision+':'+selected.contactpersoonId} client={contactControl} relatieId={selected.relatieId} contactpersoonId={selected.contactpersoonId} disabled={pending||!!confirm} onChanged={onContactChanged}/>}
           {selected.status==='in_beoordeling'&&<>
             <label className="block text-sm font-medium" htmlFor="portal-contact">CRM-relatie en contactpersoon</label>
             <select id="portal-contact" className="w-full rounded-md border bg-background p-2 text-sm" value={contactKey} disabled={pending} onChange={e=>{setContactKey(e.target.value);setConfirm(null);}}>
