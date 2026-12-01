@@ -36,3 +36,24 @@
 .connect-welcome p{color:#455462;margin:.25rem 0}
 @media(max-width:850px){.shell-aanbod>section.panel{order:initial}.shell-aanbod .tabs{flex-wrap:wrap}.shell-aanbod .tabs button{min-height:44px;flex:1 1 125px}}
 @media(max-width:600px){.cp-gallery-nav{gap:.35rem}.cp-gallery-nav button{padding:.5rem}.cp-actions{padding:1rem}.shell-aanbod{padding-top:1.5rem}}
+
+/* Connect V1 — account access and review, without changing authentication. */
+.connect-access-steps{list-style:none;padding:0;margin:1.75rem 0 0;display:grid;gap:1rem;counter-reset:connect-step}
+.connect-access-steps li{counter-increment:connect-step;display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.8rem;align-items:start}
+.connect-access-steps li::before{content:counter(connect-step);grid-row:span 2;display:grid;place-items:center;background:#e8e1d7;color:#072438;border-radius:50%;width:2rem;height:2rem;font-size:.85rem;font-weight:650}
+.connect-access-steps li strong{font-size:.95rem}
+.connect-access-steps li span{color:#455462;font-size:.87rem}
+.connect-notice{margin-top:1rem;padding:1rem;border:1px solid #ded5c9;border-left:3px solid #b17a35;border-radius:7px;background:#faf8f4;font-size:.9rem;overflow-wrap:anywhere}
+.connect-account-state{display:inline-flex;align-items:center;min-height:32px;border:1px solid #ded5c9;border-radius:6px;padding:.3rem .6rem;background:#f7f3ee;font-weight:650;margin:.35rem 0}
+.connect-account-state[data-state=approved]{border-color:#b4c8bd;background:#f1f6f2;color:#234d37}
+.shell-registration{grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:1.5rem 2rem;padding-top:clamp(1.5rem,4vw,3rem)}
+.shell-registration .intro{grid-column:1/-1}
+.shell-registration>section[aria-label="Accounttoegang"]{grid-column:2;grid-row:2}
+.shell-registration>section[aria-label="Registratie en geheimhouding"]{grid-column:1;grid-row:2}
+.portal button.primary,.portal button.secondary,.portal .tabs button{min-height:44px}
+.portal input[type=checkbox]{width:1.15rem;height:1.15rem;flex:none;margin:.2rem .35rem .2rem 0;accent-color:#072438}
+.portal textarea,.portal select{max-width:100%;font:inherit}
+@media(max-width:850px){
+ .shell-registration{grid-template-columns:minmax(0,1fr)}
+ .shell-registration .intro,.shell-registration>section[aria-label="Accounttoegang"],.shell-registration>section[aria-label="Registratie en geheimhouding"]{grid-column:1;grid-row:auto}
+}
