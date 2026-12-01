@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VerifiedPortalIdentity } from '../accountToegang';
+import type {RegistrationQuery} from './accountStatusDb';
 
 type VerifiedUser = { issuer:string; subject:string; emailVerified:boolean };
 /** Must use the current external provider's authoritative session store, never JWT claims alone. */
@@ -13,6 +14,20 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v)&&typeof v==='object'&&!Array.isArray(v);
 const issuerPattern=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const tokenPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+export const LIVE_SESSION_SQL='select bito_connect_auth.session_exists($1::uuid,$2::uuid) as allowed';
+/** The database port belongs to the EXTERNAL auth project, with execute
+ * permission on the private boolean function only. A matching issuer label
+ * is not a substitute for checking the actual connection target at release. */
+export function maakLiveSessionCheck(db:RegistrationQuery,externalIssuer:string):LiveSessionCheck{
+ if(!issuerPattern.test(externalIssuer)||typeof db?.query!=='function')throw Error('Invalid external session configuration');
+ return async(issuer,subject,sessionId)=>{
+  if(issuer!==externalIssuer||!uuid.test(subject)||!uuid.test(sessionId))return false;
+  const {rows}=await db.query(LIVE_SESSION_SQL,[subject,sessionId]);
+  if(rows.length!==1||!record(rows[0])||typeof rows[0].allowed!=='boolean')throw Error('Invalid session response');
+  return rows[0].allowed;
+ };
+}
 
 /** Only a trusted server may instantiate this. The proof adapter MUST verify
  * the JWT signature against the configured issuer, and retrieve the current user.
