@@ -5,6 +5,16 @@ declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'
  a uuid; w jsonb; reg jsonb; cmd jsonb; req jsonb; approved jsonb; party jsonb:='{"naam":"synthetic","adres":"Synthetic street 1 1234 AB Synthetic city","land":"Nederland","registratienummer":"12345678","vertegenwoordiger":"synthetic"}'; proof uuid;
 begin
  a:=bito_portal_private.runtime_registreer(issuer,sub);
+ update public.relaties set bedrijfsnaam='Synthetic BV' where id=rel;
+ update public.relatie_contactpersonen set naam='Synthetic Contact' where id=rel;
+ w:=bito_portal_private.runtime_inbox_contacts(admin,a,0,email);
+ if not exists(select 1 from jsonb_array_elements(w) x where x->>'relatieId'=rel::text and x->>'contactpersoonId'=rel::text and x->>'label'='Synthetic BV — Synthetic Contact') then raise exception 'Inbox did not match current CRM names';end if;
+ if bito_portal_private.runtime_inbox_contacts(admin,a,0,'invalid')<>'[]'::jsonb then raise exception 'Invalid email returned contact';end if;
+ update public.relaties set soft_deleted_at=now() where id=rel;
+ if bito_portal_private.runtime_inbox_contacts(admin,a,0,email)<>'[]'::jsonb then raise exception 'Deleted relation returned contact';end if;
+ update public.relaties set bedrijfsnaam='synthetic',soft_deleted_at=null where id=rel;
+ update public.relatie_contactpersonen set naam='synthetic' where id=rel;
+
  w:=bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}');
  reg:=bito_portal_private.runtime_onboarding_nda(issuer,sub,jsonb_build_object('actie','bevestigen','versie',w->>'versie','hash',w->>'hash','accountRevision',0,'partij',party,'bevoegd',true,'akkoord',true));
  cmd:=jsonb_build_object('accountId',a,'expectedRevision',0,'bewijs',reg->>'bewijs','relatieId',rel,'contactpersoonId',rel,'partij',party,'bevoegdheidGecontroleerd',true,'partijGecontroleerd',true,'referentie','Synthetic verified legal source');
@@ -23,6 +33,10 @@ begin
  approved:=bito_portal_private.runtime_approve_verified_source(admin,cmd,email);proof:=(approved->>'akkoordbewijs')::uuid;
  if proof is null or approved->>'akkoordOp' is distinct from reg->>'datum' then raise exception 'Verified approval failed';end if;
  if not bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Approved live access denied';end if;
+ update public.relaties set vestigingspostcode='' where id=rel;
+ if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Incomplete address accepted';end if;
+ update public.relaties set vestigingspostcode='1234 AB' where id=rel;
+
  if bito_portal_private.runtime_live_access(issuer,sub,'wrong@example.invalid') or bito_portal_private.runtime_live_access(issuer,'unknown',email) or bito_portal_private.runtime_live_access('wrong',sub,email) then raise exception 'Incorrect live identity accepted';end if;
  update public.relaties set soft_deleted_at=now() where id=rel;
  if bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Deleted relation accepted';end if;
