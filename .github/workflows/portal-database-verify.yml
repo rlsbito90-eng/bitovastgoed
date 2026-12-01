@@ -80,6 +80,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: connect-v1-migratie-inventaris
-          path: portal-ci-artifacts/v1-release/catalog.json
+          path: portal-ci-artifacts/v1-release/
           if-no-files-found: error
           retention-days: 7
