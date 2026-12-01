@@ -22,6 +22,7 @@ trap 'rm -f "$tmp"' EXIT
 sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > "$tmp"
 pg -f docs/portal/tests/synthetic-crm.sql
 pg -f "$tmp"
+mkdir -p portal-ci-artifacts/v1-release
 pg -f docs/portal/tests/assert-migration-candidates.sql
 pg -f docs/portal/databasefundering.concept.sql
 pg -f docs/portal/tests/assert-security.sql
@@ -208,4 +209,5 @@ pg -f docs/portal/tests/assert-offer-mail-preview.sql
 mkdir -p portal-ci-artifacts/v1-release
 pg -qAt -f docs/portal/tests/v1-catalog-inventory.sql > portal-ci-artifacts/v1-release/catalog.json
 node -e 'const c=JSON.parse(require("node:fs").readFileSync("portal-ci-artifacts/v1-release/catalog.json","utf8"));if(!c.tables.length||!c.functions.length||!c.policies.length)throw Error("Incomplete rehearsal catalog");console.log("Rehearsal catalog:",c.tables.length,"tables,",c.functions.length,"functions,",c.policies.length,"policies");'
+node scripts/portal/compare-migration-catalogs.mjs
 echo 'PORTAL_DATABASE_VERIFY_PASS'
