@@ -19,6 +19,7 @@ declare obj constant uuid:='20000000-0000-4000-8000-000000000161';
  issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
  sub constant text:='synthetic-verified-source-http'; email constant text:='legal-source@example.invalid';
  p uuid; rev integer; a uuid; src uuid; dig bytea; mid uuid; w jsonb; old_path text; old_version timestamptz;
+ actor constant uuid:='00000000-0000-4000-8000-000000000001'; cfg integer; paused_revision integer;
  doc constant uuid:='60000000-0000-4000-8000-000000000199';
 begin
  select id,released_revision into strict p,rev from bito_portal_private.publications where object_id=obj;
@@ -32,6 +33,18 @@ begin
  if not exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,email,p,rev)) then raise exception 'Valid brochure unavailable';end if;
  update public.object_fotos set updated_at=old_version+interval '1 second' where id=src;
  if bito_portal_private.prepared_media_source_current(a,obj,dig) or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,email,p,rev,mid)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,email,p,rev)) or bito_portal_private.runtime_brochure_input(p,rev) is not null then raise exception 'Changed source version retained file or brochure access';end if;
+ select revision into strict cfg from bito_portal_private.object_terms_configs where publication_id=p;
+ w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','pauzeren','objectId',obj,'id',p,'expectedRevision',rev));
+ paused_revision:=(w->'concept'->>'revision')::integer;
+ begin
+  perform bito_portal_private.runtime_save_media(actor,p,paused_revision,jsonb_build_array(jsonb_build_object('bron','foto','bronId',src,'type','foto','titel','Synthetic source','hoofdfoto',true)),true);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'media_source_denied' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','publiceren','objectId',obj,'id',p,'expectedRevision',paused_revision,'expectedConfigRevision',cfg));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'media_review_outdated' then raise;end if;end;
+ if (select revision from bito_portal_private.publications where id=p)<>paused_revision or (select status from bito_portal_private.publications where id=p)<>'gepauzeerd' then raise exception 'Rejected source change mutated publication';end if;
  update public.object_fotos set updated_at=old_version,storage_path=obj::text||'/fotos/../synthetic.png' where id=src;
  if bito_portal_private.prepared_media_source_current(a,obj,dig) then raise exception 'Unsafe source path accepted';end if;
  update public.object_fotos set storage_path=old_path,is_plattegrond=true where id=src;
