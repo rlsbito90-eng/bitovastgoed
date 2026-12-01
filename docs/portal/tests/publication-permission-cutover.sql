@@ -351,4 +351,26 @@ $locked$;
 -- The release trigger still validates audience, address and media permission.
 -- All reads retain exact revision, recipient, contact and terms checks. The
 -- active mandate check now enforces the real permission ID recorded at release.
+
+-- Brochure generation is also bound to the exact active release.
+grant execute on function bito_portal_private.exclusive_release_active(uuid,integer) to portal_ci_brochure_executor;
+create or replace function bito_portal_private.runtime_brochure_input(p_id uuid,p_revision integer)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('propositie',q.payload,'datum',q.datum,'fingerprint',encode(sha256(convert_to(q.payload::text||'|'||q.datum||'|'||q.digests::text,'UTF8')),'hex'))
+ from (
+ select jsonb_build_object('id',p.id,'revision',v.revision,'titel',v.titel,'regio',v.regio,'vastgoedtype',v.vastgoedtype,'samenvatting',v.samenvatting,
+ 'vraagprijs',v.vraagprijs,'jaarhuur',v.jaarhuur,'oppervlakte',v.oppervlakte,'verhuursituatie',v.verhuursituatie,'strategie',v.strategie,
+ 'presentatie',v.kenmerken||jsonb_build_object('media',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'type',m.media_type,'titel',m.titel,'mime',a.mime,'bytes',octet_length(a.data),'hoofdfoto',m.hoofdfoto) order by m.position)
+ from bito_portal_private.media_releases m join bito_portal_private.prepared_media a on a.id=m.asset_id and a.active and a.digest=m.digest where m.publication_id=p.id and m.revision=v.revision),'[]'::jsonb))) payload,
+ to_char(v.released_at at time zone 'Europe/Amsterdam','YYYY-MM-DD') datum,
+ coalesce((select jsonb_agg(encode(m.digest,'hex') order by m.position) from bito_portal_private.media_releases m where m.publication_id=p.id and m.revision=v.revision),'[]'::jsonb) digests
+ from bito_portal_private.publications p
+ join bito_portal_private.publication_versions v on v.publication_id=p.id and v.revision=p.released_revision
+
+ where p.id=p_id and p.status='gepubliceerd' and v.revision=p_revision
+ and bito_portal_private.exclusive_release_active(p.id,v.revision)
+ and exists(select 1 from bito_portal_private.settings where singleton and enabled)
+ and not exists(select 1 from bito_portal_private.media_releases m left join bito_portal_private.prepared_media a on a.id=m.asset_id and a.active and a.digest=m.digest where m.publication_id=p.id and m.revision=v.revision and a.id is null)
+ ) q
+$$;
 commit;
