@@ -4,6 +4,7 @@ const internalPaths=['/api/internal/connect/accounts','/api/internal/connect/onb
 const termsPaths=['/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/object','/api/portal/akkoorden/historie','/api/portal/akkoorden/bewijs-pdf'] as const;
 const routes=[
  ...internalPaths.map(path=>({path,surface:'crm' as const,handler:'internal' as const,query:false})),
+ {path:'/api/internal/connect/contacttoegang',surface:'crm',handler:'contactControl',query:false},
  ...termsPaths.map(path=>({path,surface:'portal' as const,handler:'terms' as const,query:false})),
  {path:'/api/portal/account/status',surface:'portal',handler:'status',query:false},
  {path:'/api/portal/aanbod',surface:'portal',handler:'offerList',query:true},
