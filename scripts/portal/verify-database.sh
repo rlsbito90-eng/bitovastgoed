@@ -199,4 +199,8 @@ pg -f docs/portal/tests/assert-v1-release-recovery.sql
   pg -f docs/portal/tests/v1-http-transport-fixture.sql
   BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/v1Http.integration.test.ts
 )
+# Catalog inventory is metadata-only and describes the final disposable schema.
+mkdir -p portal-ci-artifacts/v1-release
+pg -qAt -f docs/portal/tests/v1-catalog-inventory.sql > portal-ci-artifacts/v1-release/catalog.json
+node -e 'const c=JSON.parse(require("node:fs").readFileSync("portal-ci-artifacts/v1-release/catalog.json","utf8"));if(!c.tables.length||!c.functions.length||!c.policies.length)throw Error("Incomplete rehearsal catalog");console.log("Rehearsal catalog:",c.tables.length,"tables,",c.functions.length,"functions,",c.policies.length,"policies");'
 echo 'PORTAL_DATABASE_VERIFY_PASS'
