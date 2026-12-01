@@ -195,6 +195,7 @@ pg -f docs/portal/tests/offer-email-preferences.sql
 pg -f docs/portal/tests/assert-offer-email-preferences.sql
 pg -f docs/portal/tests/offer-mail-preview.sql
 pg -f docs/portal/tests/assert-offer-mail-preview.sql
+pg -f docs/portal/tests/assert-versioned-gate-candidate.sql
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
