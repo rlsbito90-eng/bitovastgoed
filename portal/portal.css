@@ -57,3 +57,7 @@
  .shell-registration{grid-template-columns:minmax(0,1fr)}
  .shell-registration .intro,.shell-registration>section[aria-label="Accounttoegang"],.shell-registration>section[aria-label="Registratie en geheimhouding"]{grid-column:1;grid-row:auto}
 }
+
+.connect-profile-link{display:block;text-align:center;text-decoration:none;min-height:44px;overflow-wrap:anywhere}
+.connect-profile-link:focus-visible{outline:3px solid #b17a35;outline-offset:3px}
+.connect-workspace .tabs{flex-wrap:wrap}.connect-workspace .tabs button{flex:1 1 125px}
