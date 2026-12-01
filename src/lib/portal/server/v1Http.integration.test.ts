@@ -7,6 +7,7 @@ import {maakVersionedOfferHttp} from './versionedOfferHttp';
 import {maakAgreementHttp,maakVersionedActionExecutor} from './agreementHttp';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakContactControlHttp} from './contactControlHttp';
+import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementClient} from '../../../../portal/agreementContract';
 import {maakVersionedTermsClient} from '../../../../portal/versionedTermsContract';
 import {maakContactControlClient} from '../contactControlClient';
@@ -21,10 +22,14 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
   const {createV1FixtureDb}=await import('../../../../portal-server/v1-fixture-db.mjs');
   const {createLiveAccessFixtureDb}=await import('../../../../portal-server/live-access-db.mjs');
   const {createVersionedTermsFixtureDb}=await import('../../../../portal-server/versioned-terms-db.mjs');
+  const {createRegistrationDb}=await import('../../../../portal-server/registration-db.mjs');
   const offerDb=createV1FixtureDb('offer'),actionDb=createV1FixtureDb('action'),contactDb=createV1FixtureDb('contact'),sessionDb=createV1FixtureDb('session');
   const base={host:'127.0.0.1',port:Number(process.env.PGPORT),database:'portal_ci'};
   const liveDb=createLiveAccessFixtureDb({...base,user:'portal_ci_live_access_worker',password:'fixture_live_access_only'});
   const termDb=createVersionedTermsFixtureDb({...base,user:'portal_ci_terms_worker',password:'fixture_terms_only'});
+  const statusDb=createRegistrationDb({...base,user:'portal_ci_registration',password:'fixture_registration_only',ciFixture:true});
+  const browserMode=process.env.BITO_PORTAL_BROWSER_CI==='1';
+  let browser:Awaited<ReturnType<typeof import('../../../../portal-server/v1-browser-acceptance.mjs')['startV1BrowserAcceptance']>>|undefined;
   // Synthetic provider proofs only; actual Supabase provider is not called.
   const verify=async(token:string)=>token==='buyer'?identity:null;
   const verifyInternal=async(token:string)=>token==='admin'||token==='employee'?{issuer:internalIssuer,subject:token==='admin'?admin:employee,emailVerified:true}:token==='buyer'?identity:null;
@@ -37,7 +42,8 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
   const live=maakLiveCrmAccess(liveDb,externalIssuer,lookup);
   const protect=(handler:(r:Request)=>Promise<Response>)=>protectConnectAccess(handler,verify,externalIssuer,live,allowRequest);
   const contact=maakContactControlHttp({origin:crm,internalIssuer,externalIssuer,verify:verifyInternal,allowRequest,db:contactDb});
-  const route=maakConnectStagingRouter({environment:'staging',enabled:true,origins:{crm,portal,seller:portal},productionOrigins:['https://production.example.invalid']},{offerList:protect(offers.offerList),offerDetail:protect(offers.offerDetail),media:protect(offers.media),brochure:protect(offers.brochure),objectActions:protect(actions),terms:protect(terms),contactControl:contact});
+  const status=maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:portal,db:statusDb,allowRequest,verifieerPortalToken:verify,controleerActueleToegang:live});
+  const route=maakConnectStagingRouter({environment:'staging',enabled:true,origins:{crm,portal,seller:portal},productionOrigins:['https://production.example.invalid']},{offerList:protect(offers.offerList),offerDetail:protect(offers.offerDetail),media:protect(offers.media),brochure:protect(offers.brochure),objectActions:protect(actions),terms:protect(terms),contactControl:contact,status});
   const send=(origin:string)=>((path:string,init:RequestInit)=>{const headers=new Headers(init.headers);headers.set('Origin',origin);return route(new Request(origin+path,{...init,headers}));}) as typeof fetch;
   const actionsClient=maakAgreementClient(async()=>'buyer',send(portal)),termsClient=maakVersionedTermsClient(async()=>'buyer',send(portal)),adminClient=maakContactControlClient(async()=>'admin',send(crm));
   const read=(path:string)=>send(portal)(path,{method:'POST',headers:{Authorization:'Bearer buyer'}});
@@ -62,7 +68,10 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    const target={id,revision,soort:'object_nda' as const};
    const nda=await termsClient.object({actie:'lezen',...target});
    if(nda.status!=='akkoord_verplicht')throw Error('Missing fixture NDA gate');
-   await termsClient.object({actie:'bevestigen',...target,versie:nda.versie,hash:nda.hash,bevoegd:true,akkoord:true});
+   if(browserMode){
+    const {startV1BrowserAcceptance}=await import('../../../../portal-server/v1-browser-acceptance.mjs');
+    browser=await startV1BrowserAcceptance(route,portal);await browser.runFlow();
+   }else await termsClient.object({actie:'bevestigen',...target,versie:nda.versie,hash:nda.hash,bevoegd:true,akkoord:true});
    const list=await read('/api/portal/aanbod');expect(list.status).toBe(200);
    const cards=(await list.json()).items;expect(cards.some((x:{id:string})=>x.id===id)).toBe(true);
    const response=await read(detail);expect(response.status).toBe(200);
@@ -75,6 +84,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    expect((await mediaResponse.arrayBuffer()).byteLength).toBe(photo.bytes);
    const pdf=await read(brochure);expect(pdf.status).toBe(200);expect(await pdf.text()).toMatch(/^%PDF-/);
    expect((await read('/api/portal/aanbod/brochure?id='+id+'&revision='+(revision-1))).status).toBe(404);
+   if(!browserMode){
    const interest=await actionsClient.interest!(id,revision);expect(await actionsClient.interest!(id,revision)).toEqual(interest);
    const viewing=await actionsClient.viewingStatus!(id,revision);
    const visit=await actionsClient.viewing!(id,revision,[{datum:viewing.venster.vanaf,tijd:'10:00'}],'Synthetic viewing');
@@ -89,6 +99,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    await termsClient.object({actie:'bevestigen',...feeTarget,versie:fee.versie,hash:fee.hash,bevoegd:true,akkoord:true});
    const bid=await actionsClient.bid!(id,revision,requestId,bod);expect(bid.bewijs).toBeTruthy();
    expect(await actionsClient.bid!(id,revision,requestId,bod)).toEqual(bid);
+   }
    expect((await actionsClient.activities!(null,null)).items).toHaveLength(3);
    await expect(maakContactControlClient(async()=>'employee',send(crm)).read(rel,rel)).rejects.toThrow();
    await expect(maakContactControlClient(async()=>'buyer',send(crm)).read(rel,rel)).rejects.toThrow();
@@ -96,10 +107,12 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    const blocked=await adminClient.change(before,true,'Synthetic HTTP contact block');expect(blocked.opgeschort).toBe(before.goedgekeurd);
    expect((await read(detail)).status).toBe(403);expect((await read(media)).status).toBe(403);expect((await read(brochure)).status).toBe(403);
    await expect(actionsClient.interest!(id,revision)).rejects.toThrow();
+   if(browser)await browser.assertRevoked();
+   expect(await (await read('/api/portal/account/status')).json()).toEqual({ok:true,status:'opgeschort',toegang:false});
    await expect(adminClient.change(before,true,'Stale')).rejects.toThrow();
    const state=await adminClient.read(rel,rel);expect(state.geblokkeerd).toBe(true);
    await adminClient.change(state,false,'Synthetic HTTP block lifted');
    expect((await read(detail)).status).toBe(403);expect((await adminClient.read(rel,rel)).goedgekeurd).toBe(0);
-  }finally{await Promise.all([offerDb.close(),actionDb.close(),contactDb.close(),sessionDb.close(),liveDb.close(),termDb.close()]);}
- },30000);
+  }finally{try{await browser?.close();}finally{await Promise.all([offerDb.close(),actionDb.close(),contactDb.close(),sessionDb.close(),liveDb.close(),termDb.close(),statusDb.close()]);}}
+ },process.env.BITO_PORTAL_BROWSER_CI==='1'?120000:30000);
 });
