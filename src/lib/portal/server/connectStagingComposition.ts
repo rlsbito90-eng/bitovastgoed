@@ -5,7 +5,7 @@ import {maakAccountInboxService} from './accountInboxService';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakStatusHttpCore} from './statusHttpCore';
-import {maakAgreementHttp} from './agreementHttp';
+import {maakAgreementHttp,maakVersionedActionExecutor} from './agreementHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
 import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
@@ -16,7 +16,6 @@ type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
 type InternalDeps=Parameters<typeof maakInternalPublicationHttp>[0];
 type TermsDeps=Parameters<typeof maakVersionedTermsHttp>[0];
 type StatusDeps=Parameters<typeof maakStatusHttpCore>[0];
-type ActionsDeps=Parameters<typeof maakAgreementHttp>[0];
 type MandateDeps=Parameters<typeof maakMandateLinkHttp>[0];
 type InboxDeps=Parameters<typeof maakAccountInboxService>[0];
 type VerifyApplicant=ReturnType<typeof maakStagingApplicantLookup>;
@@ -90,7 +89,8 @@ type StagingPorts={
  // must not invoke legacy approval with a boolean identity assertion.
  bindVerifiedReview:(verifyApplicant:VerifyApplicant)=>NonNullable<InternalDeps['onboardingReview']>;
  terms:Omit<TermsDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'>;
- actions:ActionsDeps['execute'];
+ // Dedicated restricted V1 action role. No generic legacy command port.
+ actionDb?:VersionedOfferDb;
  seller:MandateDeps['execute'];
  // Restricted V1 read-role connection; no arbitrary HTTP handler injection.
  offerDb?:VersionedOfferDb;
@@ -117,6 +117,8 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess,allowRequest);
  if(ports.offerDb&&(ports.offerDb===ports.statusDb||ports.offerDb===ports.liveAccessDb||ports.offerDb===ports.externalSessionDb))throw Error('Shared V1 offer database port');
  const offers=ports.offerDb?maakVersionedOfferHttp({...external,lookup:verifyApplicant,db:ports.offerDb}):undefined;
+ if(ports.actionDb&&(ports.actionDb===ports.statusDb||ports.actionDb===ports.liveAccessDb||ports.actionDb===ports.externalSessionDb||ports.actionDb===ports.offerDb))throw Error('Shared V1 action database port');
+ const actions=ports.actionDb?maakVersionedActionExecutor(ports.actionDb,externalIssuer,verifyApplicant):undefined;
  const handlers:StagingHandlers={
   offerList:offers?protect(offers.offerList):undefined,
   offerDetail:offers?protect(offers.offerDetail):undefined,
@@ -124,7 +126,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal}),
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...ports.terms,...external}),
-  objectActions:protect(maakAgreementHttp({...external,execute:ports.actions})),
+  objectActions:actions?protect(maakAgreementHttp({...external,execute:actions})):undefined,
   brochure:offers?protect(offers.brochure):undefined,
   sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:ports.seller}),
  };
