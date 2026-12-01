@@ -1,5 +1,7 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {maakBrochureGenerator} from './brochureGeneration';
 import {maakConnectStagingRouter} from './connectStagingRouter';
 import {maakLiveCrmAccess,protectConnectAccess} from './connectStagingComposition';
 import {maakLiveSessionCheck,maakIdentityVerifier} from './identityVerifier';
@@ -23,11 +25,13 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
   const {createLiveAccessFixtureDb}=await import('../../../../portal-server/live-access-db.mjs');
   const {createVersionedTermsFixtureDb}=await import('../../../../portal-server/versioned-terms-db.mjs');
   const {createRegistrationDb}=await import('../../../../portal-server/registration-db.mjs');
+  const {createBrochureGenerationDb}=await import('../../../../portal-server/brochure-generation-db.mjs');
   const offerDb=createV1FixtureDb('offer'),actionDb=createV1FixtureDb('action'),contactDb=createV1FixtureDb('contact'),sessionDb=createV1FixtureDb('session');
   const base={host:'127.0.0.1',port:Number(process.env.PGPORT),database:'portal_ci'};
   const liveDb=createLiveAccessFixtureDb({...base,user:'portal_ci_live_access_worker',password:'fixture_live_access_only'});
   const termDb=createVersionedTermsFixtureDb({...base,user:'portal_ci_terms_worker',password:'fixture_terms_only'});
   const statusDb=createRegistrationDb({...base,user:'portal_ci_registration',password:'fixture_registration_only',ciFixture:true});
+  const generator=createBrochureGenerationDb({...base,user:'portal_ci_brochure_generator',password:'fixture_brochure_generator_only',ciFixture:true});
   const browserMode=process.env.BITO_PORTAL_BROWSER_CI==='1';
   let browser:Awaited<ReturnType<typeof import('../../../../portal-server/v1-browser-acceptance.mjs')['startV1BrowserAcceptance']>>|undefined;
   // Synthetic provider proofs only; actual Supabase provider is not called.
@@ -62,6 +66,7 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    expect((await termsClient.platform({actie:'lezen'})).status).toBe('geaccepteerd');
    const locked=await actionsClient.locked(null);expect(locked.items).toHaveLength(1);
    const {id,revision}=locked.items[0],detail='/api/portal/aanbod/detail?id='+id,brochure='/api/portal/aanbod/brochure?id='+id+'&revision='+revision;
+   expect(await maakBrochureGenerator(generator)(id,revision)).toBe('opgeslagen');
    expect((await read(detail)).status).toBe(404);
    expect((await read(brochure)).status).toBe(404);
    await expect(actionsClient.interest!(id,revision)).rejects.toThrow();
@@ -82,7 +87,9 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    const media='/api/portal/aanbod/media?id='+id+'&revision='+revision+'&mediaId='+photo.id;
    const mediaResponse=await read(media);expect(mediaResponse.status).toBe(200);
    expect((await mediaResponse.arrayBuffer()).byteLength).toBe(photo.bytes);
-   const pdf=await read(brochure);expect(pdf.status).toBe(200);expect(await pdf.text()).toMatch(/^%PDF-/);
+   const pdf=await read(brochure);expect(pdf.status).toBe(200);
+   const pdfBytes=Buffer.from(await pdf.arrayBuffer());expect(pdfBytes.subarray(0,5).toString()).toBe('%PDF-');expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+   await mkdir('portal-ci-artifacts/v1-visual',{recursive:true});await writeFile('portal-ci-artifacts/v1-visual/propositie-brochure.pdf',pdfBytes);
    expect((await read('/api/portal/aanbod/brochure?id='+id+'&revision='+(revision-1))).status).toBe(404);
    if(!browserMode){
    const interest=await actionsClient.interest!(id,revision);expect(await actionsClient.interest!(id,revision)).toEqual(interest);
@@ -113,6 +120,6 @@ describe.skipIf(process.env.BITO_PORTAL_GENERATION_CI!=='1')('V1 restricted data
    const state=await adminClient.read(rel,rel);expect(state.geblokkeerd).toBe(true);
    await adminClient.change(state,false,'Synthetic HTTP block lifted');
    expect((await read(detail)).status).toBe(403);expect((await adminClient.read(rel,rel)).goedgekeurd).toBe(0);
-  }finally{try{await browser?.close();}finally{await Promise.all([offerDb.close(),actionDb.close(),contactDb.close(),sessionDb.close(),liveDb.close(),termDb.close(),statusDb.close()]);}}
+  }finally{try{await browser?.close();}finally{await Promise.all([offerDb.close(),actionDb.close(),contactDb.close(),sessionDb.close(),liveDb.close(),termDb.close(),statusDb.close(),generator.close()]);}}
  },process.env.BITO_PORTAL_BROWSER_CI==='1'?120000:30000);
 });
