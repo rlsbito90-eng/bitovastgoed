@@ -22,6 +22,7 @@ trap 'rm -f "$tmp"' EXIT
 sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > "$tmp"
 pg -f docs/portal/tests/synthetic-crm.sql
 pg -f "$tmp"
+pg -f docs/portal/tests/assert-migration-candidates.sql
 pg -f docs/portal/databasefundering.concept.sql
 pg -f docs/portal/tests/assert-security.sql
 pg -f docs/portal/accounttransacties.concept.sql
