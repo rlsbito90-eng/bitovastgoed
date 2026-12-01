@@ -97,3 +97,56 @@ begin
  begin perform bito_portal_private.runtime_v1_action(issuer,sub,email,'{"actie":"bod","id":"00000000-0000-4000-8000-000000000001","revision":1}');raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
 end $test$;
 commit;
+
+-- Complete synthetic investor flow on the reviewed release created by the
+-- existing object-configuration integration. Roll back all test submissions.
+begin;
+do $flow$
+declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
+ sub constant text:='synthetic-verified-source-http'; email constant text:='legal-source@example.invalid';
+ obj constant uuid:='20000000-0000-4000-8000-000000000161';
+ admin constant uuid:='00000000-0000-4000-8000-000000000001';
+ p uuid; rev integer; a uuid; rel uuid; account_rev integer;
+ w jsonb; cmd jsonb; result jsonb; first_result jsonb; bid jsonb; receipt uuid; v_request_id uuid:=gen_random_uuid(); media_id uuid;
+ today date:=(now() at time zone 'Europe/Amsterdam')::date;
+begin
+ select id,relatie_id,revision into strict a,rel,account_rev from bito_portal_private.accounts where identity_issuer=issuer and identity_subject=sub;
+ select id,released_revision into strict p,rev from bito_portal_private.publications where object_id=obj and status='gepubliceerd';
+ if bito_portal_private.versioned_agreement_status(issuer,sub,p,rev,'detail') is distinct from 'object_nda_verplicht' then raise exception 'Expected new investor NDA gate';end if;
+ if not exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,email,null,25) x where x.id=p and x.revision=rev) then raise exception 'Locked V1 discovery missing';end if;
+ if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is not null then raise exception 'Detail leaked before NDA';end if;
+ begin perform bito_portal_private.runtime_v1_action(issuer,sub,email,jsonb_build_object('actie','interesse','id',p,'revision',rev));raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
+ cmd:=jsonb_build_object('actie','lezen','soort','object_nda','id',p,'revision',rev);
+ w:=bito_portal_private.runtime_object_terms(issuer,sub,cmd);
+ perform bito_portal_private.runtime_object_terms(issuer,sub,cmd||jsonb_build_object('actie','bevestigen','versie',w->>'versie','hash',w->>'hash','bevoegd',true,'akkoord',true));
+ if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is null then raise exception 'Authorized V1 detail missing';end if;
+ if not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,email,null,25) x where x.item->>'id'=p::text) then raise exception 'Authorized V1 list missing';end if;
+ select id into strict media_id from bito_portal_private.media_releases where publication_id=p and revision=rev and hoofdfoto;
+ if not exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,email,p,rev,media_id)) or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,email,p,rev-1,media_id)) then raise exception 'V1 media revision authorization failed';end if;
+ insert into bito_portal_private.released_brochures(publication_id,revision,data) values(p,rev,convert_to('%PDF-v1-flow-fixture','UTF8')) on conflict do nothing;
+ if not exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,email,p,rev)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,email,p,rev-1)) then raise exception 'V1 brochure revision authorization failed';end if;
+ cmd:=jsonb_build_object('actie','interesse','id',p,'revision',rev);
+ first_result:=bito_portal_private.runtime_v1_action(issuer,sub,email,cmd);
+ if first_result->>'bewijs' is null or bito_portal_private.runtime_v1_action(issuer,sub,email,cmd) is distinct from first_result then raise exception 'V1 interest receipt or duplicate protection failed';end if;
+ cmd:=jsonb_build_object('actie','bezichtiging','id',p,'revision',rev,'voorkeur','Synthetic viewing','momenten',jsonb_build_array(jsonb_build_object('datum',today+2,'tijd','10:00')));
+ result:=bito_portal_private.runtime_v1_action(issuer,sub,email,cmd);
+ if result->>'status' is distinct from 'toegestaan' or result->>'bewijs' is null then raise exception 'V1 viewing receipt missing';end if;
+ bid:=jsonb_build_object('bedrag',350000,'karakter','formeel','kosten','kk','financiering','geen','dd','ja','geldigTot',today+14,'levering',null,'voorwaarden','Synthetic V1 flow');
+ cmd:=jsonb_build_object('actie','bod','id',p,'revision',rev,'requestId',v_request_id,'bod',bid,'bevestigd',true);
+ result:=bito_portal_private.runtime_v1_action(issuer,sub,email,cmd);
+ if result->>'status' is distinct from 'fee_verplicht' or result->>'bewijs' is not null then raise exception 'V1 fee gate failed';end if;
+ if exists(select 1 from bito_portal_private.bid_receipts where account_id=a and request_id=v_request_id) then raise exception 'Unaccepted fee created bid';end if;
+ w:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',rev));
+ perform bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',rev,'versie',w->>'versie','hash',w->>'hash','bevoegd',true,'akkoord',true));
+ first_result:=bito_portal_private.runtime_v1_action(issuer,sub,email,cmd);receipt:=(first_result->>'bewijs')::uuid;
+ if receipt is null or first_result->'bod' is distinct from bid or bito_portal_private.runtime_v1_action(issuer,sub,email,cmd) is distinct from first_result then raise exception 'V1 bid receipt or duplicate protection failed';end if;
+ if not exists(select 1 from bito_portal_private.bid_receipts r join public.biedingen b on b.id=r.bid_id join public.object_pipeline c on c.id=b.object_pipeline_id where r.id=receipt and r.account_id=a and b.relatie_id=rel and b.bedrag=350000 and b.status='ontvangen' and b.deal_id is null and c.object_id=obj) then raise exception 'V1 central CRM bid mapping failed';end if;
+ if not exists(select 1 from bito_portal_private.interest_events e join bito_portal_private.interest_followups f on f.event_id=e.id where e.bid_request_id=receipt and f.task_id is not null) then raise exception 'V1 bid followup missing';end if;
+ result:=bito_portal_private.runtime_v1_action(issuer,sub,email,'{"actie":"activiteiten","cursor":null,"type":null}');
+ if jsonb_array_length(result->'items')<>3 then raise exception 'Expected three own V1 activities';end if;
+ perform bito_portal_private.runtime_inbox_transition(admin,a,account_rev,'opschorten');
+ if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is not null or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,email,p,rev,media_id)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,email,p,rev)) then raise exception 'Suspension did not deny V1 reads';end if;
+ begin perform bito_portal_private.runtime_v1_action(issuer,sub,email,cmd);raise exception 'unexpected_success';exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
+end $flow$;
+rollback;
+select 'PASS: strict V1 discovery, NDA, media, brochure, interest, viewing, bid, fee, CRM receipt, activities and suspension' as result;
