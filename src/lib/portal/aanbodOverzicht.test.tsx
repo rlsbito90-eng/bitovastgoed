@@ -69,4 +69,19 @@ describe('besloten aanbodinterface',()=>{
   await screen.findByRole('button',{name:'Bekijk propositie: Testobject'});
   expect(media).not.toHaveBeenCalled();
  });
+ it('resets pending detail when the authorized list is replaced',async()=>{
+  let resolveDetail:(value:typeof item|null)=>void=()=>{};
+  const detail=vi.fn(()=>new Promise<typeof item|null>(resolve=>{resolveDetail=resolve;}));
+  const first=async()=>({items:[item],nextCursor:null});
+  const replacement=async()=>({items:[{...item,id:'q',titel:'Nieuw aanbod'}],nextCursor:null});
+  const {rerender}=render(<AanbodOverzicht load={first} detail={detail}/>);
+  fireEvent.click(await screen.findByRole('button',{name:'Bekijk propositie: Testobject'}));
+  expect(screen.getByText('Propositie controleren…')).toBeTruthy();
+  expect(screen.queryByLabelText('Regio')).toBeNull();
+  rerender(<AanbodOverzicht load={replacement} detail={detail}/>);
+  await screen.findByRole('button',{name:'Bekijk propositie: Nieuw aanbod'});
+  resolveDetail(item);
+  await waitFor(()=>expect(screen.queryByText('Propositie controleren…')).toBeNull());
+  expect(screen.queryByRole('button',{name:'Terug naar aanbod'})).toBeNull();
+ });
 });
