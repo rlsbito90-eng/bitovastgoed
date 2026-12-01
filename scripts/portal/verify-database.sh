@@ -52,6 +52,11 @@ pg -f docs/portal/tests/assert-brochure-generation.sql
 pg -f docs/portal/tests/brochure-generation-http-fixture.sql
 # Real PDF generation needs the existing root PDF engine and TSX transformer.
 npm ci --ignore-scripts --no-audit --no-fund
+# Only the explicit browser acceptance mode in the existing CI job installs
+# the already locked Playwright browser. No extra runner or hosted service.
+if [[ "${BITO_PORTAL_BROWSER_CI:-}" == 1 && "${GITHUB_ACTIONS:-}" == true ]]; then
+  npx --no-install playwright install chromium
+fi
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/brochureGeneration.integration.test.tsx
 bash scripts/portal/verify-brochure-content.sh
 pg -f docs/portal/tests/publication-detail.sql
