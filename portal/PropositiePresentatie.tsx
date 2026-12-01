@@ -4,7 +4,7 @@ import {euro,numberNL,gecontroleerdeRendementen,type Presentatie,type MediaItem}
 import './propositie.css';
 
 export type MediaLoader=(item:MediaItem,signal:AbortSignal)=>Promise<Blob>;
-function MediaViewer({items,load}:{items:MediaItem[];load?:MediaLoader}){
+function MediaViewer({items,load,photosShown=false}:{items:MediaItem[];load?:MediaLoader;photosShown?:boolean}){
  const [selected,setSelected]=useState<MediaItem|null>(null);
  const [url,setUrl]=useState<string|null>(null);
  const [error,setError]=useState(false);
@@ -24,12 +24,12 @@ function MediaViewer({items,load}:{items:MediaItem[];load?:MediaLoader}){
   }catch{if(!ctrl.signal.aborted)setError(true);}
   finally{if(!ctrl.signal.aborted)setBusy(false);}
  }
- return <section className="cp-section"><h3>Beeldmateriaal en documenten</h3>
+ return <section className="cp-section"><h3>{photosShown?'Plattegronden en documenten':'Beeldmateriaal en documenten'}</h3>
   {(['foto','plattegrond','document'] as const).map(type=>{
    const group=items.filter(i=>i.type===type);if(!group.length)return null;
    return <div className="cp-media-group" key={type}><h4>{type==='foto'?'Foto’s':type==='plattegrond'?'Plattegronden':'Documenten'} ({group.length})</h4><div className="cp-media-list">{group.map(i=><button type="button" key={i.id} disabled={!load} onClick={()=>void open(i)}><span>{i.titel}</span><small>{i.mime==='application/pdf'?'PDF':'Afbeelding'} · {numberNL(i.bytes/1024)} kB</small></button>)}</div></div>;
   })}
-  {!items.length&&<p className="cp-muted">Er is geen beeldmateriaal of documentatie vrijgegeven.</p>}
+  {!items.length&&<p className="cp-muted">{photosShown?'Er zijn geen aanvullende plattegronden of documenten vrijgegeven.':'Er is geen beeldmateriaal of documentatie vrijgegeven.'}</p>}
   {selected&&<div className="cp-viewer"><div className="cp-viewer-bar"><strong>{selected.titel}</strong><button type="button" onClick={clear}>Sluiten</button></div>
    {busy&&<p role="status">Bestand controleren…</p>}{error&&<p role="alert">Het bestand is niet beschikbaar. Vraag zo nodig aanvullende informatie aan.</p>}
    {url&&(selected.mime==='application/pdf'?<a href={url} download="document.pdf">PDF downloaden</a>:<img src={url} alt={selected.titel}/>)}
@@ -84,7 +84,7 @@ export default function PropositiePresentatie({inhoud,presentatie,loadMedia}:{in
   <section className="cp-section"><h3>Objectomschrijving</h3><p className="cp-description">{inhoud.samenvatting||'Nog geen omschrijving vrijgegeven.'}</p></section>
   <section className="cp-section"><h3>Objectkenmerken</h3><dl className="cp-facts">{facts.filter(([,value])=>Boolean(value)).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
   {p?.transactievoorwaarden&&<section className="cp-section"><h3>Transactievoorwaarden</h3><p className="cp-description">{p.transactievoorwaarden}</p></section>}
-  <MediaViewer items={loadMedia?(p?.media??[]).filter(i=>i.type!=='foto'):p?.media??[]} load={loadMedia}/>
+  <MediaViewer photosShown={Boolean(loadMedia&&p?.media.some(i=>i.type==='foto'))} items={loadMedia?(p?.media??[]).filter(i=>i.type!=='foto'):p?.media??[]} load={loadMedia}/>
   <p className="cp-footer">Vertrouwelijke informatie · Controleer de vrijgegeven gegevens en documentatie bij je beoordeling.</p>
  </article>;
 }
