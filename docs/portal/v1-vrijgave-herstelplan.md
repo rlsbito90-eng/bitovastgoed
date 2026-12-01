@@ -34,3 +34,16 @@ Alle poorten moeten positief zijn; groen CI alleen is geen productiegoedkeuring.
 ## Lokaal bewijs
 
 De kill-switch rehearsal in `assert-v1-release-recovery.sql` simuleert uitschakeling en expliciet herstel in een rollbacktransactie. De test controleert positief toegankelijke details, foto en brochure vóór de stop; weigering van externe reads, registratie, interesse en objectakkoord tijdens de stop; ongewijzigde aantallen accounts, biedingen, bewijs, events en publicatieversies; en herstel van de oorspronkelijke bewijs-ID. Dit bewijst geen productie-ingress, lopende providerrequests of al gedownloade documenten. Het catalogusartifact en de expliciete branch-deploymentcontrole worden opgenomen in dezelfde bestaande CI-job. Alle nieuwe controles moeten nog groen worden.
+
+## Feature freeze en resterende werkpakketten
+
+Vanaf deze fase geen uitbreiding buiten de noodzakelijke V1-kern. Zes resterende werkpakketten, inclusief het huidige notificatieblok; geen tijdsinschatting of garantie op zes gespreksrondes.
+
+1. Notificatie/opvolging: default-off voorkeuren (database/Chromium CI 46763858131 geslaagd; algemene Verify nog niet definitief), dry-run sleutels en bestaande CRM-engine mapping. Geen mail activeren zonder uitschrijving en gecontroleerde dispatch; eventueel uitgeschakeld bij eerste release.
+2. Formele migraties en CRM-grens: actuele catalogus, reconciliatie, beoordeelde migratiekandidaten, geïsoleerde rehearsal en bestaande CRM-consumenten.
+3. Operationele infrastructuur: expliciete keuze en kostenakkoord voor echte auth, hosting, storage, beperkte verbindingen, rate limit, sessie-intrekking; geen betaalde resources zonder akkoord.
+4. Juridische/commerciële vrijgave: goedgekeurde NDA, koperfee, verkopersmandaat, privacy en bewaartermijnen.
+5. Integrale acceptatie op geautoriseerde werkelijke configuratie, testaccounts en testbestanden; geen ongevraagde echte mails.
+6. Gecontroleerde livegang na expliciete toestemming, beperkte eerste gebruikersgroep, nacontrole en noodstop.
+
+De releasepoorten G1–G7 blijven leidend. Werkpakketten kunnen aanvullende herstelrondes vragen. De actieve CRM- en BAG-shadow-database blijven buiten scope van deze ontwikkelronde. Productie en automatische branchdeployments blijven geblokkeerd.
