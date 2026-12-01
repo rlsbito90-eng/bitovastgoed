@@ -59,3 +59,12 @@ jobs:
           path: portal-ci-artifacts/voorbeeld-brochure.pdf
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload synthetic V1 browser visual review
+        if: success() && github.head_ref == 'feat/investeerdersportal-fundering'
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-v1-visuele-acceptatie
+          path: portal-ci-artifacts/v1-visual/
+          if-no-files-found: error
+          retention-days: 7
