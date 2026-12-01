@@ -123,7 +123,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   offerList:offers?protect(offers.offerList):undefined,
   offerDetail:offers?protect(offers.offerDetail):undefined,
   media:offers?protect(offers.media):undefined,
-  status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal}),
+  status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal,controleerActueleToegang:liveAccess}),
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...ports.terms,...external}),
   objectActions:actions?protect(maakAgreementHttp({...external,execute:actions})):undefined,
