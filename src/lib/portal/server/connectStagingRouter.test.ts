@@ -43,4 +43,15 @@ describe('staging route boundary',()=>{
   expect((await maakConnectStagingRouter(config,{internal})(req(crm,'/api/internal/connect/contacttoegang'))).status).toBe(503);
   expect(contactControl).toHaveBeenCalledTimes(1);expect(internal).not.toHaveBeenCalled();
  });
+ it('isolates preferences on the external portal and fails closed without the dedicated handler',async()=>{
+  const preferences=vi.fn(async()=>ok()),internal=vi.fn(async()=>ok());
+  const route=maakConnectStagingRouter(config,{preferences,internal});
+  expect((await route(req(portal,'/api/portal/voorkeuren'))).status).toBe(200);
+  expect((await route(req(crm,'/api/portal/voorkeuren'))).status).toBe(404);
+  expect((await route(req(seller,'/api/portal/voorkeuren'))).status).toBe(404);
+  expect((await route(req(portal,'/api/portal/voorkeuren?account=other'))).status).toBe(404);
+  expect((await maakConnectStagingRouter(config,{internal})(req(portal,'/api/portal/voorkeuren'))).status).toBe(503);
+  expect(preferences).toHaveBeenCalledTimes(1);expect(internal).not.toHaveBeenCalled();
+ });
+
 });
