@@ -6,6 +6,7 @@ const routes=[
  ...internalPaths.map(path=>({path,surface:'crm' as const,handler:'internal' as const,query:false})),
  {path:'/api/internal/connect/contacttoegang',surface:'crm',handler:'contactControl',query:false},
  ...termsPaths.map(path=>({path,surface:'portal' as const,handler:'terms' as const,query:false})),
+ {path:'/api/portal/voorkeuren',surface:'portal',handler:'preferences',query:false},
  {path:'/api/portal/account/status',surface:'portal',handler:'status',query:false},
  {path:'/api/portal/aanbod',surface:'portal',handler:'offerList',query:true},
  {path:'/api/portal/aanbod/detail',surface:'portal',handler:'offerDetail',query:true},
