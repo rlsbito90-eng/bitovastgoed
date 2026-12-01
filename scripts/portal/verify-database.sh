@@ -171,4 +171,14 @@ pg -f docs/portal/tests/versioned-offer-read.sql
 pg -f docs/portal/tests/versioned-action-runtime.sql
 pg -f docs/portal/tests/contact-access-control.sql
 pg -f docs/portal/tests/assert-contact-access-control.sql
+
+# Real connections to the already-created disposable database, with a separate
+# generated login for each restricted worker. No cloud environment or secrets.
+(
+  for name in OFFER ACTION CONTACT SESSION; do
+    export "PORTAL_CI_${name}_PASSWORD=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+  done
+  pg -f docs/portal/tests/v1-http-transport-fixture.sql
+  BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/v1Http.integration.test.ts
+)
 echo 'PORTAL_DATABASE_VERIFY_PASS'
