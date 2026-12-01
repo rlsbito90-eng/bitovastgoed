@@ -168,4 +168,5 @@ pg -f docs/portal/tests/assert-onboarding-verified-crm-source.sql
 pg -f docs/portal/tests/onboarding-verified-source-http-fixture.sql
 BITO_PORTAL_GENERATION_CI=1 npx vitest run src/lib/portal/server/onboardingVerifiedSource.integration.test.ts
 pg -f docs/portal/tests/versioned-offer-read.sql
+pg -f docs/portal/tests/versioned-action-runtime.sql
 echo 'PORTAL_DATABASE_VERIFY_PASS'
