@@ -74,9 +74,22 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await visual('03-propositie-desktop');
     await page.setViewportSize({width:390,height:844});
     await visual('04-propositie-mobiel');
+    const nav=page.getByRole('navigation',{name:'Navigatie binnen propositie'});
+    for(const name of ['Objectinformatie','Brochure','Reageren','Objectdossier']){
+      const link=nav.getByRole('link',{name,exact:true});
+      const href=await link.getAttribute('href');
+      assert.ok(href?.startsWith('#'));
+      assert.equal(await page.evaluate(id=>Boolean(document.getElementById(id)),href.slice(1)),true);
+    }
+    await nav.getByRole('link',{name:'Objectdossier',exact:true}).click();
+    const dossier=page.getByRole('region',{name:'Objectdossier',exact:true});
+    await dossier.waitFor();
+    assert.ok(await dossier.isVisible());
+    await nav.getByRole('link',{name:'Brochure',exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Brochure downloaden (PDF)',exact:true}).click()]);
     assert.match(download.suggestedFilename(),/^Bito-Connect-Brochure-v[0-9]+[.]pdf$/);
     await download.saveAs(join(artifacts,'browser-brochure.pdf'));
+    await nav.getByRole('link',{name:'Reageren',exact:true}).click();
     await page.getByRole('button',{name:'Interesse tonen',exact:true}).click();
     await page.getByText(/Je interesse is geregistreerd/).waitFor();
     const viewing=page.getByRole('region',{name:'Bezichtiging aanvragen',exact:true});
