@@ -189,6 +189,8 @@ node portal-server/test-action-concurrency.mjs
 pg -f docs/portal/tests/request-budget.sql
 pg -f docs/portal/tests/assert-request-budget.sql
 pg -f docs/portal/tests/assert-v1-release-recovery.sql
+pg -f docs/portal/tests/offer-email-preferences.sql
+pg -f docs/portal/tests/assert-offer-email-preferences.sql
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
