@@ -8,7 +8,7 @@ import type { PortalAuth, Status } from './authClient';
 
 const messages:Record<Status['status'],string>={
   in_beoordeling:'Je aanvraag is ontvangen. We beoordelen deze voordat we toegang verlenen.',
-  goedgekeurd:'Je account is goedgekeurd. We controleren je toegang tot het aanbod.',
+  goedgekeurd:'Je account is goedgekeurd, maar je actuele toegang kan niet worden bevestigd. Neem contact met ons op of controleer je status opnieuw.',
   afgewezen:'Je aanvraag is niet goedgekeurd. Neem contact met ons op als je vragen hebt.',
   opgeschort:'Je toegang is tijdelijk opgeschort.',
   ingetrokken:'Je toegang is beëindigd.',
