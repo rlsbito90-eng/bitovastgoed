@@ -6,6 +6,7 @@ import {maakInternalPublicationHttp} from './internalPublicationHttp';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementHttp,maakVersionedActionExecutor} from './agreementHttp';
+import {maakContactControlHttp,type ContactControlDb} from './contactControlHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
 import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
@@ -91,6 +92,7 @@ type StagingPorts={
  terms:Omit<TermsDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'>;
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
+ contactControlDb?:ContactControlDb;
  seller:MandateDeps['execute'];
  // Restricted V1 read-role connection; no arbitrary HTTP handler injection.
  offerDb?:VersionedOfferDb;
@@ -119,7 +121,9 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const offers=ports.offerDb?maakVersionedOfferHttp({...external,lookup:verifyApplicant,db:ports.offerDb}):undefined;
  if(ports.actionDb&&(ports.actionDb===ports.statusDb||ports.actionDb===ports.liveAccessDb||ports.actionDb===ports.externalSessionDb||ports.actionDb===ports.offerDb))throw Error('Shared V1 action database port');
  const actions=ports.actionDb?maakVersionedActionExecutor(ports.actionDb,externalIssuer,verifyApplicant):undefined;
+ if(ports.contactControlDb&&[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb].some(db=>db===ports.contactControlDb))throw Error('Shared contact control database port');
  const handlers:StagingHandlers={
+  contactControl:ports.contactControlDb?maakContactControlHttp({...internal,db:ports.contactControlDb}):undefined,
   offerList:offers?protect(offers.offerList):undefined,
   offerDetail:offers?protect(offers.offerDetail):undefined,
   media:offers?protect(offers.media):undefined,
