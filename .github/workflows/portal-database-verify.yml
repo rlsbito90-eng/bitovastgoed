@@ -6,6 +6,9 @@ on:
       - 'docs/portal/**'
       - 'scripts/portal/**'
       - 'portal-server/**'
+      - 'portal/**'
+      - 'src/lib/portal/**'
+      - 'src/components/portal/**'
       - '.github/workflows/portal-database-verify.yml'
 permissions:
   contents: read
