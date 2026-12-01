@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
-import {maakVersionedOfferHttp,V1_PAGE_SQL,V1_DETAIL_SQL,V1_MEDIA_SQL} from './versionedOfferHttp';
+import {maakVersionedOfferHttp,V1_PAGE_SQL,V1_DETAIL_SQL,V1_MEDIA_SQL,V1_BROCHURE_SQL} from './versionedOfferHttp';
 const origin='https://connect.example.invalid',issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',subject='synthetic';
 const id='20000000-0000-4000-8000-000000000001',photo='30000000-0000-4000-8000-000000000001',doc='30000000-0000-4000-8000-000000000002';
 const identity={issuer,subject,emailVerified:true};
@@ -52,5 +52,21 @@ describe('strict V1 offers HTTP',()=>{
   s.allowRequest.mockResolvedValue(true);s.verify.mockResolvedValue(null);
   expect((await s.offerList(req('/api/portal/aanbod'))).status).toBe(401);
   expect(s.query).not.toHaveBeenCalled();
+ });
+ it('downloads only the authorized brochure for the exact revision and rejects non-PDF bytes',async()=>{
+  const data=new TextEncoder().encode('%PDF-fixture');
+  const s=setup([{data}]);
+  const path='/api/portal/aanbod/brochure?id='+id+'&revision=1';
+  const res=await s.brochure(req(path));
+  expect(res.status).toBe(200);
+  expect(res.headers.get('Content-Type')).toBe('application/pdf');
+  expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(s.query).toHaveBeenCalledWith(V1_BROCHURE_SQL,[issuer,subject,'person@example.invalid',id,1]);
+  s.query.mockResolvedValue({rows:[]});
+  expect((await s.brochure(req(path))).status).toBe(404);
+  s.query.mockResolvedValue({rows:[{data:new TextEncoder().encode('<html>invalid</html>')}]});
+  expect((await s.brochure(req(path))).status).toBe(503);
+  expect((await s.brochure(req(path+'&mediaId='+photo))).status).toBe(400);
+  expect((await s.brochure(req('/api/portal/aanbod/brochure?id='+id+'&revision=0'))).status).toBe(404);
  });
 });
