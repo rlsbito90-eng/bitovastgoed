@@ -28,4 +28,10 @@ describe('isolated portal browser configuration',()=>{
       expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_URL:url})).toBeNull();
     }
   });
+  it('projects investor email preferences only on explicit opt-in',()=>{
+    expect(leesPortalBrowserConfig(config)?.emailPreferences).toBeUndefined();
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'true'})?.emailPreferences).toBe(true);
+    expect(leesPortalBrowserConfig({...config,VITE_PORTAL_ENABLED:'false',VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'true'})).toBeNull();
+  });
+
 });
