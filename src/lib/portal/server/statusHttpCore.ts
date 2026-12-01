@@ -13,11 +13,12 @@ export function maakStatusHttpCore(deps:{
  db:RegistrationQuery;
  allowRequest:(request:Request)=>Promise<boolean>;
  verifieerPortalToken:(token:string)=>Promise<VerifiedPortalIdentity|null>;
+ controleerActueleToegang?:(identity:VerifiedPortalIdentity)=>Promise<boolean>;
 }){
  const config={...deps.config},portalOrigin=deps.portalOrigin;
  let enabled=false;
  try{const u=new URL(portalOrigin);enabled=config.enabled===true&&u.protocol==='https:'&&u.origin===portalOrigin&&issuerPattern.test(config.portalIssuer)&&issuerPattern.test(config.crmIssuer)&&config.portalIssuer!==config.crmIssuer;}catch{/* closed */}
- const status=maakDatabaseAccountStatus({db:deps.db,leesConfig:async()=>config,verifieerPortalToken:deps.verifieerPortalToken});
+ const status=maakDatabaseAccountStatus({db:deps.db,leesConfig:async()=>config,verifieerPortalToken:deps.verifieerPortalToken,controleerActueleToegang:deps.controleerActueleToegang});
  return async(request:Request):Promise<Response>=>{
   try{
    if(!enabled)return response(503,{ok:false,reden:'niet_beschikbaar'});
