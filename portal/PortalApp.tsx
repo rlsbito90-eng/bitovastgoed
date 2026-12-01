@@ -14,7 +14,7 @@ const messages:Record<Status['status'],string>={
   ingetrokken:'Je toegang is beëindigd.',
 };
 export default function PortalApp({auth}:{auth:PortalAuth|null}){
-  const [tab,setTab]=useState<'aanbod'|'activiteiten'|'overeenkomsten'>('aanbod');
+  const [tab,setTab]=useState<'aanbod'|'activiteiten'|'overeenkomsten'|'profiel'>('aanbod');
   const [mode,setMode]=useState<'login'|'register'>('login');
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState<Status|null>(null);
@@ -76,8 +76,8 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
        const aanbod=auth.aanbod;
        const content=<div className="connect-workspace">
         <section className="connect-welcome"><p className="eyebrow">JOUW BESLOTEN VASTGOEDNETWERK</p><h1>Welkom terug.</h1><p>Bekijk de proposities waarvoor je toegang hebt en volg je activiteiten.</p></section>
-        {(aanbod.voorwaarden?.activities||auth.agreements)&&<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}</nav>}
-        {tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden} versioned={auth.agreements?.object}/>}
+        {<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}<button type="button" aria-pressed={tab==='profiel'} onClick={()=>setTab('profiel')}>Mijn zoekprofiel</button></nav>}
+        {tab==='profiel'?<section className="panel connect-profile" aria-label="Mijn zoekprofiel"><h2>Mijn zoekprofiel</h2><p>Zijn je aankoopcriteria gewijzigd? Geef je actuele vastgoedtypen, regio's, investeringsbudget en eventuele voorwaarden door via ons bestaande investeringsprofiel.</p><p>Het formulier opent op de website. Je inzending wordt afzonderlijk verwerkt; bestaande CRM-gegevens worden niet rechtstreeks vanuit Bito Connect gewijzigd.</p><a className="primary connect-profile-link" href="https://bitovastgoed.nl/investeringsprofiel/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Investeringsprofiel doorgeven (nieuw venster)</a></section>:tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden} versioned={auth.agreements?.object}/>}
        </div>;
        return auth.agreements?<PlatformAgreementGate request={auth.agreements.platform} download={auth.agreements.downloadPlatform}>{content}</PlatformAgreementGate>:content;
       })()}
