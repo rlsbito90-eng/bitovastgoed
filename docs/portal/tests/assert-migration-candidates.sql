@@ -7,8 +7,10 @@ begin
 end $guard$;
 \ir ../migration-candidates/01-private-foundation.sql
 \ir ../migration-candidates/02-publication-authority.sql
+\ir ../migration-candidates/03-legal-evidence.sql
+\ir ../migration-candidates/04-publication-media.sql
 do $test$
-declare r text; t text; p uuid; consent uuid; mandate uuid;
+declare r text; t text; p uuid; consent uuid; mandate uuid; terms uuid; asset uuid;
  obj constant uuid:='00000000-0000-4000-8000-000000000010'; actor constant uuid:='00000000-0000-4000-8000-000000000001'; other_party constant uuid:='00000000-0000-4000-8000-000000000011';
 begin
  if (select count(*) from bito_portal_private.settings)<>1 or not exists(select 1 from bito_portal_private.settings where singleton and not enabled and external_issuer is null) then raise exception 'Unsafe initial configuration';end if;
@@ -20,7 +22,7 @@ begin
   update bito_portal_private.settings set external_issuer='https://invalid.example.invalid' where singleton;
   raise exception 'unexpected_success';
  exception when check_violation then null;end;
- foreach t in array array['settings','accounts','access_events','seller_permissions','publications','publication_versions','publication_relation_grants','publication_account_grants','exclusive_mandates','exclusive_release_pins'] loop
+ for t in select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r' loop
   if not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relname=t and c.relrowsecurity) then raise exception 'RLS missing for %',t;end if;
   foreach r in array array['anon','authenticated','service_role'] loop
    if has_schema_privilege(r,'bito_portal_private','USAGE') or has_schema_privilege(r,'bito_portal_private','CREATE') or has_table_privilege(r,'bito_portal_private.'||t,'SELECT,INSERT,UPDATE,DELETE') then raise exception 'Unexpected client grant % %',r,t;end if;
@@ -56,7 +58,22 @@ begin
   raise exception 'unexpected_success';
  exception when check_violation then null;end;
 
+ if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r')<>37 then raise exception 'Unexpected candidate table count';end if;
+ if exists(select 1 from bito_portal_private.terms_versions) or exists(select 1 from bito_portal_private.platform_document_activations) or exists(select 1 from bito_portal_private.prepared_media) or exists(select 1 from bito_portal_private.brochure_jobs) then raise exception 'Unexpected legal or media activation';end if;
+ begin
+  insert into bito_portal_private.terms_versions(kind,version_no,terms,terms_hash,issued_by) values('platform_nda',1,'Synthetic terms',repeat('0',64),actor);
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
+ insert into bito_portal_private.terms_versions(kind,version_no,terms,terms_hash,issued_by) values('platform_nda',1,'Synthetic terms',encode(sha256(convert_to('Synthetic terms','UTF8')),'hex'),actor) returning id into terms;
+ if exists(select 1 from bito_portal_private.platform_document_activations where terms_id=terms) then raise exception 'Draft terms activated implicitly';end if;
+ begin
+  insert into bito_portal_private.prepared_media(object_id,bron,bron_id,media_type,mime,data) values(obj,'document',gen_random_uuid(),'foto','image/png',decode('89504e470d0a1a0a','hex'));
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
+ insert into bito_portal_private.prepared_media(object_id,bron,bron_id,media_type,mime,data) values(obj,'foto',gen_random_uuid(),'foto','image/png',decode('89504e470d0a1a0a','hex')) returning id into asset;
+ if not exists(select 1 from bito_portal_private.prepared_media where id=asset and digest=sha256(data)) then raise exception 'Media digest incorrect';end if;
+ if exists(select 1 from bito_portal_private.media_releases) then raise exception 'Prepared media released implicitly';end if;
 end $test$;
 rollback;
 do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
-select 'PASS: private foundation and publication candidates; disabled, no client grants, RLS, exact permission FK, rollback' as result;
+select 'PASS: candidates 01-04; disabled, no client grants, RLS, permission FK, evidence hash, media scope, rollback' as result;
