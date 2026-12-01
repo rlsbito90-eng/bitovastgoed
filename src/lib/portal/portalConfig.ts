@@ -6,6 +6,7 @@ export interface PortalBrowserConfig {
   publishableKey: string;
   versionedTerms?: true;
   onboardingNda?: true;
+  emailPreferences?: true;
 }
 function projectRef(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -25,5 +26,5 @@ export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBro
   // Require a modern publishable key; reject secret and legacy JWT keys.
   if (!portal || !crm || portal === crm || typeof key !== 'string' ||
       !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return null;
-  return { authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
+  return { authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
 }
