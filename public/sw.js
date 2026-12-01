@@ -31,8 +31,18 @@ self.addEventListener('notificationclick', (event) => {
   const rawHref = event.notification?.data?.href || '/';
 
   event.waitUntil((async () => {
-    const targetUrl = new URL(rawHref, self.location.origin);
-    if (targetUrl.origin !== self.location.origin) targetUrl.pathname = '/';
+    let targetUrl;
+    try {
+      targetUrl = new URL(rawHref, self.location.origin);
+    } catch {
+      targetUrl = new URL('/', self.location.origin);
+    }
+    if (targetUrl.origin !== self.location.origin) targetUrl = new URL('/', self.location.origin);
+    // Alleen bestaande, exacte taakdeeplinks uit een notificatie.
+    if (event.notification?.data?.notificationEventId &&
+        /^\/taken\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(targetUrl.pathname)) {
+      targetUrl.searchParams.set('snel', '1');
+    }
 
     const allClients = await self.clients.matchAll({
       type: 'window',
