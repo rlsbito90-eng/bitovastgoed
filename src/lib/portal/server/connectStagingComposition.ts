@@ -8,6 +8,7 @@ import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementHttp} from './agreementHttp';
 import {maakBrochureHttp} from './brochureHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
+import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
 import type {RegistrationQuery} from './accountStatusDb';
@@ -94,9 +95,8 @@ type StagingPorts={
  actions:ActionsDeps['execute'];
  brochure:BrochureDeps['readBrochure'];
  seller:MandateDeps['execute'];
- // The versioned list/detail/media adapters are still explicitly injected;
- // a missing adapter cannot fall back to the old workflow.
- offers?:Pick<StagingHandlers,'offerList'|'offerDetail'|'media'>;
+ // Restricted V1 read-role connection; no arbitrary HTTP handler injection.
+ offerDb?:VersionedOfferDb;
 };
 /** Server-only, default-off by deployment configuration. No routes are
  * registered by import and no cloud credentials or connections are inferred. */
@@ -118,10 +118,12 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  if(typeof review!=='function')throw Error('Missing verified source review');
  const liveAccess=maakLiveCrmAccess(ports.liveAccessDb,externalIssuer,verifyApplicant);
  const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess,allowRequest);
+ if(ports.offerDb&&(ports.offerDb===ports.statusDb||ports.offerDb===ports.liveAccessDb||ports.offerDb===ports.externalSessionDb))throw Error('Shared V1 offer database port');
+ const offers=ports.offerDb?maakVersionedOfferHttp({...external,lookup:verifyApplicant,db:ports.offerDb}):undefined;
  const handlers:StagingHandlers={
-  offerList:ports.offers?.offerList?protect(ports.offers.offerList):undefined,
-  offerDetail:ports.offers?.offerDetail?protect(ports.offers.offerDetail):undefined,
-  media:ports.offers?.media?protect(ports.offers.media):undefined,
+  offerList:offers?protect(offers.offerList):undefined,
+  offerDetail:offers?protect(offers.offerDetail):undefined,
+  media:offers?protect(offers.media):undefined,
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal}),
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...ports.terms,...external}),
