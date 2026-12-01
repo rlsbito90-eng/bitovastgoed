@@ -6,7 +6,6 @@ import {maakInternalPublicationHttp} from './internalPublicationHttp';
 import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementHttp} from './agreementHttp';
-import {maakBrochureHttp} from './brochureHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
 import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
@@ -18,7 +17,6 @@ type InternalDeps=Parameters<typeof maakInternalPublicationHttp>[0];
 type TermsDeps=Parameters<typeof maakVersionedTermsHttp>[0];
 type StatusDeps=Parameters<typeof maakStatusHttpCore>[0];
 type ActionsDeps=Parameters<typeof maakAgreementHttp>[0];
-type BrochureDeps=Parameters<typeof maakBrochureHttp>[0];
 type MandateDeps=Parameters<typeof maakMandateLinkHttp>[0];
 type InboxDeps=Parameters<typeof maakAccountInboxService>[0];
 type VerifyApplicant=ReturnType<typeof maakStagingApplicantLookup>;
@@ -93,7 +91,6 @@ type StagingPorts={
  bindVerifiedReview:(verifyApplicant:VerifyApplicant)=>NonNullable<InternalDeps['onboardingReview']>;
  terms:Omit<TermsDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'>;
  actions:ActionsDeps['execute'];
- brochure:BrochureDeps['readBrochure'];
  seller:MandateDeps['execute'];
  // Restricted V1 read-role connection; no arbitrary HTTP handler injection.
  offerDb?:VersionedOfferDb;
@@ -128,7 +125,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...ports.terms,...external}),
   objectActions:protect(maakAgreementHttp({...external,execute:ports.actions})),
-  brochure:protect(maakBrochureHttp({...external,readBrochure:ports.brochure})),
+  brochure:offers?protect(offers.brochure):undefined,
   sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:ports.seller}),
  };
  const terms=handlers.terms!;
