@@ -21,7 +21,7 @@ create policy rate_rows on bito_portal_private.request_budgets for all to portal
 -- budget; a global rejected attempt makes no additional writes.
 create function bito_portal_private.consume_request_budget(p_surface text,p_client text)
 returns boolean language plpgsql volatile security definer set search_path='' as $rate$
-declare w timestamptz:=date_trunc('minute',clock_timestamp()); max_global integer; max_client integer; n integer;
+declare w timestamptz:=date_trunc('minute',statement_timestamp()); max_global integer; max_client integer; n integer;
 begin
  if p_surface is null or p_surface not in ('crm','portal','seller') or p_client is null or p_client !~ '^[a-f0-9]{64}$' then return false;end if;
  max_global:=case p_surface when 'crm' then 600 when 'portal' then 300 else 60 end;
