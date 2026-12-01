@@ -14,7 +14,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   synthetic-database:
-    runs-on: ubuntu-latest
+    # Pin the OS supported by the locked Playwright version; ubuntu-latest
+    # moved to 26.04 and Chromium installation failed before the test ran.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
