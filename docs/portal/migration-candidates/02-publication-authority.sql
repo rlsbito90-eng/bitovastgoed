@@ -18,6 +18,7 @@ create table bito_portal_private.seller_permissions(
  revoked_at timestamptz,
  revoked_by uuid references auth.users(id),
  revoke_reason text check(length(trim(revoke_reason)) between 1 and 500),
+ unique(id,object_id,party_id),
  check(expires_at is null or expires_at>confirmed_at),
  check((revoked_at is null and revoked_by is null and revoke_reason is null) or (revoked_at is not null and revoked_by is not null and revoke_reason is not null))
 );
@@ -83,8 +84,9 @@ create table bito_portal_private.exclusive_mandates(
  registered_by uuid not null references auth.users(id),registered_at timestamptz not null default now(),
  first_release_at timestamptz,ends_at timestamptz,
  revoked_at timestamptz,revoked_by uuid references auth.users(id),revoke_reason text,
- check((first_release_at is null and ends_at is null) or (first_release_at is not null and ends_at>first_release_at)),
- check((revoked_at is null and revoked_by is null and revoke_reason is null) or (revoked_at is not null and revoked_by is not null and length(trim(revoke_reason)) between 1 and 500))
+ foreign key(permission_id,object_id,party_id) references bito_portal_private.seller_permissions(id,object_id,party_id) on delete restrict,
+ check((first_release_at is null and ends_at is null) or (first_release_at is not null and ends_at is not null and ends_at>first_release_at)),
+ check((revoked_at is null and revoked_by is null and revoke_reason is null) or (revoked_at is not null and revoked_by is not null and revoke_reason is not null and length(trim(revoke_reason)) between 1 and 500))
 );
 create unique index exclusive_mandate_one_current on bito_portal_private.exclusive_mandates(object_id) where revoked_at is null;
 create table bito_portal_private.exclusive_release_pins(
