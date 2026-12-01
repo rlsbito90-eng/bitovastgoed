@@ -88,6 +88,14 @@ begin
   raise exception 'unexpected_success';
  exception when check_violation then null;end;
 end $test$;
+-- Export only structural metadata before rollback, never data or paths.
+\pset tuples_only on
+\pset format unaligned
+\o portal-ci-artifacts/v1-release/candidate-tables.json
+select jsonb_pretty(jsonb_agg(jsonb_build_object('name',c.relname,'rls',c.relrowsecurity,'columns',(select jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),'required',a.attnotnull) order by a.attnum) from pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped)) order by c.relname)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r';
+\o
+\pset tuples_only off
+\pset format aligned
 rollback;
 do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
 select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
