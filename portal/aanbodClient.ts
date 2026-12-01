@@ -13,11 +13,14 @@ function record(v:unknown):v is Record<string,unknown>{return Boolean(v)&&typeof
 const string=(v:unknown):v is string=>typeof v==='string';
 const optionalString=(v:unknown):v is string|null=>v===null||string(v);
 const number=(v:unknown):v is number|null=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);
-function project(v:unknown,detail=false):BeslotenPropositie{
+export function projectAanbodItem(v:unknown,detail=false):BeslotenPropositie{
  if(!record(v)||!string(v.id)||!v.id||typeof v.revision!=='number'||!Number.isSafeInteger(v.revision)||v.revision<0||
  !string(v.titel)||!string(v.regio)||!string(v.vastgoedtype)||!string(v.samenvatting)||
  !number(v.vraagprijs)||!number(v.jaarhuur)||!number(v.oppervlakte)||!optionalString(v.verhuursituatie)||!optionalString(v.strategie))throw new Error('Ongeldig aanbod');
- return {id:v.id,revision:v.revision,titel:v.titel,regio:v.regio,vastgoedtype:v.vastgoedtype,samenvatting:v.samenvatting,vraagprijs:v.vraagprijs,jaarhuur:v.jaarhuur,oppervlakte:v.oppervlakte,verhuursituatie:v.verhuursituatie,strategie:v.strategie,...(detail?{presentatie:projectPresentatie(v.presentatie),brochureBeschikbaar:v.brochureBeschikbaar===true}:{})};
+ const p=projectPresentatie(v.presentatie);
+ // List data intentionally excludes address, full media manifest and extra terms.
+ const presentatie=detail?p:p?{oppervlakteType:p.oppervlakteType,huurgrondslag:p.huurgrondslag,prijsconditie:p.prijsconditie,peildatum:p.peildatum,rendementsbasisBevestigd:p.rendementsbasisBevestigd,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,media:p.media.filter(m=>m.type==='foto'&&m.hoofdfoto)}:undefined;
+ return {id:v.id,revision:v.revision,titel:v.titel,regio:v.regio,vastgoedtype:v.vastgoedtype,samenvatting:v.samenvatting,vraagprijs:v.vraagprijs,jaarhuur:v.jaarhuur,oppervlakte:v.oppervlakte,verhuursituatie:v.verhuursituatie,strategie:v.strategie,...(presentatie?{presentatie}:{}),...(detail?{brochureBeschikbaar:v.brochureBeschikbaar===true}:{})};
 }
 /** Same-origin endpoints, no persistent cache, token resolved for each request. */
 export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
@@ -32,7 +35,7 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
    if(!r.ok)throw new Error('Aanbod niet beschikbaar');
    const v:unknown=await r.json();if(!record(v)||v.ok!==true||!Array.isArray(v.items)||v.items.length>24||
      !(v.nextCursor===null||(typeof v.nextCursor==='string'&&v.nextCursor.length<=512)))throw new Error('Ongeldig aanbod');
-   return {items:v.items.map(item=>project(item)),nextCursor:v.nextCursor as string|null};
+   return {items:v.items.map(item=>projectAanbodItem(item)),nextCursor:v.nextCursor as string|null};
   },
   async brochure(id,revision,signal){
    const t=await token();if(!t)throw new Error('Geen sessie');
@@ -63,7 +66,7 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
    if(r.status===404)return null;
    if(!r.ok)throw new Error('Propositie niet beschikbaar');
    const v:unknown=await r.json();if(!record(v)||v.ok!==true)throw new Error('Ongeldig aanbod');
-   const item=project(v.item,true);if(item.id!==id)throw new Error('Ongeldige propositie');
+   const item=projectAanbodItem(v.item,true);if(item.id!==id)throw new Error('Ongeldige propositie');
    return item;
   },
  };
