@@ -57,6 +57,13 @@ function linksForSave(selected:TaskLinkSelection){
 
 export default function TaakDetailPage(){
   const {id}=useParams<{id:string}>();
+  const {search}=useLocation();
+  const mode=new URLSearchParams(search).get('snel')==='1'?'snel':'detail';
+  return <TaakDetailContent key={(id??'')+':'+mode}/>;
+}
+
+function TaakDetailContent(){
+  const {id}=useParams<{id:string}>();
   const navigate=useNavigate();
   const location=useLocation();
   const {
