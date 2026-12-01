@@ -8,7 +8,8 @@ end $guard$;
 \ir ../migration-candidates/01-private-foundation.sql
 \ir ../migration-candidates/02-publication-authority.sql
 do $test$
-declare r text; t text; p uuid;
+declare r text; t text; p uuid; consent uuid; mandate uuid;
+ obj constant uuid:='00000000-0000-4000-8000-000000000010'; actor constant uuid:='00000000-0000-4000-8000-000000000001'; other_party constant uuid:='00000000-0000-4000-8000-000000000011';
 begin
  if (select count(*) from bito_portal_private.settings)<>1 or not exists(select 1 from bito_portal_private.settings where singleton and not enabled and external_issuer is null) then raise exception 'Unsafe initial configuration';end if;
  begin
@@ -36,6 +37,25 @@ begin
   raise exception 'unexpected_success';
  exception when foreign_key_violation then null;end;
  if exists(select 1 from bito_portal_private.publication_versions) then raise exception 'Unverified permission release inserted';end if;
+ insert into public.relaties(id,label) values(other_party,'Synthetic other party');
+ insert into bito_portal_private.seller_permissions(object_id,party_id,channel,evidence_ref,confirmed_at,registered_by,audience,location_scope,allow_images,allow_documents)
+ values(obj,obj,'overeenkomst','Synthetic evidence',now(),actor,'besloten','regio',false,false) returning id into consent;
+ begin
+  insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,terms,terms_hash,evidence_ref,registered_by)
+  values(obj,consent,other_party,'publicatie',45,12,now(),'Synthetic terms',repeat('a',64),'Synthetic proof',actor);
+  raise exception 'unexpected_success';
+ exception when foreign_key_violation then null;end;
+ insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,terms,terms_hash,evidence_ref,registered_by)
+ values(obj,consent,obj,'publicatie',45,12,now(),'Synthetic terms',repeat('a',64),'Synthetic proof',actor) returning id into mandate;
+ begin
+  update bito_portal_private.exclusive_mandates set first_release_at=now() where id=mandate;
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
+ begin
+  update bito_portal_private.exclusive_mandates set revoked_at=now(),revoked_by=actor where id=mandate;
+  raise exception 'unexpected_success';
+ exception when check_violation then null;end;
+
 end $test$;
 rollback;
 do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
