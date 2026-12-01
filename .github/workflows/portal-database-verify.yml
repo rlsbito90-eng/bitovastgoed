@@ -45,6 +45,8 @@ jobs:
       - name: Verify disposable PostgreSQL database
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
+          # Run browser acceptance only on the dedicated V1 development branch.
+          BITO_PORTAL_BROWSER_CI: ${{ github.head_ref == 'feat/investeerdersportal-fundering' && '1' || '0' }}
         run: bash scripts/portal/verify-database.sh
 
       - name: Upload synthetic brochure for visual review
