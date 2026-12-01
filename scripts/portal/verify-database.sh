@@ -180,6 +180,8 @@ pg -f docs/portal/tests/account-source-cutover.sql
 pg -f docs/portal/tests/assert-account-source-cutover.sql
 pg -f docs/portal/tests/offer-contact-source-cutover.sql
 pg -f docs/portal/tests/assert-offer-contact-source-cutover.sql
+pg -f docs/portal/tests/publication-permission-cutover.sql
+pg -f docs/portal/tests/assert-publication-permission-cutover.sql
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
