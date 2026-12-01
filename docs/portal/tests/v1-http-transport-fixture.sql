@@ -11,6 +11,6 @@ select format('alter role portal_ci_v1_action_worker login password %L', :'actio
 select format('alter role portal_ci_contact_control_worker login password %L', :'contact_password') \gexec
 select format('alter role portal_ci_session_worker login password %L', :'session_password') \gexec
 insert into auth.sessions values('30000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003');
-insert into bito_portal_private.released_brochures(publication_id,revision,data)
- select id,released_revision,convert_to('%PDF-v1-http-fixture','UTF8') from bito_portal_private.publications where object_id='20000000-0000-4000-8000-000000000161' and status='gepubliceerd' on conflict do nothing;
+-- The V1 transport integration now generates the actual versioned brochure
+-- through the existing restricted generation worker, not a header-only stub.
 commit;
