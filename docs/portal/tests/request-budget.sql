@@ -14,7 +14,7 @@ create table bito_portal_private.request_budgets(
 );
 alter table bito_portal_private.request_budgets enable row level security;
 revoke all on bito_portal_private.request_budgets from public,anon,authenticated,service_role,portal_ci_rate_worker;
-grant select,insert,update on bito_portal_private.request_budgets to portal_ci_rate_executor;
+grant select,insert,update,delete on bito_portal_private.request_budgets to portal_ci_rate_executor;
 create policy rate_rows on bito_portal_private.request_budgets for all to portal_ci_rate_executor using(true) with check(true);
 -- Serialize one short transaction per surface/window using the aggregate row.
 -- Rejected per-client requests do not create new client rows beyond the global
@@ -32,6 +32,8 @@ begin
  values(p_surface,w,'*',1) on conflict(surface,window_start,client_key)
  do update set used=b.used+1 where b.used<max_global returning used into n;
  if not found then return false;end if;
+ -- Prune old pseudonyms on the first successful aggregate request in a window.
+ if n=1 then delete from bito_portal_private.request_budgets where surface=p_surface and window_start<w-interval '10 minutes';end if;
  insert into bito_portal_private.request_budgets as b(surface,window_start,client_key,used)
  values(p_surface,w,p_client,1) on conflict(surface,window_start,client_key)
  do update set used=b.used+1 where b.used<max_client returning used into n;
