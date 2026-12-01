@@ -34,4 +34,13 @@ describe('staging route boundary',()=>{
   expect(()=>maakConnectStagingRouter({...config,productionOrigins:[]},{})).toThrow();
   expect(()=>maakConnectStagingRouter({...config,origins:{crm:'http://localhost',portal,seller}},{})).toThrow();
  });
+ it('isolates contact management on the CRM surface without fallback to other handlers',async()=>{
+  const contactControl=vi.fn(async()=>ok()),internal=vi.fn(async()=>ok());
+  const route=maakConnectStagingRouter(config,{contactControl,internal});
+  expect((await route(req(crm,'/api/internal/connect/contacttoegang'))).status).toBe(200);
+  expect((await route(req(portal,'/api/internal/connect/contacttoegang'))).status).toBe(404);
+  expect((await route(req(crm,'/api/internal/connect/contacttoegang',portal))).status).toBe(403);
+  expect((await maakConnectStagingRouter(config,{internal})(req(crm,'/api/internal/connect/contacttoegang'))).status).toBe(503);
+  expect(contactControl).toHaveBeenCalledTimes(1);expect(internal).not.toHaveBeenCalled();
+ });
 });
