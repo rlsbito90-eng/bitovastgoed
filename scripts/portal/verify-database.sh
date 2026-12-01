@@ -176,6 +176,8 @@ pg -f docs/portal/tests/versioned-offer-read.sql
 pg -f docs/portal/tests/versioned-action-runtime.sql
 pg -f docs/portal/tests/contact-access-control.sql
 pg -f docs/portal/tests/assert-contact-access-control.sql
+pg -f docs/portal/tests/account-source-cutover.sql
+pg -f docs/portal/tests/assert-account-source-cutover.sql
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
