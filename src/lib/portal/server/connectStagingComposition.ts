@@ -7,6 +7,7 @@ import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakStatusHttpCore} from './statusHttpCore';
 import {maakAgreementHttp,maakVersionedActionExecutor} from './agreementHttp';
 import {maakContactControlHttp,type ContactControlDb} from './contactControlHttp';
+import {maakPreferenceHttp,type PreferenceDb} from './preferenceHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
 import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
@@ -93,6 +94,7 @@ type StagingPorts={
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
  contactControlDb?:ContactControlDb;
+ preferenceDb?:PreferenceDb;
  seller:MandateDeps['execute'];
  // Restricted V1 read-role connection; no arbitrary HTTP handler injection.
  offerDb?:VersionedOfferDb;
@@ -122,7 +124,9 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  if(ports.actionDb&&(ports.actionDb===ports.statusDb||ports.actionDb===ports.liveAccessDb||ports.actionDb===ports.externalSessionDb||ports.actionDb===ports.offerDb))throw Error('Shared V1 action database port');
  const actions=ports.actionDb?maakVersionedActionExecutor(ports.actionDb,externalIssuer,verifyApplicant):undefined;
  if(ports.contactControlDb&&[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb].some(db=>db===ports.contactControlDb))throw Error('Shared contact control database port');
+ if(ports.preferenceDb&&[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb].some(db=>db===ports.preferenceDb))throw Error('Shared preference database port');
  const handlers:StagingHandlers={
+  preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,
   contactControl:ports.contactControlDb?maakContactControlHttp({...internal,db:ports.contactControlDb}):undefined,
   offerList:offers?protect(offers.offerList):undefined,
   offerDetail:offers?protect(offers.offerDetail):undefined,
