@@ -74,4 +74,22 @@ describe('publicatiebeheer',()=>{
   setup({verkoperToestemmingVersie:null});
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
  });
+ it('blocks reviewed publication without selected recipients and explains the blocker',()=>{
+  const {onStatus}=setup({niveau:'geselecteerd',relatieMachtigingen:[]});
+  expect(screen.getByText('Selecteer beschikbare ontvangers')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Publicatie beoordelen'})).toBeDisabled();
+  expect(onStatus).not.toHaveBeenCalled();
+ });
+ it('rechecks consent and recipients before sending an already reviewed release',()=>{
+  const onStatus=vi.fn(async()=>({ok:true}));const onOpslaan=vi.fn(async()=>({ok:true}));
+  const props={relatieOpties:[{id:'r',label:'Test relatie'}],accountOpties:[],onOpslaan,onStatus};
+  const scoped={...concept,niveau:'geselecteerd' as const,relatieMachtigingen:['r']};
+  const {rerender}=render(<PublicatieBeheer {...props} concept={scoped}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Publicatie beoordelen'}));
+  rerender(<PublicatieBeheer {...props} concept={{...scoped,verkoperToestemmingVersie:null}} relatieOpties={[]}/>);
+  expect(screen.getByRole('button',{name:'Publicatie bevestigen'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'Publicatie bevestigen'}));
+  expect(onStatus).not.toHaveBeenCalled();
+ });
+
 });
