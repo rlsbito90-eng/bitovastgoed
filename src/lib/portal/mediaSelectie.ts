@@ -26,11 +26,11 @@ export function dossierMediaOpties(objectId:string,fotos:readonly ObjectFoto[],d
   if(d.objectId!==objectId||!id.safeParse(d.id).success)continue;
   // Confidential source files never offered here. A reviewed/redacted copy
   // may be uploaded separately and intentionally selected.
-  if(d.vertrouwelijk||d.documenttype==='informatiememorandum')continue;
+  if(d.vertrouwelijk!==false||d.documenttype==='informatiememorandum')continue;
   // Additional filename guard, not a substitute for authoritative provenance.
   if(/(?:^|[^a-z0-9])im(?:[^a-z0-9]|$)|informatie\s*memorandum|investment\s*memorandum/i.test(d.bestandsnaam))continue;
   if(d.mimeType!=='application/pdf')continue;
-  options.push({bron:'document',bronId:d.id,type:'document',label:label(d.bestandsnaam,'Document'),vertrouwelijk:false});
+  options.push({bron:'document',bronId:d.id,type:d.documenttype==='plattegrond'?'plattegrond':'document',label:label(d.bestandsnaam,'Document'),vertrouwelijk:false});
  }
  return options;
 }
@@ -38,7 +38,7 @@ export function valideerMediaSelectie(items:unknown,options:readonly DossierMedi
  const selected=mediaSelectieSchema.parse(items);
  for(const item of selected){
   const source=options.find(x=>mediaKey(x)===mediaKey(item));
-  if(!source||source.vertrouwelijk|| (source.type!==item.type&&!(source.type==='document'&&item.type==='plattegrond')))throw new Error('Bestand behoort niet tot de beschikbare selectie');
+  if(!source||source.vertrouwelijk|| source.type!==item.type)throw new Error('Bestand behoort niet tot de beschikbare selectie');
  }
  return selected;
 }
