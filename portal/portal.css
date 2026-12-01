@@ -61,3 +61,10 @@
 .connect-profile-link{display:block;text-align:center;text-decoration:none;min-height:44px;overflow-wrap:anywhere}
 .connect-profile-link:focus-visible{outline:3px solid #b17a35;outline-offset:3px}
 .connect-workspace .tabs{flex-wrap:wrap}.connect-workspace .tabs button{flex:1 1 125px}
+
+.connect-preferences{margin-top:1.5rem;box-shadow:none;padding:1rem}
+.connect-preferences fieldset{border:0;padding:0;margin:1rem 0;min-width:0}
+.connect-preferences legend{font-weight:600;margin-bottom:.6rem}
+.connect-preference-option{display:flex;align-items:flex-start;gap:.65rem;min-height:44px;padding:.65rem 0;cursor:pointer}
+.connect-preference-option span{display:grid;gap:.25rem;min-width:0}
+.connect-preference-option small{font-weight:400;color:#455462;font-size:.85rem}
