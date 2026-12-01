@@ -60,6 +60,8 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await acceptAgreement('Aanvullende geheimhoudingsovereenkomst','Aanvullende NDA bevestigen');
     await page.getByRole('button',{name:/^Bekijk propositie:/}).waitFor();
     await decodedImage('.offer-cover img');
+    const grid=await page.locator('.aanbod-grid').boundingBox(),card=await page.locator('.aanbod-card').first().boundingBox();
+    assert.ok(grid&&card&&card.width<grid.width*0.75,'A single desktop card must not fill a multi-column grid');
     await visual('01-aanbod-desktop');
     await page.setViewportSize({width:390,height:844});
     await visual('02-aanbod-mobiel');
@@ -67,6 +69,8 @@ export async function startV1BrowserAcceptance(router,portalOrigin){
     await page.getByRole('button',{name:/^Bekijk propositie:/}).click();
     await page.getByRole('region',{name:'Propositiedetail',exact:true}).waitFor();
     await decodedImage('.cp-gallery-image img');
+    await page.getByText('Er zijn geen aanvullende plattegronden of documenten vrijgegeven.',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Er is geen beeldmateriaal of documentatie vrijgegeven.',{exact:true}).count(),0);
     await visual('03-propositie-desktop');
     await page.setViewportSize({width:390,height:844});
     await visual('04-propositie-mobiel');
