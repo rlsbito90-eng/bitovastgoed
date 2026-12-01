@@ -13,6 +13,7 @@ export function maakDatabaseAccountStatus(deps:{
   db:RegistrationQuery;
   leesConfig:()=>Promise<PortalIdentityConfig>;
   verifieerPortalToken:(token:string)=>Promise<VerifiedPortalIdentity|null>;
+  controleerActueleToegang?:(identity:VerifiedPortalIdentity)=>Promise<boolean>;
 }){
  return async function registreerOfLeesStatus(token:string):Promise<StatusResult>{
   try{
@@ -27,7 +28,8 @@ export function maakDatabaseAccountStatus(deps:{
    const row=result.rows[0];
    if(result.rows.length!==1||!row||typeof row!=='object'||!('status' in row)||typeof row.status!=='string'||!states.includes(row.status)||
       !('toegang' in row)||typeof row.toegang!=='boolean')return {ok:false,reden:'niet_beschikbaar'};
-   return {ok:true,status:row.status as AccountStatus,toegang:row.status==='goedgekeurd'&&row.toegang};
+   const toegang=row.status==='goedgekeurd'&&row.toegang===true&&(!deps.controleerActueleToegang||await deps.controleerActueleToegang(identity)===true);
+   return {ok:true,status:row.status as AccountStatus,toegang};
   }catch{return {ok:false,reden:'niet_beschikbaar'};}
  };
 }
