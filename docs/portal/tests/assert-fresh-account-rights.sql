@@ -10,6 +10,13 @@ grant insert(identity_issuer,identity_subject) on bito_portal_private.accounts t
 grant insert(account_id,event_type,account_revision,new_status) on bito_portal_private.access_events to portal_ci_fresh_registration_executor;
 grant insert(account_id,account_revision,version_id,terms_hash,party,authority_attested) on bito_portal_private.onboarding_nda_evidence to portal_ci_fresh_registration_executor;
 grant select(user_id,role) on public.user_roles to portal_ci_fresh_account_executor;
+grant select(account_id,new_revision,reason) on bito_portal_private.onboarding_corrections to portal_ci_fresh_registration_executor;
+create policy fresh_registration_correction on bito_portal_private.onboarding_corrections for select to portal_ci_fresh_registration_executor using(true);
+grant select,insert on bito_portal_private.onboarding_corrections to portal_ci_fresh_account_executor;
+create policy fresh_admin_correction on bito_portal_private.onboarding_corrections for select to portal_ci_fresh_account_executor using(true);
+create policy fresh_admin_correction_insert on bito_portal_private.onboarding_corrections for insert to portal_ci_fresh_account_executor with check(true);
+grant insert(relation_id,contact_id,revision,blocked,actor_id,reason) on bito_portal_private.contact_access_events to portal_ci_fresh_account_executor;
+create policy fresh_admin_contact_insert on bito_portal_private.contact_access_events for insert to portal_ci_fresh_account_executor with check(true);
 grant select(id,bedrijfsnaam,kvk_nummer,vestigingsadres,vestigingspostcode,vestigingsplaats,vestigingsland,soft_deleted_at) on public.relaties to portal_ci_fresh_account_executor;
 grant select(id,relatie_id,naam,email) on public.relatie_contactpersonen to portal_ci_fresh_account_executor;
 grant update(id) on public.relaties,public.relatie_contactpersonen to portal_ci_fresh_account_executor;
@@ -50,7 +57,7 @@ begin
   execute format('alter function %s security definer',f);
   execute format('grant execute on function %s to portal_ci_fresh_registration_ingress',f);
  end loop;
- foreach f in array array['bito_portal_private.runtime_inbox_rows(uuid,uuid)'::regprocedure,'bito_portal_private.runtime_inbox_contacts(uuid,uuid,integer,text)'::regprocedure,'bito_portal_private.runtime_inbox_transition(uuid,uuid,integer,text)'::regprocedure,'bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text)'::regprocedure,'bito_portal_private.runtime_reactivate_verified_source(uuid,jsonb,text)'::regprocedure,'bito_portal_private.runtime_reactivation_read(uuid,uuid)'::regprocedure,'bito_portal_private.runtime_reactivation_identity(uuid,uuid,integer)'::regprocedure] loop
+ foreach f in array array['bito_portal_private.runtime_inbox_rows(uuid,uuid)'::regprocedure,'bito_portal_private.runtime_inbox_contacts(uuid,uuid,integer,text)'::regprocedure,'bito_portal_private.runtime_inbox_transition(uuid,uuid,integer,text)'::regprocedure,'bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text)'::regprocedure,'bito_portal_private.runtime_reactivate_verified_source(uuid,jsonb,text)'::regprocedure,'bito_portal_private.runtime_reactivation_read(uuid,uuid)'::regprocedure,'bito_portal_private.runtime_reactivation_identity(uuid,uuid,integer)'::regprocedure,'bito_portal_private.runtime_request_onboarding_correction(uuid,jsonb)'::regprocedure,'bito_portal_private.runtime_onboarding_review_identity(uuid,uuid,integer)'::regprocedure,'bito_portal_private.runtime_onboarding_review_read(uuid,uuid)'::regprocedure,'bito_portal_private.runtime_contact_control(uuid,uuid,uuid,integer,boolean,text)'::regprocedure,'bito_portal_private.runtime_contact_control_read(uuid,uuid,uuid)'::regprocedure] loop
   execute format('alter function %s owner to portal_ci_fresh_account_executor',f);
   execute format('alter function %s security definer',f);
   execute format('grant execute on function %s to portal_ci_fresh_account_ingress',f);
@@ -125,5 +132,59 @@ begin
  if bito_portal_private.runtime_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','fresh@example.invalid') then raise exception 'Revoked account retained access';end if;
  if has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_inbox_transition(uuid,uuid,integer,text)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_account_executor','public.biedingen','INSERT') then raise exception 'Account role crossed commercial boundary';end if;
 end $audit$;
+-- Separate pending correction; old proof must remain historical.
+set local role portal_ci_fresh_registration_ingress;
+do $correct_initial$
+declare issuer text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; sub text:='fresh-correction-fixture'; a uuid; doc jsonb; result jsonb;
+begin
+ a:=bito_portal_private.registreer_account(issuer,sub);
+ doc:=bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}');
+ result:=bito_portal_private.runtime_onboarding_nda(issuer,sub,jsonb_build_object('actie','bevestigen','versie',doc->>'versie','hash',doc->>'hash','accountRevision',0,'bevoegd',true,'akkoord',true,'partij',jsonb_build_object('naam','Synthetic wrong BV','registratienummer','12345678','adres','Synthetic street 1 1234 AB Synthetic city','land','Nederland','vertegenwoordiger','Synthetic contact')));
+ perform set_config('bito.fresh_correction_account',a::text,true);
+ perform set_config('bito.fresh_correction_proof',result->>'bewijs',true);
+end $correct_initial$;
+reset role;
+set local role portal_ci_fresh_account_ingress;
+do $correct_admin$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; a uuid:=current_setting('bito.fresh_correction_account')::uuid; proof uuid:=current_setting('bito.fresh_correction_proof')::uuid; result jsonb;
+begin
+ if bito_portal_private.runtime_onboarding_review_identity(actor,a,0)->>'subject' is distinct from 'fresh-correction-fixture' or bito_portal_private.runtime_onboarding_review_read(actor,a)->'bewijs'->>'id' is distinct from proof::text then raise exception 'Pending review lookup failed';end if;
+ result:=bito_portal_private.runtime_request_onboarding_correction(actor,jsonb_build_object('accountId',a,'expectedRevision',0,'bewijs',proof,'reden','partijgegevens','referentie','Synthetic correction'));
+ if result->>'revision' is distinct from '1' or result->>'vervangenBewijs' is distinct from proof::text then raise exception 'Correction failed';end if;
+end $correct_admin$;
+reset role;
+set local role portal_ci_fresh_registration_ingress;
+do $correct_repeat$
+declare issuer text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; sub text:='fresh-correction-fixture'; doc jsonb; result jsonb; cmd jsonb;
+begin
+ doc:=bito_portal_private.runtime_onboarding_nda(issuer,sub,'{"actie":"lezen"}');
+ if doc->>'correctieReden' is distinct from 'partijgegevens' or doc->>'accountRevision' is distinct from '1' or doc->>'bewijs' is not null then raise exception 'Correction not visible';end if;
+ cmd:=jsonb_build_object('actie','bevestigen','versie',doc->>'versie','hash',doc->>'hash','accountRevision',0,'bevoegd',true,'akkoord',true,'partij',jsonb_build_object('naam','Synthetic BV','registratienummer','12345678','adres','Synthetic street 1 1234 AB Synthetic city','land','Nederland','vertegenwoordiger','Synthetic contact'));
+ begin
+  perform bito_portal_private.runtime_onboarding_nda(issuer,sub,cmd);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'terms_revision_conflict' then raise;end if;end;
+ result:=bito_portal_private.runtime_onboarding_nda(issuer,sub,jsonb_set(cmd,'{accountRevision}','1'));
+ if result->>'bewijs' is null or result->>'bewijs'=current_setting('bito.fresh_correction_proof') then raise exception 'Corrected registration reused proof';end if;
+end $correct_repeat$;
+reset role;
+set local role portal_ci_fresh_account_ingress;
+do $contact_block$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; rel uuid:='00000000-0000-4000-8000-000000000010'; contact uuid:=current_setting('bito.fresh_lifecycle_contact')::uuid; result jsonb; rev integer;
+begin
+ result:=bito_portal_private.runtime_contact_control_read(actor,rel,contact);
+ rev:=(result->>'revision')::integer;
+ if result->>'geblokkeerd' is distinct from 'false' then raise exception 'Fixture contact not active';end if;
+ result:=bito_portal_private.runtime_contact_control(actor,rel,contact,rev,true,'Synthetic contact block');
+ if result->>'geblokkeerd' is distinct from 'true' or (result->>'opgeschort')::integer<1 then raise exception 'Contact block did not suspend active account';end if;
+ result:=bito_portal_private.runtime_contact_control(actor,rel,contact,rev+1,false,'Synthetic contact unblock');
+ if result->>'geblokkeerd' is distinct from 'false' then raise exception 'Contact unblock failed';end if;
+end $contact_block$;
+reset role;
+do $final_audit$
+begin
+ if (select count(*) from bito_portal_private.onboarding_nda_evidence where account_id=current_setting('bito.fresh_correction_account')::uuid)<>2 then raise exception 'Correction lost historical proof';end if;
+ if bito_portal_private.runtime_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid') then raise exception 'Unblock silently reactivated account';end if;
+end $final_audit$;
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh separated registration and admin review, NDA replay, approval, suspension, reactivation and revocation' as result;
