@@ -225,3 +225,14 @@ Nieuwe wijzigingen:
 - De nieuwe contracttests en manifestgeneratie zijn toegevoegd aan de bestaande Verify-run. Geen extra workflowtrigger of cloudresource.
 
 Nog open vóór operationele vrijgave: productie/staging-catalogusvergelijking en werkelijke roltoewijzing, provider-/sessiepoort, receipts en overige interne transportpoorten, media-download en volledige bestandsvalidatie, definitieve verlengingsacceptatie en alternatieve mandaatstart, afspraak- en maildispatch-integratie voor zover nog niet operationeel, browseracceptatie en expliciete juridische en operationele release. Geen nieuwe V1-functionaliteit boven de bestaande scope. De nieuwe commits vereisen gecombineerde CI.
+
+
+## 2 december 2026 — historische bewijzen, actuele toegang en gesloten CRM-kandidaten
+
+CI 46970806935 op d24b6ac83c2eb1e6d31758c92a6d56217c1c9a4f: Verify en portal-database geslaagd, inclusief 24-fragmentenmanifest, nieuwe servercontracttests en volledige disposable SQL-rehearsal. Geen operationele stagingdatabase of volledige Chromium-acceptatie in deze handmatige Verify-run.
+
+07s-fresh-history-runtime.sql is het 25e fragment. De bestaande versiebewijsprojectie omvat originele partij/contact-snapshots, registratiebeoordeling en eventuele bewijsvervanging. Eigen bewijs vereist actuele issuer/subject/email en account-/contactbinding; CRM-relatiehistorie is admin-only, objecthistorie admin/medewerker. Interne historie blijft beschikbaar na accountintrekking. Afzonderlijke NOLOGIN uitvoerders voor bewijslezing, interne historie en live access; test-ACLs alleen in disposable rollback. Nieuwe serverpoorten zijn expliciet opt-in binnen staging-compositie, zonder legacy fallback bij fouten.
+
+07g gebruikt een afzonderlijke kandidaat-lockfunctie. De test-ACL voor fasewijzigingen beperkt UPDATE USING tot vroege actieve fases. De lock-uitvoerder mag wel bestaande gesloten kandidaten lezen en vergrendelen, niet muteren; een nieuw bod op een gesloten kandidaat levert herbeoordeling op, geen automatische heropening. Bewijs en nieuwe tests moeten nog door gecombineerde CI worden bevestigd.
+
+Blokkades vóór operationele staging: echte gescheiden auth/CRM-doelen en credentials, sessie- en interne werkruimtepoorten, operationele ACL-/catalogusreconciliatie, fysieke media-inname/validatie, daadwerkelijke notificatieverzending en resterende mandaatvarianten. Geen live instellingen of externe resources aangemaakt. Geen productiepromotie.
