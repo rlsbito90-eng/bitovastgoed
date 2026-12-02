@@ -314,6 +314,18 @@ alter table public.relaties add column kvk_nummer text,add column vestigingsadre
 alter table public.relatie_contactpersonen add column email text;
 \ir ../migration-candidates/07e-fresh-account-offer-runtime.sql
 \ir ../migration-candidates/07f-fresh-terms-transaction.sql
+-- Expand only the synthetic CRM prerequisites inside the enclosing rollback.
+alter table public.object_pipeline add column object_id uuid references public.objecten(id),add column relatie_id uuid references public.relaties(id),add column pipeline_fase text not null default 'match_gevonden',add column interesse_niveau text not null default 'lauw',add column soft_deleted_at timestamptz,add column updated_at timestamptz not null default now(),add column notities text,add column fee_akkoord boolean not null default false,add column nda_getekend boolean not null default false;
+alter table public.object_pipeline alter column id set default gen_random_uuid();
+alter table public.object_pipeline add unique(object_id,relatie_id);
+create table public.biedingen(
+ id uuid primary key default gen_random_uuid(),object_id uuid not null references public.objecten(id),relatie_id uuid not null references public.relaties(id),object_pipeline_id uuid references public.object_pipeline(id),deal_id uuid,bedrag numeric not null,currency text not null default 'EUR',bieddatum date not null,geldig_tot date,status text not null,offer_type text not null,bod_karakter text,richting text not null,financieringsvoorbehoud text not null,dd_voorbehoud text not null,gewenste_levering date,kosten_type text,voorwaarden text,bron text,is_best_offer boolean not null default false,is_final_offer boolean not null default false,aangemaakt_door uuid,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+);
+alter table public.taken alter column id set default gen_random_uuid(),add column owner_user_id uuid references auth.users(id),add column titel text not null,add column type_taak text not null,add column prioriteit text not null,add column status text not null,add column object_id uuid references public.objecten(id),add column relatie_id uuid references public.relaties(id),add column source_kind text,add column source_id uuid,add column source_slot text,add column deadline date,add column deadline_tijd time,add column soft_deleted_at timestamptz,add column created_at timestamptz not null default now();
+create unique index uq_taken_active_source_slot_per_user on public.taken(owner_user_id,source_kind,source_id,source_slot)
+ where owner_user_id is not null and source_kind is not null and source_id is not null and source_slot is not null and soft_deleted_at is null and status in ('open','in_uitvoering','wacht_op_reactie');
+\ir ../migration-candidates/07g-fresh-commercial-runtime.sql
+\ir ../migration-candidates/07h-fresh-followup.sql
 do $fresh_runtime$
 declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
  party constant uuid:='00000000-0000-4000-8000-000000000010';
@@ -358,6 +370,32 @@ begin
  if fee->>'percentageBp' is distinct from '150' then raise exception 'Fresh fee amount mismatch';end if;
  accepted:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',3,'versie',fee->>'versie','hash',fee->>'hash','bevoegd',true,'akkoord',true));
  if accepted->>'bewijs' is null or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'bod') is distinct from 'toegestaan' then raise exception 'Fresh fee acceptance failed';end if;
+ -- Test all three submissions with the current legal and identity gates.
+ declare
+  cmd jsonb; first_result jsonb; second_result jsonb; request_id uuid:=gen_random_uuid();
+  candidate uuid; linked_task uuid; day date:=(now() at time zone 'Europe/Amsterdam')::date;
+ begin
+  cmd:=jsonb_build_object('actie','interesse','id',p,'revision',3);
+  first_result:=bito_portal_private.runtime_v1_action(issuer,sub,mail,cmd);
+  second_result:=bito_portal_private.runtime_v1_action(issuer,sub,mail,cmd);
+  if first_result->>'bewijs' is null or first_result->>'bewijs' is distinct from second_result->>'bewijs' then raise exception 'Interest replay mismatch';end if;
+  select id into strict candidate from public.object_pipeline where object_id=obj and relatie_id=party;
+  cmd:=jsonb_build_object('actie','bezichtiging','id',p,'revision',3,'voorkeur','Synthetic preference','momenten',jsonb_build_array(jsonb_build_object('datum',to_char(day+2,'YYYY-MM-DD'),'tijd','10:00')));
+  first_result:=bito_portal_private.runtime_v1_action(issuer,sub,mail,cmd);
+  if first_result->>'bewijs' is null then raise exception 'Viewing receipt missing';end if;
+  cmd:=jsonb_build_object('actie','bod','id',p,'revision',3,'requestId',request_id,'bevestigd',true,'bod',jsonb_build_object('bedrag',500000,'karakter','indicatief','kosten','kk','financiering','geen','dd','ja','geldigTot',to_char(day+10,'YYYY-MM-DD'),'levering',null,'voorwaarden','Synthetic conditions'));
+  first_result:=bito_portal_private.runtime_v1_action(issuer,sub,mail,cmd);
+  second_result:=bito_portal_private.runtime_v1_action(issuer,sub,mail,cmd);
+  if first_result->>'bewijs' is null or first_result->>'bewijs' is distinct from second_result->>'bewijs' then raise exception 'Bid replay mismatch';end if;
+  begin
+   perform bito_portal_private.runtime_v1_action(issuer,sub,mail,jsonb_set(cmd,'{bod,bedrag}','500001'));
+   raise exception 'unexpected_success';
+  exception when raise_exception then if sqlerrm<>'bid_request_conflict' then raise;end if;end;
+  if (select count(*) from public.biedingen where object_pipeline_id=candidate)<>1 or (select count(*) from bito_portal_private.interest_events where candidate_id=candidate)<>3 then raise exception 'Duplicate or missing commercial records';end if;
+  select t.id into strict linked_task from public.taken t where t.source_id=candidate and t.source_kind='object_pipeline';
+  if (select count(*) from bito_portal_private.interest_followups where task_id=linked_task and event_id in (select id from bito_portal_private.interest_events where candidate_id=candidate))<>3 then raise exception 'Missing linked follow-up';end if;
+  if jsonb_array_length(bito_portal_private.runtime_v1_action(issuer,sub,mail,jsonb_build_object('actie','activiteiten','cursor',null,'type',null))->'items')<>3 then raise exception 'Activity receipt mismatch';end if;
+ end;
  insert into bito_portal_private.released_brochures(publication_id,revision,data) values(p,3,convert_to('%PDF-synthetic-fresh','UTF8'));
  if not exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,2)) or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,mail,p,3,gen_random_uuid())) then raise exception 'Fresh artifact version or scope gate failed';end if;
  update public.relaties set bedrijfsnaam='Changed synthetic BV' where id=party;
