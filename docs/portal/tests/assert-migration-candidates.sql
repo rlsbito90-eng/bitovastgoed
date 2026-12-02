@@ -407,6 +407,7 @@ begin
  if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
 end $fresh_runtime$;
 select 'PASS: fresh account source, terms acceptance, locked and visible offers, fee gate, artifact scope and revocation' as result;
+\ir assert-fresh-followup-rights.sql
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
