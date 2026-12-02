@@ -1,0 +1,117 @@
+-- Review only. A received seller signature is not approved authority.
+create role portal_ci_fresh_mandate_executor nologin noinherit nobypassrls;
+create role portal_ci_fresh_mandate_ingress nologin noinherit nobypassrls;
+create role portal_ci_fresh_seller_executor nologin noinherit nobypassrls;
+create role portal_ci_fresh_seller_ingress nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_fresh_mandate_executor,portal_ci_fresh_mandate_ingress,portal_ci_fresh_seller_executor,portal_ci_fresh_seller_ingress;
+grant usage on schema public to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+grant select(user_id,role) on public.user_roles to portal_ci_fresh_mandate_executor;
+grant select(id,status,is_archived,soft_deleted_at,eigenaar_relatie_id,verkoper_relatie_id,aanbieder_relatie_id) on public.objecten to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+grant select(id,soft_deleted_at) on public.relaties to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+grant select(bedrijfsnaam) on public.relaties to portal_ci_fresh_mandate_executor;
+grant select(id,relatie_id,email) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+-- Invite listing reads the explicit fields below; no CRM contact notes.
+grant select(naam) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor;
+grant select on bito_portal_private.publications,bito_portal_private.seller_permissions,bito_portal_private.exclusive_mandates,bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_mandate_executor;
+grant select on bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_seller_executor;
+grant update(id) on bito_portal_private.publications to portal_ci_fresh_mandate_executor;
+grant insert(object_id,party_id,channel,evidence_ref,confirmed_at,registered_by,audience,location_scope,allow_images,allow_documents,expires_at),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.seller_permissions to portal_ci_fresh_mandate_executor;
+grant insert(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.exclusive_mandates to portal_ci_fresh_mandate_executor;
+grant insert(object_id,party_id,contact_id,recipient_email,expected_mandate,token_hash,snapshot,terms_hash,created_by,expires_at),update(revoked_at,revoked_by,mandate_id,reviewed_by,reviewed_at) on bito_portal_private.mandate_invites to portal_ci_fresh_mandate_executor;
+grant update(accepted_at,signer_name) on bito_portal_private.mandate_invites to portal_ci_fresh_seller_executor;
+do $policies$
+declare t text;
+begin
+ foreach t in array array['objecten','relaties','relatie_contactpersonen'] loop
+  execute format('create policy fresh_mandate_source on public.%I for select to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor using(true)',t);
+ end loop;
+ foreach t in array array['publications','seller_permissions','exclusive_mandates','mandate_invites','contact_access_events'] loop
+  execute format('create policy fresh_mandate_read on bito_portal_private.%I for select to portal_ci_fresh_mandate_executor using(true)',t);
+ end loop;
+ foreach t in array array['mandate_invites','contact_access_events'] loop
+  execute format('create policy fresh_seller_read on bito_portal_private.%I for select to portal_ci_fresh_seller_executor using(true)',t);
+ end loop;
+ foreach t in array array['seller_permissions','exclusive_mandates','mandate_invites'] loop
+  execute format('create policy fresh_mandate_insert on bito_portal_private.%I for insert to portal_ci_fresh_mandate_executor with check(true)',t);
+  execute format('create policy fresh_mandate_update on bito_portal_private.%I for update to portal_ci_fresh_mandate_executor using(true) with check(true)',t);
+ end loop;
+end $policies$;
+create policy fresh_mandate_lock on bito_portal_private.publications for update to portal_ci_fresh_mandate_executor using(true) with check(false);
+create policy fresh_seller_accept on bito_portal_private.mandate_invites for update to portal_ci_fresh_seller_executor using(true) with check(true);
+grant execute on function bito_portal_private.crm_object_available(uuid),bito_portal_private.contact_is_current(uuid,uuid),bito_portal_private.contact_is_blocked(uuid,uuid),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+grant execute on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor;
+-- Revocation uses the already isolated publication executor for pause, not
+-- a broad publication write grant to the mandate executor.
+grant execute on function bito_portal_private.runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[]) to portal_ci_fresh_mandate_executor;
+grant create on schema bito_portal_private to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+do $owners$
+declare f regprocedure;
+begin
+ foreach f in array array['bito_portal_private.runtime_mandate_command(uuid,uuid,jsonb)'::regprocedure,'bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)'::regprocedure,'bito_portal_private.exclusive_mandate_status(uuid)'::regprocedure,'bito_portal_private.exclusive_mandate_parties(uuid)'::regprocedure] loop
+  execute format('alter function %s owner to portal_ci_fresh_mandate_executor',f);
+  execute format('alter function %s security definer',f);
+  execute format('grant execute on function %s to portal_ci_fresh_mandate_ingress',f);
+ end loop;
+end $owners$;
+alter function bito_portal_private.runtime_seller_mandate_link(text,jsonb) owner to portal_ci_fresh_seller_executor;
+alter function bito_portal_private.runtime_seller_mandate_link(text,jsonb) security definer;
+grant execute on function bito_portal_private.runtime_seller_mandate_link(text,jsonb) to portal_ci_fresh_seller_ingress;
+revoke create on schema bito_portal_private from portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+update public.objecten set verkoper_relatie_id='00000000-0000-4000-8000-000000000010' where id='00000000-0000-4000-8000-000000000013';
+set local role portal_ci_fresh_mandate_ingress;
+do $invite$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000013'; rel uuid:='00000000-0000-4000-8000-000000000010'; contact uuid:=current_setting('bito.fresh_lifecycle_contact')::uuid; result jsonb; cmd jsonb;
+begin
+ cmd:=jsonb_build_object('actie','uitnodigen','objectId',obj,'partijId',rel,'contactId',contact,'expectedMandate',null,'gecontroleerd',true,'voorwaarden',jsonb_build_object('object','Synthetic mandate','vorm','publicatie','dagen',45,'nawerkingMaanden',12,'uiterlijkPubliceren',null,'tekst','Synthetic publication authority','uitzonderingen','','niveau','besloten','locatie','regio','media',jsonb_build_object('fotos',false,'documenten',false)));
+ result:=bito_portal_private.runtime_mandate_invites(actor,cmd,repeat('a',64));
+ if result->'uitnodigingen'->0->>'status' is distinct from 'open' or bito_portal_private.exclusive_mandate_status(obj)->>'status' is distinct from 'ontbreekt' then raise exception 'Invite implicitly created authority';end if;
+ perform set_config('bito.fresh_invite_id',result->'uitnodigingen'->0->>'id',true);
+ begin
+  perform bito_portal_private.runtime_mandate_invites(actor,cmd,repeat('b',64));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'active_invite_exists' then raise;end if;end;
+end $invite$;
+reset role;
+set local role portal_ci_fresh_seller_ingress;
+do $seller$
+declare result jsonb; cmd jsonb; hash text;
+begin
+ result:=bito_portal_private.runtime_seller_mandate_link(repeat('a',64),'{"actie":"lezen"}');
+ hash:=result->>'hash';
+ cmd:=jsonb_build_object('actie','bevestigen','naam','Synthetic seller','bevoegd',true,'akkoord',true,'hash',hash);
+ begin
+  perform bito_portal_private.runtime_seller_mandate_link(repeat('b',64),cmd);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'link_not_available' then raise;end if;end;
+ result:=bito_portal_private.runtime_seller_mandate_link(repeat('a',64),cmd);
+ if result->>'status' is distinct from 'ontvangen' or result->>'bewijs' is distinct from current_setting('bito.fresh_invite_id') or bito_portal_private.runtime_seller_mandate_link(repeat('a',64),cmd)->>'bewijs' is distinct from result->>'bewijs' then raise exception 'Seller acceptance replay failed';end if;
+ perform set_config('bito.fresh_invite_hash',hash,true);
+ if has_table_privilege(current_user,'bito_portal_private.mandate_invites','SELECT') or has_function_privilege(current_user,'bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)','EXECUTE') then raise exception 'Seller ingress bypass';end if;
+end $seller$;
+reset role;
+set local role portal_ci_fresh_mandate_ingress;
+do $review$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000013'; existing_obj uuid:='00000000-0000-4000-8000-000000000012'; result jsonb; cmd jsonb; m uuid;
+begin
+ if bito_portal_private.exclusive_mandate_status(obj)->>'status' is distinct from 'ontbreekt' then raise exception 'Received signature became reviewed authority';end if;
+ cmd:=jsonb_build_object('actie','beoordelen','objectId',obj,'inviteId',current_setting('bito.fresh_invite_id'),'hash',current_setting('bito.fresh_invite_hash'),'bevoegdheidGecontroleerd',false);
+ begin
+  perform bito_portal_private.runtime_mandate_invites(actor,cmd,null);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'written_mandate_required' then raise;end if;end;
+ result:=bito_portal_private.runtime_mandate_invites(actor,jsonb_set(cmd,'{bevoegdheidGecontroleerd}','true'),null);
+ m:=(result->'uitnodigingen'->0->>'mandaatId')::uuid;
+ result:=bito_portal_private.exclusive_mandate_status(obj);
+ if m is null or result->>'status' is distinct from 'akkoord' or result->>'dagen' is distinct from '45' or result->>'nawerkingMaanden' is distinct from '12' or result->>'start' is not null or result->>'einde' is not null then raise exception 'Reviewed mandate duration or timing failed';end if;
+ perform bito_portal_private.runtime_mandate_command(actor,obj,jsonb_build_object('actie','mandaat_opzeggen','objectId',obj,'expectedMandate',m,'reden','Synthetic withdrawal'));
+ if bito_portal_private.exclusive_mandate_status(obj)->>'status' is distinct from 'opgezegd' then raise exception 'Mandate withdrawal failed';end if;
+ m:=(bito_portal_private.exclusive_mandate_status(existing_obj)->>'id')::uuid;
+ perform bito_portal_private.runtime_mandate_command(actor,existing_obj,jsonb_build_object('actie','mandaat_opzeggen','objectId',existing_obj,'expectedMandate',m,'reden','Synthetic active withdrawal'));
+end $review$;
+reset role;
+do $audit$
+begin
+ if not exists(select 1 from bito_portal_private.publications where object_id='00000000-0000-4000-8000-000000000012' and status='gepauzeerd') or bito_portal_private.exclusive_release_active(current_setting('bito.fresh_test_publication')::uuid,6) then raise exception 'Revocation retained live offer';end if;
+ if has_any_column_privilege('portal_ci_fresh_seller_executor','bito_portal_private.exclusive_mandates','INSERT') or has_any_column_privilege('portal_ci_fresh_mandate_executor','bito_portal_private.terms_evidence','INSERT') or has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)','EXECUTE') then raise exception 'Mandate separation failed';end if;
+end $audit$;
+select 'PASS: fresh seller invitation, received versus reviewed authority, 45-day mandate and revocation pause' as result;
