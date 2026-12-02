@@ -47,3 +47,21 @@ Vanaf deze fase geen uitbreiding buiten de noodzakelijke V1-kern. Zes resterende
 6. Gecontroleerde livegang na expliciete toestemming, beperkte eerste gebruikersgroep, nacontrole en noodstop.
 
 De releasepoorten G1–G7 blijven leidend. Werkpakketten kunnen aanvullende herstelrondes vragen. De actieve CRM- en BAG-shadow-database blijven buiten scope van deze ontwikkelronde. Productie en automatische branchdeployments blijven geblokkeerd.
+
+
+## Blok 4 — operationele stopgrens (2 december 2026)
+
+De automatische Verify-trigger op de ontwikkelbranch werkt. De push-run kan door de bestaande pull-requestrun worden vervangen via de concurrencygroep; een geannuleerde push is geen bewijs van een fout. De actuele commit moet via een afgeronde run worden beoordeeld. De PR blijft draft; de branch mag niet naar Vercel deployen.
+
+De 26 fresh migratiekandidaten, de afzonderlijke juridische/account-/publicatie-/followuptransporten en de externe sessie-adapter zijn voorbereid in de ontwikkelbranch. De laatste followup- en sessieaanpassing vereist CI op 70216799f22e713f64a1401961e83cadfbb3b9ac of een opvolgende releasecommit. Eerdere groene synthetische tests zijn geen bewijs van daadwerkelijke providerintegratie.
+
+Read-only projectinventaris op 2 december: uitsluitend het actieve CRM en de inactieve BAG-shadow zijn zichtbaar. Beide zijn uitgesloten als Connect-testdoel. Geen SQL-query, herstelactie, wijziging of projectcreatie tegen deze projecten uitgevoerd. Er is geen goedgekeurd geïsoleerd CRM/auth-projectpaar beschikbaar. Dit is een externe blokkade, niet een reden om de productiebeveiliging te versoepelen.
+
+Vóór definitieve afsluiting van blok 4:
+- Kies een afzonderlijke, geautoriseerde testopstelling (bij voorkeur lokaal of binnen bestaande CI-capaciteit zolang er geen kostenbesluit is). Controleer eerst de geschiktheid voor twee werkelijk gescheiden auth/CRM-doelen; de huidige hostvalidator ondersteunt alleen expliciet goedgekeurde Supabase-staginghosts. Lokale ondersteuning moet apart ontworpen worden, nooit door de bestaande productiegrens te omzeilen.
+- Valideer werkelijke catalogus en bestaande consumers, beoordeel formele migraties en minimale rollen; pas alleen op geïsoleerde targets toe.
+- Verifieer externe sessiepoort en intrekking, fysieke opslag en bestandsvalidatie, volledige serverconfiguratie en integrale HTTP-flow tegen die targets. Niet alleen fixtures.
+- Rond de nog niet operationele mandaatstart-/verlengingsvarianten en notificatieverzending af of leg expliciet een overeengekomen V1-deactivering vast; geen stilzwijgende schrapping.
+- Geen juridische activering, echte uitnodigingen, mailverzending of productievrijgave tijdens deze technische fase.
+
+De voortgangscijfers van eerdere SQL-deelgebieden zijn geen percentage van operationele gereedheid. Blok 4 blijft open totdat bovengenoemde vereisten aantoonbaar zijn afgedekt. Geen nieuwe betaalde cloudresources zonder toestemming.
