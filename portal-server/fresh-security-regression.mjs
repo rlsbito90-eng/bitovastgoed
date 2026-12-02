@@ -29,14 +29,30 @@ export async function verifyFreshSecurityRegression({admin,byRole,inventory}){
  const details=async p=>(await call('offer','runtime_v1_offer_detail',[...identity,p]))[0].item;
  const terms=cmd=>one('terms','runtime_v1_terms',[...identity,'object',JSON.stringify(cmd)]);
  const receipts=()=>one('receipt','runtime_v1_own_receipts',[...identity,null,null]);
- const [pub]=await admin`select id,released_revision as rev from bito_portal_private.publications where object_id=${object} and status='gepubliceerd'`;
- assert.equal(pub.rev,6);
+ const workspace=cmd=>one('publication','runtime_internal_publication',[actor,object,JSON.stringify({objectId:object,...cmd})]);
+ const previous=await workspace({actie:'lezen'});
+ assert.equal(previous.concept.status,'gepauzeerd');
+ assert.equal(previous.mandaat.status,'opgezegd');
  const [source]=await admin`select contactpersoon_id as contact from bito_portal_private.accounts where identity_subject='fresh-guard-fixture'`;
  // Create a genuinely new synthetic account via the actual restricted entrypoints,
  // after the platform terms version has changed. No reactivation shortcut.
  await admin`update bito_portal_private.settings set enabled=true,external_issuer=${issuer} where singleton`;
  let first,second;
  try{
+  // Prior rehearsal deliberately revoked the mandate. Create a NEW reviewed
+  // written agreement and explicitly republish; never undo historical revocation.
+  const [timing]=await admin`select to_char((now()-interval '2 minutes') at time zone 'Europe/Amsterdam','YYYY-MM-DD"T"HH24:MI') as agreed`;
+  const registered=await workspace({actie:'mandaat_registreren',expectedMandate:previous.mandaat.id,partijId:relation,vorm:'publicatie',dagen:45,nawerkingMaanden:12,akkoordOp:timing.agreed,uiterlijkPubliceren:null,tekst:'Synthetic regression mandate',uitzonderingen:'',bewijs:'Synthetic regression written agreement',kanaal:'email',niveau:'besloten',locatie:'regio',media:{fotos:false,documenten:false},gecontroleerd:true});
+  assert.equal(registered.mandaat.status,'akkoord');
+  assert.notEqual(registered.mandaat.id,previous.mandaat.id);
+  const linked=await workspace({actie:'toestemming_koppelen',id:registered.concept.id,expectedRevision:registered.concept.revision});
+  const [cfg]=await admin`select revision from bito_portal_private.object_terms_configs where publication_id=${linked.concept.id}`;
+  assert.equal(cfg.revision,2);
+  const released=await workspace({actie:'publiceren',id:linked.concept.id,expectedRevision:linked.concept.revision,expectedConfigRevision:cfg.revision});
+  assert.equal(released.concept.status,'gepubliceerd');
+  const pub={id:released.concept.id,rev:released.concept.revision};
+  const [old]=await admin`select revoked_at is not null as revoked from bito_portal_private.exclusive_mandates where id=${previous.mandaat.id}`;
+  assert.equal(old.revoked,true);
   const [status]=await call('status','runtime_account_status',[issuer,subject]);
   assert.equal(status.toegang,false);
   const doc=await one('onboarding','runtime_onboarding_nda',[issuer,subject,'{"actie":"lezen"}']);
