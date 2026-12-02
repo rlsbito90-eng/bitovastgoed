@@ -251,7 +251,7 @@ begin
  exception when raise_exception then if sqlerrm<>'reviewed_object_config_required' then raise;end if;end;
  if exists(select 1 from bito_portal_private.exclusive_release_pins where publication_id=p) or exists(select 1 from bito_portal_private.exclusive_mandates where id=mandate and first_release_at is not null) then raise exception 'Failed legal release started mandate';end if;
  -- Seed synthetic reviewed documents, not operational legal documents.
- select id into strict platform from bito_portal_private.terms_versions where kind='platform_nda';
+ select v.id into strict platform from bito_portal_private.terms_versions v where v.kind='platform_nda';
  foreach k in array array['platform_nda_nl','object_nda_c01_nl','buyer_fee_nl'] loop
   kind:=case k when 'platform_nda_nl' then 'platform_nda' when 'buyer_fee_nl' then 'buyer_fee' else 'object_nda_clause' end;
   if k='platform_nda_nl' then select terms into strict body from bito_portal_private.terms_versions where id=platform;
@@ -308,6 +308,58 @@ begin
  if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
 end $fresh_legal$;
 select 'PASS: fresh reviewed legal release, active platform NDA, stable legal versions and changed fee; eight invoker triggers' as result;
+-- Install the fresh account, terms and offer runtime in dependency order.
+-- These owner-only calls use a synthetic identity; no real authentication.
+alter table public.relaties add column kvk_nummer text,add column vestigingsadres text,add column vestigingspostcode text,add column vestigingsplaats text,add column vestigingsland text;
+alter table public.relatie_contactpersonen add column email text;
+\ir ../migration-candidates/07e-fresh-account-offer-runtime.sql
+do $fresh_runtime$
+declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
+ party constant uuid:='00000000-0000-4000-8000-000000000010';
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
+ sub constant text:='fresh-guard-fixture';
+ mail constant text:='fresh@example.invalid';
+ p uuid; a uuid; contact uuid; nd jsonb; fee jsonb; accepted jsonb; proof uuid; verified jsonb;
+begin
+ select id,contactpersoon_id into strict a,contact from bito_portal_private.accounts where identity_subject=sub;
+ select id into strict p from bito_portal_private.publications where object_id=obj;
+ update public.relaties set bedrijfsnaam='Synthetic BV',kvk_nummer='12345678',vestigingsadres='Synthetic street 1',vestigingspostcode='1234 AB',vestigingsplaats='Synthetic city',vestigingsland='Nederland' where id=party;
+ update public.relatie_contactpersonen set naam='Synthetic contact',email=mail where id=contact;
+ verified:=jsonb_build_object('naam','Synthetic BV','registratienummer','12345678','adres','Synthetic street 1 1234 AB Synthetic city','land','Nederland','vertegenwoordiger','Synthetic contact');
+ -- Complete synthetic source snapshots prepared by the earlier guard test.
+ update bito_portal_private.onboarding_nda_bindings set verified_party=verified where account_id=a;
+ insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason) values(party,contact,2,false,actor,'Synthetic unblock');
+ update bito_portal_private.publications set revision=3,released_revision=3 where id=p;
+ if bito_portal_private.runtime_live_access(issuer,sub,mail) or exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,mail,null,25)) then raise exception 'Disabled fresh runtime exposed account or offer';end if;
+ -- Temporary activation only inside this rollback, using no real issuer.
+ update bito_portal_private.settings set external_issuer=issuer,enabled=true where singleton;
+ if not bito_portal_private.runtime_live_access(issuer,sub,mail) or bito_portal_private.runtime_live_access(issuer,sub,'wrong@example.invalid') then raise exception 'Fresh identity source gate failed';end if;
+ if bito_portal_private.runtime_platform_nda(issuer,sub,'{"actie":"lezen"}')->>'status' is distinct from 'geaccepteerd' then raise exception 'Fresh platform proof missing';end if;
+ if bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'detail') is distinct from 'object_nda_verplicht' or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null or exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,mail,null,25) x where x.item->>'id'=p::text) or not exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,mail,null,25) x where x.id=p) then raise exception 'Fresh locked offer boundary failed';end if;
+ nd:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','object_nda','id',p,'revision',3));
+ begin
+  perform bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',3,'versie',nd->>'versie','hash',repeat('0',64),'bevoegd',true,'akkoord',true));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'terms_revision_conflict' then raise;end if;end;
+ accepted:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',3,'versie',nd->>'versie','hash',nd->>'hash','bevoegd',true,'akkoord',true));
+ proof:=(accepted->>'bewijs')::uuid;
+ if proof is null or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is null or not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,mail,null,25) x where x.item->>'id'=p::text) or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'interesse') is distinct from 'toegestaan' or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'bod') is distinct from 'fee_verplicht' then raise exception 'Fresh object proof or independent fee gate failed';end if;
+ fee:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',3));
+ if fee->>'percentageBp' is distinct from '150' then raise exception 'Fresh fee amount mismatch';end if;
+ accepted:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',3,'versie',fee->>'versie','hash',fee->>'hash','bevoegd',true,'akkoord',true));
+ if accepted->>'bewijs' is null or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'bod') is distinct from 'toegestaan' then raise exception 'Fresh fee acceptance failed';end if;
+ insert into bito_portal_private.released_brochures(publication_id,revision,data) values(p,3,convert_to('%PDF-synthetic-fresh','UTF8'));
+ if not exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,2)) or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,mail,p,3,gen_random_uuid())) then raise exception 'Fresh artifact version or scope gate failed';end if;
+ update public.relaties set bedrijfsnaam='Changed synthetic BV' where id=party;
+ if bito_portal_private.runtime_live_access(issuer,sub,mail) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) then raise exception 'Changed legal source retained V1 access';end if;
+ update public.relaties set bedrijfsnaam='Synthetic BV' where id=party;
+ insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason) values(party,contact,3,true,actor,'Synthetic block');
+ if bito_portal_private.runtime_live_access(issuer,sub,mail) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null then raise exception 'Blocked contact retained access';end if;
+ update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
+ if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
+end $fresh_runtime$;
+select 'PASS: fresh account source, terms acceptance, locked and visible offers, fee gate, artifact scope and revocation' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
