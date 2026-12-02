@@ -229,8 +229,7 @@ function HeaderChip({
     return (
       <a
         href={href}
-        target="_blank"
-        rel="noopener noreferrer"
+        target="_self"
         title={title}
         className={`${cls} hover:text-foreground hover:border-accent/60 hover:bg-background/80 transition-colors cursor-pointer min-h-[28px]`}
       >
@@ -1314,7 +1313,7 @@ export default function ObjectDetailPage() {
               <HeaderChip
                 icon={MapPin}
                 href={mapsUrl ?? undefined}
-                title={mapsUrl ? 'Open in Google Maps' : undefined}
+                title={mapsUrl ? 'Start route in je kaartapp' : undefined}
               >
                 {locatieLabel}
               </HeaderChip>
