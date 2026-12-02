@@ -408,6 +408,7 @@ begin
 end $fresh_runtime$;
 select 'PASS: fresh account source, terms acceptance, locked and visible offers, fee gate, artifact scope and revocation' as result;
 \ir assert-fresh-followup-rights.sql
+\ir assert-fresh-action-rights.sql
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
