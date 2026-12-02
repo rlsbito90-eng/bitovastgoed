@@ -29,11 +29,19 @@ begin
  end loop;
 end $policies$;
 create policy fresh_action_candidate_insert on public.object_pipeline for insert to portal_ci_fresh_action_executor with check(pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau='warm');
--- SELECT FOR UPDATE also applies UPDATE USING. Existing and closed candidates
--- must be visible to the transaction so the runtime can preserve their phase
--- or mark the new event for review. Actual updates still face WITH CHECK;
--- only the approved columns are writable by this isolated NOLOGIN executor.
-create policy fresh_action_candidate_update on public.object_pipeline for update to portal_ci_fresh_action_executor using(true) with check(soft_deleted_at is null and pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau in ('warm','zeer_warm'));
+-- Phase mutation is restricted to early active stages; the separate lock
+-- executor can inspect closed candidates but cannot modify them.
+create policy fresh_action_candidate_update on public.object_pipeline for update to portal_ci_fresh_action_executor using(soft_deleted_at is null and pipeline_fase in ('match_gevonden','teaser_verstuurd','interesse_ontvangen','nda_verstuurd','nda_getekend','informatie_gedeeld','bezichtiging_gepland','bezichtiging_geweest')) with check(soft_deleted_at is null and pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau in ('warm','zeer_warm'));
+create role portal_ci_fresh_candidate_locker nologin noinherit nobypassrls;
+grant usage on schema public,bito_portal_private to portal_ci_fresh_candidate_locker;
+grant select(id,object_id,relatie_id,pipeline_fase,soft_deleted_at),update(id) on public.object_pipeline to portal_ci_fresh_candidate_locker;
+create policy fresh_candidate_locker_read on public.object_pipeline for select to portal_ci_fresh_candidate_locker using(true);
+create policy fresh_candidate_locker_lock on public.object_pipeline for update to portal_ci_fresh_candidate_locker using(true) with check(false);
+grant create on schema bito_portal_private to portal_ci_fresh_candidate_locker;
+alter function bito_portal_private.lock_commercial_candidate(uuid,uuid) owner to portal_ci_fresh_candidate_locker;
+alter function bito_portal_private.lock_commercial_candidate(uuid,uuid) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_candidate_locker;
+grant execute on function bito_portal_private.lock_commercial_candidate(uuid,uuid) to portal_ci_fresh_action_executor;
 create policy fresh_action_bid_insert on public.biedingen for insert to portal_ci_fresh_action_executor with check(status='ontvangen' and richting='van_koper' and currency='EUR');
 create policy fresh_action_event_insert on bito_portal_private.interest_events for insert to portal_ci_fresh_action_executor with check(true);
 create policy fresh_action_receipt_insert on bito_portal_private.bid_receipts for insert to portal_ci_fresh_action_executor with check(true);
@@ -100,5 +108,35 @@ begin
  if exists(select 1 from bito_portal_private.interest_events e left join bito_portal_private.interest_followups f on f.event_id=e.id where f.task_id is null) then raise exception 'Restricted write missing followup';end if;
  if has_any_column_privilege('portal_ci_fresh_action_executor','bito_portal_private.publications','UPDATE') or has_any_column_privilege('portal_ci_fresh_action_executor','public.taken','INSERT') then raise exception 'Action executor retained unrelated writes';end if;
 end $post_write$;
+-- Existing closed candidate must remain closed even after a new external bid.
+-- Retain the extra bid as synthetic audit evidence.
+update public.object_pipeline set pipeline_fase='afgevallen' where object_id='00000000-0000-4000-8000-000000000012';
+set local role portal_ci_fresh_action_executor;
+do $closed_update$
+declare n integer;
+begin
+ update public.object_pipeline set pipeline_fase='indicatieve_bieding',interesse_niveau='warm' where object_id='00000000-0000-4000-8000-000000000012';
+ get diagnostics n=row_count;
+ if n<>0 then raise exception 'Action executor reopened closed candidate';end if;
+end $closed_update$;
+reset role;
+set local role portal_ci_fresh_ingress;
+do $closed_bid$
+declare p uuid:=current_setting('bito.fresh_test_publication')::uuid; day date:=(now() at time zone 'Europe/Amsterdam')::date; result jsonb;
+begin
+ begin
+  result:=bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid',jsonb_build_object('actie','bod','id',p,'revision',3,'requestId',gen_random_uuid(),'bevestigd',true,'bod',jsonb_build_object('bedrag',520000,'karakter','formeel','kosten','kk','financiering','geen','dd','ja','geldigTot',to_char(day+10,'YYYY-MM-DD'),'levering',null,'voorwaarden','Synthetic closed candidate review')));
+  if result->>'bewijs' is null then raise exception 'Closed candidate bid not received';end if;
+  -- Inspection by the owner after the restricted call occurs in the next fixture.
+  perform set_config('bito.fresh_closed_bid_proof',result->>'bewijs',true);
+ exception when others then raise;end;
+end $closed_bid$;
+reset role;
+do $closed_audit$
+begin
+ if exists(select 1 from public.object_pipeline where object_id='00000000-0000-4000-8000-000000000012' and pipeline_fase<>'afgevallen') or not exists(select 1 from bito_portal_private.interest_events where bid_request_id=current_setting('bito.fresh_closed_bid_proof')::uuid and outcome='herbeoordelen') then raise exception 'Closed candidate phase or review outcome wrong';end if;
+ if has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.lock_commercial_candidate(uuid,uuid)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_candidate_locker','public.biedingen','INSERT') then raise exception 'Candidate lock bypass';end if;
+end $closed_audit$;
+update public.object_pipeline set pipeline_fase='indicatieve_bieding' where object_id='00000000-0000-4000-8000-000000000012';
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh controlled commercial ingress, scoped activity read, wrong identity denied, no direct writes' as result;
