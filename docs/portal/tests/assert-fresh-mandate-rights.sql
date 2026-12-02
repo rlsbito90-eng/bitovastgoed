@@ -264,3 +264,71 @@ begin
  if not exists(select 1 from bito_portal_private.mandate_invites i join bito_portal_private.exclusive_mandates m on m.id=i.mandate_id where i.id=current_setting('bito.fresh_timed_invite')::uuid and m.start_mode='akkoord' and m.contract_start_at=i.accepted_at and m.agreed_at=i.accepted_at and m.first_release_at is null) then raise exception 'Digital agreement timing changed';end if;
 end $digital_timing$;
 select 'PASS: fresh explicit agreement/fixed start and future publication gate, exact digital timing' as result;
+
+
+-- Explicit renewal review, no early activation, and a separately seeded matured
+-- proposal. now() is fixed for this entire rollback rehearsal; the second
+-- fixture represents a prior proposal already past its agreed start.
+set local role portal_ci_fresh_mandate_ingress;
+do $prepare_review$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000015'; predecessor uuid; proposal uuid; w jsonb;
+begin
+ predecessor:=(bito_portal_private.exclusive_mandate_status(obj)->>'id')::uuid;
+ proposal:=bito_portal_private.runtime_mandate_renewal(actor,obj,jsonb_build_object('actie','mandaat_verlenging_voorbereiden','objectId',obj,'expectedMandate',predecessor,'contactId',current_setting('bito.fresh_lifecycle_contact'),'dagen',45,'startdatum',null));
+ w:=bito_portal_private.runtime_mandate_renewal_list(actor,obj);
+ if w->'voorstellen'->0->>'id' is distinct from proposal::text or w->'voorstellen'->0->>'status' is distinct from 'voorbereid' then raise exception 'Renewal workspace missing';end if;
+ perform set_config('bito.fresh_review_proposal',proposal::text,true);
+ perform set_config('bito.fresh_review_hash',w->'voorstellen'->0->>'hash',true);
+end $prepare_review$;
+reset role;
+-- Backdate only synthetic proposal creation, not the signed content.
+update bito_portal_private.mandate_renewal_proposals set created_at=now()-interval '2 minutes' where id=current_setting('bito.fresh_review_proposal')::uuid;
+set local role portal_ci_fresh_mandate_ingress;
+do $review_early$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000015'; proposal uuid:=current_setting('bito.fresh_review_proposal')::uuid; h text:=current_setting('bito.fresh_review_hash'); cmd jsonb; before_state jsonb;
+begin
+ before_state:=bito_portal_private.exclusive_mandate_status(obj);
+ cmd:=jsonb_build_object('actie','mandaat_verlenging_beoordelen','objectId',obj,'proposalId',proposal,'hash',h,'akkoordOp',to_char((now()-interval '1 minute') at time zone 'Europe/Amsterdam','YYYY-MM-DD"T"HH24:MI:SS'),'bewijs','Synthetic received written renewal','kanaal','email','gecontroleerd',true);
+ begin
+  perform bito_portal_private.runtime_mandate_renewal(actor,obj,jsonb_set(cmd,'{hash}',to_jsonb(repeat('0',64))));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'renewal_proof_conflict' then raise;end if;end;
+ if bito_portal_private.runtime_mandate_renewal(actor,obj,cmd) is distinct from proposal or bito_portal_private.runtime_mandate_renewal(actor,obj,cmd) is distinct from proposal then raise exception 'Renewal review replay';end if;
+ if bito_portal_private.runtime_mandate_renewal_list(actor,obj)->'voorstellen'->0->>'status' is distinct from 'gecontroleerd' or bito_portal_private.exclusive_mandate_status(obj) is distinct from before_state then raise exception 'Review altered existing mandate';end if;
+ begin
+  perform bito_portal_private.runtime_mandate_renewal(actor,obj,jsonb_build_object('actie','mandaat_verlenging_activeren','objectId',obj,'proposalId',proposal,'hash',h,'bevestigd',true));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'renewal_not_active' then raise;end if;end;
+end $review_early$;
+reset role;
+-- Historical fixture with a valid written proposal, predecessor expired yesterday.
+-- Use a separate object so neither the reviewed snapshot nor history above is rewritten.
+update bito_portal_private.exclusive_mandates set agreed_at=now()-interval '46 days',contract_start_at=now()-interval '46 days',ends_at=now()-interval '1 day' where object_id='00000000-0000-4000-8000-000000000017' and revoked_at is null;
+insert into bito_portal_private.mandate_renewal_proposals(predecessor_id,object_id,party_id,contact_id,recipient_email,snapshot,snapshot_hash,starts_at,ends_at,expires_at,created_by,created_at)
+select m.id,m.object_id,m.party_id,c.id,lower(trim(c.email)),v.snapshot,encode(sha256(convert_to(v.snapshot::text,'UTF8')),'hex'),m.ends_at,m.ends_at+interval '45 days',m.ends_at,m.registered_by,now()-interval '3 days'
+from bito_portal_private.exclusive_mandates m join bito_portal_private.seller_permissions sp on sp.id=m.permission_id join public.relatie_contactpersonen c on c.id=current_setting('bito.fresh_lifecycle_contact')::uuid
+cross join lateral (select jsonb_build_object('type','verlenging','partij','Synthetic','contact','Synthetic','huidigMandaat',m.id,'huidigEinde',m.ends_at,'startwijze','aansluitend','start',m.ends_at,'einde',m.ends_at+interval '45 days','dagen',45,'vorm',m.scope,'nawerkingMaanden',m.tail_months,'tekst',m.terms,'uitzonderingen',m.exceptions,'niveau',sp.audience,'locatie',sp.location_scope,'media',jsonb_build_object('fotos',sp.allow_images,'documenten',sp.allow_documents)) snapshot) v
+where m.object_id='00000000-0000-4000-8000-000000000017' and m.revoked_at is null;
+set local role portal_ci_fresh_mandate_ingress;
+do $activate_reviewed$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000017'; p jsonb; cmd jsonb; result uuid; old uuid;
+begin
+ p:=bito_portal_private.runtime_mandate_renewal_list(actor,obj)->'voorstellen'->0;
+ old:=(p->>'predecessorId')::uuid;
+ cmd:=jsonb_build_object('actie','mandaat_verlenging_activeren','objectId',obj,'proposalId',p->>'id','hash',p->>'hash','bevestigd',true);
+ begin
+  perform bito_portal_private.runtime_mandate_renewal(actor,obj,cmd);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'written_mandate_required' then raise;end if;end;
+ perform bito_portal_private.runtime_mandate_renewal(actor,obj,jsonb_build_object('actie','mandaat_verlenging_beoordelen','objectId',obj,'proposalId',p->>'id','hash',p->>'hash','akkoordOp',to_char((now()-interval '2 days') at time zone 'Europe/Amsterdam','YYYY-MM-DD"T"HH24:MI:SS'),'bewijs','Synthetic historical written renewal','kanaal','email','gecontroleerd',true));
+ result:=bito_portal_private.runtime_mandate_renewal(actor,obj,cmd);
+ if result is null or result=old or bito_portal_private.runtime_mandate_renewal(actor,obj,cmd) is distinct from result or bito_portal_private.exclusive_mandate_status(obj)->>'id' is distinct from result::text then raise exception 'Renewal activation failed';end if;
+ perform set_config('bito.fresh_activated_mandate',result::text,true);
+end $activate_reviewed$;
+reset role;
+do $renewal_audit$
+begin
+ if not exists(select 1 from bito_portal_private.mandate_renewal_proposals p join bito_portal_private.exclusive_mandates m on m.id=p.activated_mandate_id join bito_portal_private.exclusive_mandates prev on prev.id=p.predecessor_id where m.id=current_setting('bito.fresh_activated_mandate')::uuid and m.contract_start_at=p.starts_at and m.ends_at=p.ends_at and m.first_release_at is null and prev.ends_at=p.starts_at and prev.revoked_at is not null and p.reviewed_at is not null and p.evidence_ref='Synthetic historical written renewal') then raise exception 'Renewal history or period changed';end if;
+ if has_function_privilege('portal_ci_fresh_seller_ingress','bito_portal_private.runtime_mandate_renewal(uuid,uuid,jsonb)','EXECUTE') then raise exception 'Seller can activate renewal';end if;
+end $renewal_audit$;
+select 'PASS: fresh written renewal review, early activation denial, distinct successor and preserved history' as result;
