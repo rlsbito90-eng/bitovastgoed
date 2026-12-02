@@ -1,6 +1,16 @@
 -- Review-only fresh runtime, after 07f. Invoker-only; no worker grants.
 -- CRM tables and follow-up triggers require separate reconciliation.
 
+-- Narrow locking helper: the executor that updates CRM phases must not gain
+-- UPDATE visibility on closed candidates merely to inspect/lock them.
+create function bito_portal_private.lock_commercial_candidate(p_object uuid,p_relation uuid)
+returns table(id uuid,phase text,deleted timestamptz)
+language sql volatile set search_path='' as $candidate$
+ select c.id,c.pipeline_fase::text,c.soft_deleted_at from public.object_pipeline c
+ where c.object_id=p_object and c.relatie_id=p_relation for update of c
+$candidate$;
+revoke all on function bito_portal_private.lock_commercial_candidate(uuid,uuid) from public,anon,authenticated,service_role;
+
 create function bito_portal_private.runtime_interest_api(p_issuer text,p_subject text,p_cmd jsonb)
 returns jsonb language plpgsql set search_path='' as $$
 declare p uuid; rev integer; act text; obj uuid; a bito_portal_private.accounts%rowtype; receipt uuid; candidate uuid; phase text; deleted timestamptz; outcome text; action_kind text; gate text; note text; submit boolean; moments jsonb:='[]'::jsonb; moment jsonb; d date; today date:=(now() at time zone 'Europe/Amsterdam')::date; window_start date:=today+1; window_end date:=today+90; received_moments jsonb:='[]'::jsonb; received_note text;
@@ -45,7 +55,7 @@ begin
   values(obj,a.relatie_id,'interesse_ontvangen','warm') on conflict(object_id,relatie_id) do nothing returning id into candidate;
   if candidate is not null then outcome:='toegevoegd';
   else
-   select id,pipeline_fase::text,soft_deleted_at into strict candidate,phase,deleted from public.object_pipeline where object_id=obj and relatie_id=a.relatie_id for update;
+   select l.id,l.phase,l.deleted into strict candidate,phase,deleted from bito_portal_private.lock_commercial_candidate(obj,a.relatie_id) l;
    if deleted is not null or phase in ('afgevallen','afgehaakt','afgewezen_door_ons','afgerond','gewonnen') then outcome:='herbeoordelen';
    elsif phase in ('match_gevonden','teaser_verstuurd') then
     update public.object_pipeline set pipeline_fase='interesse_ontvangen',interesse_niveau=case when interesse_niveau in ('warm','zeer_warm') then interesse_niveau else 'warm' end,updated_at=now() where id=candidate;
@@ -92,7 +102,7 @@ begin
  if validity<today or (delivery is not null and delivery<today) then raise exception 'invalid_bid';end if;
  insert into public.object_pipeline(object_id,relatie_id,pipeline_fase,interesse_niveau) values(obj,a.relatie_id,'indicatieve_bieding','warm') on conflict(object_id,relatie_id) do nothing returning id into c;
  if c is not null then outcome:='toegevoegd';else
-  select id,pipeline_fase::text,soft_deleted_at into strict c,phase,deleted from public.object_pipeline where object_id=obj and relatie_id=a.relatie_id for update;
+  select l.id,l.phase,l.deleted into strict c,phase,deleted from bito_portal_private.lock_commercial_candidate(obj,a.relatie_id) l;
   if deleted is not null or phase in ('afgevallen','afgehaakt','afgewezen_door_ons','afgerond','gewonnen') then outcome:='herbeoordelen';
   elsif phase in ('match_gevonden','teaser_verstuurd','interesse_ontvangen','nda_verstuurd','nda_getekend','informatie_gedeeld','bezichtiging_gepland','bezichtiging_geweest') then
    update public.object_pipeline set pipeline_fase='indicatieve_bieding',interesse_niveau=case when interesse_niveau in ('warm','zeer_warm') then interesse_niveau else 'warm' end,updated_at=now() where id=c;outcome:='fase_bijgewerkt';
