@@ -40,6 +40,9 @@ const ports=Object.freeze({
   ['select bito_connect_auth.session_exists($1::uuid,$2::uuid) as allowed',2]]},
  followup:{role:'bito_portal_internal_followup',queries:[
   ['select bito_portal_private.runtime_interest_followups($1::uuid,$2::text::jsonb) as result',2]]},
+ media:{role:'bito_portal_media_worker',queries:[
+  ['select bito_portal_private.runtime_media_source($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid) as result',5],
+  ['select bito_portal_private.runtime_store_prepared_media($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid,$6::text::jsonb,$7::text,$8::bytea) as result',8]]},
  status:{role:'bito_portal_registration',queries:[
   ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
  offer:{role:'bito_portal_offer_reader',queries:[
@@ -78,7 +81,7 @@ export function assertFreshStagingQuery(kind,statement,values){
  const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
  const match=spec?.queries.find(([sql])=>sql===statement);
  if(!match||!Array.isArray(values)||values.length!==match[1]||
- values.some(v=>v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
+ values.some((v,i)=>kind==='media'&&match[1]===8&&i===7?!(Buffer.isBuffer(v)&&v.byteLength>=8&&v.byteLength<=20*1024*1024):v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
 }
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
