@@ -313,6 +313,7 @@ select 'PASS: fresh reviewed legal release, active platform NDA, stable legal ve
 alter table public.relaties add column kvk_nummer text,add column vestigingsadres text,add column vestigingspostcode text,add column vestigingsplaats text,add column vestigingsland text;
 alter table public.relatie_contactpersonen add column email text;
 \ir ../migration-candidates/07e-fresh-account-offer-runtime.sql
+\ir ../migration-candidates/07f-fresh-terms-transaction.sql
 do $fresh_runtime$
 declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
  party constant uuid:='00000000-0000-4000-8000-000000000010';
@@ -344,6 +345,14 @@ begin
  exception when raise_exception then if sqlerrm<>'terms_revision_conflict' then raise;end if;end;
  accepted:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',3,'versie',nd->>'versie','hash',nd->>'hash','bevoegd',true,'akkoord',true));
  proof:=(accepted->>'bewijs')::uuid;
+ if bito_portal_private.lock_current_release(p,3) is distinct from obj or bito_portal_private.lock_current_release(p,2) is not null then raise exception 'Fresh release lock revision mismatch';end if;
+ -- A stale confirmation must fail even with a valid hash from current terms.
+ begin
+  perform bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',2,'versie',nd->>'versie','hash',nd->>'hash','bevoegd',true,'akkoord',true));
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'terms_not_available' then raise;end if;end;
+ accepted:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',3,'versie',nd->>'versie','hash',nd->>'hash','bevoegd',true,'akkoord',true));
+ if (accepted->>'bewijs')::uuid is distinct from proof then raise exception 'Fresh repeat acceptance changed evidence';end if;
  if proof is null or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is null or not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,mail,null,25) x where x.item->>'id'=p::text) or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'interesse') is distinct from 'toegestaan' or bito_portal_private.versioned_agreement_status(issuer,sub,p,3,'bod') is distinct from 'fee_verplicht' then raise exception 'Fresh object proof or independent fee gate failed';end if;
  fee:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',3));
  if fee->>'percentageBp' is distinct from '150' then raise exception 'Fresh fee amount mismatch';end if;
