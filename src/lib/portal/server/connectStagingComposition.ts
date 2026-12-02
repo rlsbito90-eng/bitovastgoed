@@ -14,7 +14,7 @@ import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
 import {maakFreshTermsPorts,type FreshTermsDb} from './freshTermsPorts';
 import {maakFreshHistoryPorts,FRESH_LIVE_SQL,type FreshHistoryDb} from './freshHistoryPorts';
-import {maakFreshAdminPorts,type FreshAdminDb} from './freshAdminPorts';
+import {maakFreshAdminPorts,maakFreshWorkspacePort,type FreshAdminDb} from './freshAdminPorts';
 import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
@@ -98,6 +98,7 @@ type StagingPorts={
  freshTermsDbs?:{termsDb:FreshTermsDb;onboardingDb:FreshTermsDb};
  freshHistoryDbs?:{receiptDb:FreshHistoryDb;historyDb:FreshHistoryDb};
  freshLiveAccess?:true;
+ freshWorkspaceDb?:FreshAdminDb;
  freshAdminDbs?:{accountDb:FreshAdminDb;legalDb:FreshAdminDb;mandateDb:FreshAdminDb;sellerDb:FreshAdminDb};
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
@@ -157,6 +158,11 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   const admin=maakFreshAdminPorts({...ds,externalIssuer,lookup:verifyApplicant});
   inboxPorts=admin.inbox;reviewPort=admin.review;sellerPort=admin.seller;contactPort=ds.accountDb;
   internalPorts={...internalPorts,...admin.legal,invite:admin.invite};
+ }
+ if(ports.freshWorkspaceDb){
+  const ds=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb,ports.freshTermsDbs?.termsDb,ports.freshTermsDbs?.onboardingDb,ports.freshHistoryDbs?.receiptDb,ports.freshHistoryDbs?.historyDb,...Object.values(ports.freshAdminDbs??{})];
+  if(ds.some(db=>db===ports.freshWorkspaceDb))throw Error('Shared publication workspace port');
+  internalPorts={...internalPorts,execute:maakFreshWorkspacePort(ports.freshWorkspaceDb)};
  }
  const handlers:StagingHandlers={
   preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,

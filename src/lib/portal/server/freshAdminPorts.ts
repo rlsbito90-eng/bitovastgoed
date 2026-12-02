@@ -1,3 +1,4 @@
+import type {PublicatieRequest} from '../connectPublicatieClient';
 import type {InboxIdentity} from './accountInboxService';
 import type {InboxCommand} from '../accountInboxClient';
 import type {OnboardingReviewCommand} from '../onboardingReviewClient';
@@ -73,4 +74,10 @@ export function maakFreshAdminPorts(deps:{externalIssuer:string;accountDb:FreshA
  const invite=(actor:string,cmd:InviteRequest,tokenHash:string|null)=>{actorId(actor);if(cmd.actie==='uitnodigen'?typeof tokenHash!=='string'||!hash.test(tokenHash):tokenHash!==null)throw Error('Invalid invitation token');return call(mandateDb,ADMIN_SQL.invite,[actor,payload(cmd,16384),tokenHash]);};
  const seller=(tokenHash:string,cmd:SellerCommand)=>{if(!hash.test(tokenHash))throw Error('Invalid seller token');return call(sellerDb,ADMIN_SQL.seller,[tokenHash,payload(cmd,4096)]);};
  return {inbox,review,legal,invite,seller};
+}
+
+export const FRESH_WORKSPACE_SQL='select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::text::jsonb) as result';
+export function maakFreshWorkspacePort(db:FreshAdminDb){
+ if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing publication port');
+ return async(actor:string,cmd:PublicatieRequest)=>{actorId(actor);if(!uuid.test(cmd.objectId))throw Error('Invalid object scope');return call(db,FRESH_WORKSPACE_SQL,[actor,cmd.objectId,payload(cmd)]);};
 }

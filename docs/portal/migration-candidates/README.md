@@ -241,3 +241,8 @@ Blokkades vóór operationele staging: echte gescheiden auth/CRM-doelen en crede
 ## 2 december 2026 — interne transportpoorten
 
 CI 46974846080 op 58dbc70: beide jobs geslaagd, inclusief 25-fragmentenmanifest en eigen/CRM-bewijshistorie. Automatische Verify op Connect-push ingesteld in be4589c; push-run 46975892368 aangemaakt, door concurrerende PR-run vervangen. Nieuwe serverpoorten voor inbox, correctie, verified-source beoordeling, heractivatie, contactcontrole, juridische administratie, mandaatuitnodiging en verkopersacceptatie gebruiken vaste SQL-opdrachten en afzonderlijke beoogde staginglogins. Beoordeling leest identiteit uit de beperkte databasepoort en herverifieert actuele provider-email; geen boolean legacy fallback. Geen operationele rollen, echte providers, verzending, opslag of productie. Volledige interne publicatiewerkruimte, sessieverbinding en operationele grants blijven open.
+
+
+## 2 december 2026 — interne publicatiewerkruimte
+
+07t is de 26e fresh kandidaat, gebaseerd op de actual-source workspace. Afzonderlijke object- en revisiescope, reviewed-config verplicht bij publicatie, actuele toestemming, CRM-mediabroncontrole, conceptbundel en gedelegeerd mandaatbeheer. Conceptvoorwaarden blijven niet-bindende draftdata; de officiële beoordeelde versie blijft releasebron. Rehearsal na media- en mandaatrollen: leeg/bestaand dossier, verkeerde bron rollback, standaardconcept, gehele save, stale revision, ontbrekende review/toestemming, actor en ingress. Nieuwe serverpoort gebruikt vaste workspacequery; geen provider-, opslag-, mail- of operationele databaseverbinding. Nieuwe CI vereist.

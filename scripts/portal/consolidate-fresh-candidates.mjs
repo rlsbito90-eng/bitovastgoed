@@ -17,7 +17,7 @@ const all=(await readdir(base)).filter(x=>x.endsWith('.sql')).sort();
 if(historical.some(x=>!all.includes(x)||ordered.includes(x)))throw Error('Historical replacement candidate classification changed');
 const files=all.filter(x=>!historical.includes(x));
 if(ordered.length!==files.length||new Set(ordered).size!==ordered.length||[...ordered].sort().join('\n')!==files.join('\n'))throw Error('Missing, duplicate or untracked migration candidate');
-const expected=['01','02','03','04','05','06',...Array.from({length:19},(_,i)=>'07'+String.fromCharCode(97+i))];
+const expected=['01','02','03','04','05','06',...Array.from({length:20},(_,i)=>'07'+String.fromCharCode(97+i))];
 if(ordered.map(x=>x.split('-')[0]).join(',')!==expected.join(','))throw Error('Unexpected candidate ordering; review the migration contract before changing');
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const chunks=[];

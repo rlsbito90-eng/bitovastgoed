@@ -34,6 +34,8 @@ const ports=Object.freeze({
   ["select bito_portal_private.runtime_mandate_invites($1::uuid,$2::text::jsonb,$3::text) as result",3]]},
  seller:{role:'bito_portal_seller_worker',queries:[
   ["select bito_portal_private.runtime_seller_mandate_link($1::text,$2::text::jsonb) as result",2]]},
+ publication:{role:'bito_portal_internal_publication',queries:[
+  ['select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::text::jsonb) as result',3]]},
  status:{role:'bito_portal_registration',queries:[
   ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
  offer:{role:'bito_portal_offer_reader',queries:[
