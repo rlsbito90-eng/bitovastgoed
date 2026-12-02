@@ -61,6 +61,38 @@ alter function bito_portal_private.runtime_seller_mandate_link(text,jsonb) owner
 alter function bito_portal_private.runtime_seller_mandate_link(text,jsonb) security definer;
 grant execute on function bito_portal_private.runtime_seller_mandate_link(text,jsonb) to portal_ci_fresh_seller_ingress;
 revoke create on schema bito_portal_private from portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+-- Separate mandate task worker; cannot write candidate follow-up or commercial records.
+grant select,insert on bito_portal_private.mandate_renewal_proposals to portal_ci_fresh_mandate_executor;
+create policy fresh_mandate_proposal_read on bito_portal_private.mandate_renewal_proposals for select to portal_ci_fresh_mandate_executor using(true);
+create policy fresh_mandate_proposal_insert on bito_portal_private.mandate_renewal_proposals for insert to portal_ci_fresh_mandate_executor with check(true);
+grant create on schema bito_portal_private to portal_ci_fresh_mandate_executor;
+alter function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) owner to portal_ci_fresh_mandate_executor;
+alter function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_mandate_executor;
+grant execute on function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) to portal_ci_fresh_mandate_ingress;
+create role portal_ci_fresh_mandate_task_executor nologin noinherit nobypassrls;
+create role portal_ci_fresh_mandate_task_ingress nologin noinherit nobypassrls;
+grant usage on schema public,bito_portal_private to portal_ci_fresh_mandate_task_executor;
+grant usage on schema bito_portal_private to portal_ci_fresh_mandate_task_ingress;
+grant select on bito_portal_private.exclusive_mandates,bito_portal_private.seller_permissions to portal_ci_fresh_mandate_task_executor;
+grant select(user_id,role) on public.user_roles to portal_ci_fresh_mandate_task_executor;
+grant select(id,soft_deleted_at) on public.relaties to portal_ci_fresh_mandate_task_executor;
+grant select(id,status,is_archived,soft_deleted_at,eigenaar_relatie_id,verkoper_relatie_id,aanbieder_relatie_id) on public.objecten to portal_ci_fresh_mandate_task_executor;
+grant select on public.taken to portal_ci_fresh_mandate_task_executor;
+grant insert(owner_user_id,titel,type_taak,prioriteit,status,object_id,relatie_id,source_kind,source_id,source_slot,deadline),update(prioriteit,status) on public.taken to portal_ci_fresh_mandate_task_executor;
+create policy fresh_mandate_task_read on bito_portal_private.exclusive_mandates for select to portal_ci_fresh_mandate_task_executor using(true);
+create policy fresh_mandate_task_permission on bito_portal_private.seller_permissions for select to portal_ci_fresh_mandate_task_executor using(true);
+create policy fresh_mandate_task_object on public.objecten for select to portal_ci_fresh_mandate_task_executor using(true);
+create policy fresh_mandate_task_relation on public.relaties for select to portal_ci_fresh_mandate_task_executor using(true);
+create policy fresh_mandate_task_scope on public.taken for select to portal_ci_fresh_mandate_task_executor using(source_kind='connect_mandaat');
+create policy fresh_mandate_task_insert on public.taken for insert to portal_ci_fresh_mandate_task_executor with check(source_kind='connect_mandaat' and source_slot in ('mandaat_voorbereiding','mandaat_verlenging'));
+create policy fresh_mandate_task_update on public.taken for update to portal_ci_fresh_mandate_task_executor using(source_kind='connect_mandaat') with check(source_kind='connect_mandaat');
+grant execute on function bito_portal_private.crm_object_available(uuid),bito_portal_private.sync_mandate_preparation_task(uuid),bito_portal_private.sync_mandate_renewal_task(uuid) to portal_ci_fresh_mandate_task_executor;
+grant create on schema bito_portal_private to portal_ci_fresh_mandate_task_executor;
+alter function bito_portal_private.sweep_mandate_renewal_tasks(uuid,integer) owner to portal_ci_fresh_mandate_task_executor;
+alter function bito_portal_private.sweep_mandate_renewal_tasks(uuid,integer) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_mandate_task_executor;
+grant execute on function bito_portal_private.sweep_mandate_renewal_tasks(uuid,integer) to portal_ci_fresh_mandate_task_ingress;
 update public.objecten set verkoper_relatie_id='00000000-0000-4000-8000-000000000010' where id='00000000-0000-4000-8000-000000000013';
 set local role portal_ci_fresh_mandate_ingress;
 do $invite$
@@ -107,14 +139,50 @@ begin
  m:=(result->'uitnodigingen'->0->>'mandaatId')::uuid;
  result:=bito_portal_private.exclusive_mandate_status(obj);
  if m is null or result->>'status' is distinct from 'akkoord' or result->>'dagen' is distinct from '45' or result->>'nawerkingMaanden' is distinct from '12' or result->>'start' is not null or result->>'einde' is not null then raise exception 'Reviewed mandate duration or timing failed';end if;
+ perform set_config('bito.fresh_preparation_mandate',m::text,true);
+end $review$;
+reset role;
+-- Simulate elapsed time only after the actual release timing tests.
+update bito_portal_private.exclusive_mandates set first_release_at=now()-interval '40 days',ends_at=now()+interval '5 days' where id=(select mandate_id from bito_portal_private.exclusive_release_pins where publication_id=current_setting('bito.fresh_test_publication')::uuid and revision=6);
+select set_config('bito.fresh_renewal_mandate',(select mandate_id::text from bito_portal_private.exclusive_release_pins where publication_id=current_setting('bito.fresh_test_publication')::uuid and revision=6),true);
+set local role portal_ci_fresh_mandate_task_ingress;
+do $sweep$
+declare result jsonb;
+begin
+ result:=bito_portal_private.sweep_mandate_renewal_tasks(null,100);
+ if result->>'status' is distinct from 'ok' or (result->>'errors')::int<>0 then raise exception 'Mandate task sweep failed: %',result;end if;
+ perform bito_portal_private.sweep_mandate_renewal_tasks(null,100);
+ if has_table_privilege(current_user,'public.taken','SELECT') or has_function_privilege(current_user,'bito_portal_private.sync_mandate_renewal_task(uuid)','EXECUTE') then raise exception 'Mandate task ingress bypass';end if;
+end $sweep$;
+reset role;
+do $task_audit$
+begin
+ if (select count(*) from public.taken where source_kind='connect_mandaat' and source_id=current_setting('bito.fresh_preparation_mandate')::uuid and source_slot='mandaat_voorbereiding' and status='open')<>1 or (select count(*) from public.taken where source_kind='connect_mandaat' and source_id=current_setting('bito.fresh_renewal_mandate')::uuid and source_slot='mandaat_verlenging' and status='open')<>1 then raise exception 'Mandate task missing or duplicated';end if;
+end $task_audit$;
+set local role portal_ci_fresh_mandate_ingress;
+do $renewal$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000013'; existing_obj uuid:='00000000-0000-4000-8000-000000000012'; contact uuid:=current_setting('bito.fresh_lifecycle_contact')::uuid; m uuid:=current_setting('bito.fresh_preparation_mandate')::uuid; predecessor uuid:=current_setting('bito.fresh_renewal_mandate')::uuid; result jsonb; replay jsonb;
+begin
+ result:=bito_portal_private.prepare_mandate_renewal(actor,existing_obj,predecessor,contact,45);
+ replay:=bito_portal_private.prepare_mandate_renewal(actor,existing_obj,predecessor,contact,45);
+ if result->>'status' is distinct from 'voorbereid' or result->>'id' is null or result->>'id' is distinct from replay->>'id' or result->'voorwaarden'->>'startwijze' is distinct from 'aansluitend' then raise exception 'Renewal proposal replay failed';end if;
+ begin
+  perform bito_portal_private.prepare_mandate_renewal(actor,existing_obj,predecessor,contact,60);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'active_renewal_proposal_exists' then raise;end if;end;
  perform bito_portal_private.runtime_mandate_command(actor,obj,jsonb_build_object('actie','mandaat_opzeggen','objectId',obj,'expectedMandate',m,'reden','Synthetic withdrawal'));
  if bito_portal_private.exclusive_mandate_status(obj)->>'status' is distinct from 'opgezegd' then raise exception 'Mandate withdrawal failed';end if;
  m:=(bito_portal_private.exclusive_mandate_status(existing_obj)->>'id')::uuid;
  perform bito_portal_private.runtime_mandate_command(actor,existing_obj,jsonb_build_object('actie','mandaat_opzeggen','objectId',existing_obj,'expectedMandate',m,'reden','Synthetic active withdrawal'));
-end $review$;
+end $renewal$;
+reset role;
+set local role portal_ci_fresh_mandate_task_ingress;
+select bito_portal_private.sweep_mandate_renewal_tasks(null,100);
 reset role;
 do $audit$
 begin
+ if exists(select 1 from public.taken where source_kind='connect_mandaat' and source_id in(current_setting('bito.fresh_preparation_mandate')::uuid,current_setting('bito.fresh_renewal_mandate')::uuid) and status in('open','in_uitvoering','wacht_op_reactie')) then raise exception 'Revocation retained mandate tasks';end if;
+ if (select count(*) from bito_portal_private.mandate_renewal_proposals where predecessor_id=current_setting('bito.fresh_renewal_mandate')::uuid)<>1 then raise exception 'Renewal created duplicate proposal';end if;
  if not exists(select 1 from bito_portal_private.publications where object_id='00000000-0000-4000-8000-000000000012' and status='gepauzeerd') or bito_portal_private.exclusive_release_active(current_setting('bito.fresh_test_publication')::uuid,6) then raise exception 'Revocation retained live offer';end if;
  if has_any_column_privilege('portal_ci_fresh_seller_executor','bito_portal_private.exclusive_mandates','INSERT') or has_any_column_privilege('portal_ci_fresh_mandate_executor','bito_portal_private.terms_evidence','INSERT') or has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)','EXECUTE') then raise exception 'Mandate separation failed';end if;
 end $audit$;
