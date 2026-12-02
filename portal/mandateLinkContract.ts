@@ -4,7 +4,7 @@ export const mandateHash=z.string().regex(secretPattern);
 export const mandateTerms=z.object({
  object:z.string().trim().min(1).max(250),partij:z.string().min(1).max(250),contact:z.string().min(1).max(250),
  vorm:z.enum(['publicatie','volledig']),dagen:z.union([z.literal(14),z.literal(30),z.literal(45),z.literal(60),z.literal(90)]),nawerkingMaanden:z.number().int().min(0).max(12),
- uiterlijkPubliceren:z.iso.date().nullable(),tekst:z.string().trim().min(1).max(12000),uitzonderingen:z.string().max(3000),niveau:z.enum(['besloten','geselecteerd','vertrouwelijk']),locatie:z.enum(['verborgen','regio','plaats','adres']),media:z.object({fotos:z.boolean(),documenten:z.boolean()}).strict()
+ startwijze:z.enum(['publicatie','akkoord','handmatig']).optional(),startdatum:z.iso.date().nullable().optional(),uiterlijkPubliceren:z.iso.date().nullable(),tekst:z.string().trim().min(1).max(12000),uitzonderingen:z.string().max(3000),niveau:z.enum(['besloten','geselecteerd','vertrouwelijk']),locatie:z.enum(['verborgen','regio','plaats','adres']),media:z.object({fotos:z.boolean(),documenten:z.boolean()}).strict()
 }).strict();
 export const sellerCommand=z.discriminatedUnion('actie',[z.object({actie:z.literal('lezen')}).strict(),z.object({actie:z.literal('bevestigen'),hash:mandateHash,naam:z.string().trim().min(2).max(160),bevoegd:z.literal(true),akkoord:z.literal(true)}).strict()]);
 export type SellerCommand=z.infer<typeof sellerCommand>;
