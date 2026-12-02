@@ -3,13 +3,16 @@ name: Verify
 on:
   pull_request:
     branches: [main]
+  # Automatically verify Connect development pushes only; never deploy.
+  push:
+    branches: [feat/investeerdersportal-fundering]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: verify-${{ github.event.pull_request.number || github.ref }}
+  group: verify-${{ (github.head_ref == 'feat/investeerdersportal-fundering' || github.ref_name == 'feat/investeerdersportal-fundering') && 'connect-development' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
