@@ -49,9 +49,24 @@ grant execute on function bito_portal_private.runtime_v1_action(text,text,text,j
 insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason)
 select relatie_id,contactpersoon_id,4,false,'00000000-0000-4000-8000-000000000001','Synthetic ingress test' from bito_portal_private.accounts where identity_subject='fresh-guard-fixture';
 update bito_portal_private.settings set enabled=true,external_issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1' where singleton;
+-- Narrow locking helper: RLS must allow a SELECT FOR SHARE on a current
+-- release without granting publication mutations to the action executor.
+-- The helper gets its own NOLOGIN owner and a restricted read/lock policy.
+create role portal_ci_fresh_release_locker nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_fresh_release_locker;
+grant select(id,object_id,status,released_revision),update(id) on bito_portal_private.publications to portal_ci_fresh_release_locker;
+create policy fresh_locker_read on bito_portal_private.publications for select to portal_ci_fresh_release_locker using(status='gepubliceerd');
+create policy fresh_locker_lock on bito_portal_private.publications for update to portal_ci_fresh_release_locker using(status='gepubliceerd') with check(false);
+grant create on schema bito_portal_private to portal_ci_fresh_release_locker;
+alter function bito_portal_private.lock_current_release(uuid,integer) owner to portal_ci_fresh_release_locker;
+alter function bito_portal_private.lock_current_release(uuid,integer) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_release_locker;
+revoke update(id) on bito_portal_private.publications from portal_ci_fresh_action_executor;
+-- Pass only synthetic publication ID to the test role, not table access.
+select set_config('bito.fresh_test_publication',(select id::text from bito_portal_private.publications where object_id='00000000-0000-4000-8000-000000000012'),true);
 set local role portal_ci_fresh_ingress;
 do $ingress_positive$
-declare result jsonb;
+declare result jsonb; p uuid:=current_setting('bito.fresh_test_publication')::uuid; cmd jsonb; replay jsonb; request_id uuid:=gen_random_uuid(); day date:=(now() at time zone 'Europe/Amsterdam')::date;
 begin
  result:=bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid','{"actie":"activiteiten","cursor":null,"type":null}'::jsonb);
  if jsonb_array_length(result->'items') is distinct from 3 then raise exception 'Restricted ingress activity mismatch';end if;
@@ -59,8 +74,27 @@ begin
   perform bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','wrong@example.invalid','{"actie":"activiteiten","cursor":null,"type":null}'::jsonb);
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
+ -- Fresh write through the restricted ingress, then idempotent retry.
+ cmd:=jsonb_build_object('actie','bod','id',p,'revision',3,'requestId',request_id,'bevestigd',true,'bod',jsonb_build_object('bedrag',510000,'karakter','formeel','kosten','kk','financiering','geen','dd','ja','geldigTot',to_char(day+10,'YYYY-MM-DD'),'levering',null,'voorwaarden','Synthetic restricted ingress'));
+ result:=bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid',cmd);
+ replay:=bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid',cmd);
+ if result->>'bewijs' is null or result->>'bewijs' is distinct from replay->>'bewijs' then raise exception 'Restricted bid replay mismatch';end if;
+ begin
+  perform bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid',jsonb_set(cmd,'{bod,bedrag}','510001'));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'bid_request_conflict' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_v1_action('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid',jsonb_set(cmd,'{revision}','2'));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
  if has_table_privilege(current_user,'bito_portal_private.accounts','SELECT') or has_any_column_privilege(current_user,'public.biedingen','INSERT') or has_function_privilege(current_user,'bito_portal_private.runtime_bid_api(text,text,jsonb)','EXECUTE') then raise exception 'Ingress bypass privileges';end if;
 end $ingress_positive$;
 reset role;
+do $post_write$
+begin
+ if (select count(*) from public.biedingen where bedrag=510000)<>1 or (select count(*) from bito_portal_private.interest_events where kind='bod')<>2 or (select count(*) from public.taken)<>1 then raise exception 'Restricted write created duplicate or missing CRM records';end if;
+ if exists(select 1 from bito_portal_private.interest_events e left join bito_portal_private.interest_followups f on f.event_id=e.id where f.task_id is null) then raise exception 'Restricted write missing followup';end if;
+ if has_any_column_privilege('portal_ci_fresh_action_executor','bito_portal_private.publications','UPDATE') or has_any_column_privilege('portal_ci_fresh_action_executor','public.taken','INSERT') then raise exception 'Action executor retained unrelated writes';end if;
+end $post_write$;
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh controlled commercial ingress, scoped activity read, wrong identity denied, no direct writes' as result;
