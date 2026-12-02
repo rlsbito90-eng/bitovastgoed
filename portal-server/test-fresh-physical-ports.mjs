@@ -1,3 +1,4 @@
+import {verifyFreshSellerBrowser} from './fresh-seller-browser.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {randomBytes,createHash} from 'node:crypto';
@@ -152,6 +153,7 @@ test('fresh CRM and session store use different physical databases and narrowly 
   }
   console.log('PASS: all '+Object.keys(inventory).length+' fresh transport login roles have exact function-only privileges and no direct table grants');
   await verifyFreshSecurityRegression({admin,byRole,inventory});
+  await verifyFreshSellerBrowser({admin,byRole,inventory});
  }finally{
   await Promise.all([...connections,admin,authAdmin].map(c=>c.end({timeout:5})));
  }
