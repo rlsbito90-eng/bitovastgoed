@@ -26,7 +26,7 @@ grant create on schema bito_portal_private to portal_ci_fresh_brochure_executor;
 do $owners$
 declare f regprocedure;
 begin
- foreach f in array array['bito_portal_private.runtime_brochure_input(uuid,integer)'::regprocedure,'bito_portal_private.runtime_brochure_image(uuid,integer,uuid,text)'::regprocedure,'bito_portal_private.runtime_store_brochure(uuid,integer,text,bytea)'::regprocedure,'bito_portal_private.runtime_claim_brochure_job()'::regprocedure,'bito_portal_private.runtime_finish_brochure_job(uuid,integer,uuid)'::regprocedure] loop
+ foreach f in array array['bito_portal_private.runtime_brochure_input(uuid,integer)'::regprocedure,'bito_portal_private.runtime_brochure_image(uuid,integer,uuid,text)'::regprocedure,'bito_portal_private.runtime_store_brochure(uuid,integer,uuid,text,bytea)'::regprocedure,'bito_portal_private.runtime_claim_brochure_job()'::regprocedure,'bito_portal_private.runtime_finish_brochure_job(uuid,integer,uuid)'::regprocedure] loop
   execute format('alter function %s owner to portal_ci_fresh_brochure_executor',f);
   execute format('alter function %s security definer',f);
   execute format('grant execute on function %s to portal_ci_fresh_brochure_worker',f);
@@ -48,8 +48,9 @@ begin
  if exists(select 1 from bito_portal_private.runtime_claim_brochure_job()) then raise exception 'Duplicate active claim';end if;
  fingerprint:=bito_portal_private.runtime_brochure_input(p,3)->>'fingerprint';
  if fingerprint is null or bito_portal_private.runtime_brochure_input(p,2) is not null then raise exception 'Brochure release gate failed';end if;
- if bito_portal_private.runtime_store_brochure(p,3,repeat('0',64),pdf) or bito_portal_private.runtime_store_brochure(p,3,fingerprint,convert_to('not-pdf','UTF8')) then raise exception 'Invalid artifact accepted';end if;
- if not bito_portal_private.runtime_store_brochure(p,3,fingerprint,pdf) or bito_portal_private.runtime_store_brochure(p,3,fingerprint,pdf) then raise exception 'Brochure store or duplicate failed';end if;
+ if bito_portal_private.runtime_store_brochure(p,3,claimed.lease,repeat('0',64),pdf) or bito_portal_private.runtime_store_brochure(p,3,claimed.lease,fingerprint,convert_to('not-pdf','UTF8')) then raise exception 'Invalid artifact accepted';end if;
+ if bito_portal_private.runtime_store_brochure(p,3,gen_random_uuid(),fingerprint,pdf) or bito_portal_private.runtime_store_brochure(p,3,null,fingerprint,pdf) then raise exception 'Unleased artifact accepted';end if;
+ if not bito_portal_private.runtime_store_brochure(p,3,claimed.lease,fingerprint,pdf) or bito_portal_private.runtime_store_brochure(p,3,claimed.lease,fingerprint,pdf) then raise exception 'Brochure store or duplicate failed';end if;
  if bito_portal_private.runtime_finish_brochure_job(p,3,gen_random_uuid()) is distinct from 'verouderd' or bito_portal_private.runtime_finish_brochure_job(p,3,claimed.lease) is distinct from 'gereed' then raise exception 'Lease verification failed';end if;
  if has_table_privilege(current_user,'bito_portal_private.accounts','SELECT') or has_any_column_privilege(current_user,'bito_portal_private.released_brochures','INSERT') or has_function_privilege(current_user,'bito_portal_private.runtime_v1_action(text,text,text,jsonb)','EXECUTE') then raise exception 'Worker has direct data or commercial rights';end if;
 end $worker$;
