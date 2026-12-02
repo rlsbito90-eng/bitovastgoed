@@ -119,3 +119,40 @@ De actuele fresh-schema rehearsal gebruikt onderstaande expliciete volgorde (gee
 CI 46932688744 op c1a806808f2096dd4c4c0ff02716ecdc6d1259e5: Verify en portal-database geslaagd, inclusief restricted bid write/replay, stale revision, follow-up en directe toegang. De eerdere fout 46931925373 was een RLS SELECT FOR UPDATE op een bestaande kandidaat; de reparatie laat de NOLOGIN uitvoerder de kandidaat vergrendelen en behoudt kolomgrants en WITH CHECK. Dit is geen goedkeuring van de uiteindelijke operationele policy. Chromium niet uitgevoerd in deze handmatige Verify-run.
 
 CRM-integratie: zeven bestanden uit main overgenomen in de ontwikkelbranch; ObjectDetailPage.tsx via twee gerichte navigatiewijzigingen met behoud van de Connect-integratie. Laatste integratiecommit bbf25b272948feddb1848c02aa932f371052f065. Geen Git merge van main uitgevoerd; de inhoudelijke synchronisatie is geen wijziging van de branch ancestry. Nieuwe gecombineerde CI en visuele acceptatie vereist. De aanvullende read/terms-rehearsal is opgenomen op a958dea4d5731d44daa24b8c83834e4191cbc44c; nog niet getest. De migratievolgorde is geconsolideerd als review-inventaris, niet als formele uitvoerbare productiemigratie. Werkelijke catalogus, provider, operationele serverrollen en juridische vrijgave blijven NO-GO.
+
+
+## 2 december 2026 — brochure, intern publiceren en accountbeheer
+
+Laatste bevestigde gecombineerde CI: run 46955006448, commit df16a84afd7172375f49f8054aeab5f1678171a9. Verify en portal-database geslaagd, inclusief restricted brochure worker en interne concept/actor/revisie/review-grenzen. De brochure-opslag heeft een geldige lease nodig. Dit is disposable SQL-bewijs, geen operationele worker of deployment. Chromium is geen onderdeel van de handmatige Verify-run.
+
+De actuele integrale rehearsal-volgorde is:
+
+- `../migration-candidates/01-private-foundation.sql`
+- `../migration-candidates/02-publication-authority.sql`
+- `../migration-candidates/03-legal-evidence.sql`
+- `../migration-candidates/04-publication-media.sql`
+- `../migration-candidates/05-commercial-transactions.sql`
+- `../migration-candidates/06-runtime-support.sql`
+- `../migration-candidates/07a-fresh-guards.sql`
+- `../migration-candidates/07b-fresh-media-evidence-guards.sql`
+- `../migration-candidates/07c-fresh-mandate-guards.sql`
+- `../migration-candidates/07d-fresh-legal-release-guards.sql`
+- `../migration-candidates/07e-fresh-account-offer-runtime.sql`
+- `../migration-candidates/07f-fresh-terms-transaction.sql`
+- `../migration-candidates/07g-fresh-commercial-runtime.sql`
+- `../migration-candidates/07h-fresh-followup.sql`
+- `../migration-candidates/07i-fresh-brochure-runtime.sql`
+- `../migration-candidates/07j-fresh-publication-commands.sql`
+- `../migration-candidates/07k-fresh-account-lifecycle.sql`
+- `../migration-candidates/07l-fresh-account-approval.sql`
+- `../migration-candidates/07m-fresh-account-corrections.sql`
+- `assert-fresh-followup-rights.sql`
+- `assert-fresh-action-rights.sql`
+- `assert-fresh-read-terms-rights.sql`
+- `assert-fresh-brochure-rights.sql`
+- `assert-fresh-publication-rights.sql`
+- `assert-fresh-account-rights.sql`
+
+07k–07m voegen registratie, accountstatusovergangen, accountinbox, NDA-registratiebewijs, geverifieerde bron/goedkeuring, heractivatie, correcties en contactblokkade toe. De accountstatusovergang gebruikt hetzelfde transactieslot als beoordeling en juridische registratie. De NOLOGIN registratie- en accountbeheerrollen blijven uitsluitend in de test; verified actor/provider identity moeten bij operationele transportintegratie door de server worden vastgesteld. Testcases: verkeerde issuer, registratie replay, NDA replay, onbevoegde medewerker, verkeerde provider-email, goedkeuring, opschorting, heractivatie zonder nieuw juridisch bewijs, intrekking, stale revision, registratiecorrectie met behoud oude bewijs, contact blokkeren en deblokkeren zonder automatische toegang. De interne publicatie-rehearsal test daarnaast positieve herpublicatie via de beperkte uitvoerder met actuele beoordeelde juridische config, gelijkblijvende NDA/fee-versies en een nieuwe brochuretaak.
+
+Alle toevoegingen na df16a84 vereisen een nieuwe gecombineerde CI. Niet promoveren naar een operationele migratie of echte provider/worker. Resterend: echte transport/ACL-reconciliatie inclusief registratiestatus, volledige interne publicatie- en juridische beheer-API, bronmedia en mail/machtigingen, mandaatadministratie, productieschema/catalogusreview, providerconfiguratie, volledige browseracceptatie en expliciete juridische en operationele vrijgave. Geen automatische productiepromotie.
