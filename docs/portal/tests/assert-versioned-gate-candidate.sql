@@ -102,7 +102,7 @@ begin
  rev:=(w->'concept'->>'revision')::integer;
  select object_nda_version into strict new_pin from bito_portal_private.terms_release_pins where publication_id=p and revision=rev;
  if rev<=old_rev or new_pin is distinct from old_pin or w->'concept'->>'status' is distinct from 'gepubliceerd' or not bito_portal_private.exclusive_release_active(p,rev) or not exists(select 1 from bito_portal_private.object_terms_config_pins where publication_id=p and revision=rev) then raise exception 'Strict release trigger or unchanged terms pin failed';end if;
- if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is null or not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,email,null,25) x where x.id=p) then raise exception 'Versioned offer not accessible after republication';end if;
+ if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is null or not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,email,null,25) x where x.item->>'id'=p::text) then raise exception 'Versioned offer not accessible after republication';end if;
  hist:=bito_portal_private.runtime_agreement_history(actor,jsonb_build_object('actie','bewijs','objectId',obj,'relatieId',rel,'bewijs',proof));
  if hist->'item'->'actueleVersie' is distinct from 'true'::jsonb or hist->'item'->>'hash' is distinct from nda->>'hash' then raise exception 'Original proof not linked to unchanged terms';end if;
  alter table bito_portal_private.candidate_hidden_legacy_policies rename to agreement_policies;
