@@ -10,9 +10,11 @@ begin
  for n in 1..12 loop
   if not bito_portal_private.consume_request_budget('seller',k) then raise exception 'Client budget exhausted too early';end if;
  end loop;
- if bito_portal_private.consume_request_budget('seller',k) then raise exception 'Client cap exceeded';end if;
+ for n in 1..100 loop
+  if bito_portal_private.consume_request_budget('seller',k) then raise exception 'Client cap exceeded';end if;
+ end loop;
  if not bito_portal_private.consume_request_budget('portal',k) then raise exception 'Surface isolation failed';end if;
- for n in 1..47 loop
+ for n in 1..48 loop
   if not bito_portal_private.consume_request_budget('seller',lpad(to_hex(n),64,'0')) then raise exception 'Aggregate budget exhausted too early';end if;
  end loop;
  if bito_portal_private.consume_request_budget('seller',repeat('b',64)) then raise exception 'Aggregate cap exceeded';end if;

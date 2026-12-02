@@ -47,8 +47,11 @@ begin
  for i in 1..90 loop
   if not bito_portal_private.consume_request_budget('portal',repeat('a',64)) then raise exception 'Premature client rate limit';end if;
  end loop;
- if bito_portal_private.consume_request_budget('portal',repeat('a',64)) then raise exception 'Client budget exceeded';end if;
- for i in 1..209 loop
+ for i in 1..400 loop
+  if bito_portal_private.consume_request_budget('portal',repeat('a',64)) then raise exception 'Client budget exceeded';end if;
+ end loop;
+ -- Rejected attempts above must leave all 210 remaining shared slots available.
+ for i in 1..210 loop
   if not bito_portal_private.consume_request_budget('portal',encode(sha256(convert_to(i::text,'UTF8')),'hex')) then raise exception 'Premature aggregate limit';end if;
  end loop;
  if bito_portal_private.consume_request_budget('portal',repeat('b',64)) then raise exception 'Aggregate budget exceeded';end if;

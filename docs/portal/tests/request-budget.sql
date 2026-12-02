@@ -26,8 +26,11 @@ begin
  if p_surface is null or p_surface not in ('crm','portal','seller') or p_client is null or p_client !~ '^[a-f0-9]{64}$' then return false;end if;
  max_global:=case p_surface when 'crm' then 600 when 'portal' then 300 else 60 end;
  max_client:=case p_surface when 'crm' then 120 when 'portal' then 90 else 12 end;
- -- Check and increment the aggregate cap atomically; bounded even when
- -- attackers rotate client keys. Caps are provisional tuning values.
+ -- Serialize admission by surface, including the first request of a window.
+ -- A client already at its own cap must not consume any further shared capacity.
+ perform pg_advisory_xact_lock(739132,case p_surface when 'crm' then 1 when 'portal' then 2 else 3 end);
+ if exists(select 1 from bito_portal_private.request_budgets b where b.surface=p_surface and b.window_start=w and b.client_key=p_client and b.used>=max_client) then return false;end if;
+ -- Aggregate and client admission remain atomic; rotating keys cannot bypass the cap.
  insert into bito_portal_private.request_budgets as b(surface,window_start,client_key,used)
  values(p_surface,w,'*',1) on conflict(surface,window_start,client_key)
  do update set used=b.used+1 where b.used<max_global returning used into n;
@@ -37,7 +40,8 @@ begin
  insert into bito_portal_private.request_budgets as b(surface,window_start,client_key,used)
  values(p_surface,w,p_client,1) on conflict(surface,window_start,client_key)
  do update set used=b.used+1 where b.used<max_client returning used into n;
- return found;
+ if not found then raise exception 'rate_admission_inconsistent';end if;
+ return true;
 end $rate$;
 grant create on schema bito_portal_private to portal_ci_rate_executor;
 alter function bito_portal_private.consume_request_budget(text,text) owner to portal_ci_rate_executor;
