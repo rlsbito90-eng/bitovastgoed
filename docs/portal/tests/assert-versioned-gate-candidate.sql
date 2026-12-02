@@ -13,6 +13,7 @@ update bito_portal_private.settings set external_issuer=test_issuer,test_issuer=
 grant select(bedrijfsnaam) on public.relaties to portal_ci_publication_executor,portal_ci_mandate_executor;
 grant select(naam) on public.relatie_contactpersonen to portal_ci_mandate_executor;
 grant select(email) on public.relatie_contactpersonen to portal_ci_publication_executor;
+grant select(identity_issuer,identity_subject) on bito_portal_private.accounts to portal_ci_publication_executor;
 grant execute on function bito_portal_private.runtime_live_access(text,text,text) to portal_ci_publication_executor;
 -- CREATE OR REPLACE must preserve the tested owners and ACLs after these explicit grants.
 create temporary table prior_gate_acl on commit drop as
@@ -79,5 +80,18 @@ begin
  if exists(select 1 from jsonb_array_elements(w->'accountOpties') x where x->>'id'=a::text) then raise exception 'Suspended account remained selectable';end if;
 
 end $test$;
+-- Whole-catalog lexical check after the replacements, not just the edited
+-- functions. Record legacy table references separately: no implicit removal.
+do $remaining$
+begin
+ if exists(select 1 from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(portal_ci_actief|portal_ci_beschikbaar|portal_ci_toestemming|portal_ci_object_id|portal_ci_plattegrond|portal_ci_vertrouwelijk|test_issuer)\M') then raise exception 'Unreconciled flagged fixture source remains';end if;
+end $remaining$;
+\pset tuples_only on
+\pset format unaligned
+\o portal-ci-artifacts/v1-release/runtime-candidate-review.json
+select jsonb_pretty(jsonb_build_object('scope','rollback-only candidate catalog; not a production migration','replacementCount',(select count(*) from prior_gate_acl),'remainingFlaggedFixtureFunctions',(select count(*) from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(portal_ci_actief|portal_ci_beschikbaar|portal_ci_toestemming|portal_ci_object_id|portal_ci_plattegrond|portal_ci_vertrouwelijk|test_issuer)\M'),'legacyAgreementReferences',coalesce((select jsonb_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(agreement_policies|agreement_acceptances)\M'),'[]'::jsonb),'releaseApproved',false));
+\o
+\pset tuples_only off
+\pset format aligned
 rollback;
 select 'PASS: 29 reconciled functions, strict gates, configured issuer, actual CRM recipients and seller scope, preserved ACLs' as result;
