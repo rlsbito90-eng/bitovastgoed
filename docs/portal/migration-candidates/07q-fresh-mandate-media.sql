@@ -216,7 +216,7 @@ begin
  select * into p from bito_portal_private.mandate_renewal_proposals where id=(p_cmd->>'proposalId')::uuid and object_id=p_object for update;
  if not found or p.snapshot_hash is distinct from p_cmd->>'hash' or p.snapshot_hash is distinct from encode(sha256(convert_to(p.snapshot::text,'UTF8')),'hex') then raise exception 'renewal_proof_conflict';end if;
  if act='mandaat_verlenging_beoordelen' then
-  if (select count(*) from jsonb_object_keys(p_cmd))<>8 or not(p_cmd ?& array['actie','objectId','proposalId','hash','akkoordOp','bewijs','kanaal','gecontroleerd']) or p_cmd->'gecontroleerd' is distinct from 'true'::jsonb or coalesce(p_cmd->>'akkoordOp','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' then raise exception 'written_mandate_required';end if;
+  if (select count(*) from jsonb_object_keys(p_cmd))<>8 or not(p_cmd ?& array['actie','objectId','proposalId','hash','akkoordOp','bewijs','kanaal','gecontroleerd']) or p_cmd->'gecontroleerd' is distinct from 'true'::jsonb or coalesce(p_cmd->>'akkoordOp','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$' then raise exception 'written_mandate_required';end if;
   accepted:=(p_cmd->>'akkoordOp')::timestamp at time zone 'Europe/Amsterdam';
   proof:=trim(p_cmd->>'bewijs');channel:=p_cmd->>'kanaal';
   if accepted>now() or accepted<p.created_at or accepted>p.expires_at or coalesce(length(proof),0) not between 1 and 500 or coalesce(channel,'') not in ('email','whatsapp','overeenkomst') then raise exception 'written_mandate_required';end if;

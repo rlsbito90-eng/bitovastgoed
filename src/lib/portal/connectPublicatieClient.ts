@@ -20,11 +20,19 @@ export const mandateRegistration=z.object({actie:z.literal('mandaat_registreren'
 export const mandateTermination=z.object({actie:z.literal('mandaat_opzeggen'),expectedMandate:id,reden:z.string().trim().min(1).max(500)}).strict();
 export type MandateRegistration=z.infer<typeof mandateRegistration>;
 const choice=z.object({id,label:z.string().min(1).max(250)}).strict();
-export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),mediaVoorselectie:mediaSelectieSchema.nullable().optional(),kenmerken:commercialFactsSchema.optional(),voorwaarden:agreementDraftSchema.nullable().optional(),mandaat:mandate.optional(),mandaatPartijen:z.array(choice).max(3).optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
+const renewalHash=z.string().regex(/^[0-9a-f]{64}$/);
+const renewalDays=z.union([z.literal(14),z.literal(30),z.literal(45),z.literal(60),z.literal(90)]);
+export const renewalPrepare=z.object({actie:z.literal('mandaat_verlenging_voorbereiden'),expectedMandate:id,contactId:id,dagen:renewalDays,startdatum:z.iso.date().nullable()}).strict();
+export const renewalReview=z.object({actie:z.literal('mandaat_verlenging_beoordelen'),proposalId:id,hash:renewalHash,akkoordOp:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/),bewijs:z.string().trim().min(1).max(500),kanaal:z.enum(['email','whatsapp','overeenkomst']),gecontroleerd:z.literal(true)}).strict();
+export const renewalActivate=z.object({actie:z.literal('mandaat_verlenging_activeren'),proposalId:id,hash:renewalHash,bevestigd:z.literal(true)}).strict();
+const renewalSnapshot=z.object({type:z.literal('verlenging'),partij:z.string(),contact:z.string(),huidigMandaat:id,huidigEinde:z.iso.datetime({offset:true}),startwijze:z.enum(['aansluitend','handmatig']),start:z.iso.datetime({offset:true}),einde:z.iso.datetime({offset:true}),dagen:renewalDays,vorm:z.enum(['publicatie','volledig']),nawerkingMaanden:z.number().int().min(0).max(12),tekst:z.string(),uitzonderingen:z.string(),niveau:z.enum(['besloten','geselecteerd','vertrouwelijk']),locatie:z.enum(['verborgen','regio','plaats','adres']),media:z.object({fotos:z.boolean(),documenten:z.boolean()}).strict()}).strict();
+export const renewalWorkspace=z.object({contacten:z.array(choice).max(100),voorstellen:z.array(z.object({id,contactId:id,predecessorId:id,status:z.enum(['voorbereid','gecontroleerd','geactiveerd','verlopen']),voorwaarden:renewalSnapshot,hash:renewalHash,geldigTot:z.string(),aangemaaktOp:z.string(),nieuwMandaatId:id.nullable()}).strict()).max(20)}).strict();
+export type RenewalProposal=z.infer<typeof renewalWorkspace>['voorstellen'][number];
+export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),mediaVoorselectie:mediaSelectieSchema.nullable().optional(),kenmerken:commercialFactsSchema.optional(),voorwaarden:agreementDraftSchema.nullable().optional(),mandaat:mandate.optional(),verlenging:renewalWorkspace.optional(),mandaatPartijen:z.array(choice).max(3).optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
 export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>;
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
- | MandateRegistration | z.infer<typeof mandateTermination>
+ | MandateRegistration | z.infer<typeof mandateTermination> | z.infer<typeof renewalPrepare> | z.infer<typeof renewalReview> | z.infer<typeof renewalActivate>
  | {actie:'aanmaken'}
  | {actie:'aanmaken_standaard';inhoud:PublicatieInhoud;kenmerken:CommercialFacts;mediaVoorselectie?:MediaSelectieItem[]}
  | {actie:'opslaan';id:string;expectedRevision:number;wijzigingen:PublicatieWijzigingen}
@@ -39,7 +47,7 @@ const wijzigingen=z.object({niveau:level,inhoud:content,teaser:teaser.nullable()
 const media=z.object({selectie:mediaSelectieSchema,beoordeeld:z.literal(true)}).strict();
 export const publicatieRequestSchema=z.discriminatedUnion('actie',[
  z.object({objectId:id,actie:z.literal('lezen')}).strict(),
- mandateRegistration.extend({objectId:id}),mandateTermination.extend({objectId:id}),
+ mandateRegistration.extend({objectId:id}),mandateTermination.extend({objectId:id}),renewalPrepare.extend({objectId:id}),renewalReview.extend({objectId:id}),renewalActivate.extend({objectId:id}),
  z.object({objectId:id,actie:z.literal('aanmaken')}).strict(),
  z.object({objectId:id,actie:z.literal('aanmaken_standaard'),inhoud:content,kenmerken:commercialFactsSchema,mediaVoorselectie:mediaSelectieSchema.optional()}).strict(),
  z.object({objectId:id,actie:z.literal('opslaan'),...mutation,wijzigingen}).strict(),
@@ -67,6 +75,16 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
   if(parsed.objectId!==objectId||(parsed.concept&&parsed.concept.objectId!==objectId))throw new Error('Objectkoppeling ongeldig');
   if(command.actie==='mandaat_registreren'){if((parsed.mandaat?.status!=='akkoord'&&parsed.mandaat?.status!=='actief')||parsed.mandaat.id===command.expectedMandate||(parsed.mandaat.startwijze??'publicatie')!==(command.startwijze??'publicatie')||parsed.mandaat.dagen!==command.dagen||parsed.mandaat.vorm!==command.vorm||parsed.mandaat.nawerkingMaanden!==command.nawerkingMaanden)throw Error('Mandaat niet bevestigd');return parsed;}
   if(command.actie==='mandaat_opzeggen'){if(parsed.mandaat?.status!=='opgezegd'||parsed.mandaat.id!==command.expectedMandate||parsed.concept?.status==='gepubliceerd')throw Error('Opzegging niet bevestigd');return parsed;}
+  if(command.actie==='mandaat_verlenging_voorbereiden'){
+   const p=parsed.verlenging?.voorstellen.find(p=>p.predecessorId===command.expectedMandate&&p.contactId===command.contactId&&p.voorwaarden.dagen===command.dagen&&['voorbereid','gecontroleerd'].includes(p.status));
+   if(!p||p.voorwaarden.startwijze!==(command.startdatum?'handmatig':'aansluitend')||(command.startdatum&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(p.voorwaarden.start))!==command.startdatum))throw Error('Verlengingsvoorstel niet bevestigd');return parsed;
+  }
+  if(command.actie==='mandaat_verlenging_beoordelen'||command.actie==='mandaat_verlenging_activeren'){
+   const p=parsed.verlenging?.voorstellen.find(p=>p.id===command.proposalId&&p.hash===command.hash);
+   if(!p||p.status!==(command.actie==='mandaat_verlenging_beoordelen'?'gecontroleerd':'geactiveerd'))throw Error('Verlenging niet bevestigd');
+   if(command.actie==='mandaat_verlenging_activeren'&&(!p.nieuwMandaatId||!parsed.mandaat||parsed.mandaat.status!=='actief'||parsed.mandaat.id!==p.nieuwMandaatId||parsed.concept?.status==='gepubliceerd'))throw Error('Activering niet bevestigd');
+   return parsed;
+  }
   if(command.actie!=='lezen'){
    if(!parsed.concept)throw new Error('Opdracht niet bevestigd');
    if(command.actie==='aanmaken'){if(parsed.concept.revision!==0||parsed.concept.status!=='concept')throw new Error('Onverwachte publicatiestatus');}
