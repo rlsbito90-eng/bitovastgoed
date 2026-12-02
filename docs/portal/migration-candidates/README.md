@@ -91,3 +91,31 @@ PR #656 head a9aba0bac8ec47cfc7a9a6cce8cf3c01d2ed9cac: Verify 46836084590, Porta
 Main bevat drie nog niet geïntegreerde commits met zeven gewijzigde paden: src/lib/demo/offlineSupabase.ts, src/lib/maps.ts, src/lib/objecten/commercieelOverzicht.ts, src/pages/ObjectDetailPage.tsx, src/pages/ObjectenPage.tsx, src/test/commercieelObjectenOverzicht.test.ts en src/test/ui/offlinePreview.test.ts. Bij integratie deze wijzigingen behouden en expliciet de relevante CRM-regressies plus portal-CI uitvoeren op de gecombineerde commit. GitHub meldt mergeable; dit is geen testbewijs. Geen merge uitgevoerd.
 
 Volgende technische stap: fresh-schema transactionele actieruntime (interesse, bezichtiging, bod en akkoord), expliciete CRM-writecontracten en idempotency/lock-tests, gevolgd door minimale workerrechten en geïntegreerde fresh-install rehearsal. Geen promotie van owner-only smoke tests naar operationele grants. Werkelijke catalogus, infrastructuur en juridische vrijgave blijven open. Geen actieve database, cloudresource of productie gewijzigd.
+
+## 2 december 2026 — transactionele runtime, rechtenrehearsal en CRM-integratie
+
+De actuele fresh-schema rehearsal gebruikt onderstaande expliciete volgorde (geen operationele migratie):
+
+- `../migration-candidates/01-private-foundation.sql`
+- `../migration-candidates/02-publication-authority.sql`
+- `../migration-candidates/03-legal-evidence.sql`
+- `../migration-candidates/04-publication-media.sql`
+- `../migration-candidates/05-commercial-transactions.sql`
+- `../migration-candidates/06-runtime-support.sql`
+- `../migration-candidates/07a-fresh-guards.sql`
+- `../migration-candidates/07b-fresh-media-evidence-guards.sql`
+- `../migration-candidates/07c-fresh-mandate-guards.sql`
+- `../migration-candidates/07d-fresh-legal-release-guards.sql`
+- `../migration-candidates/07e-fresh-account-offer-runtime.sql`
+- `../migration-candidates/07f-fresh-terms-transaction.sql`
+- `../migration-candidates/07g-fresh-commercial-runtime.sql`
+- `../migration-candidates/07h-fresh-followup.sql`
+- `assert-fresh-followup-rights.sql`
+- `assert-fresh-action-rights.sql`
+- `assert-fresh-read-terms-rights.sql`
+
+07f vervangt de objectvoorwaardenfunctie van 07e door de transactionele variant; 07g voegt commerciële runtime en 07h opvolging toe. De drie rechtenrehearsals blijven afzonderlijke testbestanden: NOLOGIN, geen BYPASSRLS, geen operationele credentials. De gecontroleerde runtime_v1_terms-ingang is voorlopig uitsluitend in de disposable test opgenomen; geen directe grant op oude juridische helpers aan ingress. Positieve replay van reeds geregistreerd bewijs is geen bewijs van nieuwe bewijsinsert onder de beperkte rol. Afzonderlijke onboarding-, interne publicatie-, mail-, brochureworker- en beheerrechten blijven te reconciliëren. Geen kopie van testrollen naar productie.
+
+CI 46932688744 op c1a806808f2096dd4c4c0ff02716ecdc6d1259e5: Verify en portal-database geslaagd, inclusief restricted bid write/replay, stale revision, follow-up en directe toegang. De eerdere fout 46931925373 was een RLS SELECT FOR UPDATE op een bestaande kandidaat; de reparatie laat de NOLOGIN uitvoerder de kandidaat vergrendelen en behoudt kolomgrants en WITH CHECK. Dit is geen goedkeuring van de uiteindelijke operationele policy. Chromium niet uitgevoerd in deze handmatige Verify-run.
+
+CRM-integratie: zeven bestanden uit main overgenomen in de ontwikkelbranch; ObjectDetailPage.tsx via twee gerichte navigatiewijzigingen met behoud van de Connect-integratie. Laatste integratiecommit bbf25b272948feddb1848c02aa932f371052f065. Geen Git merge van main uitgevoerd; de inhoudelijke synchronisatie is geen wijziging van de branch ancestry. Nieuwe gecombineerde CI en visuele acceptatie vereist. De aanvullende read/terms-rehearsal is opgenomen op a958dea4d5731d44daa24b8c83834e4191cbc44c; nog niet getest. De migratievolgorde is geconsolideerd als review-inventaris, niet als formele uitvoerbare productiemigratie. Werkelijke catalogus, provider, operationele serverrollen en juridische vrijgave blijven NO-GO.
