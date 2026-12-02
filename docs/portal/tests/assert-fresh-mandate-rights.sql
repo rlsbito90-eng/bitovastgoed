@@ -222,4 +222,35 @@ begin
  if bito_portal_private.current_publication_permission('00000000-0000-4000-8000-000000000015') is null or bito_portal_private.current_publication_permission('00000000-0000-4000-8000-000000000016') is not null then raise exception 'Future start release gate failed';end if;
 end $timing_audit$;
 select 'PASS: fresh seller invitation, received versus reviewed authority, 45-day mandate and revocation pause' as result;
-select 'PASS: fresh explicit agreement/fixed start and future publication gate' as result;
+-- A separate digital agreement uses the exact accepted timestamp, not review time.
+insert into public.objecten(id,label,status,verkoper_relatie_id) values('00000000-0000-4000-8000-000000000017','Synthetic digital timing','beschikbaar','00000000-0000-4000-8000-000000000010');
+set local role portal_ci_fresh_mandate_ingress;
+do $timed_invite$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000017'; result jsonb;
+begin
+ result:=bito_portal_private.runtime_mandate_invites(actor,jsonb_build_object('actie','uitnodigen','objectId',obj,'partijId','00000000-0000-4000-8000-000000000010','contactId',current_setting('bito.fresh_lifecycle_contact'),'expectedMandate',null,'gecontroleerd',true,'voorwaarden',jsonb_build_object('object','Synthetic timed invite','vorm','publicatie','dagen',45,'nawerkingMaanden',12,'uiterlijkPubliceren',null,'tekst','Synthetic timing authority','uitzonderingen','','niveau','besloten','locatie','regio','media',jsonb_build_object('fotos',false,'documenten',false),'startwijze','akkoord','startdatum',null)),repeat('d',64));
+ perform set_config('bito.fresh_timed_invite',result->'uitnodigingen'->0->>'id',true);
+end $timed_invite$;
+reset role;
+set local role portal_ci_fresh_seller_ingress;
+do $timed_seller$
+declare result jsonb; hash text;
+begin
+ result:=bito_portal_private.runtime_seller_mandate_link(repeat('d',64),'{"actie":"lezen"}');
+ if result->'voorwaarden'->>'startwijze' is distinct from 'akkoord' then raise exception 'Signed timing absent';end if;
+ hash:=result->>'hash';
+ perform bito_portal_private.runtime_seller_mandate_link(repeat('d',64),jsonb_build_object('actie','bevestigen','naam','Synthetic seller','bevoegd',true,'akkoord',true,'hash',hash));
+ perform set_config('bito.fresh_timed_hash',hash,true);
+end $timed_seller$;
+reset role;
+set local role portal_ci_fresh_mandate_ingress;
+do $timed_review$
+begin
+ perform bito_portal_private.runtime_mandate_invites('00000000-0000-4000-8000-000000000001',jsonb_build_object('actie','beoordelen','objectId','00000000-0000-4000-8000-000000000017','inviteId',current_setting('bito.fresh_timed_invite'),'hash',current_setting('bito.fresh_timed_hash'),'bevoegdheidGecontroleerd',true),null);
+end $timed_review$;
+reset role;
+do $digital_timing$
+begin
+ if not exists(select 1 from bito_portal_private.mandate_invites i join bito_portal_private.exclusive_mandates m on m.id=i.mandate_id where i.id=current_setting('bito.fresh_timed_invite')::uuid and m.start_mode='akkoord' and m.contract_start_at=i.accepted_at and m.agreed_at=i.accepted_at and m.first_release_at is null) then raise exception 'Digital agreement timing changed';end if;
+end $digital_timing$;
+select 'PASS: fresh explicit agreement/fixed start and future publication gate, exact digital timing' as result;

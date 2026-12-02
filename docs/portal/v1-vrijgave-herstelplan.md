@@ -78,3 +78,8 @@ De serverworker gebruikt de exacte bronpoort en begrensde bytea-opslagpoort met 
 
 
 Eerste fysieke run 46981889099: beide containers en alle fresh SQL-asserts tot COMMIT geslaagd; de verbindingsproef stopte op de fixture-regex die geen cijfer in `runtime_v1_live_access` toeliet. Regex gecorrigeerd zonder rechten uit te breiden. Dezelfde fysieke proef omvat nu ook media-inname vanaf een tijdelijk bestand naar de beperkte fresh media-opslagpoort, idempotentie, stale revisie en ongewijzigde conceptstatus; validatie-attestatie blijft expliciet synthetisch. Nieuwe CI vereist.
+
+
+### Contractuele start exclusiviteit
+
+Run 46982449472 op f06f8f1: geslaagd inclusief twee fysieke wegwerpdatabases en lokale media-opslag. Nieuwe wijziging scheidt werkelijke eerste publicatie van contractuele start: standaard eerste publicatie; alternatief ontvangen akkoord of vaste datum (NL tijd). Een toekomstige start blokkeert publicatie; een eerste publicatie verschuift een reeds overeengekomen einddatum niet. Schriftelijk en digitaal akkoord, expliciete keuze in CRM, zichtbare startwijze voor verkoper, digitaal exact accepted_at. Nieuwe CI vereist. Verlengingsacceptatie, echte provider-/storageconfiguratie en daadwerkelijke verzending zijn niet met deze wijziging afgerond.
