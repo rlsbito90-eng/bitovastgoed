@@ -38,6 +38,14 @@ export async function verifyFreshSellerBrowser({admin,byRole,inventory}){
   const address=server.httpServer?.address();assert.ok(address&&typeof address!=='string'&&address.address==='127.0.0.1');
   const origin='http://127.0.0.1:'+address.port,sellerOrigin='https://seller.example.invalid';
   const {maakMandateLinkHttp}=await server.ssrLoadModule('/@fs/'+join(repository,'src/lib/portal/server/mandateLinkHttp.ts'));
+  const {maakConnectPublicatieClient}=await server.ssrLoadModule('/@fs/'+join(repository,'src/lib/portal/connectPublicatieClient.ts'));
+  const {maakInternalPublicationHttp}=await server.ssrLoadModule('/@fs/'+join(repository,'src/lib/portal/server/internalPublicationHttp.ts'));
+  const {maakFreshWorkspacePort}=await server.ssrLoadModule('/@fs/'+join(repository,'src/lib/portal/server/freshAdminPorts.ts'));
+  const crmOrigin='https://crm-staging.example.invalid',internalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1',externalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
+  const workspaceDb={async query(sql,values){assertFreshStagingQuery('publication',sql,values);return {rows:await byRole.get(inventory.publication.role).unsafe(sql,values)};}};
+  const internal=maakInternalPublicationHttp({origin:crmOrigin,internalIssuer,externalIssuer,verify:async token=>token==='synthetic-admin'?{issuer:internalIssuer,subject:actor,emailVerified:true}:null,allowRequest:async()=>true,execute:maakFreshWorkspacePort(workspaceDb)});
+  const crmClient=maakConnectPublicatieClient(async()=> 'synthetic-admin',(path,init)=>{const headers=new Headers(init.headers);headers.set('Origin',crmOrigin);return internal(new Request(crmOrigin+path,{...init,headers}));});
+  assert.equal((await crmClient.lees(object)).concept.id,previous.concept.id);
   const route=maakMandateLinkHttp({origin:sellerOrigin,allowRequest:async()=>true,execute:(hash,cmd)=>one('seller','runtime_seller_mandate_link',[hash,JSON.stringify(cmd)])});
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
@@ -54,7 +62,7 @@ export async function verifyFreshSellerBrowser({admin,byRole,inventory}){
    await intercepted.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
   });
   const dir=join(repository,'portal-ci-artifacts','v1-visual');await mkdir(dir,{recursive:true});
-  const shot=async name=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);await page.screenshot({path:join(dir,name+'.png'),fullPage:true,animations:'disabled'});};
+  const shot=async name=>{await page.evaluate(()=>document.fonts.ready);const size=await page.evaluate(()=>({width:window.innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(size.scroll<=size.width+1,name+' horizontal overflow '+size.scroll+'/'+size.width);await page.screenshot({path:join(dir,name+'.png'),fullPage:true,animations:'disabled'});};
   await page.goto(origin+'/seller.html#'+secret);
   await page.getByRole('heading',{name:'Synthetic browser seller',exact:true}).waitFor();
   await page.getByText(/45 dagen vanaf digitaal akkoord · 12 maanden nawerking/).waitFor();
@@ -77,7 +85,7 @@ export async function verifyFreshSellerBrowser({admin,byRole,inventory}){
   await assert.rejects(mandate({actie:'beoordelen',inviteId:invite.id,hash:invite.hash,bevoegdheidGecontroleerd:false}),/written_mandate_required/);
   const approved=(await mandate({actie:'beoordelen',inviteId:invite.id,hash:invite.hash,bevoegdheidGecontroleerd:true})).uitnodigingen.find(i=>i.id===invite.id);
   assert.equal(approved.status,'goedgekeurd');assert.ok(approved.mandaatId);
-  const after=await workspace();assert.equal(after.mandaat.id,approved.mandaatId);assert.equal(after.mandaat.status,'actief');assert.equal(after.concept.status,'concept');
+  const after=await crmClient.lees(object);assert.equal(after.mandaat.id,approved.mandaatId);assert.equal(after.mandaat.status,'actief');assert.equal(after.concept.status,'concept');
   const [audit]=await admin`select i.accepted_at=m.contract_start_at as exact,m.first_release_at is null as unpublished from bito_portal_private.mandate_invites i join bito_portal_private.exclusive_mandates m on m.id=i.mandate_id where i.id=${invite.id}`;
   assert.deepEqual({...audit},{exact:true,unpublished:true});
   console.log('PASS: fresh seller Chromium agreement, receipt reload, separate CRM authority review, no implicit publication');
