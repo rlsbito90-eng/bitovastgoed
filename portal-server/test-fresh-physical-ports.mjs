@@ -6,13 +6,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from './fresh-media-worker.mjs';
 import postgres from 'postgres';
+import {verifyFreshSecurityRegression} from './fresh-security-regression.mjs';
 import {assertFreshStagingQuery,freshStagingPortInventory} from './fresh-staging-db.mjs';
 
 const crmPort=Number(process.env.FRESH_CI_CRM_PORT),authPort=Number(process.env.FRESH_CI_AUTH_PORT);
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
 assert.ok([crmPort,authPort].every(p=>Number.isInteger(p)&&p>0&&p<65536)&&crmPort!==authPort);
-const db=(port,database,username,password)=>postgres({host:'127.0.0.1',port,database,username,password,ssl:false,max:1,prepare:false,connect_timeout:5,connection:{statement_timeout:5000},debug:false});
+const db=(port,database,username,password)=>postgres({host:'127.0.0.1',port,database,username,password,ssl:false,max:username==='bito_portal_action_worker'?2:1,prepare:false,connect_timeout:5,connection:{statement_timeout:5000},debug:false});
 const admin=db(crmPort,'portal_ci','postgres','disposable_ci_only');
 const authAdmin=db(authPort,'portal_auth_ci','postgres','disposable_ci_only');
 const actor='00000000-0000-4000-8000-000000000001',object='00000000-0000-4000-8000-000000000014',prior='00000000-0000-4000-8000-000000000012';
@@ -150,6 +151,7 @@ test('fresh CRM and session store use different physical databases and narrowly 
    assert.throws(()=>assertFreshStagingQuery(kind,'select 1',[]));
   }
   console.log('PASS: all '+Object.keys(inventory).length+' fresh transport login roles have exact function-only privileges and no direct table grants');
+  await verifyFreshSecurityRegression({admin,byRole,inventory});
  }finally{
   await Promise.all([...connections,admin,authAdmin].map(c=>c.end({timeout:5})));
  }
