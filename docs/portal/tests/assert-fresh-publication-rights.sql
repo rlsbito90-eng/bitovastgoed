@@ -63,6 +63,8 @@ revoke create on schema bito_portal_private from portal_ci_fresh_publication_exe
 grant execute on function bito_portal_private.runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[]),bito_portal_private.runtime_create_standard(uuid,uuid,jsonb,jsonb) to portal_ci_fresh_internal_ingress;
 -- Additional synthetic object; no seller permission, review or mandate.
 insert into public.objecten(id,label,status) values('00000000-0000-4000-8000-000000000013','Synthetic internal draft','beschikbaar');
+-- Existing released fixture has current verified mandate and legal configuration.
+insert into bito_portal_private.publication_drafts(publication_id) values(current_setting('bito.fresh_test_publication')::uuid) on conflict do nothing;
 set local role portal_ci_fresh_internal_ingress;
 do $test$
 declare actor uuid:='00000000-0000-4000-8000-000000000001'; outsider uuid:='00000000-0000-4000-8000-000000000003'; obj uuid:='00000000-0000-4000-8000-000000000013'; p uuid; result jsonb;
@@ -86,7 +88,31 @@ begin
  exception when raise_exception then if sqlerrm<>'reviewed_config_required' then raise;end if;end;
  if has_table_privilege(current_user,'bito_portal_private.publications','SELECT') or has_function_privilege(current_user,'bito_portal_private.runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[])','EXECUTE') or has_function_privilege(current_user,'bito_portal_private.runtime_v1_action(text,text,text,jsonb)','EXECUTE') then raise exception 'Internal ingress bypass';end if;
 end $test$;
+-- Positive controlled republication using the current legal configuration.
+do $release$
+declare p uuid:=current_setting('bito.fresh_test_publication')::uuid; actor uuid:='00000000-0000-4000-8000-000000000001'; result jsonb;
+begin
+ result:=bito_portal_private.runtime_v1_internal_publication_command(actor,'pauzeren',p,null,3);
+ if result->>'status' is distinct from 'gepauzeerd' or result->>'revision' is distinct from '4' then raise exception 'Restricted pause failed';end if;
+ result:=bito_portal_private.runtime_v1_internal_publication_command(actor,'opslaan',p,null,4,'besloten','{"titel":"Synthetic revised publication","regio":"Synthetic","vastgoedtype":"wonen","samenvatting":"Synthetic reviewed release"}');
+ if result->>'revision' is distinct from '5' then raise exception 'Restricted release draft save failed';end if;
+ begin
+  perform bito_portal_private.runtime_v1_internal_publication_command(actor,'publiceren',p,null,5,null,null,1);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'publication_revision_conflict' then raise;end if;end;
+ result:=bito_portal_private.runtime_v1_internal_publication_command(actor,'publiceren',p,null,5,null,null,2);
+ if result->>'status' is distinct from 'gepubliceerd' or result->>'revision' is distinct from '6' then raise exception 'Restricted publication release failed';end if;
+end $release$;
 reset role;
+do $release_audit$
+declare p uuid:=current_setting('bito.fresh_test_publication')::uuid;
+begin
+ if not exists(select 1 from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=6)
+ or not exists(select 1 from bito_portal_private.brochure_jobs where publication_id=p and revision=6 and status='wachtrij')
+ or not exists(select 1 from bito_portal_private.publication_events where publication_id=p and revision=6 and actie='publiceren')
+ or not exists(select 1 from bito_portal_private.terms_release_pins n join bito_portal_private.terms_release_pins o on o.publication_id=n.publication_id and o.revision=3 and n.object_nda_version=o.object_nda_version and n.buyer_fee_version=o.buyer_fee_version where n.publication_id=p and n.revision=6)
+ or not bito_portal_private.exclusive_release_active(p,6) then raise exception 'Restricted release audit, terms, mandate or queue missing';end if;
+end $release_audit$;
 do $boundary$
 begin
  if exists(select 1 from bito_portal_private.publications where object_id='00000000-0000-4000-8000-000000000013' and (status<>'concept' or released_revision is not null or revision<>3)) then raise exception 'Failed command changed publication';end if;
