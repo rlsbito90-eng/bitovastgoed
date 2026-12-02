@@ -24,10 +24,12 @@ returns table(data bytea) language sql stable set search_path='' as $$
  where m.id=p_media and m.publication_id=p_id and m.revision=p_revision and m.media_type in ('foto','plattegrond') and a.mime in ('image/png','image/jpeg')
  and bito_portal_private.runtime_brochure_input(p_id,p_revision)->>'fingerprint'=p_fingerprint
 $$;
-create function bito_portal_private.runtime_store_brochure(p_id uuid,p_revision integer,p_fingerprint text,p_bytes bytea)
+create function bito_portal_private.runtime_store_brochure(p_id uuid,p_revision integer,p_lease uuid,p_fingerprint text,p_bytes bytea)
 returns boolean language plpgsql set search_path='' as $$
-declare n integer;
+declare n integer; j bito_portal_private.brochure_jobs%rowtype;
 begin
+ select * into j from bito_portal_private.brochure_jobs where publication_id=p_id and revision=p_revision for update;
+ if not found or j.status<>'bezig' or p_lease is null or j.lease_token is distinct from p_lease or j.lease_until<=clock_timestamp() then return false;end if;
  if p_fingerprint is null or p_fingerprint!~'^[0-9a-f]{64}$' or p_bytes is null or octet_length(p_bytes) not between 5 and 20971520 or substring(p_bytes from 1 for 5)<>convert_to('%PDF-','UTF8') then return false;end if;
  -- One statement rechecks the current release at insertion. Even if another
  -- transaction withdraws consent/media subsequently, download rechecks it.
@@ -65,4 +67,4 @@ begin
  update bito_portal_private.brochure_jobs set status=outcome,lease_token=null,lease_until=null,next_attempt=now()+make_interval(secs=>30*j.attempts) where publication_id=p_id and revision=p_revision;
  return outcome;
 end $$;
-revoke all on function bito_portal_private.runtime_brochure_input(uuid,integer),bito_portal_private.runtime_brochure_image(uuid,integer,uuid,text),bito_portal_private.runtime_store_brochure(uuid,integer,text,bytea),bito_portal_private.runtime_claim_brochure_job(),bito_portal_private.runtime_finish_brochure_job(uuid,integer,uuid) from public,anon,authenticated,service_role;
+revoke all on function bito_portal_private.runtime_brochure_input(uuid,integer),bito_portal_private.runtime_brochure_image(uuid,integer,uuid,text),bito_portal_private.runtime_store_brochure(uuid,integer,uuid,text,bytea),bito_portal_private.runtime_claim_brochure_job(),bito_portal_private.runtime_finish_brochure_job(uuid,integer,uuid) from public,anon,authenticated,service_role;
