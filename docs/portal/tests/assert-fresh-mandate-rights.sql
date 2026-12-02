@@ -42,7 +42,11 @@ grant execute on function bito_portal_private.crm_object_available(uuid),bito_po
 grant execute on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor;
 -- Revocation uses the already isolated publication executor for pause, not
 -- a broad publication write grant to the mandate executor.
-grant execute on function bito_portal_private.runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[]) to portal_ci_fresh_mandate_executor;
+grant create on schema bito_portal_private to portal_ci_fresh_publication_executor;
+alter function bito_portal_private.runtime_mandate_pause(uuid,uuid,integer) owner to portal_ci_fresh_publication_executor;
+alter function bito_portal_private.runtime_mandate_pause(uuid,uuid,integer) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_publication_executor;
+grant execute on function bito_portal_private.runtime_mandate_pause(uuid,uuid,integer) to portal_ci_fresh_mandate_executor;
 grant create on schema bito_portal_private to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 do $owners$
 declare f regprocedure;
