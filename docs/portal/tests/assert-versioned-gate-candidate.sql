@@ -9,24 +9,49 @@ end $guard$;
 -- reference the fixture issuer. Neither issuer setting is a live connection.
 alter table bito_portal_private.settings add column external_issuer text;
 update bito_portal_private.settings set external_issuer=test_issuer,test_issuer=null where singleton;
--- CREATE OR REPLACE must preserve the tested owners and ACLs.
+-- Narrow additional reads for the new source contract, in this rollback only.
+grant select(bedrijfsnaam) on public.relaties to portal_ci_publication_executor,portal_ci_mandate_executor;
+grant select(naam) on public.relatie_contactpersonen to portal_ci_mandate_executor;
+grant select(email) on public.relatie_contactpersonen to portal_ci_publication_executor;
+grant execute on function bito_portal_private.runtime_live_access(text,text,text) to portal_ci_publication_executor;
+-- CREATE OR REPLACE must preserve the tested owners and ACLs after these explicit grants.
 create temporary table prior_gate_acl on commit drop as
-select oid,proowner,proacl from pg_proc where pronamespace='bito_portal_private'::regnamespace and proname in ('eligible_offers_internal','runtime_offers','runtime_locked_offers','runtime_v1_offer_page','runtime_v1_locked_page','runtime_live_access','agreement_status','pin_release_agreements','runtime_inbox_contacts','runtime_approve_onboarding','reusable_onboarding_binding','runtime_platform_nda','runtime_own_receipts','runtime_activities','runtime_contact_control','runtime_contact_control_read','runtime_approve_verified_source','runtime_reactivate_verified_source','runtime_reactivate_onboarding','runtime_reactivation_identity','runtime_inbox_rows','runtime_inbox_transition','runtime_request_onboarding_correction','runtime_onboarding_nda','runtime_onboarding_review_identity','runtime_registreer');
+select oid,proowner,proacl from pg_proc where pronamespace='bito_portal_private'::regnamespace and proname in ('eligible_offers_internal','runtime_offers','runtime_locked_offers','runtime_v1_offer_page','runtime_v1_locked_page','runtime_live_access','agreement_status','pin_release_agreements','runtime_inbox_contacts','runtime_approve_onboarding','reusable_onboarding_binding','runtime_platform_nda','runtime_own_receipts','runtime_activities','runtime_contact_control','runtime_contact_control_read','runtime_approve_verified_source','runtime_reactivate_verified_source','runtime_reactivate_onboarding','runtime_reactivation_identity','runtime_inbox_rows','runtime_inbox_transition','runtime_request_onboarding_correction','runtime_onboarding_nda','runtime_onboarding_review_identity','runtime_registreer','invite_contact_valid','runtime_mandate_invites','runtime_internal_publication');
 \ir ../migration-candidates/06-versioned-gates.sql
 \ir ../migration-candidates/06-account-issuer.sql
+\ir ../migration-candidates/06-crm-recipient-sources.sql
 do $test$
 declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
  sub constant text:='synthetic-verified-source-http'; email constant text:='legal-source@example.invalid';
  obj constant uuid:='20000000-0000-4000-8000-000000000161';
  actor constant uuid:='00000000-0000-4000-8000-000000000001';
- p uuid; rev integer; nda jsonb; a uuid; ar integer; rel uuid; contact uuid; ctl jsonb;
+ p uuid; rev integer; nda jsonb; a uuid; ar integer; rel uuid; contact uuid; ctl jsonb; w jsonb; company text;
+ seller constant uuid:='30000000-0000-4000-8000-000000000181';
+ seller_contact constant uuid:='40000000-0000-4000-8000-000000000181';
+ seller_object constant uuid:='20000000-0000-4000-8000-000000000181';
 begin
- if (select count(*) from prior_gate_acl)<>26 or exists(select 1 from prior_gate_acl a left join pg_proc n on n.oid=a.oid where n.oid is null or n.proowner is distinct from a.proowner or n.proacl is distinct from a.proacl) then raise exception 'Replacement changed owner or ACL';end if;
+ if (select count(*) from prior_gate_acl)<>29 or exists(select 1 from prior_gate_acl a left join pg_proc n on n.oid=a.oid where n.oid is null or n.proowner is distinct from a.proowner or n.proacl is distinct from a.proacl) then raise exception 'Replacement changed owner or ACL';end if;
  if exists(select 1 from prior_gate_acl old join pg_proc n on n.oid=old.oid where position('test_issuer' in n.prosrc)>0) then raise exception 'Replaced function still depends on test issuer';end if;
  select id,revision,relatie_id,contactpersoon_id into strict a,ar,rel,contact from bito_portal_private.accounts where identity_issuer=issuer and identity_subject=sub;
  if not exists(select 1 from jsonb_array_elements(bito_portal_private.runtime_inbox_rows(actor,(select ac.id from bito_portal_private.accounts ac where ac.id<a order by ac.id desc limit 1))) x where x->>'id'=a::text) then raise exception 'Configured issuer account inbox missing';end if;
  ctl:=bito_portal_private.runtime_contact_control_read(actor,rel,contact);
  if (ctl->>'goedgekeurd')::integer<1 then raise exception 'Configured issuer contact scope missing';end if;
+ -- Real CRM labels and membership, not old fixture flags, determine options.
+ select bedrijfsnaam into strict company from public.relaties where id=rel;
+ update public.relatie_contactpersonen set portal_ci_actief=false where id=contact;
+ update public.relaties set label='Obsolete fixture name' where id=rel;
+ w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','lezen','objectId',obj));
+ if not exists(select 1 from jsonb_array_elements(w->'relatieOpties') x where x->>'id'=rel::text and x->>'label'=company) or not exists(select 1 from jsonb_array_elements(w->'accountOpties') x where x->>'id'=a::text) then raise exception 'Current eligible recipient missing';end if;
+ -- Seller contacts need no investor account. Actual membership and names
+ -- are mandatory; old fixture flags are intentionally false.
+ insert into public.relaties(id,label,bedrijfsnaam) values(seller,'Obsolete seller','Synthetic seller BV');
+ insert into public.objecten(id,label,status,portal_ci_beschikbaar,verkoper_relatie_id) values(seller_object,'Synthetic object','beschikbaar',false,seller);
+ insert into public.relatie_contactpersonen(id,relatie_id,label,naam,email,portal_ci_actief) values(seller_contact,seller,'Obsolete contact','Synthetic seller contact','seller-source@example.invalid',false);
+ if not bito_portal_private.invite_contact_valid(seller_object,seller,seller_contact,'seller-source@example.invalid') or bito_portal_private.invite_contact_valid(seller_object,seller,seller_contact,'wrong@example.invalid') or bito_portal_private.invite_contact_valid(seller_object,rel,seller_contact,'seller-source@example.invalid') then raise exception 'Seller authority source mismatch';end if;
+ w:=bito_portal_private.runtime_mandate_invites(actor,jsonb_build_object('actie','lezen','objectId',seller_object),null);
+ if not exists(select 1 from jsonb_array_elements(w->'contacten') x where x->>'id'=seller_contact::text and x->>'label'='Synthetic seller contact') then raise exception 'Seller contact label missing';end if;
+ update public.relaties set soft_deleted_at=now() where id=seller;
+ if bito_portal_private.invite_contact_valid(seller_object,seller,seller_contact,'seller-source@example.invalid') then raise exception 'Deleted seller remained eligible';end if;
  select id,released_revision into strict p,rev from bito_portal_private.publications where object_id=obj and status='gepubliceerd';
  if not bito_portal_private.runtime_live_access(issuer,sub,email) or not exists(select 1 from bito_portal_private.runtime_locked_offers(issuer,sub,null,p,1)) then raise exception 'Positive current locked offer missing';end if;
  nda:=bito_portal_private.runtime_object_terms(issuer,sub,jsonb_build_object('actie','lezen','soort','object_nda','id',p,'revision',rev));
@@ -50,7 +75,9 @@ begin
  -- migrated inbox transition; a rollback restores the original fixture.
  perform bito_portal_private.runtime_contact_control(actor,rel,contact,(ctl->>'revision')::integer,true,'Synthetic candidate test');
  if exists(select 1 from bito_portal_private.accounts where id=a and status='goedgekeurd') or bito_portal_private.runtime_live_access(issuer,sub,email) then raise exception 'Migrated contact control failed to suspend access';end if;
+ w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','lezen','objectId',obj));
+ if exists(select 1 from jsonb_array_elements(w->'accountOpties') x where x->>'id'=a::text) then raise exception 'Suspended account remained selectable';end if;
 
 end $test$;
 rollback;
-select 'PASS: 26 reconciled functions, strict versioned gates, configured issuer, contact restriction and preserved ACLs' as result;
+select 'PASS: 29 reconciled functions, strict gates, configured issuer, actual CRM recipients and seller scope, preserved ACLs' as result;
