@@ -37,7 +37,7 @@ declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'
  sub constant text:='synthetic-verified-source-http'; email constant text:='legal-source@example.invalid';
  obj constant uuid:='20000000-0000-4000-8000-000000000161';
  actor constant uuid:='00000000-0000-4000-8000-000000000001';
- p uuid; rev integer; nda jsonb; a uuid; ar integer; rel uuid; contact uuid; ctl jsonb; w jsonb; company text; accepted jsonb; proof uuid; hist jsonb; expected_version integer;
+ p uuid; rev integer; nda jsonb; a uuid; ar integer; rel uuid; contact uuid; ctl jsonb; w jsonb; company text; accepted jsonb; proof uuid; hist jsonb; expected_version integer; cfg integer; old_rev integer; paused_revision integer; old_pin uuid; new_pin uuid;
  seller constant uuid:='30000000-0000-4000-8000-000000000181';
  seller_contact constant uuid:='40000000-0000-4000-8000-000000000181';
  seller_object constant uuid:='20000000-0000-4000-8000-000000000181';
@@ -87,6 +87,26 @@ begin
  begin perform bito_portal_private.configure_agreement_policy(actor,p,rev,false,null,false,null,'{}');raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
  begin perform bito_portal_private.agreement_terms(issuer,sub,p,rev,'nda');raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
  begin perform bito_portal_private.accept_agreement(issuer,sub,p,rev,'nda',nda->>'hash',true);raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
+ -- Exercise the strict publication trigger with the legacy table names absent.
+ -- This is a rollback-only name-removal test, not a destructive drop or a
+ -- fresh installation: OID-based catalog dependencies are still present.
+ old_rev:=rev;
+ select object_nda_version into strict old_pin from bito_portal_private.terms_release_pins where publication_id=p and revision=rev;
+ select revision into strict cfg from bito_portal_private.object_terms_configs where publication_id=p;
+ alter table bito_portal_private.agreement_acceptances rename to candidate_hidden_legacy_acceptances;
+ alter table bito_portal_private.agreement_policies rename to candidate_hidden_legacy_policies;
+ if to_regclass('bito_portal_private.agreement_acceptances') is not null or to_regclass('bito_portal_private.agreement_policies') is not null then raise exception 'Legacy names still available';end if;
+ w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','pauzeren','objectId',obj,'id',p,'expectedRevision',rev));
+ paused_revision:=(w->'concept'->>'revision')::integer;
+ w:=bito_portal_private.runtime_internal_publication(actor,obj,jsonb_build_object('actie','publiceren','objectId',obj,'id',p,'expectedRevision',paused_revision,'expectedConfigRevision',cfg));
+ rev:=(w->'concept'->>'revision')::integer;
+ select object_nda_version into strict new_pin from bito_portal_private.terms_release_pins where publication_id=p and revision=rev;
+ if rev<=old_rev or new_pin is distinct from old_pin or w->'concept'->>'status' is distinct from 'gepubliceerd' or not bito_portal_private.exclusive_release_active(p,rev) or not exists(select 1 from bito_portal_private.object_terms_config_pins where publication_id=p and revision=rev) then raise exception 'Strict release trigger or unchanged terms pin failed';end if;
+ if bito_portal_private.runtime_v1_offer_detail(issuer,sub,email,p) is null or not exists(select 1 from bito_portal_private.runtime_v1_offer_page(issuer,sub,email,null,25) x where x.id=p) then raise exception 'Versioned offer not accessible after republication';end if;
+ hist:=bito_portal_private.runtime_agreement_history(actor,jsonb_build_object('actie','bewijs','objectId',obj,'relatieId',rel,'bewijs',proof));
+ if hist->'item'->'actueleVersie' is distinct from 'true'::jsonb or hist->'item'->>'hash' is distinct from nda->>'hash' then raise exception 'Original proof not linked to unchanged terms';end if;
+ alter table bito_portal_private.candidate_hidden_legacy_policies rename to agreement_policies;
+ alter table bito_portal_private.candidate_hidden_legacy_acceptances rename to agreement_acceptances;
  -- All rows are synthetic. Simulate a missing versioned pin alongside an old
  -- permissive policy. The complete transaction is rolled back, never applied
  -- to a real release or legal history.
@@ -116,6 +136,7 @@ begin
  if exists(select 1 from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(portal_ci_actief|portal_ci_beschikbaar|portal_ci_toestemming|portal_ci_object_id|portal_ci_plattegrond|portal_ci_vertrouwelijk|test_issuer)\M') then raise exception 'Unreconciled flagged fixture source remains';end if;
  if exists(select 1 from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(agreement_policies|agreement_acceptances)\M') then raise exception 'Legacy agreement table reference remains in function body';end if;
 end $remaining$;
+\ir runtime-candidate-dependencies.sql
 \pset tuples_only on
 \pset format unaligned
 \o portal-ci-artifacts/v1-release/runtime-candidate-review.json
