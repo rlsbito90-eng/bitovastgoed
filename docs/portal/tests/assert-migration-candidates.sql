@@ -336,6 +336,7 @@ create unique index uq_taken_active_source_slot_per_user on public.taken(owner_u
 \ir ../migration-candidates/07p-fresh-mandate-runtime.sql
 \ir ../migration-candidates/07q-fresh-mandate-media.sql
 \ir ../migration-candidates/07r-fresh-media-preparation.sql
+\ir ../migration-candidates/07s-fresh-history-runtime.sql
 do $fresh_runtime$
 declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
  party constant uuid:='00000000-0000-4000-8000-000000000010';
@@ -423,6 +424,7 @@ select 'PASS: fresh account source, terms acceptance, locked and visible offers,
 \ir assert-fresh-brochure-rights.sql
 \ir assert-fresh-publication-rights.sql
 \ir assert-fresh-support-rights.sql
+\ir assert-fresh-history-rights.sql
 \ir assert-fresh-account-rights.sql
 \ir assert-fresh-legal-admin-rights.sql
 \ir assert-fresh-mandate-rights.sql
