@@ -186,5 +186,38 @@ begin
  if (select count(*) from bito_portal_private.onboarding_nda_evidence where account_id=current_setting('bito.fresh_correction_account')::uuid)<>2 then raise exception 'Correction lost historical proof';end if;
  if bito_portal_private.runtime_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid') then raise exception 'Unblock silently reactivated account';end if;
 end $final_audit$;
+-- Production-shaped status port returns no raw account identifier.
+grant usage on schema public to portal_ci_fresh_registration_executor;
+grant select(id,soft_deleted_at) on public.relaties to portal_ci_fresh_registration_executor;
+grant select(id,relatie_id) on public.relatie_contactpersonen to portal_ci_fresh_registration_executor;
+grant select on bito_portal_private.contact_access_events to portal_ci_fresh_registration_executor;
+create policy fresh_registration_relation on public.relaties for select to portal_ci_fresh_registration_executor using(true);
+create policy fresh_registration_contact on public.relatie_contactpersonen for select to portal_ci_fresh_registration_executor using(true);
+create policy fresh_registration_contact_state on bito_portal_private.contact_access_events for select to portal_ci_fresh_registration_executor using(true);
+grant execute on function bito_portal_private.contact_is_current(uuid,uuid),bito_portal_private.contact_is_blocked(uuid,uuid) to portal_ci_fresh_registration_executor;
+grant create on schema bito_portal_private to portal_ci_fresh_registration_executor;
+alter function bito_portal_private.runtime_account_status(text,text) owner to portal_ci_fresh_registration_executor;
+alter function bito_portal_private.runtime_account_status(text,text) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_registration_executor;
+grant execute on function bito_portal_private.runtime_account_status(text,text) to portal_ci_fresh_registration_ingress;
+revoke execute on function bito_portal_private.registreer_account(text,text) from portal_ci_fresh_registration_ingress;
+set local role portal_ci_fresh_registration_ingress;
+do $status$
+declare s record; issuer text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
+begin
+ select * into strict s from bito_portal_private.runtime_account_status(issuer,'fresh-lifecycle-fixture');
+ if s.status is distinct from 'ingetrokken' or s.toegang is distinct from false then raise exception 'Revoked account status failed';end if;
+ select * into strict s from bito_portal_private.runtime_account_status(issuer,'fresh-correction-fixture');
+ if s.status is distinct from 'in_beoordeling' or s.toegang is distinct from false then raise exception 'Pending account status failed';end if;
+ if has_function_privilege(current_user,'bito_portal_private.registreer_account(text,text)','EXECUTE') then raise exception 'Raw account ID endpoint retained';end if;
+end $status$;
+reset role;
+-- Revoked or suspended accounts must lose mail eligibility even after opt-in.
+set local role portal_ci_fresh_mail_ingress;
+do $mail_revoked$
+begin
+ if bito_portal_private.preview_offer_mail_key('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid','weekoverzicht',null) is not null then raise exception 'Suspended account eligible for mail';end if;
+end $mail_revoked$;
+reset role;
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh separated registration and admin review, NDA replay, approval, suspension, reactivation and revocation' as result;
