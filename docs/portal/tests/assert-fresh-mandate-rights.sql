@@ -12,8 +12,8 @@ grant select(bedrijfsnaam) on public.relaties to portal_ci_fresh_mandate_executo
 grant select(id,relatie_id,email) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 -- Invite listing reads the explicit fields below; no CRM contact notes.
 grant select(naam) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
-grant select on bito_portal_private.publications,bito_portal_private.seller_permissions,bito_portal_private.exclusive_mandates,bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_mandate_executor;
-grant select on bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_seller_executor;
+grant select on bito_portal_private.publications,bito_portal_private.seller_permissions,bito_portal_private.exclusive_mandates,bito_portal_private.mandate_invites to portal_ci_fresh_mandate_executor;
+grant select on bito_portal_private.mandate_invites to portal_ci_fresh_seller_executor;
 grant update(id) on bito_portal_private.publications to portal_ci_fresh_mandate_executor;
 grant insert(object_id,party_id,channel,evidence_ref,confirmed_at,registered_by,audience,location_scope,allow_images,allow_documents,expires_at),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.seller_permissions to portal_ci_fresh_mandate_executor;
 grant insert(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.exclusive_mandates to portal_ci_fresh_mandate_executor;
@@ -25,10 +25,10 @@ begin
  foreach t in array array['objecten','relaties','relatie_contactpersonen'] loop
   execute format('create policy fresh_mandate_source on public.%I for select to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor using(true)',t);
  end loop;
- foreach t in array array['publications','seller_permissions','exclusive_mandates','mandate_invites','contact_access_events'] loop
+ foreach t in array array['publications','seller_permissions','exclusive_mandates','mandate_invites'] loop
   execute format('create policy fresh_mandate_read on bito_portal_private.%I for select to portal_ci_fresh_mandate_executor using(true)',t);
  end loop;
- foreach t in array array['mandate_invites','contact_access_events'] loop
+ foreach t in array array['mandate_invites'] loop
   execute format('create policy fresh_seller_read on bito_portal_private.%I for select to portal_ci_fresh_seller_executor using(true)',t);
  end loop;
  foreach t in array array['seller_permissions','exclusive_mandates','mandate_invites'] loop
@@ -38,7 +38,7 @@ begin
 end $policies$;
 create policy fresh_mandate_lock on bito_portal_private.publications for update to portal_ci_fresh_mandate_executor using(true) with check(false);
 create policy fresh_seller_accept on bito_portal_private.mandate_invites for update to portal_ci_fresh_seller_executor using(true) with check(true);
-grant execute on function bito_portal_private.crm_object_available(uuid),bito_portal_private.contact_is_current(uuid,uuid),bito_portal_private.contact_is_blocked(uuid,uuid),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
+grant execute on function bito_portal_private.crm_object_available(uuid),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 grant execute on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor;
 -- Revocation uses the already isolated publication executor for pause, not
 -- a broad publication write grant to the mandate executor.
