@@ -156,3 +156,42 @@ De actuele integrale rehearsal-volgorde is:
 07k–07m voegen registratie, accountstatusovergangen, accountinbox, NDA-registratiebewijs, geverifieerde bron/goedkeuring, heractivatie, correcties en contactblokkade toe. De accountstatusovergang gebruikt hetzelfde transactieslot als beoordeling en juridische registratie. De NOLOGIN registratie- en accountbeheerrollen blijven uitsluitend in de test; verified actor/provider identity moeten bij operationele transportintegratie door de server worden vastgesteld. Testcases: verkeerde issuer, registratie replay, NDA replay, onbevoegde medewerker, verkeerde provider-email, goedkeuring, opschorting, heractivatie zonder nieuw juridisch bewijs, intrekking, stale revision, registratiecorrectie met behoud oude bewijs, contact blokkeren en deblokkeren zonder automatische toegang. De interne publicatie-rehearsal test daarnaast positieve herpublicatie via de beperkte uitvoerder met actuele beoordeelde juridische config, gelijkblijvende NDA/fee-versies en een nieuwe brochuretaak.
 
 Alle toevoegingen na df16a84 vereisen een nieuwe gecombineerde CI. Niet promoveren naar een operationele migratie of echte provider/worker. Resterend: echte transport/ACL-reconciliatie inclusief registratiestatus, volledige interne publicatie- en juridische beheer-API, bronmedia en mail/machtigingen, mandaatadministratie, productieschema/catalogusreview, providerconfiguratie, volledige browseracceptatie en expliciete juridische en operationele vrijgave. Geen automatische productiepromotie.
+
+
+## 2 december 2026 — runtime-support en juridische nieuwe-bewijstest
+
+Bevestigde CI 46958070932 op 6a5414a92e3136227a5bddd596574fcc3b906298: Verify en portal-database geslaagd, inclusief restricted brochure worker, interne positieve herpublicatie en accountlifecycle met registratie, beoordeling, reactivatie en correctie/contactcontrole. Geen volledige Chromium-acceptatie of operationele provider/migratie uitgevoerd.
+
+07n voegt accountstatus, aanvraagbudget, mailvoorkeuren, mailgeschiktheidspreview en exact-email juridische wrapper toe. De test houdt rate-, voorkeur- en mailpreview-uitvoerders afzonderlijk; caps zijn voorlopige tuningwaarden. Mailpreview verzendt niets, geen outbox, planner, scheduler of adres-export. Nieuwe statuspoort geeft alleen status en toegang op basis van contactlidmaatschap; volledige bron/email/legal access gates blijven bij de beschermde endpoints. Ruwe registratie-ID is niet toegankelijk via de uiteindelijke registration ingress. Locked-offer endpoint uitsluitend via verified ingress. De aanvullende lifecycle-test maakt nieuwe object-NDA en fee-bewijzen onder de beperkte juridische rol, niet enkel replay. Nieuwe CI vereist.
+
+Integrale volgorde:
+
+- `../migration-candidates/01-private-foundation.sql`
+- `../migration-candidates/02-publication-authority.sql`
+- `../migration-candidates/03-legal-evidence.sql`
+- `../migration-candidates/04-publication-media.sql`
+- `../migration-candidates/05-commercial-transactions.sql`
+- `../migration-candidates/06-runtime-support.sql`
+- `../migration-candidates/07a-fresh-guards.sql`
+- `../migration-candidates/07b-fresh-media-evidence-guards.sql`
+- `../migration-candidates/07c-fresh-mandate-guards.sql`
+- `../migration-candidates/07d-fresh-legal-release-guards.sql`
+- `../migration-candidates/07e-fresh-account-offer-runtime.sql`
+- `../migration-candidates/07f-fresh-terms-transaction.sql`
+- `../migration-candidates/07g-fresh-commercial-runtime.sql`
+- `../migration-candidates/07h-fresh-followup.sql`
+- `../migration-candidates/07i-fresh-brochure-runtime.sql`
+- `../migration-candidates/07j-fresh-publication-commands.sql`
+- `../migration-candidates/07k-fresh-account-lifecycle.sql`
+- `../migration-candidates/07l-fresh-account-approval.sql`
+- `../migration-candidates/07m-fresh-account-corrections.sql`
+- `../migration-candidates/07n-fresh-runtime-support.sql`
+- `assert-fresh-followup-rights.sql`
+- `assert-fresh-action-rights.sql`
+- `assert-fresh-read-terms-rights.sql`
+- `assert-fresh-brochure-rights.sql`
+- `assert-fresh-publication-rights.sql`
+- `assert-fresh-support-rights.sql`
+- `assert-fresh-account-rights.sql`
+
+Geen operationele grants, echte mailverzending of productie-aanpassingen. Resterend: intern beheer van juridische templates en objectconfig, seller-mandate runtime, media-ingestie, echte transport/rollen en catalogus, operationele releasebeslissingen en browseracceptatie. De testport is nog geen operationele migratie.
