@@ -26,11 +26,12 @@ create policy candidate_history_pins on bito_portal_private.terms_release_pins f
 create policy candidate_history_withdrawals on bito_portal_private.terms_evidence_withdrawals for select to portal_ci_publication_executor using(true);
 -- CREATE OR REPLACE must preserve the tested owners and ACLs after these explicit grants.
 create temporary table prior_gate_acl on commit drop as
-select oid,proowner,proacl from pg_proc where pronamespace='bito_portal_private'::regnamespace and proname in ('eligible_offers_internal','runtime_offers','runtime_locked_offers','runtime_v1_offer_page','runtime_v1_locked_page','runtime_live_access','agreement_status','pin_release_agreements','runtime_inbox_contacts','runtime_approve_onboarding','reusable_onboarding_binding','runtime_platform_nda','runtime_own_receipts','runtime_activities','runtime_contact_control','runtime_contact_control_read','runtime_approve_verified_source','runtime_reactivate_verified_source','runtime_reactivate_onboarding','runtime_reactivation_identity','runtime_inbox_rows','runtime_inbox_transition','runtime_request_onboarding_correction','runtime_onboarding_nda','runtime_onboarding_review_identity','runtime_registreer','invite_contact_valid','runtime_mandate_invites','runtime_internal_publication','runtime_agreement_history');
+select oid,proowner,proacl from pg_proc where pronamespace='bito_portal_private'::regnamespace and proname in ('eligible_offers_internal','runtime_offers','runtime_locked_offers','runtime_v1_offer_page','runtime_v1_locked_page','runtime_live_access','agreement_status','pin_release_agreements','runtime_inbox_contacts','runtime_approve_onboarding','reusable_onboarding_binding','runtime_platform_nda','runtime_own_receipts','runtime_activities','runtime_contact_control','runtime_contact_control_read','runtime_approve_verified_source','runtime_reactivate_verified_source','runtime_reactivate_onboarding','runtime_reactivation_identity','runtime_inbox_rows','runtime_inbox_transition','runtime_request_onboarding_correction','runtime_onboarding_nda','runtime_onboarding_review_identity','runtime_registreer','invite_contact_valid','runtime_mandate_invites','runtime_internal_publication','runtime_agreement_history','configure_agreement_policy','agreement_terms','accept_agreement');
 \ir ../migration-candidates/06-versioned-gates.sql
 \ir ../migration-candidates/06-account-issuer.sql
 \ir ../migration-candidates/06-crm-recipient-sources.sql
 \ir ../migration-candidates/06-versioned-object-history.sql
+\ir ../migration-candidates/06-retire-legacy-agreements.sql
 do $test$
 declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1';
  sub constant text:='synthetic-verified-source-http'; email constant text:='legal-source@example.invalid';
@@ -41,7 +42,7 @@ declare issuer constant text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'
  seller_contact constant uuid:='40000000-0000-4000-8000-000000000181';
  seller_object constant uuid:='20000000-0000-4000-8000-000000000181';
 begin
- if (select count(*) from prior_gate_acl)<>30 or exists(select 1 from prior_gate_acl a left join pg_proc n on n.oid=a.oid where n.oid is null or n.proowner is distinct from a.proowner or n.proacl is distinct from a.proacl) then raise exception 'Replacement changed owner or ACL';end if;
+ if (select count(*) from prior_gate_acl)<>33 or exists(select 1 from prior_gate_acl a left join pg_proc n on n.oid=a.oid where n.oid is null or n.proowner is distinct from a.proowner or n.proacl is distinct from a.proacl) then raise exception 'Replacement changed owner or ACL';end if;
  if exists(select 1 from prior_gate_acl old join pg_proc n on n.oid=old.oid where position('test_issuer' in n.prosrc)>0) then raise exception 'Replaced function still depends on test issuer';end if;
  select id,revision,relatie_id,contactpersoon_id into strict a,ar,rel,contact from bito_portal_private.accounts where identity_issuer=issuer and identity_subject=sub;
  if not exists(select 1 from jsonb_array_elements(bito_portal_private.runtime_inbox_rows(actor,(select ac.id from bito_portal_private.accounts ac where ac.id<a order by ac.id desc limit 1))) x where x->>'id'=a::text) then raise exception 'Configured issuer account inbox missing';end if;
@@ -82,6 +83,10 @@ begin
   perform bito_portal_private.runtime_agreement_history(actor,jsonb_build_object('actie','bewijs','objectId',obj,'relatieId',seller,'bewijs',proof));
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'object_scope_denied' then raise;end if;end;
+ -- Legacy entry points refuse both read and write even for an eligible account.
+ begin perform bito_portal_private.configure_agreement_policy(actor,p,rev,false,null,false,null,'{}');raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
+ begin perform bito_portal_private.agreement_terms(issuer,sub,p,rev,'nda');raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
+ begin perform bito_portal_private.accept_agreement(issuer,sub,p,rev,'nda',nda->>'hash',true);raise exception 'unexpected_success';exception when insufficient_privilege then if sqlerrm<>'legacy_agreement_retired' then raise;end if;end;
  -- All rows are synthetic. Simulate a missing versioned pin alongside an old
  -- permissive policy. The complete transaction is rolled back, never applied
  -- to a real release or legal history.
@@ -109,6 +114,7 @@ end $test$;
 do $remaining$
 begin
  if exists(select 1 from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(portal_ci_actief|portal_ci_beschikbaar|portal_ci_toestemming|portal_ci_object_id|portal_ci_plattegrond|portal_ci_vertrouwelijk|test_issuer)\M') then raise exception 'Unreconciled flagged fixture source remains';end if;
+ if exists(select 1 from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.prosrc ~ '\m(agreement_policies|agreement_acceptances)\M') then raise exception 'Legacy agreement table reference remains in function body';end if;
 end $remaining$;
 \pset tuples_only on
 \pset format unaligned
@@ -118,4 +124,4 @@ select jsonb_pretty(jsonb_build_object('scope','rollback-only candidate catalog;
 \pset tuples_only off
 \pset format aligned
 rollback;
-select 'PASS: 30 reconciled functions, strict gates, configured issuer, actual CRM recipients and seller scope, preserved ACLs' as result;
+select 'PASS: 33 reconciled functions, strict gates, configured issuer, actual CRM recipients and seller scope, preserved ACLs' as result;
