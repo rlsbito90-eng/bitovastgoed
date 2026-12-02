@@ -10,7 +10,7 @@ export interface BrochureGenerationStore{
  readImage(id:string,revision:number,mediaId:string,fingerprint:string):Promise<Uint8Array|null>;
  /** Atomic compare-and-store; recheck current publication, consent, media and fingerprint.
   * Never overwrite an existing revision; return false on a stale or duplicate job. */
- save(id:string,revision:number,fingerprint:string,bytes:Uint8Array):Promise<boolean>;
+ save(id:string,revision:number,fingerprint:string,bytes:Uint8Array,lease?:string):Promise<boolean>;
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=/^[0-9a-f]{64}$/i;
@@ -19,9 +19,9 @@ const budget=40*1024*1024;
 /** Server worker only; not exported through the public HTTP router.
  * Format and mode cannot be chosen by callers. */
 export function maakBrochureGenerator(store:BrochureGenerationStore){
- return async(id:string,revision:number):Promise<'opgeslagen'|'niet_beschikbaar'|'verouderd'|'mislukt'>=>{
+ return async(id:string,revision:number,lease?:string):Promise<'opgeslagen'|'niet_beschikbaar'|'verouderd'|'mislukt'>=>{
   try{
-   if(!uuid.test(id)||!Number.isSafeInteger(revision)||revision<1||revision>2147483647)return 'niet_beschikbaar';
+   if((lease!==undefined&&!uuid.test(lease))||!uuid.test(id)||!Number.isSafeInteger(revision)||revision<1||revision>2147483647)return 'niet_beschikbaar';
    const input=await store.load(id,revision);
    if(!input||input.propositie.id!==id||input.propositie.revision!==revision||!hash.test(input.fingerprint))return 'niet_beschikbaar';
    const model=maakDocumentModel(input.propositie,{variant:'brochure',mode:'vrijgegeven',datum:input.datum});
@@ -40,7 +40,7 @@ export function maakBrochureGenerator(store:BrochureGenerationStore){
    }
    const bytes=await renderToBuffer(<ConnectPublicationPDF model={model} images={images}/>);
    if(bytes.byteLength>max||bytes.subarray(0,5).toString()!=='%PDF-')return 'mislukt';
-   return await store.save(id,revision,input.fingerprint,Uint8Array.from(bytes))?'opgeslagen':'verouderd';
+   return await store.save(id,revision,input.fingerprint,Uint8Array.from(bytes),lease)?'opgeslagen':'verouderd';
   }catch{return 'mislukt';}
  };
 }
