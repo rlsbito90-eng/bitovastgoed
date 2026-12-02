@@ -132,6 +132,58 @@ begin
  if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
 end $fresh$;
 select 'PASS: fresh schema first three invoker guards; version pin, bound approval, evidence predecessor; no legacy tables' as result;
+-- Additional actual-shaped CRM columns are fixture inputs inside this
+-- rollback only. They are NOT changes in the migration candidate.
+alter table public.relaties add column bedrijfsnaam text,add column soft_deleted_at timestamptz;
+alter table public.relatie_contactpersonen add column naam text;
+alter table public.object_fotos add column object_id uuid,add column storage_path text,add column is_plattegrond boolean not null default false,add column bestandsgrootte_bytes bigint,add column updated_at timestamptz;
+alter table public.object_documenten add column object_id uuid,add column storage_path text,add column documenttype text,add column vertrouwelijk boolean,add column mime_type text,add column bestandsgrootte_bytes bigint,add column created_at timestamptz,add column bestandsnaam text;
+\ir ../migration-candidates/07b-fresh-media-evidence-guards.sql
+do $fresh_media$
+declare obj constant uuid:='00000000-0000-4000-8000-000000000010';
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ p uuid; a uuid; contact uuid; v uuid; h text; proof uuid; asset uuid; source uuid; digest_value bytea; bytes_value bigint; source_stamp timestamptz:=now(); expected_path text;
+begin
+ select id,contactpersoon_id into strict a,contact from bito_portal_private.accounts where identity_subject='fresh-guard-fixture';
+ update public.relaties set bedrijfsnaam='Current synthetic company' where id=obj;
+ update public.relatie_contactpersonen set naam='Current synthetic contact' where id=contact;
+ select id,terms_hash into strict v,h from bito_portal_private.terms_versions where kind='object_nda' and object_id=obj;
+ insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,party_snapshot,contact_snapshot)
+ values(v,h,a,obj,contact,true,'Wrong supplied company','Wrong supplied contact') returning id into proof;
+ if not exists(select 1 from bito_portal_private.terms_evidence where id=proof and party_snapshot='Current synthetic company' and contact_snapshot='Current synthetic contact') then raise exception 'Current CRM snapshot missing';end if;
+ update public.relaties set bedrijfsnaam='Renamed synthetic company' where id=obj;
+ if not exists(select 1 from bito_portal_private.terms_evidence where id=proof and party_snapshot='Current synthetic company') then raise exception 'Prior evidence snapshot changed';end if;
+ insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason) values(obj,contact,1,true,actor,'Synthetic blocked contact');
+ begin
+  insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested)
+  values(v,h,a,obj,contact,true);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'terms_not_available' then raise;end if;end;
+ select id into strict p from bito_portal_private.publications where object_id=obj;
+ select id,bron_id,digest,octet_length(data) into strict asset,source,digest_value,bytes_value from bito_portal_private.prepared_media where object_id=obj and bron='foto';
+ expected_path:=obj::text||'/fotos/synthetic.png';
+ insert into public.object_fotos(id,label,object_id,storage_path,bestandsgrootte_bytes,updated_at)
+ values(source,'Synthetic source',obj,expected_path,bytes_value,source_stamp);
+ insert into bito_portal_private.prepared_media_source_bindings(asset_id,source_path,source_kind,source_bytes,source_version,prepared_digest)
+ values(asset,expected_path,'foto',bytes_value,source_stamp,digest_value);
+ insert into bito_portal_private.media_drafts(publication_id,asset_id,digest,position,media_type,titel,hoofdfoto)
+ values(p,asset,digest_value,1,'foto','Synthetic cover',true);
+ update public.object_fotos set updated_at=source_stamp+interval '1 second' where id=source;
+ begin
+  update bito_portal_private.publications set status='gepubliceerd',revision=1,released_revision=1 where id=p;
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'media_review_outdated' then raise;end if;end;
+ if exists(select 1 from bito_portal_private.media_releases where publication_id=p) or exists(select 1 from bito_portal_private.brochure_jobs where publication_id=p) or exists(select 1 from bito_portal_private.publications where id=p and status='gepubliceerd') then raise exception 'Stale release left partial effects';end if;
+ update public.object_fotos set updated_at=source_stamp where id=source;
+ update bito_portal_private.publications set status='gepubliceerd',revision=1,released_revision=1 where id=p;
+ if not exists(select 1 from bito_portal_private.media_releases where publication_id=p and revision=1 and asset_id=asset and digest=digest_value and hoofdfoto) or not exists(select 1 from bito_portal_private.brochure_jobs where publication_id=p and revision=1 and status='wachtrij') then raise exception 'Fresh source-bound release incomplete';end if;
+ update bito_portal_private.publications set status='gepauzeerd',revision=2 where id=p;
+ if not exists(select 1 from bito_portal_private.brochure_jobs where publication_id=p and revision=1 and status='vervallen') or not exists(select 1 from bito_portal_private.media_releases where publication_id=p and revision=1 and asset_id=asset) then raise exception 'Pause did not cancel pending job or retain release history';end if;
+ if (select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relnamespace='bito_portal_private'::regnamespace and not t.tgisinternal)<>6 then raise exception 'Fresh trigger installation incomplete';end if;
+ if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
+ if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
+end $fresh_media$;
+select 'PASS: fresh evidence snapshots, source-bound media rollback, brochure queue and pause lifecycle; six invoker triggers' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
