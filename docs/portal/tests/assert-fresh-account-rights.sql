@@ -105,6 +105,33 @@ begin
  result:=bito_portal_private.runtime_approve_verified_source(actor,cmd,mail);
  proof:=(result->>'akkoordbewijs')::uuid;
  if proof is null or result->>'status' is distinct from 'goedgekeurd' or result->>'revision' is distinct from '1' then raise exception 'Fresh approval failed';end if;
+ perform set_config('bito.fresh_lifecycle_platform_proof',proof::text,true);
+end $review$;
+reset role;
+-- Freshly approved account has not yet accepted the object NDA or buyer fee.
+set local role portal_ci_fresh_ingress;
+do $new_evidence$
+declare issuer text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; sub text:='fresh-lifecycle-fixture'; mail text:='fresh@example.invalid'; p uuid:=current_setting('bito.fresh_test_publication')::uuid; doc jsonb; cmd jsonb; result jsonb; replay jsonb;
+begin
+ if not exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,mail,null,25) x where x.id=p and x.revision=6) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null then raise exception 'New account NDA lock missing';end if;
+ if exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,'wrong@example.invalid',null,25)) then raise exception 'Locked listing leaked to wrong identity';end if;
+ doc:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',jsonb_build_object('actie','lezen','soort','object_nda','id',p,'revision',6));
+ if doc->>'status' is distinct from 'akkoord_verplicht' then raise exception 'New NDA not required';end if;
+ cmd:=jsonb_build_object('actie','bevestigen','soort','object_nda','id',p,'revision',6,'versie',doc->>'versie','hash',doc->>'hash','bevoegd',true,'akkoord',true);
+ result:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
+ replay:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
+ if result->>'bewijs' is null or result->>'bewijs' is distinct from replay->>'bewijs' or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is null then raise exception 'New restricted NDA proof or unlock failed';end if;
+ doc:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',6));
+ if doc->>'status' is distinct from 'akkoord_verplicht' or doc->>'percentageBp' is distinct from '150' then raise exception 'Independent fee gate failed';end if;
+ cmd:=jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',6,'versie',doc->>'versie','hash',doc->>'hash','bevoegd',true,'akkoord',true);
+ result:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
+ if result->>'bewijs' is null then raise exception 'New restricted fee proof failed';end if;
+end $new_evidence$;
+reset role;
+set local role portal_ci_fresh_account_ingress;
+do $review_continued$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; a uuid:=current_setting('bito.fresh_lifecycle_account')::uuid; reg uuid:=current_setting('bito.fresh_lifecycle_registration')::uuid; rel uuid:='00000000-0000-4000-8000-000000000010'; contact uuid:=current_setting('bito.fresh_lifecycle_contact')::uuid; mail text:='fresh@example.invalid'; party jsonb:='{"naam":"Synthetic BV","registratienummer":"12345678","adres":"Synthetic street 1 1234 AB Synthetic city","land":"Nederland","vertegenwoordiger":"Synthetic contact"}'; cmd jsonb; result jsonb; proof uuid:=current_setting('bito.fresh_lifecycle_platform_proof')::uuid;
+begin
  result:=bito_portal_private.runtime_inbox_transition(actor,a,1,'opschorten');
  if result->>'status' is distinct from 'opgeschort' then raise exception 'Suspension failed';end if;
  begin
@@ -123,12 +150,12 @@ begin
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'onboarding_review_conflict' then raise;end if;end;
  if has_table_privilege(current_user,'bito_portal_private.accounts','SELECT') or has_function_privilege(current_user,'bito_portal_private.beoordeel_account(uuid,uuid,integer,text,uuid,uuid,boolean)','EXECUTE') or has_function_privilege(current_user,'bito_portal_private.runtime_approve_onboarding(uuid,jsonb,boolean)','EXECUTE') then raise exception 'Account ingress bypass';end if;
-end $review$;
+end $review_continued$;
 reset role;
 do $audit$
 declare a uuid:=current_setting('bito.fresh_lifecycle_account')::uuid;
 begin
- if (select count(*) from bito_portal_private.access_events where account_id=a)<>5 or (select count(*) from bito_portal_private.terms_evidence where account_id=a)<>1 or (select count(*) from bito_portal_private.onboarding_reactivations where account_id=a)<>1 then raise exception 'Lifecycle audit mismatch';end if;
+ if (select count(*) from bito_portal_private.access_events where account_id=a)<>5 or (select count(*) from bito_portal_private.terms_evidence where account_id=a)<>3 or (select count(*) from bito_portal_private.onboarding_reactivations where account_id=a)<>1 then raise exception 'Lifecycle audit mismatch';end if;
  if bito_portal_private.runtime_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','fresh@example.invalid') then raise exception 'Revoked account retained access';end if;
  if has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_inbox_transition(uuid,uuid,integer,text)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_account_executor','public.biedingen','INSERT') then raise exception 'Account role crossed commercial boundary';end if;
 end $audit$;
