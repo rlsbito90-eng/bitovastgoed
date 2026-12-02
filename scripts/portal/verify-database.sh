@@ -23,6 +23,7 @@ sed '$s/^rollback;$/commit;/' docs/portal/crm-beveiliging.staging.sql > "$tmp"
 pg -f docs/portal/tests/synthetic-crm.sql
 pg -f "$tmp"
 mkdir -p portal-ci-artifacts/v1-release
+node scripts/portal/consolidate-fresh-candidates.mjs
 pg -f docs/portal/tests/assert-migration-candidates.sql
 pg -f docs/portal/databasefundering.concept.sql
 pg -f docs/portal/tests/assert-security.sql
@@ -34,6 +35,7 @@ pg -f docs/portal/tests/runtime-account-status.sql
 pg -f docs/portal/tests/assert-runtime-account-status.sql
 pg -f docs/portal/tests/transport-fixture.sql
 npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+node --test portal-server/test-fresh-staging-db.mjs
 node portal-server/test-registration-db.mjs
 pg -f docs/portal/tests/assert-transport.sql
 pg -f docs/portal/tests/http-fixture.sql
