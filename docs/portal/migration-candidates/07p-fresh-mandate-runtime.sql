@@ -117,9 +117,10 @@ begin
  return bito_portal_private.register_exclusive_mandate(p_actor,p_object,case when current_m.revoked_at is null then current_m.id else null end,permission,p_cmd->>'vorm',(p_cmd->>'dagen')::integer,(p_cmd->>'nawerkingMaanden')::integer,agreed,deadline,p_cmd->>'tekst',p_cmd->>'uitzonderingen',p_cmd->>'bewijs',true);
 end $$;
 
+-- Seller authority is distinct from an investor account block; require current CRM party/contact instead.
 create function bito_portal_private.invite_contact_valid(o uuid,r uuid,c uuid,email_address text)
 returns boolean language sql stable set search_path='' as $$
- select exists(select 1 from public.objecten x join public.relaties y on y.id=r and y.soft_deleted_at is null join public.relatie_contactpersonen z on z.id=c and z.relatie_id=r and bito_portal_private.contact_is_current(r,c) and lower(trim(z.email))=email_address where x.id=o and r in (x.eigenaar_relatie_id,x.verkoper_relatie_id,x.aanbieder_relatie_id)) and bito_portal_private.crm_object_available(o)
+ select exists(select 1 from public.objecten x join public.relaties y on y.id=r and y.soft_deleted_at is null join public.relatie_contactpersonen z on z.id=c and z.relatie_id=r and lower(trim(z.email))=email_address and nullif(trim(z.naam),'') is not null and nullif(trim(y.bedrijfsnaam),'') is not null where x.id=o and r in (x.eigenaar_relatie_id,x.verkoper_relatie_id,x.aanbieder_relatie_id)) and bito_portal_private.crm_object_available(o)
 $$;
 
 create function bito_portal_private.runtime_mandate_invites(p_actor uuid,p_cmd jsonb,p_hash text)
