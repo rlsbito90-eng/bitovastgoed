@@ -1,3 +1,4 @@
+import {maakConnectRateLimit} from './connectRateLimit';
 import {maakConnectStagingRouter,type StagingHandlers} from './connectStagingRouter';
 import {maakSupabaseIdentityVerifier,maakLiveSessionCheck} from './identityVerifier';
 import {maakStagingApplicantLookup} from './applicantDirectory';
@@ -187,4 +188,32 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const protectedTerms=protect(terms);
  handlers.terms=request=>{const path=new URL(request.url).pathname;return path==='/api/portal/akkoorden/registratie'||path==='/api/portal/akkoorden/registratie-pdf'?terms(request):protectedTerms(request);};
  return maakConnectStagingRouter(config,handlers);
+}
+
+/** Complete fresh-only assembly. The hosting adapter must supply separately
+ * authenticated database connections and a trusted ingress key. No legacy
+ * fixture callback is reachable; missing ports fail startup, not individual requests.
+ * Deliberately separate from production and from worker scheduling.
+ */
+export const FRESH_HTTP_PORTS=['status','live','session','budget','offer','action','terms','onboarding','receipt','history','account','legal','mandate','seller','publication','followup','preferences'] as const;
+export type FreshHttpPort=typeof FRESH_HTTP_PORTS[number];
+export type FreshHttpDb={query:(sql:string,values:readonly(string|number|boolean|null)[])=>Promise<{rows:unknown[]}>};
+export function assertFreshHttpPorts(dbs:Record<FreshHttpPort,FreshHttpDb>){
+ if(!dbs||Object.keys(dbs).length!==FRESH_HTTP_PORTS.length||FRESH_HTTP_PORTS.some(k=>!Object.hasOwn(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(FRESH_HTTP_PORTS.map(k=>dbs[k])).size!==FRESH_HTTP_PORTS.length)throw Error('Missing or shared fresh HTTP database port');
+}
+export function maakCompleteFreshStagingComposition(config:ConnectStagingConfig,dbs:Record<FreshHttpPort,FreshHttpDb>,trustedClientKey:(request:Request)=>Promise<string|null>){
+ assertConnectStagingTargets(config);
+ assertFreshHttpPorts(dbs);
+ const unavailable=async():Promise<never>=>{throw Error('Legacy Connect transport disabled');};
+ return maakConnectStagingComposition(config,{
+  statusDb:dbs.status,liveAccessDb:dbs.live,externalSessionDb:dbs.session,
+  allowRequest:maakConnectRateLimit({origins:config.origins,db:dbs.budget,trustedClientKey}),
+  internal:{execute:unavailable},inbox:{rows:unavailable,contacts:unavailable,transition:unavailable},bindVerifiedReview:()=>unavailable,
+  terms:{platform:unavailable,object:unavailable},seller:unavailable,
+  freshLiveAccess:true,freshTermsDbs:{termsDb:dbs.terms,onboardingDb:dbs.onboarding},
+  freshHistoryDbs:{receiptDb:dbs.receipt,historyDb:dbs.history},
+  freshAdminDbs:{accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,sellerDb:dbs.seller},
+  freshWorkspaceDb:dbs.publication,freshFollowupDb:dbs.followup,
+  offerDb:dbs.offer,actionDb:dbs.action,preferenceDb:dbs.preferences
+ });
 }

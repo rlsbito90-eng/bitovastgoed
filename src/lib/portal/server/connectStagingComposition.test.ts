@@ -86,3 +86,23 @@ describe('protected request resource boundary',()=>{
   expect(verify).not.toHaveBeenCalled();expect(check).not.toHaveBeenCalled();expect(handler).not.toHaveBeenCalled();
  });
 });
+
+import {FRESH_HTTP_PORTS,assertFreshHttpPorts,maakCompleteFreshStagingComposition,type FreshHttpDb,type FreshHttpPort} from './connectStagingComposition';
+describe('complete fresh-only HTTP composition',()=>{
+ const make=()=>Object.fromEntries(FRESH_HTTP_PORTS.map(k=>[k,{query:vi.fn(async()=>({rows:[{allowed:false}]}))}])) as Record<FreshHttpPort,FreshHttpDb>;
+ it('rejects missing and shared ports before a provider can be used',()=>{
+  const dbs=make();expect(()=>assertFreshHttpPorts(dbs)).not.toThrow();
+  expect(()=>assertFreshHttpPorts({...dbs,terms:dbs.onboarding})).toThrow();
+  const {seller,...rest}=dbs;void seller;expect(()=>assertFreshHttpPorts(rest as typeof dbs)).toThrow();
+  expect(()=>maakCompleteFreshStagingComposition({...config,enabled:false},dbs,async()=>null)).toThrow();
+ });
+ it('constructs all fresh routes, rate limits before external calls and denies wrong origins',async()=>{
+  const dbs=make();const router=maakCompleteFreshStagingComposition(config,dbs,async()=> 'a'.repeat(64));
+  const req=(url:string,origin:string)=>new Request(url,{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic'}});
+  expect((await router(req(config.origins.crm+'/api/internal/connect/publicatie',config.origins.crm))).status).toBe(429);
+  expect((await router(req(config.origins.portal+'/api/portal/aanbod',config.origins.portal))).status).toBe(429);
+  expect((await router(req(config.origins.portal+'/api/internal/connect/publicatie',config.origins.portal))).status).toBe(404);
+  expect(dbs.budget.query).toHaveBeenCalledTimes(2);
+  for(const k of FRESH_HTTP_PORTS.filter(k=>k!=='budget'))expect(dbs[k].query).not.toHaveBeenCalled();
+ });
+});
