@@ -82,10 +82,12 @@ create table bito_portal_private.exclusive_mandates(
  exceptions text not null default '' check(length(exceptions)<=3000),
  evidence_ref text not null check(length(trim(evidence_ref)) between 1 and 500),
  registered_by uuid not null references auth.users(id),registered_at timestamptz not null default now(),
+ start_mode text not null default 'publicatie' check(start_mode in ('publicatie','akkoord','handmatig')),
+ contract_start_at timestamptz,
  first_release_at timestamptz,ends_at timestamptz,
  revoked_at timestamptz,revoked_by uuid references auth.users(id),revoke_reason text,
  foreign key(permission_id,object_id,party_id) references bito_portal_private.seller_permissions(id,object_id,party_id) on delete restrict,
- check((first_release_at is null and ends_at is null) or (first_release_at is not null and ends_at is not null and ends_at>first_release_at)),
+ check((start_mode='publicatie' and contract_start_at is null and ((first_release_at is null and ends_at is null) or (first_release_at is not null and ends_at is not null and ends_at>first_release_at))) or (start_mode in ('akkoord','handmatig') and contract_start_at is not null and contract_start_at>=agreed_at and ends_at is not null and ends_at>contract_start_at and (first_release_at is null or first_release_at>=contract_start_at) and (start_mode<>'akkoord' or contract_start_at=agreed_at))),
  check((revoked_at is null and revoked_by is null and revoke_reason is null) or (revoked_at is not null and revoked_by is not null and revoke_reason is not null and length(trim(revoke_reason)) between 1 and 500))
 );
 create unique index exclusive_mandate_one_current on bito_portal_private.exclusive_mandates(object_id) where revoked_at is null;

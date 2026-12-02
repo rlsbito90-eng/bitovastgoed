@@ -30,12 +30,14 @@ begin
  get diagnostics n=row_count;if n<>1 then raise exception 'consent_revision_conflict';end if;return true;
 end $$;
 
-create function bito_portal_private.register_exclusive_mandate(p_actor uuid,p_object uuid,p_expected uuid,p_permission uuid,p_scope text,p_days integer,p_tail integer,p_agreed timestamptz,p_publish_by timestamptz,p_terms text,p_exceptions text,p_evidence text,p_verified boolean)
+create function bito_portal_private.register_exclusive_mandate(p_actor uuid,p_object uuid,p_expected uuid,p_permission uuid,p_scope text,p_days integer,p_tail integer,p_agreed timestamptz,p_publish_by timestamptz,p_terms text,p_exceptions text,p_evidence text,p_verified boolean,p_start_mode text default 'publicatie',p_start_date date default null)
 returns uuid language plpgsql set search_path='' as $$
-declare p bito_portal_private.publications%rowtype; m bito_portal_private.exclusive_mandates%rowtype; s bito_portal_private.seller_permissions%rowtype; result uuid;
+declare p bito_portal_private.publications%rowtype; m bito_portal_private.exclusive_mandates%rowtype; s bito_portal_private.seller_permissions%rowtype; result uuid; period jsonb;
 begin
  if not exists(select 1 from public.user_roles where user_id=p_actor and role in ('admin','medewerker')) then raise exception 'internal_actor_required' using errcode='42501';end if;
  if p_verified is distinct from true or p_agreed is null or p_agreed>now() or (p_publish_by is not null and (not isfinite(p_publish_by) or p_publish_by<=now() or p_publish_by<=p_agreed or p_publish_by>p_agreed+interval '90 days')) or p_terms is null or length(trim(p_terms)) not between 1 and 12000 or p_evidence is null or length(trim(p_evidence)) not between 1 and 500 or p_exceptions is null or length(p_exceptions)>3000 then raise exception 'written_mandate_required';end if;
+ period:=bito_portal_private.resolve_initial_mandate_period(p_start_mode,p_days,p_agreed,p_start_date,null);
+ if (period->>'einde')::timestamptz<=now() or (p_publish_by is not null and p_publish_by<=(period->>'start')::timestamptz) then raise exception 'invalid_mandate_timing';end if;
  if not bito_portal_private.crm_object_available(p_object) then raise exception 'object_not_available';end if;
  -- Same lock order as release: publication row then object-level consent lock.
  select * into p from bito_portal_private.publications where object_id=p_object for update;
@@ -44,19 +46,19 @@ begin
  select * into m from bito_portal_private.exclusive_mandates where object_id=p_object and revoked_at is null;
  if m.id is distinct from p_expected then raise exception 'mandate_revision_conflict';end if;
  if m.id is not null then
-  if (m.first_release_at is null and (m.publish_by is null or m.publish_by>now())) or (m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
+  if (m.ends_at is null and (m.publish_by is null or m.publish_by>now())) or (m.ends_at>now() and (m.first_release_at is not null or m.publish_by is null or m.publish_by>now())) then raise exception 'active_mandate_exists';end if;
   update bito_portal_private.exclusive_mandates set revoked_at=now(),revoked_by=p_actor,revoke_reason='Verlopen mandaat vervangen door nieuw akkoord' where id=m.id;
  end if;
  select * into s from bito_portal_private.seller_permissions where id=p_permission and object_id=p_object and revoked_at is null and (expires_at is null or expires_at>now()) and channel in ('email','whatsapp','overeenkomst');
  if not found or not exists(select 1 from public.relaties where id=s.party_id and soft_deleted_at is null) or not exists(select 1 from public.objecten o where o.id=p_object and s.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then raise exception 'current_seller_consent_required';end if;
- insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by)
- values(p_object,p_permission,s.party_id,p_scope,p_days,p_tail,p_agreed,p_publish_by,p_terms,encode(sha256(convert_to(p_terms,'UTF8')),'hex'),p_exceptions,trim(p_evidence),p_actor) returning id into result;
+ insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by,start_mode,contract_start_at,ends_at)
+ values(p_object,p_permission,s.party_id,p_scope,p_days,p_tail,p_agreed,p_publish_by,p_terms,encode(sha256(convert_to(p_terms,'UTF8')),'hex'),p_exceptions,trim(p_evidence),p_actor,p_start_mode,(period->>'start')::timestamptz,(period->>'einde')::timestamptz) returning id into result;
  return result;
 end $$;
 
 create function bito_portal_private.exclusive_mandate_status(p_object uuid)
 returns jsonb language sql stable set search_path='' as $$
- select coalesce((select jsonb_build_object('id',m.id,'status',case when m.revoked_at is not null then 'opgezegd' when (m.first_release_at is null and m.publish_by<=now()) or m.ends_at<=now() then 'verlopen' when s.revoked_at is not null or (s.expires_at is not null and s.expires_at<=now()) or r.soft_deleted_at is not null or not exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in(o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then 'toestemming_vervallen' when m.first_release_at is null then 'akkoord' else 'actief' end,'vorm',m.scope,'dagen',m.duration_days,'nawerkingMaanden',m.tail_months,'partij',r.bedrijfsnaam,'akkoordOp',m.agreed_at,'uiterlijkPubliceren',m.publish_by,'start',m.first_release_at,'einde',m.ends_at,'opgezegdOp',m.revoked_at,'reden',m.revoke_reason)
+ select coalesce((select jsonb_build_object('id',m.id,'status',case when m.revoked_at is not null then 'opgezegd' when (m.first_release_at is null and m.publish_by<=now()) or m.ends_at<=now() then 'verlopen' when s.revoked_at is not null or (s.expires_at is not null and s.expires_at<=now()) or r.soft_deleted_at is not null or not exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in(o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then 'toestemming_vervallen' when coalesce(m.contract_start_at,m.first_release_at) is null or coalesce(m.contract_start_at,m.first_release_at)>now() then 'akkoord' else 'actief' end,'vorm',m.scope,'dagen',m.duration_days,'nawerkingMaanden',m.tail_months,'partij',r.bedrijfsnaam,'akkoordOp',m.agreed_at,'uiterlijkPubliceren',m.publish_by,'start',coalesce(m.contract_start_at,m.first_release_at),'startwijze',m.start_mode,'einde',m.ends_at,'opgezegdOp',m.revoked_at,'reden',m.revoke_reason)
  from bito_portal_private.exclusive_mandates m join bito_portal_private.seller_permissions s on s.id=m.permission_id join public.relaties r on r.id=m.party_id where m.object_id=p_object order by m.registered_at desc,m.id desc limit 1),'{"status":"ontbreekt"}'::jsonb)
 $$;
 
@@ -102,11 +104,11 @@ begin
   if (select count(*) from jsonb_object_keys(p_cmd))<>4 or not(p_cmd ?& array['actie','objectId','expectedMandate','reden']) then raise exception 'invalid_command';end if;
   perform bito_portal_private.revoke_exclusive_mandate(p_actor,p_object,expected,p_cmd->>'reden');return expected;
  end if;
- if act is distinct from 'mandaat_registreren' or (select count(*) from jsonb_object_keys(p_cmd))<>17 or not(p_cmd ?& array['actie','objectId','expectedMandate','partijId','vorm','dagen','nawerkingMaanden','akkoordOp','uiterlijkPubliceren','tekst','uitzonderingen','bewijs','kanaal','niveau','locatie','media','gecontroleerd']) then raise exception 'invalid_command';end if;
+ if act is distinct from 'mandaat_registreren' or (select count(*) from jsonb_object_keys(p_cmd)) not in (17,19) or not(p_cmd ?& array['actie','objectId','expectedMandate','partijId','vorm','dagen','nawerkingMaanden','akkoordOp','uiterlijkPubliceren','tekst','uitzonderingen','bewijs','kanaal','niveau','locatie','media','gecontroleerd']) or ((select count(*) from jsonb_object_keys(p_cmd))=19 and not(p_cmd ?& array['startwijze','startdatum'])) then raise exception 'invalid_command';end if;
  if p_cmd->'gecontroleerd' is distinct from 'true'::jsonb or p.status='gepubliceerd' then raise exception 'written_mandate_required';end if;
  seller:=(p_cmd->>'partijId')::uuid;
  if not exists(select 1 from public.objecten o join public.relaties r on r.id=seller and r.soft_deleted_at is null where o.id=p_object and seller in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then raise exception 'party_not_available';end if;
- if current_m.id is not null and current_m.revoked_at is null and ((current_m.first_release_at is null and (current_m.publish_by is null or current_m.publish_by>now())) or current_m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
+ if current_m.id is not null and current_m.revoked_at is null and ((current_m.ends_at is null and (current_m.publish_by is null or current_m.publish_by>now())) or (current_m.ends_at>now() and (current_m.first_release_at is not null or current_m.publish_by is null or current_m.publish_by>now()))) then raise exception 'active_mandate_exists';end if;
  if p_cmd->>'kanaal' not in ('email','whatsapp','overeenkomst') or p_cmd->>'kanaal' is null or jsonb_typeof(p_cmd->'media') is distinct from 'object' then raise exception 'written_mandate_required';end if;
  if (select count(*) from jsonb_object_keys(p_cmd->'media'))<>2 or jsonb_typeof(p_cmd->'media'->'fotos') is distinct from 'boolean' or jsonb_typeof(p_cmd->'media'->'documenten') is distinct from 'boolean' then raise exception 'invalid_command';end if;
  if coalesce(p_cmd->>'akkoordOp','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$' or (p_cmd->'uiterlijkPubliceren' is distinct from 'null'::jsonb and coalesce(p_cmd->>'uiterlijkPubliceren','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') then raise exception 'invalid_command';end if;
@@ -114,8 +116,8 @@ begin
  deadline:=(((p_cmd->>'uiterlijkPubliceren')::date+1)::timestamp) at time zone 'Europe/Amsterdam';
  select id into previous from bito_portal_private.seller_permissions where object_id=p_object and revoked_at is null;
  permission:=bito_portal_private.register_seller_permission(p_actor,p_object,previous,seller,p_cmd->>'kanaal',p_cmd->>'bewijs',agreed,p_cmd->>'niveau',p_cmd->>'locatie',(p_cmd->'media'->>'fotos')::boolean,(p_cmd->'media'->>'documenten')::boolean,null,true);
- return bito_portal_private.register_exclusive_mandate(p_actor,p_object,case when current_m.revoked_at is null then current_m.id else null end,permission,p_cmd->>'vorm',(p_cmd->>'dagen')::integer,(p_cmd->>'nawerkingMaanden')::integer,agreed,deadline,p_cmd->>'tekst',p_cmd->>'uitzonderingen',p_cmd->>'bewijs',true);
-end $$;
+ return bito_portal_private.register_exclusive_mandate(p_actor,p_object,case when current_m.revoked_at is null then current_m.id else null end,permission,p_cmd->>'vorm',(p_cmd->>'dagen')::integer,(p_cmd->>'nawerkingMaanden')::integer,agreed,deadline,p_cmd->>'tekst',p_cmd->>'uitzonderingen',p_cmd->>'bewijs',true,case when p_cmd ? 'startwijze' then p_cmd->>'startwijze' else 'publicatie' end,(p_cmd->>'startdatum')::date);
+end $;
 
 -- Seller authority is distinct from an investor account block; require current CRM party/contact instead.
 create function bito_portal_private.invite_contact_valid(o uuid,r uuid,c uuid,email_address text)
@@ -140,7 +142,7 @@ begin
   if mail is null or mail !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' or not bito_portal_private.invite_contact_valid(o,r,c,mail) then raise exception 'party_not_available';end if;
   select * into m from bito_portal_private.exclusive_mandates where object_id=o order by registered_at desc,id desc limit 1;
   if m.id is distinct from expected then raise exception 'mandate_revision_conflict';end if;
-  if m.id is not null and m.revoked_at is null and ((m.first_release_at is null and (m.publish_by is null or m.publish_by>now())) or m.ends_at>now()) then raise exception 'active_mandate_exists';end if;
+  if m.id is not null and m.revoked_at is null and ((m.ends_at is null and (m.publish_by is null or m.publish_by>now())) or (m.ends_at>now() and (m.first_release_at is not null or m.publish_by is null or m.publish_by>now()))) then raise exception 'active_mandate_exists';end if;
   if exists(select 1 from bito_portal_private.mandate_invites i where i.object_id=o and i.revoked_at is null and i.mandate_id is null and (i.accepted_at is not null or i.expires_at>now())) then raise exception 'active_invite_exists';end if;
   if jsonb_typeof(v) is distinct from 'object' or (select count(*) from jsonb_object_keys(v))<>10 or not(v ?& array['object','vorm','dagen','nawerkingMaanden','uiterlijkPubliceren','tekst','uitzonderingen','niveau','locatie','media']) or coalesce(length(trim(v->>'object')),0) not between 1 and 250 or coalesce(length(trim(v->>'tekst')),0) not between 1 and 12000 or coalesce(length(v->>'uitzonderingen'),3001)>3000 or coalesce(v->>'vorm','') not in ('publicatie','volledig') or coalesce(v->>'dagen','') not in ('14','30','45','60','90') or coalesce(v->>'nawerkingMaanden','') !~ '^([0-9]|1[012])$' or coalesce(v->>'niveau','') not in ('besloten','geselecteerd','vertrouwelijk') or coalesce(v->>'locatie','') not in ('verborgen','regio','plaats','adres') or jsonb_typeof(v->'media') is distinct from 'object' or jsonb_typeof(v->'media'->'fotos') is distinct from 'boolean' or jsonb_typeof(v->'media'->'documenten') is distinct from 'boolean' then raise exception 'invalid_command';end if;
   if (select count(*) from jsonb_object_keys(v->'media'))<>2 then raise exception 'invalid_command';end if;
@@ -202,4 +204,4 @@ begin
  return jsonb_build_object('startwijze',p_mode,'start',start_at,'einde',end_at,'dagen',p_days);
 end $$;
 
-revoke all on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.revoke_seller_permission(uuid,uuid,uuid,text),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean),bito_portal_private.exclusive_mandate_status(uuid),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text),bito_portal_private.exclusive_mandate_parties(uuid),bito_portal_private.runtime_mandate_command(uuid,uuid,jsonb),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text),bito_portal_private.runtime_mandate_invites(uuid,jsonb,text),bito_portal_private.runtime_seller_mandate_link(text,jsonb),bito_portal_private.resolve_initial_mandate_period(text,integer,timestamptz,date,timestamptz) from public,anon,authenticated,service_role;
+revoke all on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.revoke_seller_permission(uuid,uuid,uuid,text),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean,text,date),bito_portal_private.exclusive_mandate_status(uuid),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text),bito_portal_private.exclusive_mandate_parties(uuid),bito_portal_private.runtime_mandate_command(uuid,uuid,jsonb),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text),bito_portal_private.runtime_mandate_invites(uuid,jsonb,text),bito_portal_private.runtime_seller_mandate_link(text,jsonb),bito_portal_private.resolve_initial_mandate_period(text,integer,timestamptz,date,timestamptz) from public,anon,authenticated,service_role;

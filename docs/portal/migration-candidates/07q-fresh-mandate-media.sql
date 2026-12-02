@@ -8,7 +8,7 @@ begin
  perform 1 from bito_portal_private.publications where object_id=p_object for update;
  perform pg_advisory_xact_lock(hashtextextended(p_object::text,739127));
  select * into m from bito_portal_private.exclusive_mandates where object_id=p_object and revoked_at is null;
- if not found or m.id is distinct from p_expected or m.first_release_at is null or m.first_release_at>now() or m.ends_at<=now() then raise exception 'active_mandate_required';end if;
+ if not found or m.id is distinct from p_expected or coalesce(m.contract_start_at,m.first_release_at) is null or coalesce(m.contract_start_at,m.first_release_at)>now() or m.ends_at<=now() then raise exception 'active_mandate_required';end if;
  select * into s from bito_portal_private.seller_permissions where id=m.permission_id and object_id=m.object_id and party_id=m.party_id and revoked_at is null and (expires_at is null or expires_at>now());
  if not found then raise exception 'current_seller_consent_required';end if;
  select lower(trim(c.email)),coalesce(nullif(c.naam,''),'Contactpersoon'),coalesce(nullif(r.bedrijfsnaam,''),'Relatie') into mail,contact_label,party_label from public.relatie_contactpersonen c join public.relaties r on r.id=c.relatie_id where c.id=p_contact and r.id=m.party_id;
@@ -45,7 +45,7 @@ begin
   update public.taken set status='geannuleerd' where source_kind='connect_mandaat' and source_id=m.id and source_slot='mandaat_verlenging' and soft_deleted_at is null and status in ('open','in_uitvoering','wacht_op_reactie');
   return 'closed';
  end if;
- if m.first_release_at is null or m.first_release_at>now() or m.ends_at is null then return 'not_started';end if;
+ if coalesce(m.contract_start_at,m.first_release_at) is null or coalesce(m.contract_start_at,m.first_release_at)>now() or m.ends_at is null then return 'not_started';end if;
  due:=(m.ends_at at time zone 'Europe/Amsterdam')::date-14;
  remaining:=(m.ends_at at time zone 'Europe/Amsterdam')::date-(now() at time zone 'Europe/Amsterdam')::date;
  if remaining>14 then return 'not_due';end if;
@@ -78,7 +78,7 @@ begin
  where s.id=m.permission_id and s.object_id=m.object_id and s.party_id=m.party_id and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()) and s.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) and bito_portal_private.crm_object_available(m.object_id) into valid;
  -- Publication completes preparation. Cancellation or loss of authority
  -- instead cancels the task. Already closed/manual history stays unchanged.
- if m.revoked_at is not null or not valid or (m.first_release_at is null and m.publish_by<=now()) then
+ if m.revoked_at is not null or not valid or m.ends_at<=now() or (m.first_release_at is null and m.publish_by<=now()) then
   update public.taken set status='geannuleerd' where source_kind='connect_mandaat' and source_id=m.id and source_slot='mandaat_voorbereiding' and soft_deleted_at is null and status in ('open','in_uitvoering','wacht_op_reactie');
   return 'closed';
  end if;
@@ -124,7 +124,7 @@ begin
    (m.revoked_at is null and m.first_release_at is null and (m.publish_by is null or m.publish_by>now()) and not exists(select 1 from public.taken t where t.source_kind='connect_mandaat' and t.source_slot='mandaat_voorbereiding' and t.source_id=m.id))
    or exists(select 1 from public.taken t where t.source_kind='connect_mandaat' and t.source_slot='mandaat_voorbereiding' and t.source_id=m.id and t.soft_deleted_at is null and t.status in ('open','in_uitvoering','wacht_op_reactie'))
    or 
-   (m.revoked_at is null and m.first_release_at<=now() and m.ends_at>now()
+   (m.revoked_at is null and coalesce(m.contract_start_at,m.first_release_at)<=now() and m.ends_at>now()
     and (m.ends_at at time zone 'Europe/Amsterdam')::date<=(now() at time zone 'Europe/Amsterdam')::date+14
     and not exists(select 1 from public.taken t where t.source_kind='connect_mandaat' and t.source_slot='mandaat_verlenging' and t.source_id=m.id))
    or exists(select 1 from public.taken t where t.source_kind='connect_mandaat' and t.source_slot='mandaat_verlenging' and t.source_id=m.id and t.soft_deleted_at is null and t.status in ('open','in_uitvoering','wacht_op_reactie'))

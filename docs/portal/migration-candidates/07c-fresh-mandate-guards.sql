@@ -22,7 +22,8 @@ returns uuid language sql stable set search_path='' as $permission$
  join public.relaties r on r.id=m.party_id and r.soft_deleted_at is null
  join public.objecten o on o.id=m.object_id and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)
  where m.object_id=p_object and m.revoked_at is null and m.agreed_at<=now()
- and ((m.first_release_at is null and (m.publish_by is null or m.publish_by>now())) or (m.first_release_at<=now() and m.ends_at>now()))
+ and (m.first_release_at is not null or m.publish_by is null or m.publish_by>now())
+ and (coalesce(m.contract_start_at,m.first_release_at) is null or coalesce(m.contract_start_at,m.first_release_at)<=now()) and (m.ends_at is null or m.ends_at>now())
  and s.channel in ('email','whatsapp','overeenkomst') and s.confirmed_at<=now() and s.revoked_at is null and (s.expires_at is null or s.expires_at>now())
  and bito_portal_private.crm_object_available(p_object)
 $permission$;
@@ -39,7 +40,7 @@ begin
  select coalesce(bool_or(media_type='foto'),false),coalesce(bool_or(media_type<>'foto'),false) into images,docs from bito_portal_private.media_drafts where publication_id=new.publication_id;
  if not exists(select 1 from public.objecten o where o.id=obj and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) or not bito_portal_private.seller_permission_allows(obj,m.permission_id,new.niveau,case when new.kenmerken->>'adres' is not null then 'adres' else 'regio' end,images,docs) then raise exception 'current_seller_consent_required';end if;
  if m.first_release_at is null then
-  update bito_portal_private.exclusive_mandates set first_release_at=now(),ends_at=((now() at time zone 'Europe/Amsterdam')+make_interval(days=>m.duration_days)) at time zone 'Europe/Amsterdam' where id=m.id;
+  update bito_portal_private.exclusive_mandates set first_release_at=now(),ends_at=case when m.start_mode='publicatie' then ((now() at time zone 'Europe/Amsterdam')+make_interval(days=>m.duration_days)) at time zone 'Europe/Amsterdam' else m.ends_at end where id=m.id;
  end if;
  insert into bito_portal_private.exclusive_release_pins(publication_id,revision,mandate_id) values(new.publication_id,new.revision,m.id);
  return new;
@@ -47,7 +48,7 @@ end $$;
 
 create function bito_portal_private.exclusive_release_active(p_id uuid,p_revision integer)
 returns boolean language sql stable set search_path='' as $$
- select exists(select 1 from bito_portal_private.exclusive_release_pins x join bito_portal_private.exclusive_mandates m on m.id=x.mandate_id join bito_portal_private.publications p on p.id=x.publication_id and p.object_id=m.object_id join bito_portal_private.publication_versions v on v.publication_id=x.publication_id and v.revision=x.revision and v.toestemming_versie=m.permission_id join bito_portal_private.seller_permissions s on s.id=m.permission_id and s.object_id=m.object_id and s.party_id=m.party_id join public.relaties r on r.id=m.party_id and r.soft_deleted_at is null where x.publication_id=p_id and x.revision=p_revision and m.revoked_at is null and m.first_release_at<=now() and m.ends_at>now() and s.channel in ('email','whatsapp','overeenkomst') and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()) and bito_portal_private.crm_object_available(m.object_id) and exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)))
+ select exists(select 1 from bito_portal_private.exclusive_release_pins x join bito_portal_private.exclusive_mandates m on m.id=x.mandate_id join bito_portal_private.publications p on p.id=x.publication_id and p.object_id=m.object_id join bito_portal_private.publication_versions v on v.publication_id=x.publication_id and v.revision=x.revision and v.toestemming_versie=m.permission_id join bito_portal_private.seller_permissions s on s.id=m.permission_id and s.object_id=m.object_id and s.party_id=m.party_id join public.relaties r on r.id=m.party_id and r.soft_deleted_at is null where x.publication_id=p_id and x.revision=p_revision and m.revoked_at is null and m.first_release_at<=now() and coalesce(m.contract_start_at,m.first_release_at)<=now() and m.ends_at>now() and s.channel in ('email','whatsapp','overeenkomst') and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()) and bito_portal_private.crm_object_available(m.object_id) and exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in (o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)))
 $$;
 revoke all on function bito_portal_private.crm_object_available(uuid) from public,anon,authenticated,service_role;
 revoke all on function bito_portal_private.seller_permission_allows(uuid,uuid,text,text,boolean,boolean) from public,anon,authenticated,service_role;

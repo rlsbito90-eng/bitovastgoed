@@ -16,7 +16,7 @@ grant select on bito_portal_private.publications,bito_portal_private.seller_perm
 grant select on bito_portal_private.mandate_invites to portal_ci_fresh_seller_executor;
 grant update(id) on bito_portal_private.publications to portal_ci_fresh_mandate_executor;
 grant insert(object_id,party_id,channel,evidence_ref,confirmed_at,registered_by,audience,location_scope,allow_images,allow_documents,expires_at),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.seller_permissions to portal_ci_fresh_mandate_executor;
-grant insert(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.exclusive_mandates to portal_ci_fresh_mandate_executor;
+grant insert(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,publish_by,terms,terms_hash,exceptions,evidence_ref,registered_by,start_mode,contract_start_at,ends_at),update(revoked_at,revoked_by,revoke_reason) on bito_portal_private.exclusive_mandates to portal_ci_fresh_mandate_executor;
 grant insert(object_id,party_id,contact_id,recipient_email,expected_mandate,token_hash,snapshot,terms_hash,created_by,expires_at),update(revoked_at,revoked_by,mandate_id,reviewed_by,reviewed_at) on bito_portal_private.mandate_invites to portal_ci_fresh_mandate_executor;
 grant update(accepted_at,signer_name) on bito_portal_private.mandate_invites to portal_ci_fresh_seller_executor;
 do $policies$
@@ -39,7 +39,7 @@ end $policies$;
 create policy fresh_mandate_lock on bito_portal_private.publications for update to portal_ci_fresh_mandate_executor using(true) with check(false);
 create policy fresh_seller_accept on bito_portal_private.mandate_invites for update to portal_ci_fresh_seller_executor using(true) with check(true);
 grant execute on function bito_portal_private.crm_object_available(uuid),bito_portal_private.invite_contact_valid(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
-grant execute on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text) to portal_ci_fresh_mandate_executor;
+grant execute on function bito_portal_private.register_seller_permission(uuid,uuid,uuid,uuid,text,text,timestamptz,text,text,boolean,boolean,timestamptz,boolean),bito_portal_private.register_exclusive_mandate(uuid,uuid,uuid,uuid,text,integer,integer,timestamptz,timestamptz,text,text,text,boolean,text,date),bito_portal_private.revoke_exclusive_mandate(uuid,uuid,uuid,text),bito_portal_private.resolve_initial_mandate_period(text,integer,timestamptz,date,timestamptz) to portal_ci_fresh_mandate_executor;
 -- Revocation uses the already isolated publication executor for pause, not
 -- a broad publication write grant to the mandate executor.
 grant create on schema bito_portal_private to portal_ci_fresh_publication_executor;
@@ -193,4 +193,33 @@ begin
  if not exists(select 1 from bito_portal_private.publications where object_id='00000000-0000-4000-8000-000000000012' and status='gepauzeerd') or bito_portal_private.exclusive_release_active(current_setting('bito.fresh_test_publication')::uuid,6) then raise exception 'Revocation retained live offer';end if;
  if has_any_column_privilege('portal_ci_fresh_seller_executor','bito_portal_private.exclusive_mandates','INSERT') or has_any_column_privilege('portal_ci_fresh_mandate_executor','bito_portal_private.terms_evidence','INSERT') or has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)','EXECUTE') then raise exception 'Mandate separation failed';end if;
 end $audit$;
+-- Two separate objects prove a contract start never fabricates a publication.
+insert into public.objecten(id,label,status,verkoper_relatie_id) values
+ ('00000000-0000-4000-8000-000000000015','Synthetic agreement start','beschikbaar','00000000-0000-4000-8000-000000000010'),
+ ('00000000-0000-4000-8000-000000000016','Synthetic fixed start','beschikbaar','00000000-0000-4000-8000-000000000010');
+set local role portal_ci_fresh_mandate_ingress;
+do $timing$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid; mode text; day date; result jsonb; cmd jsonb;
+begin
+ for mode,obj in select * from (values('akkoord','00000000-0000-4000-8000-000000000015'::uuid),('handmatig','00000000-0000-4000-8000-000000000016'::uuid)) t(mode,obj) loop
+  day:=case when mode='handmatig' then (now() at time zone 'Europe/Amsterdam')::date+1 else null end;
+  cmd:=jsonb_build_object('actie','mandaat_registreren','objectId',obj,'expectedMandate',null,'partijId','00000000-0000-4000-8000-000000000010','vorm','publicatie','dagen',45,'nawerkingMaanden',12,'akkoordOp',to_char((now()-interval '2 hours') at time zone 'Europe/Amsterdam','YYYY-MM-DD"T"HH24:MI'),'uiterlijkPubliceren',null,'tekst','Synthetic timing agreement','uitzonderingen','','bewijs','Synthetic written evidence','kanaal','email','niveau','besloten','locatie','regio','media',jsonb_build_object('fotos',false,'documenten',false),'gecontroleerd',true,'startwijze',mode,'startdatum',day);
+  if mode='handmatig' then
+   begin
+    perform bito_portal_private.runtime_mandate_command(actor,obj,jsonb_set(cmd,'{startdatum}',to_jsonb(day-2)));
+    raise exception 'unexpected_success';
+   exception when raise_exception then if sqlerrm<>'start_before_agreement' then raise;end if;end;
+  end if;
+  perform bito_portal_private.runtime_mandate_command(actor,obj,cmd);
+  result:=bito_portal_private.exclusive_mandate_status(obj);
+  if result->>'startwijze' is distinct from mode or result->>'start' is null or result->>'einde' is null or result->>'status' is distinct from (case when mode='handmatig' then 'akkoord' else 'actief' end) then raise exception 'Explicit start failed';end if;
+ end loop;
+end $timing$;
+reset role;
+do $timing_audit$
+begin
+ if exists(select 1 from bito_portal_private.exclusive_mandates where object_id in('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000016') and first_release_at is not null) then raise exception 'Contract start fabricated publication';end if;
+ if bito_portal_private.current_publication_permission('00000000-0000-4000-8000-000000000015') is null or bito_portal_private.current_publication_permission('00000000-0000-4000-8000-000000000016') is not null then raise exception 'Future start release gate failed';end if;
+end $timing_audit$;
 select 'PASS: fresh seller invitation, received versus reviewed authority, 45-day mandate and revocation pause' as result;
+select 'PASS: fresh explicit agreement/fixed start and future publication gate' as result;
