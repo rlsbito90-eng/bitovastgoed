@@ -228,6 +228,86 @@ begin
  if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
 end $fresh_mandate$;
 select 'PASS: fresh seller authority, media permission, mandate timing, republication and revocation; seven invoker triggers' as result;
+-- A separate synthetic publication exercises all release guards together.
+\ir ../migration-candidates/07d-fresh-legal-release-guards.sql
+do $fresh_legal$
+declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
+ party constant uuid:='00000000-0000-4000-8000-000000000010';
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ p uuid; permission uuid; mandate uuid; platform uuid; k text; body text; kind text;
+ review_id uuid; snapshot_id uuid; release_id uuid; sel jsonb; composed jsonb; review_snapshot jsonb;
+ nd uuid; fee uuid; nd2 uuid; fee2 uuid;
+begin
+ insert into public.objecten(id,label,status,verkoper_relatie_id) values(obj,'Synthetic legal release','beschikbaar',party);
+ insert into bito_portal_private.publications(object_id) values(obj) returning id into p;
+ insert into bito_portal_private.seller_permissions(object_id,party_id,channel,evidence_ref,confirmed_at,registered_by,audience,location_scope,allow_images,allow_documents)
+ values(obj,party,'overeenkomst','Synthetic evidence',now(),actor,'besloten','regio',false,false) returning id into permission;
+ insert into bito_portal_private.exclusive_mandates(object_id,permission_id,party_id,scope,duration_days,tail_months,agreed_at,terms,terms_hash,evidence_ref,registered_by)
+ values(obj,permission,party,'publicatie',45,12,now(),'Synthetic terms',encode(sha256(convert_to('Synthetic terms','UTF8')),'hex'),'Synthetic proof',actor) returning id into mandate;
+ begin
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+  values(p,1,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'reviewed_object_config_required' then raise;end if;end;
+ if exists(select 1 from bito_portal_private.exclusive_release_pins where publication_id=p) or exists(select 1 from bito_portal_private.exclusive_mandates where id=mandate and first_release_at is not null) then raise exception 'Failed legal release started mandate';end if;
+ -- Seed synthetic reviewed documents, not operational legal documents.
+ select id into strict platform from bito_portal_private.terms_versions where kind='platform_nda';
+ foreach k in array array['platform_nda_nl','object_nda_c01_nl','buyer_fee_nl'] loop
+  kind:=case k when 'platform_nda_nl' then 'platform_nda' when 'buyer_fee_nl' then 'buyer_fee' else 'object_nda_clause' end;
+  if k='platform_nda_nl' then select terms into strict body from bito_portal_private.terms_versions where id=platform;
+  elsif k='buyer_fee_nl' then body:='Synthetic fee {{fee_percentage}}% ex btw';
+  else body:='Synthetic object confidentiality';end if;
+  insert into bito_portal_private.agreement_template_drafts(template_key,kind,language,title,body,edited_by) values(k,kind,'nl','Synthetic template',body,actor);
+  insert into bito_portal_private.agreement_template_reviews(template_key,revision,kind,language,title,body,reviewer,review_reference,recorded_by) values(k,1,kind,'nl','Synthetic template',body,'Synthetic reviewer','Fixture only',actor) returning id into review_id;
+  insert into bito_portal_private.agreement_template_versions(template_key,version_no,review_id,draft_revision,kind,language,title,body,body_hash,approved_by) values(k,1,review_id,1,kind,'nl','Synthetic template',body,encode(sha256(convert_to(body,'UTF8')),'hex'),actor) returning id into snapshot_id;
+  insert into bito_portal_private.agreement_document_releases(template_key,official_version,snapshot_id,released_by) values(k,1,snapshot_id,actor) returning id into release_id;
+ end loop;
+ sel:='{"clauses":[{"key":"c01"}],"fee":{"vereist":true,"percentageBp":200,"voor":["bod"]}}';
+ composed:=bito_portal_private.compose_official_object_terms(sel);
+ if composed->>'fee' is distinct from 'Synthetic fee 2,00% ex btw' then raise exception 'Fresh fee composition failed';end if;
+ insert into bito_portal_private.object_terms_configs(publication_id,revision,selection,sources,nda_text,fee_text,fee_bps,fee_actions,edited_by)
+ values(p,1,sel,composed->'sources',composed->>'nda',composed->>'fee',200,array['bod'],actor);
+ begin
+  perform bito_portal_private.assert_reviewed_config_revision(p,1);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'reviewed_config_required' then raise;end if;end;
+ review_snapshot:=composed||jsonb_build_object('selection',sel);
+ insert into bito_portal_private.object_terms_config_reviews(publication_id,config_revision,snapshot,reviewer,reference,recorded_by) values(p,1,review_snapshot,'Synthetic reviewer','Fixture only',actor);
+ begin
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+  values(p,1,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'active_platform_nda_required' then raise;end if;end;
+ insert into bito_portal_private.platform_document_activations(release_id,terms_id,activated_by)
+ select id,platform,actor from bito_portal_private.agreement_document_releases where template_key='platform_nda_nl';
+ perform bito_portal_private.assert_reviewed_config_revision(p,1);
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,1,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+ select object_nda_version,buyer_fee_version into strict nd,fee from bito_portal_private.terms_release_pins where publication_id=p and revision=1 and platform_version=platform and fee_actions=array['bod'];
+ if nd is null or fee is null or not exists(select 1 from bito_portal_private.object_fee_metadata where terms_id=fee and basis_points=200) or not bito_portal_private.exclusive_release_active(p,1) then raise exception 'Fresh legal release missing pins';end if;
+ update bito_portal_private.publications set status='gepubliceerd',revision=1,released_revision=1 where id=p;
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,2,'besloten',permission,'Synthetic revised title','Synthetic region','Synthetic type','Synthetic description',actor);
+ select object_nda_version,buyer_fee_version into strict nd2,fee2 from bito_portal_private.terms_release_pins where publication_id=p and revision=2;
+ if nd2 is distinct from nd or fee2 is distinct from fee then raise exception 'Unchanged terms were reissued';end if;
+ sel:=jsonb_set(sel,'{fee,percentageBp}','150');composed:=bito_portal_private.compose_official_object_terms(sel);
+ update bito_portal_private.object_terms_configs set revision=2,selection=sel,sources=composed->'sources',nda_text=composed->>'nda',fee_text=composed->>'fee',fee_bps=150 where publication_id=p;
+ begin
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+  values(p,3,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'reviewed_config_required' then raise;end if;end;
+ if exists(select 1 from bito_portal_private.exclusive_release_pins where publication_id=p and revision=3) then raise exception 'Unreviewed change left mandate pin';end if;
+ insert into bito_portal_private.object_terms_config_reviews(publication_id,config_revision,snapshot,reviewer,reference,recorded_by) values(p,2,composed||jsonb_build_object('selection',sel),'Synthetic reviewer','Fixture only',actor);
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,3,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+ select object_nda_version,buyer_fee_version into strict nd2,fee2 from bito_portal_private.terms_release_pins where publication_id=p and revision=3;
+ if nd2 is distinct from nd or fee2 is not distinct from fee or not exists(select 1 from bito_portal_private.object_fee_metadata where terms_id=fee2 and basis_points=150) then raise exception 'Changed fee did not preserve NDA and issue new fee';end if;
+ if (select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relnamespace='bito_portal_private'::regnamespace and not t.tgisinternal)<>8 then raise exception 'Fresh trigger installation incomplete';end if;
+ if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
+ if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
+end $fresh_legal$;
+select 'PASS: fresh reviewed legal release, active platform NDA, stable legal versions and changed fee; eight invoker triggers' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
