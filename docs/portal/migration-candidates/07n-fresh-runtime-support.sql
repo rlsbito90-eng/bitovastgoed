@@ -95,3 +95,37 @@ begin
  return result;
 end $terms$;
 revoke all on function bito_portal_private.runtime_v1_terms(text,text,text,text,jsonb) from public,anon,authenticated,service_role;
+
+-- Project into the EXISTING CRM notification_events table. The recipient
+-- is a configured CRM admin, never an investor or inferred browser identity.
+-- No delivery rows or push sends, no second task/notification registry.
+create function bito_portal_private.sync_account_review_notifications(p_reviewer uuid,p_limit integer default 100)
+returns jsonb language plpgsql volatile set search_path='' as $notifications$
+declare n integer:=0; resolved integer:=0; v uuid; enabled boolean; external_issuer text; eligible boolean;
+begin
+ if p_reviewer is null or p_limit is null or p_limit not between 1 and 100 then raise exception 'invalid_notification_batch';end if;
+ perform pg_advisory_xact_lock(739128,1);
+ select s.enabled,s.external_issuer into enabled,external_issuer from bito_portal_private.settings s where singleton;
+ eligible:=exists(select 1 from public.user_roles where user_id=p_reviewer and role='admin');
+ if enabled and eligible then
+  select t.id into v from bito_portal_private.terms_versions t where t.kind='platform_nda' and t.valid_from<=now() order by t.version_no desc limit 1;
+  if not exists(select 1 from bito_portal_private.terms_versions t join bito_portal_private.platform_document_activations x on x.terms_id=t.id where t.id=v and (t.valid_until is null or t.valid_until>now()) and not exists(select 1 from bito_portal_private.terms_version_withdrawals w where w.version_id=t.id)) then v:=null;end if;
+ end if;
+ if v is not null then
+  insert into public.notification_events(user_id,event_type,source_type,source_id,occurrence_key,title,body,priority,metadata)
+  select p_reviewer,'connect_account_review','connect_account_review',a.id::text,'connect:account_review:'||a.id::text||':'||a.revision::text,'Nieuw Connect-account beoordelen','Een registratieakkoord staat klaar in het interne accountbeheer.','normaal',jsonb_build_object('accountRevision',a.revision)
+  from bito_portal_private.accounts a
+  where a.status='in_beoordeling' and a.identity_issuer=external_issuer
+  and exists(select 1 from bito_portal_private.onboarding_nda_evidence e where e.account_id=a.id and e.account_revision=a.revision and e.version_id=v)
+  and not exists(select 1 from public.notification_events n where n.user_id=p_reviewer and n.occurrence_key='connect:account_review:'||a.id::text||':'||a.revision::text)
+  order by a.id limit p_limit on conflict(user_id,occurrence_key) do nothing;
+  get diagnostics n=row_count;
+ end if;
+ update public.notification_events e set resolved_at=now(),updated_at=now()
+ where e.user_id=p_reviewer and e.source_type='connect_account_review' and e.event_type='connect_account_review' and e.resolved_at is null
+ and (v is null or not exists(select 1 from bito_portal_private.accounts a join bito_portal_private.onboarding_nda_evidence o on o.account_id=a.id and o.account_revision=a.revision and o.version_id=v
+ where a.id::text=e.source_id and a.identity_issuer=external_issuer and a.status='in_beoordeling' and e.occurrence_key='connect:account_review:'||a.id::text||':'||a.revision::text));
+ get diagnostics resolved=row_count;
+ return jsonb_build_object('created',n,'resolved',resolved,'reviewerAllowed',eligible);
+end $notifications$;
+revoke all on function bito_portal_private.sync_account_review_notifications(uuid,integer) from public,anon,authenticated,service_role;

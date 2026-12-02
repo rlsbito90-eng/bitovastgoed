@@ -19,3 +19,21 @@ export function createFreshWorkerPorts({mandateDb,mailPreviewDb,externalIssuer,l
   }
  };
 }
+
+export const ACCOUNT_NOTIFY_SQL='select bito_portal_private.sync_account_review_notifications($1::uuid,$2::integer) as result';
+export function createAccountNotificationWorker({db,reviewerIds}){
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(typeof db?.query!=='function'||!Array.isArray(reviewerIds)||!reviewerIds.length||reviewerIds.length>20||new Set(reviewerIds).size!==reviewerIds.length||!reviewerIds.every(x=>typeof x==='string'&&uuid.test(x)))throw Error('Explicit CRM reviewer configuration required');
+ const reviewers=Object.freeze([...reviewerIds]);
+ return async()=>{
+  let created=0,resolved=0,errors=0;
+  for(const reviewer of reviewers){
+   try{
+    const r=one((await db.query(ACCOUNT_NOTIFY_SQL,[reviewer,100])).rows);
+    if(!r||!Number.isSafeInteger(r.created)||r.created<0||r.created>100||!Number.isSafeInteger(r.resolved)||r.resolved<0||typeof r.reviewerAllowed!=='boolean')throw Error('Invalid notification outcome');
+    created+=r.created;resolved+=r.resolved;if(!r.reviewerAllowed)errors++;
+   }catch{errors++;}
+  }
+  return {created,resolved,errors};
+ };
+}

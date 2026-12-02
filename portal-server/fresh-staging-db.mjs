@@ -45,6 +45,8 @@ const ports=Object.freeze({
   ['select bito_portal_private.runtime_store_prepared_media($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid,$6::text::jsonb,$7::text,$8::bytea) as result',8]]},
  mandateTasks:{role:'bito_portal_mandate_task_worker',queries:[
   ['select bito_portal_private.sweep_mandate_renewal_tasks($1::uuid,$2::integer) as result',2]]},
+ accountNotifications:{role:'bito_portal_account_notification_worker',queries:[
+  ['select bito_portal_private.sync_account_review_notifications($1::uuid,$2::integer) as result',2]]},
  mailPreview:{role:'bito_portal_mail_preview',queries:[
   ['select bito_portal_private.preview_offer_mail_key($1::text,$2::text,$3::text,$4::text,$5::uuid) as result',5]]},
  status:{role:'bito_portal_registration',queries:[

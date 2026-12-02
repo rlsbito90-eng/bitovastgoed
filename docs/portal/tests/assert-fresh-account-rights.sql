@@ -86,6 +86,48 @@ begin
  if has_any_column_privilege(current_user,'bito_portal_private.accounts','UPDATE') or has_function_privilege(current_user,'bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text)','EXECUTE') then raise exception 'Registration ingress can approve';end if;
 end $registration$;
 reset role;
+-- Use the actual existing CRM event schema, never an invented notification table.
+\ir ../../../supabase/migrations/20260818032222_notification_engine_foundation.sql
+create role portal_ci_fresh_notification_executor nologin noinherit nobypassrls;
+create role portal_ci_fresh_notification_ingress nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_fresh_notification_executor,portal_ci_fresh_notification_ingress;
+grant usage on schema public to portal_ci_fresh_notification_executor;
+grant select(user_id,role) on public.user_roles to portal_ci_fresh_notification_executor;
+create policy fresh_notify_roles on public.user_roles for select to portal_ci_fresh_notification_executor using(true);
+grant select on bito_portal_private.settings,bito_portal_private.accounts,bito_portal_private.terms_versions,bito_portal_private.platform_document_activations,bito_portal_private.terms_version_withdrawals,bito_portal_private.onboarding_nda_evidence to portal_ci_fresh_notification_executor;
+do $notify_policies$
+declare t text;
+begin
+ foreach t in array array['settings','accounts','terms_versions','platform_document_activations','terms_version_withdrawals','onboarding_nda_evidence'] loop
+  execute format('create policy fresh_notify_read on bito_portal_private.%I for select to portal_ci_fresh_notification_executor using(true)',t);
+ end loop;
+end $notify_policies$;
+grant select(user_id,event_type,source_type,source_id,occurrence_key,resolved_at) on public.notification_events to portal_ci_fresh_notification_executor;
+grant insert(user_id,event_type,source_type,source_id,occurrence_key,title,body,priority,metadata),update(resolved_at,updated_at) on public.notification_events to portal_ci_fresh_notification_executor;
+create policy fresh_notify_select on public.notification_events for select to portal_ci_fresh_notification_executor using(source_type='connect_account_review' and event_type='connect_account_review');
+create policy fresh_notify_insert on public.notification_events for insert to portal_ci_fresh_notification_executor with check(source_type='connect_account_review' and event_type='connect_account_review');
+create policy fresh_notify_update on public.notification_events for update to portal_ci_fresh_notification_executor using(source_type='connect_account_review' and event_type='connect_account_review') with check(source_type='connect_account_review' and event_type='connect_account_review');
+grant create on schema bito_portal_private to portal_ci_fresh_notification_executor;
+alter function bito_portal_private.sync_account_review_notifications(uuid,integer) owner to portal_ci_fresh_notification_executor;
+alter function bito_portal_private.sync_account_review_notifications(uuid,integer) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_notification_executor;
+grant execute on function bito_portal_private.sync_account_review_notifications(uuid,integer) to portal_ci_fresh_notification_ingress;
+set local role portal_ci_fresh_notification_ingress;
+do $notify$
+declare admin_id uuid:='00000000-0000-4000-8000-000000000001'; employee_id uuid:='00000000-0000-4000-8000-000000000002'; r jsonb;
+begin
+ r:=bito_portal_private.sync_account_review_notifications(admin_id,100);
+ if (r->>'created')::integer<1 or r->>'reviewerAllowed' is distinct from 'true' then raise exception 'Review notification not created';end if;
+ if bito_portal_private.sync_account_review_notifications(admin_id,100)->>'created' is distinct from '0' then raise exception 'Review notification duplicated';end if;
+ r:=bito_portal_private.sync_account_review_notifications(employee_id,100);
+ if r->>'created' is distinct from '0' or r->>'reviewerAllowed' is distinct from 'false' then raise exception 'Review notification leaked to non-admin';end if;
+ if has_table_privilege(current_user,'public.notification_events','SELECT') or has_function_privilege(current_user,'bito_portal_private.runtime_approve_verified_source(uuid,jsonb,text)','EXECUTE') then raise exception 'Notification ingress bypass';end if;
+end $notify$;
+reset role;
+do $notify_audit$
+begin
+ if (select count(*) from public.notification_events where user_id='00000000-0000-4000-8000-000000000001' and source_type='connect_account_review' and source_id=current_setting('bito.fresh_lifecycle_account') and resolved_at is null)<>1 or exists(select 1 from public.notification_deliveries) then raise exception 'Review event or delivery boundary failed';end if;
+end $notify_audit$;
 -- Preserve exact CRM source IDs from the existing verified synthetic fixture.
 select set_config('bito.fresh_lifecycle_contact',(select contactpersoon_id::text from bito_portal_private.accounts where identity_subject='fresh-guard-fixture'),true);
 set local role portal_ci_fresh_account_ingress;
@@ -108,6 +150,17 @@ begin
  perform set_config('bito.fresh_lifecycle_platform_proof',proof::text,true);
 end $review$;
 reset role;
+set local role portal_ci_fresh_notification_ingress;
+do $notify_resolve$
+begin
+ if (bito_portal_private.sync_account_review_notifications('00000000-0000-4000-8000-000000000001',100)->>'resolved')::integer<1 then raise exception 'Approved account notification not resolved';end if;
+end $notify_resolve$;
+reset role;
+do $notify_resolved_audit$
+begin
+ if exists(select 1 from public.notification_events where source_type='connect_account_review' and source_id=current_setting('bito.fresh_lifecycle_account') and resolved_at is null) or exists(select 1 from public.notification_deliveries) then raise exception 'Review event still active or sent';end if;
+end $notify_resolved_audit$;
+select 'PASS: fresh CRM account review notification deduplication, admin scope and resolution' as result;
 -- Freshly approved account has not yet accepted the object NDA or buyer fee.
 set local role portal_ci_fresh_ingress;
 do $new_evidence$

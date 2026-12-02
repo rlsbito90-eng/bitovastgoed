@@ -16,3 +16,13 @@ test('fresh workers use separate fixed SQL and never dispatch a preview',async()
  assert.throws(()=>assertFreshStagingQuery('mailPreview',SWEEP_SQL,[null,100]));
  assert.throws(()=>createFreshWorkerPorts({mandateDb,mailPreviewDb:mandateDb,externalIssuer:issuer,lookup:async()=>null}));
 });
+
+import {createAccountNotificationWorker,ACCOUNT_NOTIFY_SQL} from './fresh-worker-ports.mjs';
+test('account notification worker only projects for explicitly configured reviewers',async()=>{
+ const calls=[];const db={async query(sql,v){assertFreshStagingQuery('accountNotifications',sql,v);calls.push(v);return {rows:[{result:{created:1,resolved:0,reviewerAllowed:true}}]};}};
+ assert.throws(()=>createAccountNotificationWorker({db,reviewerIds:[]}));
+ assert.throws(()=>createAccountNotificationWorker({db,reviewerIds:[id,id]}));
+ const run=createAccountNotificationWorker({db,reviewerIds:[id]});
+ assert.deepEqual(await run(),{created:1,resolved:0,errors:0});assert.deepEqual(calls,[[id,100]]);
+ assert.throws(()=>assertFreshStagingQuery('mailPreview',ACCOUNT_NOTIFY_SQL,[id,100]));
+});
