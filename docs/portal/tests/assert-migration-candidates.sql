@@ -88,6 +88,50 @@ begin
   raise exception 'unexpected_success';
  exception when check_violation then null;end;
 end $test$;
+-- Install the first dependency-ordered guards on the fresh schema, not on
+-- the historical fixture. Invoker-only smoke test; final worker ACLs open.
+\ir ../migration-candidates/07a-fresh-guards.sql
+do $fresh$
+declare obj constant uuid:='00000000-0000-4000-8000-000000000010';
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ p uuid; permission uuid; platform uuid; object_nda uuid; h text; account uuid; contact uuid; first_proof uuid; second_proof uuid; registration uuid; accepted timestamptz;
+begin
+ if to_regclass('bito_portal_private.agreement_policies') is not null or to_regclass('bito_portal_private.agreement_acceptances') is not null then raise exception 'Legacy tables present in fresh candidate';end if;
+ if (select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relnamespace='bito_portal_private'::regnamespace and not t.tgisinternal)<>3 then raise exception 'Fresh trigger installation incomplete';end if;
+ if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
+ select id into strict p from bito_portal_private.publications where object_id=obj;
+ select id into strict permission from bito_portal_private.seller_permissions where object_id=obj;
+ select id,terms_hash into strict platform,h from bito_portal_private.terms_versions where kind='platform_nda';
+ insert into bito_portal_private.terms_versions(kind,object_id,version_no,terms,terms_hash,issued_by) values('object_nda',obj,1,'Synthetic object terms',encode(sha256(convert_to('Synthetic object terms','UTF8')),'hex'),actor) returning id into object_nda;
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,1,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+ begin
+  insert into bito_portal_private.terms_release_pins(publication_id,revision,platform_version,fee_actions) values(p,1,object_nda,'{}');
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'invalid_terms_pin' then raise;end if;end;
+ insert into bito_portal_private.terms_release_pins(publication_id,revision,platform_version,object_nda_version,fee_actions) values(p,1,platform,object_nda,'{}');
+ insert into public.relatie_contactpersonen(id,relatie_id,label) values(gen_random_uuid(),obj,'Synthetic contact') returning id into contact;
+ insert into bito_portal_private.accounts(identity_issuer,identity_subject) values('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture') returning id into account;
+ begin
+  update bito_portal_private.accounts set status='goedgekeurd',revision=1,relatie_id=obj,contactpersoon_id=contact,approved_by=actor,approved_at=now() where id=account;
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'onboarding_binding_required' then raise;end if;end;
+ insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,party_snapshot,contact_snapshot)
+ values(platform,h,account,obj,contact,true,'Synthetic party','Synthetic contact') returning id,accepted_at into first_proof,accepted;
+ begin
+  insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,evidence_revision,replaces_evidence_id) values(platform,h,account,obj,contact,true,2,first_proof);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'invalid_evidence_predecessor' then raise;end if;end;
+ insert into bito_portal_private.onboarding_nda_evidence(account_id,account_revision,version_id,terms_hash,party,authority_attested,accepted_at) values(account,0,platform,h,'{}',true,accepted) returning id into registration;
+ insert into bito_portal_private.onboarding_nda_bindings(registration_id,evidence_id,account_id,approved_revision,relation_id,contact_id,verified_party,review_reference,reviewed_by) values(registration,first_proof,account,1,obj,contact,'{}','Synthetic review',actor);
+ update bito_portal_private.accounts set status='goedgekeurd',revision=1,relatie_id=obj,contactpersoon_id=contact,approved_by=actor,approved_at=now() where id=account;
+ if not exists(select 1 from bito_portal_private.accounts where id=account and status='goedgekeurd' and revision=1) then raise exception 'Bound approval failed';end if;
+ insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(first_proof,actor,'Synthetic replacement');
+ insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,evidence_revision,replaces_evidence_id) values(platform,h,account,obj,contact,true,2,first_proof) returning id into second_proof;
+ if second_proof=first_proof or (select count(*) from bito_portal_private.terms_evidence where account_id=account)<>2 then raise exception 'Evidence replacement history failed';end if;
+ if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
+end $fresh$;
+select 'PASS: fresh schema first three invoker guards; version pin, bound approval, evidence predecessor; no legacy tables' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
