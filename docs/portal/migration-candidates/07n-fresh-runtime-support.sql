@@ -79,3 +79,19 @@ begin
  return query select ac.status,(ac.status='goedgekeurd' and bito_portal_private.contact_is_current(ac.relatie_id,ac.contactpersoon_id)) from bito_portal_private.accounts ac where ac.id=a;
 end $status$;
 revoke all on function bito_portal_private.runtime_account_status(text,text),bito_portal_private.consume_request_budget(text,text),bito_portal_private.runtime_offer_email_preferences(text,text,text,jsonb),bito_portal_private.preview_offer_mail_key(text,text,text,text,uuid) from public,anon,authenticated,service_role;
+
+-- Verified-email wrapper is a fresh runtime candidate, not an implicit operational grant.
+create function bito_portal_private.runtime_v1_terms(p_issuer text,p_subject text,p_email text,p_kind text,p_command jsonb)
+returns jsonb language plpgsql volatile set search_path='' as $terms$
+declare result jsonb;
+begin
+ if not bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email) then raise exception 'terms_not_available' using errcode='42501';end if;
+ if p_kind='platform' then
+  result:=bito_portal_private.runtime_platform_nda(p_issuer,p_subject,p_command);
+ elsif p_kind='object' then
+  result:=bito_portal_private.runtime_object_terms(p_issuer,p_subject,p_command);
+ else raise exception 'invalid_command';end if;
+ if not bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email) then raise exception 'terms_not_available' using errcode='42501';end if;
+ return result;
+end $terms$;
+revoke all on function bito_portal_private.runtime_v1_terms(text,text,text,text,jsonb) from public,anon,authenticated,service_role;
