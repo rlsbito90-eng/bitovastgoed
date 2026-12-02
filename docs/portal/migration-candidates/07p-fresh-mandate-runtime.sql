@@ -60,6 +60,13 @@ returns jsonb language sql stable set search_path='' as $$
  from bito_portal_private.exclusive_mandates m join bito_portal_private.seller_permissions s on s.id=m.permission_id join public.relaties r on r.id=m.party_id where m.object_id=p_object order by m.registered_at desc,m.id desc limit 1),'{"status":"ontbreekt"}'::jsonb)
 $$;
 
+-- Narrow delegated pause: mandate executor cannot choose another publication action.
+create function bito_portal_private.runtime_mandate_pause(p_actor uuid,p_id uuid,p_revision integer)
+returns jsonb language sql volatile set search_path='' as $pause$
+ select bito_portal_private.runtime_publication_command(p_actor,'pauzeren',p_id,null,p_revision)
+$pause$;
+revoke all on function bito_portal_private.runtime_mandate_pause(uuid,uuid,integer) from public,anon,authenticated,service_role;
+
 create function bito_portal_private.revoke_exclusive_mandate(p_actor uuid,p_object uuid,p_expected uuid,p_reason text)
 returns boolean language plpgsql set search_path='' as $$
 declare p bito_portal_private.publications%rowtype; n integer;
@@ -70,7 +77,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(p_object::text,739127));
  update bito_portal_private.exclusive_mandates set revoked_at=now(),revoked_by=p_actor,revoke_reason=trim(p_reason) where id=p_expected and object_id=p_object and revoked_at is null;
  get diagnostics n=row_count;if n<>1 then raise exception 'mandate_revision_conflict';end if;
- if p.status='gepubliceerd' then perform bito_portal_private.runtime_publication_command(p_actor,'pauzeren',p.id,null,p.revision);end if;
+ if p.status='gepubliceerd' then perform bito_portal_private.runtime_mandate_pause(p_actor,p.id,p.revision);end if;
  return true;
 end $$;
 
@@ -155,7 +162,7 @@ begin
    update bito_portal_private.mandate_invites set mandate_id=new_m,reviewed_by=p_actor,reviewed_at=now() where id=invite.id;
   end if;
  elsif act is distinct from 'lezen' or (select count(*) from jsonb_object_keys(p_cmd))<>2 then raise exception 'invalid_command';end if;
- return jsonb_build_object('ok',true,'objectId',o,'contacten',coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'partijId',x.relatie_id,'label',coalesce(nullif(x.naam,''),'Contactpersoon'),'email',lower(trim(x.email))) order by x.naam,x.id) from (select z.* from public.relatie_contactpersonen z where z.email is not null and lower(trim(z.email)) ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' and bito_portal_private.invite_contact_valid(o,z.relatie_id,z.id,lower(trim(z.email))) order by z.naam,z.id limit 100) x),'[]'::jsonb),
+ return jsonb_build_object('ok',true,'objectId',o,'contacten',coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'partijId',x.relatie_id,'label',coalesce(nullif(x.naam,''),'Contactpersoon'),'email',lower(trim(x.email))) order by x.naam,x.id) from (select z.id,z.relatie_id,z.email,z.naam from public.relatie_contactpersonen z where z.email is not null and lower(trim(z.email)) ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' and bito_portal_private.invite_contact_valid(o,z.relatie_id,z.id,lower(trim(z.email))) order by z.naam,z.id limit 100) x),'[]'::jsonb),
  'uitnodigingen',coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'status',case when i.mandate_id is not null then 'goedgekeurd' when i.revoked_at is not null then 'ingetrokken' when i.accepted_at is not null then 'ontvangen' when i.expires_at<=now() then 'verlopen' else 'open' end,'voorwaarden',i.snapshot,'hash',i.terms_hash,'geldigTot',i.expires_at,'naam',i.signer_name,'ontvangenOp',i.accepted_at,'mandaatId',i.mandate_id) order by i.created_at desc,i.id desc) from (select * from bito_portal_private.mandate_invites where object_id=o order by created_at desc,id desc limit 20) i),'[]'::jsonb));
 end $$;
 
