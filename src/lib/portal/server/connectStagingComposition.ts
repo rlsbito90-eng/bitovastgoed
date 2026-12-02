@@ -12,6 +12,7 @@ import {maakMandateLinkHttp} from './mandateLinkHttp';
 import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp';
 import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
+import {maakFreshTermsPorts,type FreshTermsDb} from './freshTermsPorts';
 import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
@@ -91,6 +92,8 @@ type StagingPorts={
  // must not invoke legacy approval with a boolean identity assertion.
  bindVerifiedReview:(verifyApplicant:VerifyApplicant)=>NonNullable<InternalDeps['onboardingReview']>;
  terms:Omit<TermsDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'>;
+ // Explicit fresh legal transport; older fixture callbacks remain compatible.
+ freshTermsDbs?:{termsDb:FreshTermsDb;onboardingDb:FreshTermsDb};
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
  contactControlDb?:ContactControlDb;
@@ -125,6 +128,13 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const actions=ports.actionDb?maakVersionedActionExecutor(ports.actionDb,externalIssuer,verifyApplicant):undefined;
  if(ports.contactControlDb&&[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb].some(db=>db===ports.contactControlDb))throw Error('Shared contact control database port');
  if(ports.preferenceDb&&[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb].some(db=>db===ports.preferenceDb))throw Error('Shared preference database port');
+ let termsPorts=ports.terms;
+ if(ports.freshTermsDbs){
+  const {termsDb,onboardingDb}=ports.freshTermsDbs;
+  const other=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb];
+  if(other.some(db=>db===termsDb||db===onboardingDb))throw Error('Shared fresh legal database port');
+  termsPorts={...ports.terms,...maakFreshTermsPorts({externalIssuer,lookup:verifyApplicant,termsDb,onboardingDb})};
+ }
  const handlers:StagingHandlers={
   preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,
   contactControl:ports.contactControlDb?maakContactControlHttp({...internal,db:ports.contactControlDb}):undefined,
@@ -133,7 +143,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   media:offers?protect(offers.media):undefined,
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal,controleerActueleToegang:liveAccess}),
   internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
-  terms:maakVersionedTermsHttp({...ports.terms,...external}),
+  terms:maakVersionedTermsHttp({...termsPorts,...external}),
   objectActions:actions?protect(maakAgreementHttp({...external,execute:actions})):undefined,
   brochure:offers?protect(offers.brochure):undefined,
   sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:ports.seller}),
