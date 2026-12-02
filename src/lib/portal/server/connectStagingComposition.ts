@@ -13,6 +13,7 @@ import {maakVersionedOfferHttp,type VersionedOfferDb} from './versionedOfferHttp
 import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
 import {maakFreshTermsPorts,type FreshTermsDb} from './freshTermsPorts';
+import {maakFreshHistoryPorts,FRESH_LIVE_SQL,type FreshHistoryDb} from './freshHistoryPorts';
 import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
@@ -68,13 +69,13 @@ export function protectConnectAccess(handler:(r:Request)=>Promise<Response>,veri
 }
 export const LIVE_ACCESS_SQL='select bito_portal_private.runtime_live_access($1::text,$2::text,$3::text) as allowed';
 /** A dedicated least-privilege query connection; do not use registration or admin credentials. */
-export function maakLiveCrmAccess(db:RegistrationQuery,externalIssuer:string,lookup:VerifyApplicant):LiveAccessCheck{
+export function maakLiveCrmAccess(db:RegistrationQuery,externalIssuer:string,lookup:VerifyApplicant,statement:typeof LIVE_ACCESS_SQL|typeof FRESH_LIVE_SQL=LIVE_ACCESS_SQL):LiveAccessCheck{
  return async identity=>{
   if(identity.issuer!==externalIssuer||identity.emailVerified!==true||!identity.subject||identity.subject.length>255)return false;
   const current=await lookup(identity.issuer,identity.subject);
   const email=current?.issuer===identity.issuer&&current.subject===identity.subject&&current.emailVerified===true?normalizedEmail(current.email):null;
   if(!email)return false;
-  const {rows}=await db.query(LIVE_ACCESS_SQL,[identity.issuer,identity.subject,email]);
+  const {rows}=await db.query(statement,[identity.issuer,identity.subject,email]);
   if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('allowed' in rows[0])||typeof rows[0].allowed!=='boolean')throw Error('Invalid live access response');
   return rows[0].allowed;
  };
@@ -94,6 +95,8 @@ type StagingPorts={
  terms:Omit<TermsDeps,'origin'|'internalIssuer'|'externalIssuer'|'verify'|'allowRequest'>;
  // Explicit fresh legal transport; older fixture callbacks remain compatible.
  freshTermsDbs?:{termsDb:FreshTermsDb;onboardingDb:FreshTermsDb};
+ freshHistoryDbs?:{receiptDb:FreshHistoryDb;historyDb:FreshHistoryDb};
+ freshLiveAccess?:true;
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
  contactControlDb?:ContactControlDb;
@@ -120,7 +123,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
  const internal={origin:config.origins.crm,externalIssuer,internalIssuer,verify:verifyInternal,allowRequest};
  const review=ports.bindVerifiedReview(verifyApplicant);
  if(typeof review!=='function')throw Error('Missing verified source review');
- const liveAccess=maakLiveCrmAccess(ports.liveAccessDb,externalIssuer,verifyApplicant);
+ const liveAccess=maakLiveCrmAccess(ports.liveAccessDb,externalIssuer,verifyApplicant,ports.freshLiveAccess?FRESH_LIVE_SQL:LIVE_ACCESS_SQL);
  const protect=(handler:NonNullable<StagingHandlers['offerList']>)=>protectConnectAccess(handler,verifyExternal,externalIssuer,liveAccess,allowRequest);
  if(ports.offerDb&&(ports.offerDb===ports.statusDb||ports.offerDb===ports.liveAccessDb||ports.offerDb===ports.externalSessionDb))throw Error('Shared V1 offer database port');
  const offers=ports.offerDb?maakVersionedOfferHttp({...external,lookup:verifyApplicant,db:ports.offerDb}):undefined;
@@ -135,6 +138,15 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   if(other.some(db=>db===termsDb||db===onboardingDb))throw Error('Shared fresh legal database port');
   termsPorts={...ports.terms,...maakFreshTermsPorts({externalIssuer,lookup:verifyApplicant,termsDb,onboardingDb})};
  }
+ let internalPorts=ports.internal;
+ if(ports.freshHistoryDbs){
+  const {receiptDb,historyDb}=ports.freshHistoryDbs;
+  const other=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb,ports.freshTermsDbs?.termsDb,ports.freshTermsDbs?.onboardingDb];
+  if(other.some(db=>db===receiptDb||db===historyDb))throw Error('Shared fresh history database port');
+  const h=maakFreshHistoryPorts({externalIssuer,lookup:verifyApplicant,receiptDb,historyDb});
+  termsPorts={...termsPorts,receipts:h.own};
+  internalPorts={...ports.internal,receipts:h.relation,history:h.object};
+ }
  const handlers:StagingHandlers={
   preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,
   contactControl:ports.contactControlDb?maakContactControlHttp({...internal,db:ports.contactControlDb}):undefined,
@@ -142,7 +154,7 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   offerDetail:offers?protect(offers.offerDetail):undefined,
   media:offers?protect(offers.media):undefined,
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal,controleerActueleToegang:liveAccess}),
-  internal:maakInternalPublicationHttp({...ports.internal,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
+  internal:maakInternalPublicationHttp({...internalPorts,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...termsPorts,...external}),
   objectActions:actions?protect(maakAgreementHttp({...external,execute:actions})):undefined,
   brochure:offers?protect(offers.brochure):undefined,
