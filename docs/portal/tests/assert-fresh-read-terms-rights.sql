@@ -38,25 +38,11 @@ grant execute on function bito_portal_private.runtime_live_access(text,text,text
 grant execute on function bito_portal_private.runtime_offers(text,text,uuid,uuid,integer),bito_portal_private.runtime_media_manifest(text,text,uuid,integer),bito_portal_private.runtime_brochure(text,text,uuid,integer),bito_portal_private.runtime_media_bytes(text,text,uuid,integer,uuid),bito_portal_private.runtime_offer_detail(text,text,uuid),bito_portal_private.prepared_media_source_current(uuid,uuid,bytea),bito_portal_private.crm_media_source(uuid,text,uuid) to portal_ci_fresh_read_executor;
 grant execute on function bito_portal_private.runtime_platform_nda(text,text,jsonb),bito_portal_private.runtime_object_terms(text,text,jsonb),bito_portal_private.lock_current_release(uuid,integer) to portal_ci_fresh_terms_executor;
 -- Exact-email wrappers are the sole legal ingress, never the older helpers.
-create function bito_portal_private.runtime_v1_terms(p_issuer text,p_subject text,p_email text,p_kind text,p_command jsonb)
-returns jsonb language plpgsql volatile set search_path='' as $terms$
-declare result jsonb;
-begin
- if not bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email) then raise exception 'terms_not_available' using errcode='42501';end if;
- if p_kind='platform' then
-  result:=bito_portal_private.runtime_platform_nda(p_issuer,p_subject,p_command);
- elsif p_kind='object' then
-  result:=bito_portal_private.runtime_object_terms(p_issuer,p_subject,p_command);
- else raise exception 'invalid_command';end if;
- if not bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email) then raise exception 'terms_not_available' using errcode='42501';end if;
- return result;
-end $terms$;
-revoke all on function bito_portal_private.runtime_v1_terms(text,text,text,text,jsonb) from public,anon,authenticated,service_role;
 grant create on schema bito_portal_private to portal_ci_fresh_read_executor,portal_ci_fresh_terms_executor;
 do $owners$
 declare f regprocedure;
 begin
- foreach f in array array['bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer)'::regprocedure,'bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid)'::regprocedure,'bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid)'::regprocedure,'bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer)'::regprocedure] loop
+ foreach f in array array['bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer)'::regprocedure,'bito_portal_private.runtime_v1_locked_page(text,text,text,uuid,integer)'::regprocedure,'bito_portal_private.runtime_v1_offer_detail(text,text,text,uuid)'::regprocedure,'bito_portal_private.runtime_v1_media(text,text,text,uuid,integer,uuid)'::regprocedure,'bito_portal_private.runtime_v1_brochure(text,text,text,uuid,integer)'::regprocedure] loop
   execute format('alter function %s owner to portal_ci_fresh_read_executor',f);
   execute format('alter function %s security definer',f);
   execute format('grant execute on function %s to portal_ci_fresh_ingress',f);
