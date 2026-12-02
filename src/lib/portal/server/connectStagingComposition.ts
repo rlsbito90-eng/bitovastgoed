@@ -14,6 +14,7 @@ import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
 import {maakFreshTermsPorts,type FreshTermsDb} from './freshTermsPorts';
 import {maakFreshHistoryPorts,FRESH_LIVE_SQL,type FreshHistoryDb} from './freshHistoryPorts';
+import {maakFreshAdminPorts,type FreshAdminDb} from './freshAdminPorts';
 import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
@@ -97,6 +98,7 @@ type StagingPorts={
  freshTermsDbs?:{termsDb:FreshTermsDb;onboardingDb:FreshTermsDb};
  freshHistoryDbs?:{receiptDb:FreshHistoryDb;historyDb:FreshHistoryDb};
  freshLiveAccess?:true;
+ freshAdminDbs?:{accountDb:FreshAdminDb;legalDb:FreshAdminDb;mandateDb:FreshAdminDb;sellerDb:FreshAdminDb};
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
  contactControlDb?:ContactControlDb;
@@ -147,18 +149,27 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   termsPorts={...termsPorts,receipts:h.own};
   internalPorts={...ports.internal,receipts:h.relation,history:h.object};
  }
+ let inboxPorts=ports.inbox,reviewPort=review,sellerPort=ports.seller,contactPort=ports.contactControlDb;
+ if(ports.freshAdminDbs){
+  const ds=ports.freshAdminDbs;
+  const other=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb,ports.freshTermsDbs?.termsDb,ports.freshTermsDbs?.onboardingDb,ports.freshHistoryDbs?.receiptDb,ports.freshHistoryDbs?.historyDb];
+  if(Object.values(ds).some(db=>other.some(existing=>existing===db)))throw Error('Shared fresh admin database port');
+  const admin=maakFreshAdminPorts({...ds,externalIssuer,lookup:verifyApplicant});
+  inboxPorts=admin.inbox;reviewPort=admin.review;sellerPort=admin.seller;contactPort=ds.accountDb;
+  internalPorts={...internalPorts,...admin.legal,invite:admin.invite};
+ }
  const handlers:StagingHandlers={
   preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,
-  contactControl:ports.contactControlDb?maakContactControlHttp({...internal,db:ports.contactControlDb}):undefined,
+  contactControl:contactPort?maakContactControlHttp({...internal,db:contactPort}):undefined,
   offerList:offers?protect(offers.offerList):undefined,
   offerDetail:offers?protect(offers.offerDetail):undefined,
   media:offers?protect(offers.media):undefined,
   status:maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.origins.portal,db:ports.statusDb,allowRequest,verifieerPortalToken:verifyExternal,controleerActueleToegang:liveAccess}),
-  internal:maakInternalPublicationHttp({...internalPorts,...internal,accountInbox:maakAccountInboxService({...ports.inbox,externalIssuer,verifyApplicant}),onboardingReview:review,sellerOrigin:config.origins.seller}),
+  internal:maakInternalPublicationHttp({...internalPorts,...internal,accountInbox:maakAccountInboxService({...inboxPorts,externalIssuer,verifyApplicant}),onboardingReview:reviewPort,sellerOrigin:config.origins.seller}),
   terms:maakVersionedTermsHttp({...termsPorts,...external}),
   objectActions:actions?protect(maakAgreementHttp({...external,execute:actions})):undefined,
   brochure:offers?protect(offers.brochure):undefined,
-  sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:ports.seller}),
+  sellerMandate:maakMandateLinkHttp({origin:config.origins.seller,allowRequest,execute:sellerPort}),
  };
  const terms=handlers.terms!;
  const protectedTerms=protect(terms);

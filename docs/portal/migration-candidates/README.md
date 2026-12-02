@@ -236,3 +236,8 @@ CI 46970806935 op d24b6ac83c2eb1e6d31758c92a6d56217c1c9a4f: Verify en portal-dat
 07g gebruikt een afzonderlijke kandidaat-lockfunctie. De test-ACL voor fasewijzigingen beperkt UPDATE USING tot vroege actieve fases. De lock-uitvoerder mag wel bestaande gesloten kandidaten lezen en vergrendelen, niet muteren; een nieuw bod op een gesloten kandidaat levert herbeoordeling op, geen automatische heropening. Bewijs en nieuwe tests moeten nog door gecombineerde CI worden bevestigd.
 
 Blokkades vóór operationele staging: echte gescheiden auth/CRM-doelen en credentials, sessie- en interne werkruimtepoorten, operationele ACL-/catalogusreconciliatie, fysieke media-inname/validatie, daadwerkelijke notificatieverzending en resterende mandaatvarianten. Geen live instellingen of externe resources aangemaakt. Geen productiepromotie.
+
+
+## 2 december 2026 — interne transportpoorten
+
+CI 46974846080 op 58dbc70: beide jobs geslaagd, inclusief 25-fragmentenmanifest en eigen/CRM-bewijshistorie. Automatische Verify op Connect-push ingesteld in be4589c; push-run 46975892368 aangemaakt, door concurrerende PR-run vervangen. Nieuwe serverpoorten voor inbox, correctie, verified-source beoordeling, heractivatie, contactcontrole, juridische administratie, mandaatuitnodiging en verkopersacceptatie gebruiken vaste SQL-opdrachten en afzonderlijke beoogde staginglogins. Beoordeling leest identiteit uit de beperkte databasepoort en herverifieert actuele provider-email; geen boolean legacy fallback. Geen operationele rollen, echte providers, verzending, opslag of productie. Volledige interne publicatiewerkruimte, sessieverbinding en operationele grants blijven open.

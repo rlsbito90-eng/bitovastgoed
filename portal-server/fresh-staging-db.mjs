@@ -10,6 +10,30 @@ const ports=Object.freeze({
  history:{role:'bito_portal_internal_history',queries:[
   ['select bito_portal_private.runtime_relation_receipts($1::uuid,$2::uuid,$3::uuid,$4::uuid) as result',4],
   ['select bito_portal_private.runtime_agreement_history($1::uuid,$2::text::jsonb) as result',2]]},
+ account:{role:'bito_portal_account_admin',queries:[
+  ["select bito_portal_private.runtime_inbox_rows($1::uuid,$2::uuid) as result",2],
+  ["select bito_portal_private.runtime_inbox_contacts($1::uuid,$2::uuid,$3::integer,$4::text) as result",4],
+  ["select bito_portal_private.runtime_inbox_transition($1::uuid,$2::uuid,$3::integer,$4::text) as result",4],
+  ["select bito_portal_private.runtime_onboarding_review_read($1::uuid,$2::uuid) as result",2],
+  ["select bito_portal_private.runtime_reactivation_read($1::uuid,$2::uuid) as result",2],
+  ["select bito_portal_private.runtime_request_onboarding_correction($1::uuid,$2::text::jsonb) as result",2],
+  ["select bito_portal_private.runtime_onboarding_review_identity($1::uuid,$2::uuid,$3::integer) as result",3],
+  ["select bito_portal_private.runtime_reactivation_identity($1::uuid,$2::uuid,$3::integer) as result",3],
+  ["select bito_portal_private.runtime_approve_verified_source($1::uuid,$2::text::jsonb,$3::text) as result",3],
+  ["select bito_portal_private.runtime_reactivate_verified_source($1::uuid,$2::text::jsonb,$3::text) as result",3],
+  ['select bito_portal_private.runtime_contact_control_read($1::uuid,$2::uuid,$3::uuid) as result',3],
+  ['select bito_portal_private.runtime_contact_control($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::boolean,$6::text) as result',6]]},
+ legal:{role:'bito_portal_legal_admin',queries:[
+  ["select bito_portal_private.runtime_template_admin($1::uuid,$2::text::jsonb) as result",2],
+  ["select bito_portal_private.runtime_template_history($1::uuid,$2::text) as result",2],
+  ["select bito_portal_private.runtime_document_release($1::uuid,$2::text,$3::integer,$4::uuid,$5::uuid) as result",5],
+  ["select bito_portal_private.runtime_platform_activation_status($1::uuid) as result",1],
+  ["select bito_portal_private.runtime_activate_platform_document($1::uuid,$2::uuid,$3::uuid,$4::text) as result",4],
+  ["select bito_portal_private.runtime_object_config($1::uuid,$2::text::jsonb) as result",2]]},
+ mandate:{role:'bito_portal_mandate_admin',queries:[
+  ["select bito_portal_private.runtime_mandate_invites($1::uuid,$2::text::jsonb,$3::text) as result",3]]},
+ seller:{role:'bito_portal_seller_worker',queries:[
+  ["select bito_portal_private.runtime_seller_mandate_link($1::text,$2::text::jsonb) as result",2]]},
  status:{role:'bito_portal_registration',queries:[
   ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
  offer:{role:'bito_portal_offer_reader',queries:[
@@ -48,7 +72,7 @@ export function assertFreshStagingQuery(kind,statement,values){
  const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
  const match=spec?.queries.find(([sql])=>sql===statement);
  if(!match||!Array.isArray(values)||values.length!==match[1]||
- values.some(v=>v!==null&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
+ values.some(v=>v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
 }
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
