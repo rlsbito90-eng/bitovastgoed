@@ -3,6 +3,13 @@ import postgres from 'postgres';
 // Only fixed, reviewed statements. These are intended staging login names,
 // not roles that this module creates. No default project, DSN or credentials.
 const ports=Object.freeze({
+ live:{role:'bito_portal_live_access',queries:[
+  ['select bito_portal_private.runtime_v1_live_access($1::text,$2::text,$3::text) as allowed',3]]},
+ receipt:{role:'bito_portal_receipt_reader',queries:[
+  ['select bito_portal_private.runtime_v1_own_receipts($1::text,$2::text,$3::text,$4::uuid,$5::uuid) as result',5]]},
+ history:{role:'bito_portal_internal_history',queries:[
+  ['select bito_portal_private.runtime_relation_receipts($1::uuid,$2::uuid,$3::uuid,$4::uuid) as result',4],
+  ['select bito_portal_private.runtime_agreement_history($1::uuid,$2::text::jsonb) as result',2]]},
  status:{role:'bito_portal_registration',queries:[
   ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
  offer:{role:'bito_portal_offer_reader',queries:[
