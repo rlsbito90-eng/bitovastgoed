@@ -75,3 +75,6 @@ Verify 46978441576 en Portal database verify 46978441647 op f0dcad3 zijn geslaag
 ### Mediaworker transport
 
 De serverworker gebruikt de exacte bronpoort en begrensde bytea-opslagpoort met een afzonderlijke media-login. Geen bronpad uit de browser; verplicht objectgebonden bronpad, omvang, CRM-bronversie, door de vertrouwde opslagadapter geverifieerde immutable versie en digest. Een afzonderlijke verplichte validatie-/saneringspoort moet positief bevestigen en aan de inputdigest gebonden zijn. SQL controleert bij opslag opnieuw actuele publicatierevisie en bronmetadata. CI test een fysiek tijdelijk bronbestand, begrenzing en fail-closed fouten; de testvalidator is synthetisch, geen malware- of inhoudscontrole. Echte storage-immutability, providerbinding en gevalideerde productie-sanitizer blijven noodzakelijke releasepoorten. Geen daadwerkelijke CRM-opslag benaderd.
+
+
+Eerste fysieke run 46981889099: beide containers en alle fresh SQL-asserts tot COMMIT geslaagd; de verbindingsproef stopte op de fixture-regex die geen cijfer in `runtime_v1_live_access` toeliet. Regex gecorrigeerd zonder rechten uit te breiden. Dezelfde fysieke proef omvat nu ook media-inname vanaf een tijdelijk bestand naar de beperkte fresh media-opslagpoort, idempotentie, stale revisie en ongewijzigde conceptstatus; validatie-attestatie blijft expliciet synthetisch. Nieuwe CI vereist.
