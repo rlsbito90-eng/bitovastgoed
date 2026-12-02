@@ -322,7 +322,9 @@ begin
  exception when raise_exception then if sqlerrm<>'written_mandate_required' then raise;end if;end;
  perform bito_portal_private.runtime_mandate_renewal(actor,obj,jsonb_build_object('actie','mandaat_verlenging_beoordelen','objectId',obj,'proposalId',p->>'id','hash',p->>'hash','akkoordOp',to_char((now()-interval '2 days') at time zone 'Europe/Amsterdam','YYYY-MM-DD"T"HH24:MI:SS'),'bewijs','Synthetic historical written renewal','kanaal','email','gecontroleerd',true));
  result:=bito_portal_private.runtime_mandate_renewal(actor,obj,cmd);
- if result is null or result=old or bito_portal_private.runtime_mandate_renewal(actor,obj,cmd) is distinct from result or bito_portal_private.exclusive_mandate_status(obj)->>'id' is distinct from result::text then raise exception 'Renewal activation failed';end if;
+ if result is null or result=old then raise exception 'Renewal successor absent';end if;
+ if bito_portal_private.runtime_mandate_renewal(actor,obj,cmd) is distinct from result then raise exception 'Renewal activation replay failed';end if;
+ if bito_portal_private.exclusive_mandate_status(obj)->>'id' is distinct from result::text then raise exception 'Current mandate ordering failed';end if;
  perform set_config('bito.fresh_activated_mandate',result::text,true);
 end $activate_reviewed$;
 reset role;

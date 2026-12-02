@@ -59,7 +59,7 @@ end $$;
 create function bito_portal_private.exclusive_mandate_status(p_object uuid)
 returns jsonb language sql stable set search_path='' as $$
  select coalesce((select jsonb_build_object('id',m.id,'status',case when m.revoked_at is not null then 'opgezegd' when (m.first_release_at is null and m.publish_by<=now()) or m.ends_at<=now() then 'verlopen' when s.revoked_at is not null or (s.expires_at is not null and s.expires_at<=now()) or r.soft_deleted_at is not null or not exists(select 1 from public.objecten o where o.id=m.object_id and m.party_id in(o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id)) then 'toestemming_vervallen' when coalesce(m.contract_start_at,m.first_release_at) is null or coalesce(m.contract_start_at,m.first_release_at)>now() then 'akkoord' else 'actief' end,'vorm',m.scope,'dagen',m.duration_days,'nawerkingMaanden',m.tail_months,'partij',r.bedrijfsnaam,'akkoordOp',m.agreed_at,'uiterlijkPubliceren',m.publish_by,'start',coalesce(m.contract_start_at,m.first_release_at),'startwijze',m.start_mode,'einde',m.ends_at,'opgezegdOp',m.revoked_at,'reden',m.revoke_reason)
- from bito_portal_private.exclusive_mandates m join bito_portal_private.seller_permissions s on s.id=m.permission_id join public.relaties r on r.id=m.party_id where m.object_id=p_object order by m.registered_at desc,m.id desc limit 1),'{"status":"ontbreekt"}'::jsonb)
+ from bito_portal_private.exclusive_mandates m join bito_portal_private.seller_permissions s on s.id=m.permission_id join public.relaties r on r.id=m.party_id where m.object_id=p_object order by (m.revoked_at is null) desc,m.registered_at desc,m.id desc limit 1),'{"status":"ontbreekt"}'::jsonb)
 $$;
 
 -- Narrow delegated pause: mandate executor cannot choose another publication action.
@@ -98,7 +98,7 @@ begin
  act:=p_cmd->>'actie';expected:=(p_cmd->>'expectedMandate')::uuid;
  select * into p from bito_portal_private.publications where object_id=p_object for update;
  perform pg_advisory_xact_lock(hashtextextended(p_object::text,739127));
- select * into current_m from bito_portal_private.exclusive_mandates where object_id=p_object order by registered_at desc,id desc limit 1;
+ select * into current_m from bito_portal_private.exclusive_mandates where object_id=p_object order by (revoked_at is null) desc,registered_at desc,id desc limit 1;
  if current_m.id is distinct from expected then raise exception 'mandate_revision_conflict';end if;
  if act='mandaat_opzeggen' then
   if (select count(*) from jsonb_object_keys(p_cmd))<>4 or not(p_cmd ?& array['actie','objectId','expectedMandate','reden']) then raise exception 'invalid_command';end if;
@@ -140,7 +140,7 @@ begin
   r:=(p_cmd->>'partijId')::uuid;c:=(p_cmd->>'contactId')::uuid;expected:=(p_cmd->>'expectedMandate')::uuid;v:=p_cmd->'voorwaarden';
   select lower(trim(x.email)),coalesce(nullif(y.bedrijfsnaam,''),'Relatie'),coalesce(nullif(x.naam,''),'Contactpersoon') into mail,party_label,contact_label from public.relatie_contactpersonen x join public.relaties y on y.id=x.relatie_id where x.id=c and y.id=r;
   if mail is null or mail !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' or not bito_portal_private.invite_contact_valid(o,r,c,mail) then raise exception 'party_not_available';end if;
-  select * into m from bito_portal_private.exclusive_mandates where object_id=o order by registered_at desc,id desc limit 1;
+  select * into m from bito_portal_private.exclusive_mandates where object_id=o order by (revoked_at is null) desc,registered_at desc,id desc limit 1;
   if m.id is distinct from expected then raise exception 'mandate_revision_conflict';end if;
   if m.id is not null and m.revoked_at is null and ((m.ends_at is null and (m.publish_by is null or m.publish_by>now())) or (m.ends_at>now() and (m.first_release_at is not null or m.publish_by is null or m.publish_by>now()))) then raise exception 'active_mandate_exists';end if;
   if exists(select 1 from bito_portal_private.mandate_invites i where i.object_id=o and i.revoked_at is null and i.mandate_id is null and (i.accepted_at is not null or i.expires_at>now())) then raise exception 'active_invite_exists';end if;
