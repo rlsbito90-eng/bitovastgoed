@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
+import {verifyFreshFunctionalAcceptance} from './fresh-functional-acceptance.mjs';
 
 const issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',subject='fresh-security-regression-fixture',email='fresh@example.invalid';
 const actor='00000000-0000-4000-8000-000000000001',object='00000000-0000-4000-8000-000000000012';
@@ -117,9 +118,9 @@ export async function verifyFreshSecurityRegression({admin,byRole,inventory}){
   const before=await snapshot();
   await admin`update bito_portal_private.settings set enabled=false where singleton`;
   assert.equal(await live(),false);assert.equal(await details(pub.id),null);
-  assert.deepEqual(await call('offer','runtime_v1_offer_page',[...identity,null,25]),[]);
-  assert.deepEqual(await call('offer','runtime_v1_media',[...identity,pub.id,pub.rev,randomUUID()]),[]);
-  assert.deepEqual(await call('offer','runtime_v1_brochure',[...identity,pub.id,pub.rev]),[]);
+  assert.equal((await call('offer','runtime_v1_offer_page',[...identity,null,25])).length,0);
+  assert.equal((await call('offer','runtime_v1_media',[...identity,pub.id,pub.rev,randomUUID()])).length,0);
+  assert.equal((await call('offer','runtime_v1_brochure',[...identity,pub.id,pub.rev])).length,0);
   await assert.rejects(call('status','runtime_account_status',[issuer,'fresh-security-disabled-new']),{code:'42501'});
   await assert.rejects(receipts(),{code:'42501'});
   await assert.rejects(terms({actie:'lezen',soort:'object_nda',id:pub.id,revision:pub.rev}),{code:'42501'});
@@ -151,6 +152,11 @@ export async function verifyFreshSecurityRegression({admin,byRole,inventory}){
    assert.equal(await details(pub.id),null);
    console.log('PASS: fresh physical committed pause rejects waiting bid without CRM side effects');
   }finally{await holder.unsafe('rollback').catch(()=>{});holder.release();}
+  // Reuse the same actual physical ports, but begin acceptance with a new release.
+  const paused=await workspace({actie:'lezen'});
+  const reopened=await workspace({actie:'publiceren',id:pub.id,expectedRevision:paused.concept.revision,expectedConfigRevision:cfg.revision});
+  assert.equal(reopened.concept.status,'gepubliceerd');
+  await verifyFreshFunctionalAcceptance({admin,call,one,action:cmd=>action(cmd,first),terms,identity,actor,object,relation,accountId:account.id,pub:{id:pub.id,rev:reopened.concept.revision}});
  }finally{
   await Promise.all([first,second].filter(Boolean).map(c=>c.unsafe('rollback').catch(()=>{})));
   first?.release();second?.release();

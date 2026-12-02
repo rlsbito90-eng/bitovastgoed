@@ -100,3 +100,10 @@ Run 46989796485 op bdf4cd1 groen: 21/21 fysieke loginrollen met exacte functiegr
 
 
 Securitycorrectie aanvraagbudget: een client boven zijn eigen limiet kan niet meer het gezamenlijke verzoekbudget blijven opmaken. Admission gebruikt een korte transactionele advisory lock per oppervlak; de bestaande globale en individuele caps blijven gelijk. Fresh en oudere compatibiliteitsrehearsal aangepast; honderden geweigerde pogingen mogen geen resterende gedeelde capaciteit gebruiken. Rotatie over veel verschillende clientkeys, lock-contention en echte ingress/fairness blijven operationele capaciteitsgrenzen. Nieuwe CI vereist.
+
+
+## Blok 2 — functionele acceptatie, zonder nieuwe V1-functionaliteit
+
+Run 46991126126 op 7f28a5b: fysieke gelijktijdige biedingen geslaagd (één bod, bewijs en opvolging); noodstop gaf lege resultsets, maar de test vergeleek het postgres Result-arraytype met een gewone array. Gecorrigeerd naar lengtecontrole, zonder het toegangsbeleid te wijzigen. Noodstop en wachtende bieding nog opnieuw te bevestigen.
+
+Aanvullende fresh acceptatie gebruikt hetzelfde geautoriseerde synthetische account en een expliciet opnieuw vrijgegeven publicatie: actuele voorwaarden, interesse en herhaling, meerdere bezichtigingsmomenten verspreid over dagen, één CRM-kandidaat/opvolgtaak, gedeelde voortgang, eigen activiteiten, default-off voorkeuren, opt-in, preview en opt-out zonder verzending. Bestaande Chromium-run blijft daarnaast vereist voor daadwerkelijke browserinteractie op de compatibiliteitsrouter. Geen claim van operationele gebruikersacceptatie op echte infrastructuur. Nieuwe CI vereist. Verkopersontvangst/beoordeling, mandaat, juridische documenten en CRM-workspace zijn gedekt door bestaande fresh databaseasserts; echte provider, echte mails, juridische goedkeuring, bestandssanering en eigenaaracceptatie blijven vrijgavepoorten.
