@@ -65,6 +65,16 @@ revoke create on schema bito_portal_private from portal_ci_fresh_mandate_executo
 grant select,insert on bito_portal_private.mandate_renewal_proposals to portal_ci_fresh_mandate_executor;
 create policy fresh_mandate_proposal_read on bito_portal_private.mandate_renewal_proposals for select to portal_ci_fresh_mandate_executor using(true);
 create policy fresh_mandate_proposal_insert on bito_portal_private.mandate_renewal_proposals for insert to portal_ci_fresh_mandate_executor with check(true);
+grant update(accepted_at,reviewed_at,reviewed_by,evidence_ref,evidence_channel,activated_at,activated_mandate_id) on bito_portal_private.mandate_renewal_proposals to portal_ci_fresh_mandate_executor;
+create policy fresh_mandate_proposal_update on bito_portal_private.mandate_renewal_proposals for update to portal_ci_fresh_mandate_executor using(true) with check(true);
+grant execute on function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) to portal_ci_fresh_mandate_executor;
+grant create on schema bito_portal_private to portal_ci_fresh_mandate_executor;
+alter function bito_portal_private.runtime_mandate_renewal(uuid,uuid,jsonb) owner to portal_ci_fresh_mandate_executor;
+alter function bito_portal_private.runtime_mandate_renewal(uuid,uuid,jsonb) security definer;
+alter function bito_portal_private.runtime_mandate_renewal_list(uuid,uuid) owner to portal_ci_fresh_mandate_executor;
+alter function bito_portal_private.runtime_mandate_renewal_list(uuid,uuid) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_mandate_executor;
+grant execute on function bito_portal_private.runtime_mandate_renewal(uuid,uuid,jsonb),bito_portal_private.runtime_mandate_renewal_list(uuid,uuid) to portal_ci_fresh_mandate_ingress;
 grant create on schema bito_portal_private to portal_ci_fresh_mandate_executor;
 alter function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) owner to portal_ci_fresh_mandate_executor;
 alter function bito_portal_private.prepare_mandate_renewal(uuid,uuid,uuid,uuid,integer,date) security definer;

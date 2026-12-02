@@ -34,6 +34,8 @@ begin
  end if;
  if act in ('mandaat_registreren','mandaat_opzeggen') then
   perform bito_portal_private.runtime_mandate_command(p_actor,p_object,p_command);
+ elsif act in ('mandaat_verlenging_voorbereiden','mandaat_verlenging_beoordelen','mandaat_verlenging_activeren') then
+  perform bito_portal_private.runtime_mandate_renewal(p_actor,p_object,p_command);
  elsif act in ('aanmaken','aanmaken_standaard') then
   if p.id is not null then raise exception 'publication_revision_conflict';end if;
   if act='aanmaken' then perform bito_portal_private.runtime_publication_command(p_actor,'aanmaken',null,p_object,0);
@@ -108,6 +110,7 @@ begin
  -- Only approved linked accounts are selectable. These labels remain internal.
  return jsonb_build_object('ok',true,'objectId',p_object,'concept',c,
   'mandaat',bito_portal_private.exclusive_mandate_status(p_object),
+  'verlenging',bito_portal_private.runtime_mandate_renewal_list(p_actor,p_object),
   'mandaatPartijen',bito_portal_private.exclusive_mandate_parties(p_object),
   'relatieOpties',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'label',r.label) order by r.label,r.id) from (select distinct r.id,coalesce(nullif(trim(r.bedrijfsnaam),''),'Relatie') label from public.relaties r join bito_portal_private.accounts a on a.relatie_id=r.id and a.status='goedgekeurd' join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and bito_portal_private.runtime_v1_live_access(a.identity_issuer,a.identity_subject,lower(trim(c.email))) order by 2,1 limit 500) r),'[]'::jsonb),
   'accountOpties',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'label',a.label) order by a.label,a.id) from (select a.id,coalesce(nullif(trim(r.bedrijfsnaam),''),'Account')||' · '||left(a.id::text,8) label from bito_portal_private.accounts a join public.relaties r on r.id=a.relatie_id join public.relatie_contactpersonen c on c.id=a.contactpersoon_id and c.relatie_id=r.id and bito_portal_private.runtime_v1_live_access(a.identity_issuer,a.identity_subject,lower(trim(c.email))) where a.status='goedgekeurd' order by 2,1 limit 500) a),'[]'::jsonb))

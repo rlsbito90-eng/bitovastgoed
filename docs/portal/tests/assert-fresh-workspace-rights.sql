@@ -5,7 +5,7 @@ grant select(id,identity_issuer,identity_subject,status,relatie_id,contactpersoo
 create policy fresh_workspace_accounts on bito_portal_private.accounts for select to portal_ci_fresh_publication_executor using(true);
 create policy fresh_workspace_contacts on public.relatie_contactpersonen for select to portal_ci_fresh_publication_executor using(true);
 grant update(voorwaarden) on bito_portal_private.publication_drafts to portal_ci_fresh_publication_executor;
-grant execute on function bito_portal_private.valid_agreement_draft(jsonb),bito_portal_private.crm_media_selection_allowed(uuid,text,uuid,text),bito_portal_private.runtime_v1_live_access(text,text,text),bito_portal_private.runtime_mandate_command(uuid,uuid,jsonb),bito_portal_private.exclusive_mandate_status(uuid),bito_portal_private.exclusive_mandate_parties(uuid) to portal_ci_fresh_publication_executor;
+grant execute on function bito_portal_private.valid_agreement_draft(jsonb),bito_portal_private.crm_media_selection_allowed(uuid,text,uuid,text),bito_portal_private.runtime_v1_live_access(text,text,text),bito_portal_private.runtime_mandate_command(uuid,uuid,jsonb),bito_portal_private.exclusive_mandate_status(uuid),bito_portal_private.exclusive_mandate_parties(uuid),bito_portal_private.runtime_mandate_renewal(uuid,uuid,jsonb),bito_portal_private.runtime_mandate_renewal_list(uuid,uuid) to portal_ci_fresh_publication_executor;
 grant create on schema bito_portal_private to portal_ci_fresh_publication_executor;
 alter function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) owner to portal_ci_fresh_publication_executor;
 alter function bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb) security definer;

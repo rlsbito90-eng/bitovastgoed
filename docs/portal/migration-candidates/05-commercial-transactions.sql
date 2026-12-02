@@ -63,7 +63,11 @@ create table bito_portal_private.mandate_renewal_proposals(
  starts_at timestamptz not null, ends_at timestamptz not null check(ends_at>starts_at),
  expires_at timestamptz not null check(expires_at<=starts_at),
  created_by uuid not null references auth.users(id),created_at timestamptz not null default now(),
- check(expires_at>created_at)
+ accepted_at timestamptz, reviewed_at timestamptz, reviewed_by uuid references auth.users(id), evidence_ref text, evidence_channel text,
+ activated_at timestamptz, activated_mandate_id uuid unique references bito_portal_private.exclusive_mandates(id),
+ check(expires_at>created_at),
+ check((accepted_at is null and reviewed_at is null and reviewed_by is null and evidence_ref is null and evidence_channel is null) or (accepted_at>=created_at and accepted_at<=expires_at and reviewed_at>=accepted_at and reviewed_by is not null and length(trim(evidence_ref)) between 1 and 500 and evidence_channel in ('email','whatsapp','overeenkomst'))),
+ check((activated_at is null and activated_mandate_id is null) or (activated_at is not null and activated_mandate_id is not null and reviewed_at is not null and activated_at>=reviewed_at and activated_at>=starts_at))
 );
 
 create table bito_portal_private.onboarding_corrections(
