@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import {createFreshStagingDb} from './fresh-staging-db.mjs';
 const ROLE='bito_portal_brochure_generator',CI_ROLE='portal_ci_brochure_generator';
 const INPUT='select bito_portal_private.runtime_brochure_input($1::uuid,$2::integer) as payload';
 const IMAGE='select data from bito_portal_private.runtime_brochure_image($1::uuid,$2::integer,$3::uuid,$4::text)';
@@ -11,14 +12,17 @@ const max=20*1024*1024;
 const valid=(id,revision)=>typeof id==='string'&&uuid.test(id)&&Number.isInteger(revision)&&revision>0&&revision<=2147483647;
 /** Server-only generation adapter, separate credentials from offer-reader.
  * Three fixed statements. No arbitrary SQL, generic storage or external route. */
-export function createBrochureGenerationDb({host,port,database,user,password,ca,ciFixture=false}){
+export function createBrochureGenerationDb(config){
+ const {host,port,database,user,password,ca,ciFixture=false}=config;
  const expected=ciFixture?CI_ROLE:ROLE;
  if(typeof host!=='string'||!host||!Number.isInteger(port)||port<1||port>65535||typeof database!=='string'||!database||user!==expected||typeof password!=='string'||!password)throw new Error('Invalid generation DB configuration');
  if(ciFixture){
   if(host!=='127.0.0.1'||database!=='portal_ci'||password!=='fixture_brochure_generator_only')throw new Error('Invalid CI fixture');
- }else if(host==='127.0.0.1'||host==='localhost'||typeof ca!=='string'||!ca.includes('BEGIN CERTIFICATE'))throw new Error('Verified TLS required');
- const sql=postgres({host,port,database,username:user,password,ssl:ciFixture?false:{rejectUnauthorized:true,ca},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-brochure-generation'},debug:false});
+ }
+ const fresh=ciFixture?null:createFreshStagingDb('brochure',config);
+ const sql=ciFixture?postgres({host,port,database,username:user,password,ssl:ciFixture?false:{rejectUnauthorized:true,ca},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-brochure-generation'},debug:false}):null;
  async function run(query,args){
+  if(fresh)return (await fresh.query(query,args)).rows;
   const conn=await sql.reserve();
   try{
    const roles=await conn`select current_user::text as current_role,session_user::text as login_role`;
@@ -60,6 +64,6 @@ export function createBrochureGenerationDb({host,port,database,user,password,ca,
    const rows=await run('select bito_portal_private.runtime_finish_brochure_job($1::uuid,$2::integer,$3::uuid) as status',[job.id,job.revision,job.lease]);
    if(rows.length!==1||!['gereed','wachtrij','mislukt','vervallen','verouderd'].includes(rows[0].status))throw Error('Invalid job outcome');return rows[0].status;
   },
-  async close(){await sql.end({timeout:5});}
+  async close(){if(fresh)await fresh.close();else await sql.end({timeout:5});}
  };
 }

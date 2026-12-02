@@ -40,6 +40,12 @@ const ports=Object.freeze({
   ['select bito_connect_auth.session_exists($1::uuid,$2::uuid) as allowed',2]]},
  followup:{role:'bito_portal_internal_followup',queries:[
   ['select bito_portal_private.runtime_interest_followups($1::uuid,$2::text::jsonb) as result',2]]},
+ brochure:{role:'bito_portal_brochure_generator',queries:[
+  ['select bito_portal_private.runtime_brochure_input($1::uuid,$2::integer) as payload',2],
+  ['select data from bito_portal_private.runtime_brochure_image($1::uuid,$2::integer,$3::uuid,$4::text)',4],
+  ['select bito_portal_private.runtime_store_brochure($1::uuid,$2::integer,$3::uuid,$4::text,$5::bytea) as saved',5],
+  ['select id,revision,lease from bito_portal_private.runtime_claim_brochure_job()',0],
+  ['select bito_portal_private.runtime_finish_brochure_job($1::uuid,$2::integer,$3::uuid) as status',3]]},
  media:{role:'bito_portal_media_worker',queries:[
   ['select bito_portal_private.runtime_media_source($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid) as result',5],
   ['select bito_portal_private.runtime_store_prepared_media($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid,$6::text::jsonb,$7::text,$8::bytea) as result',8]]},
@@ -91,7 +97,7 @@ export function assertFreshStagingQuery(kind,statement,values){
  const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
  const match=spec?.queries.find(([sql])=>sql===statement);
  if(!match||!Array.isArray(values)||values.length!==match[1]||
- values.some((v,i)=>kind==='media'&&match[1]===8&&i===7?!(Buffer.isBuffer(v)&&v.byteLength>=8&&v.byteLength<=20*1024*1024):v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
+ values.some((v,i)=>(kind==='media'&&match[1]===8&&i===7)||(kind==='brochure'&&match[1]===5&&i===4)?!(Buffer.isBuffer(v)&&v.byteLength>=(kind==='brochure'?5:8)&&v.byteLength<=20*1024*1024):v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
 }
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
@@ -113,18 +119,22 @@ export function createFreshStagingDb(kind,cfg){
  * The caller still needs approved actual targets, secrets and ingress.
  */
 export const FRESH_HTTP_DB_KINDS=Object.freeze(['status','live','session','budget','offer','action','terms','onboarding','receipt','history','account','legal','mandate','seller','publication','followup','preferences']);
-export function validateFreshHttpDbConfigs(configs){
- if(!configs||Object.keys(configs).length!==FRESH_HTTP_DB_KINDS.length||FRESH_HTTP_DB_KINDS.some(k=>!Object.hasOwn(configs,k)))throw Error('Incomplete fresh HTTP database configuration');
+export const FRESH_WORKER_DB_KINDS=Object.freeze(['media','brochure','mandateTasks','accountNotifications','mailPreview']);
+export const FRESH_ALL_DB_KINDS=Object.freeze([...FRESH_HTTP_DB_KINDS,...FRESH_WORKER_DB_KINDS]);
+function validateDbBatch(configs,kinds){
+ if(!configs||Object.keys(configs).length!==kinds.length||kinds.some(k=>!Object.hasOwn(configs,k)))throw Error('Incomplete fresh HTTP database configuration');
  const first=configs.status;
- for(const k of FRESH_HTTP_DB_KINDS){
+ for(const k of kinds){
   const cfg=configs[k];
   validateFreshStagingDb(k,cfg);
   if(cfg.projectRef!==first.projectRef||cfg.externalProjectRef!==first.externalProjectRef||
   JSON.stringify([...cfg.approvedStagingProjectRefs].sort())!==JSON.stringify([...first.approvedStagingProjectRefs].sort())||
   JSON.stringify([...cfg.reservedProjectRefs].sort())!==JSON.stringify([...first.reservedProjectRefs].sort()))throw Error('Inconsistent fresh HTTP targets');
  }
- if(new Set(FRESH_HTTP_DB_KINDS.map(k=>configs[k].password)).size!==FRESH_HTTP_DB_KINDS.length)throw Error('Shared fresh HTTP credentials');
+ if(new Set(kinds.map(k=>configs[k].password)).size!==kinds.length)throw Error('Shared fresh HTTP credentials');
 }
+export function validateFreshHttpDbConfigs(configs){validateDbBatch(configs,FRESH_HTTP_DB_KINDS);}
+export function validateFreshAllDbConfigs(configs){validateDbBatch(configs,FRESH_ALL_DB_KINDS);}
 export function createFreshHttpDbs(configs){
  validateFreshHttpDbConfigs(configs);
  const dbs=Object.freeze(Object.fromEntries(FRESH_HTTP_DB_KINDS.map(k=>[k,createFreshStagingDb(k,configs[k])])));

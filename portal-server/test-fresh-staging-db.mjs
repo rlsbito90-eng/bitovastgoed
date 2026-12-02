@@ -24,7 +24,9 @@ test('exact SQL contracts and bounded arguments are separated by role',()=>{
  return assert.rejects(db.query('select 1',[]),/Unsupported staging operation/).finally(()=>db.close());
 });
 test('non-fixture PDF storage rejects missing or malformed lease before connecting',async()=>{
- const db=createBrochureGenerationDb({host:'db.'+a+'.supabase.co',port:5432,database:'postgres',user:'bito_portal_brochure_generator',password:'fixture-only',ca:'-----BEGIN CERTIFICATE-----'});
+ const db=createBrochureGenerationDb({...cfg,user:'bito_portal_brochure_generator'});
+ assert.throws(()=>createBrochureGenerationDb({...cfg,user:'bito_portal_brochure_generator',environment:'production'}));
+ assert.throws(()=>createBrochureGenerationDb({...cfg,user:'bito_portal_brochure_generator',host:'db.'+reserved+'.supabase.co'}));
  try{
   const args=['00000000-0000-4000-8000-000000000001',1,'a'.repeat(64),Buffer.from('%PDF-fixture')];
   assert.equal(await db.save(...args),false);
@@ -58,4 +60,20 @@ test('complete HTTP transport validates every isolated credential before client 
  try{assert.deepEqual(Object.keys(batch.dbs),FRESH_HTTP_DB_KINDS);await assert.rejects(batch.dbs.offer.query('select 1',[]),/Unsupported staging operation/);}
  finally{await batch.close();}
  assert.throws(()=>{catalog.offer.queries[0][0]='select 1';},TypeError);
+});
+
+import {FRESH_ALL_DB_KINDS,validateFreshAllDbConfigs} from './fresh-staging-db.mjs';
+test('release preflight includes all HTTP and worker connections and forbids shared passwords',()=>{
+ const catalog=freshStagingPortInventory();
+ assert.equal(FRESH_ALL_DB_KINDS.length,22);
+ assert.deepEqual([...FRESH_ALL_DB_KINDS].sort(),Object.keys(catalog).sort());
+ const configs=Object.fromEntries(FRESH_ALL_DB_KINDS.map(k=>[k,{...cfg,user:catalog[k].role,password:'synthetic-unique-password-'+k,host:'db.'+(k==='session'?b:a)+'.supabase.co'}]));
+ assert.doesNotThrow(()=>validateFreshAllDbConfigs(configs));
+ assert.throws(()=>validateFreshAllDbConfigs({...configs,brochure:{...configs.brochure,password:configs.offer.password}}));
+ const {brochure,...missing}=configs;
+ assert.throws(()=>validateFreshAllDbConfigs(missing));
+ const store=catalog.brochure.queries.find(([sql])=>sql.includes('runtime_store_brochure'))[0];
+ assert.doesNotThrow(()=>assertFreshStagingQuery('brochure',store,['id',1,'lease','hash',Buffer.from('%PDF-fixture')]));
+ assert.throws(()=>assertFreshStagingQuery('offer',store,['id',1,'lease','hash',Buffer.from('%PDF-fixture')]));
+ assert.throws(()=>assertFreshStagingQuery('brochure',store,['id',1,'lease','hash','not bytes']));
 });

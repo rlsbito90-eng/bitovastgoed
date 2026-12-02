@@ -110,7 +110,7 @@ test('fresh CRM and session store use different physical databases and narrowly 
    live:'portal_ci_fresh_live_ingress',receipt:'portal_ci_fresh_receipt_ingress',history:'portal_ci_fresh_internal_history_ingress',
    account:'portal_ci_fresh_account_ingress',legal:'portal_ci_fresh_legal_admin_ingress',mandate:'portal_ci_fresh_mandate_ingress',
    seller:'portal_ci_fresh_seller_ingress',publication:'portal_ci_fresh_internal_ingress',session:null,followup:'portal_ci_fresh_followup_ingress',
-   media:'portal_ci_fresh_media_ingress',mandateTasks:'portal_ci_fresh_mandate_task_ingress',accountNotifications:'portal_ci_fresh_notification_ingress',
+   brochure:'portal_ci_fresh_brochure_worker',media:'portal_ci_fresh_media_ingress',mandateTasks:'portal_ci_fresh_mandate_task_ingress',accountNotifications:'portal_ci_fresh_notification_ingress',
    mailPreview:'portal_ci_fresh_mail_ingress',status:'portal_ci_fresh_registration_ingress',offer:'portal_ci_fresh_ingress',
    action:'portal_ci_fresh_ingress',preferences:'portal_ci_fresh_ingress',budget:'portal_ci_fresh_budget_ingress',
    terms:'portal_ci_fresh_ingress',onboarding:'portal_ci_fresh_registration_ingress'
@@ -154,6 +154,9 @@ test('fresh CRM and session store use different physical databases and narrowly 
   console.log('PASS: all '+Object.keys(inventory).length+' fresh transport login roles have exact function-only privileges and no direct table grants');
   await verifyFreshSecurityRegression({admin,byRole,inventory});
   await verifyFreshSellerBrowser({admin,byRole,inventory});
+  // Export only reviewed role names and function signatures, never credentials or fixture records.
+  const dir='portal-ci-artifacts/v1-release';await mkdir(dir,{recursive:true});
+  await writeFile(join(dir,'fresh-physical-evidence.json'),JSON.stringify({scope:'disposable CI only',commit:process.env.GITHUB_SHA,roles:Object.entries(inventory).map(([kind,spec])=>({kind,role:spec.role,functions:spec.queries.map(([sql])=>signature(sql))})),acceptance:['role-isolation','session-revocation','media-fixture','concurrent-bid','kill-switch','publication-pause','investor-to-crm','email-preference-no-delivery','seller-browser']},null,2)+'\n');
  }finally{
   await Promise.all([...connections,admin,authAdmin].map(c=>c.end({timeout:5})));
  }
