@@ -184,6 +184,50 @@ begin
  if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
 end $fresh_media$;
 select 'PASS: fresh evidence snapshots, source-bound media rollback, brochure queue and pause lifecycle; six invoker triggers' as result;
+-- Seller scope fixture fields are local inputs, not candidate CRM DDL.
+alter table public.objecten add column status text,add column is_archived boolean not null default false,add column soft_deleted_at timestamptz,add column eigenaar_relatie_id uuid,add column verkoper_relatie_id uuid,add column aanbieder_relatie_id uuid;
+\ir ../migration-candidates/07c-fresh-mandate-guards.sql
+do $fresh_mandate$
+declare obj constant uuid:='00000000-0000-4000-8000-000000000010';
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ p uuid; permission uuid; mandate uuid; first_at timestamptz; end_at timestamptz;
+begin
+ select id into strict p from bito_portal_private.publications where object_id=obj;
+ select id into strict permission from bito_portal_private.seller_permissions where object_id=obj;
+ select id into strict mandate from bito_portal_private.exclusive_mandates where object_id=obj;
+ update public.objecten set status='beschikbaar',verkoper_relatie_id=obj where id=obj;
+ if bito_portal_private.current_publication_permission(obj) is distinct from permission then raise exception 'Current seller authority missing';end if;
+ -- Existing synthetic media draft includes a photo, not authorized by consent.
+ begin
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+  values(p,3,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'current_seller_consent_required' then raise;end if;end;
+ if exists(select 1 from bito_portal_private.publication_versions where publication_id=p and revision=3) or exists(select 1 from bito_portal_private.exclusive_mandates where id=mandate and first_release_at is not null) then raise exception 'Denied release started mandate';end if;
+ -- Change only the disposable fixture consent input for the positive case.
+ update bito_portal_private.seller_permissions set allow_images=true where id=permission;
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,3,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+ select first_release_at,ends_at into strict first_at,end_at from bito_portal_private.exclusive_mandates where id=mandate;
+ if first_at is null or end_at is distinct from ((first_at at time zone 'Europe/Amsterdam')+interval '45 days') at time zone 'Europe/Amsterdam' or not bito_portal_private.exclusive_release_active(p,3) then raise exception 'Exclusive mandate activation failed';end if;
+ insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+ values(p,4,'besloten',permission,'Synthetic revised title','Synthetic region','Synthetic type','Synthetic description',actor);
+ if not exists(select 1 from bito_portal_private.exclusive_mandates where id=mandate and first_release_at=first_at and ends_at=end_at) or not bito_portal_private.exclusive_release_active(p,4) then raise exception 'Republication changed mandate period';end if;
+ update public.objecten set verkoper_relatie_id=null where id=obj;
+ if bito_portal_private.exclusive_release_active(p,4) or bito_portal_private.current_publication_permission(obj) is not null then raise exception 'Removed seller retained authority';end if;
+ update public.objecten set verkoper_relatie_id=obj where id=obj;
+ update bito_portal_private.seller_permissions set revoked_at=now(),revoked_by=actor,revoke_reason='Synthetic withdrawal' where id=permission;
+ if bito_portal_private.exclusive_release_active(p,4) or bito_portal_private.current_publication_permission(obj) is not null then raise exception 'Withdrawn consent retained authority';end if;
+ begin
+  insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,released_by)
+  values(p,5,'besloten',permission,'Synthetic title','Synthetic region','Synthetic type','Synthetic description',actor);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'current_seller_consent_required' then raise;end if;end;
+ if (select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relnamespace='bito_portal_private'::regnamespace and not t.tgisinternal)<>7 then raise exception 'Fresh trigger installation incomplete';end if;
+ if exists(select 1 from pg_proc f where f.pronamespace='bito_portal_private'::regnamespace and (f.prosecdef or has_function_privilege('anon',f.oid,'EXECUTE') or has_function_privilege('authenticated',f.oid,'EXECUTE') or has_function_privilege('service_role',f.oid,'EXECUTE'))) then raise exception 'Unexpected elevated or browser function grant';end if;
+ if exists(select 1 from bito_portal_private.settings where enabled or external_issuer is not null) then raise exception 'Fresh candidate implicitly enabled';end if;
+end $fresh_mandate$;
+select 'PASS: fresh seller authority, media permission, mandate timing, republication and revocation; seven invoker triggers' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
