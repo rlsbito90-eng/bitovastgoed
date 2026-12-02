@@ -330,6 +330,7 @@ create unique index uq_taken_active_source_slot_per_user on public.taken(owner_u
 \ir ../migration-candidates/07j-fresh-publication-commands.sql
 \ir ../migration-candidates/07k-fresh-account-lifecycle.sql
 \ir ../migration-candidates/07l-fresh-account-approval.sql
+\ir ../migration-candidates/07m-fresh-account-corrections.sql
 do $fresh_runtime$
 declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
  party constant uuid:='00000000-0000-4000-8000-000000000010';
