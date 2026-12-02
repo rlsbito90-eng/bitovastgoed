@@ -29,7 +29,11 @@ begin
  end loop;
 end $policies$;
 create policy fresh_action_candidate_insert on public.object_pipeline for insert to portal_ci_fresh_action_executor with check(pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau='warm');
-create policy fresh_action_candidate_update on public.object_pipeline for update to portal_ci_fresh_action_executor using(soft_deleted_at is null and pipeline_fase in ('match_gevonden','teaser_verstuurd','interesse_ontvangen','nda_verstuurd','nda_getekend','informatie_gedeeld','bezichtiging_gepland','bezichtiging_geweest')) with check(soft_deleted_at is null and pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau in ('warm','zeer_warm'));
+-- SELECT FOR UPDATE also applies UPDATE USING. Existing and closed candidates
+-- must be visible to the transaction so the runtime can preserve their phase
+-- or mark the new event for review. Actual updates still face WITH CHECK;
+-- only the approved columns are writable by this isolated NOLOGIN executor.
+create policy fresh_action_candidate_update on public.object_pipeline for update to portal_ci_fresh_action_executor using(true) with check(soft_deleted_at is null and pipeline_fase in ('interesse_ontvangen','indicatieve_bieding') and interesse_niveau in ('warm','zeer_warm'));
 create policy fresh_action_bid_insert on public.biedingen for insert to portal_ci_fresh_action_executor with check(status='ontvangen' and richting='van_koper' and currency='EUR');
 create policy fresh_action_event_insert on bito_portal_private.interest_events for insert to portal_ci_fresh_action_executor with check(true);
 create policy fresh_action_receipt_insert on bito_portal_private.bid_receipts for insert to portal_ci_fresh_action_executor with check(true);
