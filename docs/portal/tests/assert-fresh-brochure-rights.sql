@@ -5,6 +5,8 @@ grant usage on schema bito_portal_private to portal_ci_fresh_brochure_executor,p
 grant usage on schema public to portal_ci_fresh_brochure_executor;
 grant select on bito_portal_private.settings,bito_portal_private.publications,bito_portal_private.publication_versions,bito_portal_private.exclusive_release_pins,bito_portal_private.exclusive_mandates,bito_portal_private.seller_permissions,bito_portal_private.media_releases,bito_portal_private.prepared_media,bito_portal_private.prepared_media_source_bindings,bito_portal_private.released_brochures,bito_portal_private.brochure_jobs to portal_ci_fresh_brochure_executor;
 grant select(id,status,is_archived,soft_deleted_at,eigenaar_relatie_id,verkoper_relatie_id,aanbieder_relatie_id) on public.objecten to portal_ci_fresh_brochure_executor;
+-- Only seller identity and deletion status are needed for the live mandate gate.
+grant select(id,soft_deleted_at) on public.relaties to portal_ci_fresh_brochure_executor;
 grant select(id,object_id,storage_path,is_plattegrond,bestandsgrootte_bytes,updated_at) on public.object_fotos to portal_ci_fresh_brochure_executor;
 grant select(id,object_id,storage_path,documenttype,bestandsgrootte_bytes,created_at,vertrouwelijk,mime_type,bestandsnaam) on public.object_documenten to portal_ci_fresh_brochure_executor;
 grant update(status,attempts,next_attempt,lease_token,lease_until) on bito_portal_private.brochure_jobs to portal_ci_fresh_brochure_executor;
@@ -15,7 +17,7 @@ begin
  foreach t in array array['settings','publications','publication_versions','exclusive_release_pins','exclusive_mandates','seller_permissions','media_releases','prepared_media','prepared_media_source_bindings','released_brochures','brochure_jobs'] loop
   execute format('create policy fresh_brochure_read on bito_portal_private.%I for select to portal_ci_fresh_brochure_executor using(true)',t);
  end loop;
- foreach t in array array['objecten','object_fotos','object_documenten'] loop
+ foreach t in array array['objecten','object_fotos','object_documenten','relaties'] loop
   execute format('create policy fresh_brochure_read on public.%I for select to portal_ci_fresh_brochure_executor using(true)',t);
  end loop;
 end $policies$;
