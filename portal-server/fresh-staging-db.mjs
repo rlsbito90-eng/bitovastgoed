@@ -36,6 +36,10 @@ const ports=Object.freeze({
   ["select bito_portal_private.runtime_seller_mandate_link($1::text,$2::text::jsonb) as result",2]]},
  publication:{role:'bito_portal_internal_publication',queries:[
   ['select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::text::jsonb) as result',3]]},
+ session:{role:'bito_portal_external_session',queries:[
+  ['select bito_connect_auth.session_exists($1::uuid,$2::uuid) as allowed',2]]},
+ followup:{role:'bito_portal_internal_followup',queries:[
+  ['select bito_portal_private.runtime_interest_followups($1::uuid,$2::text::jsonb) as result',2]]},
  status:{role:'bito_portal_registration',queries:[
   ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
  offer:{role:'bito_portal_offer_reader',queries:[
@@ -64,7 +68,7 @@ export function validateFreshStagingDb(kind,cfg){
  cfg.approvedStagingProjectRefs.some(x=>cfg.reservedProjectRefs.includes(x))||
  !ref.test(cfg.externalProjectRef??'')||cfg.externalProjectRef===cfg.projectRef||
  !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||!cfg.approvedStagingProjectRefs.includes(cfg.externalProjectRef)||
- cfg.host!=='db.'+cfg.projectRef+'.supabase.co'||cfg.port!==5432||cfg.database!=='postgres'||
+ cfg.host!=='db.'+(kind==='session'?cfg.externalProjectRef:cfg.projectRef)+'.supabase.co'||cfg.port!==5432||cfg.database!=='postgres'||
  cfg.user!==spec.role||typeof cfg.password!=='string'||cfg.password.length<16||
  typeof cfg.ca!=='string'||!cfg.ca.includes('BEGIN CERTIFICATE'))throw Error('Invalid isolated staging database configuration');
  return spec.role;

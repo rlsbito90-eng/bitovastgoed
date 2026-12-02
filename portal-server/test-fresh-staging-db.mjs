@@ -31,3 +31,13 @@ test('non-fixture PDF storage rejects missing or malformed lease before connecti
   assert.equal(await db.save(...args,'invalid'),false);
  }finally{await db.close();}
 });
+
+test('external session port connects only to external auth target',()=>{
+ const session={...cfg,user:'bito_portal_external_session',host:'db.'+b+'.supabase.co'};
+ assert.equal(validateFreshStagingDb('session',session),session.user);
+ assert.throws(()=>validateFreshStagingDb('session',{...session,host:cfg.host}));
+ assert.throws(()=>validateFreshStagingDb('terms',{...cfg,host:session.host}));
+ const query='select bito_connect_auth.session_exists($1::uuid,$2::uuid) as allowed';
+ assert.doesNotThrow(()=>assertFreshStagingQuery('session',query,['id','session']));
+ assert.throws(()=>assertFreshStagingQuery('account',query,['id','session']));
+});

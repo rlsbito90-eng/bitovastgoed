@@ -138,5 +138,49 @@ begin
  if has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.lock_commercial_candidate(uuid,uuid)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_candidate_locker','public.biedingen','INSERT') then raise exception 'Candidate lock bypass';end if;
 end $closed_audit$;
 update public.object_pipeline set pipeline_fase='indicatieve_bieding' where object_id='00000000-0000-4000-8000-000000000012';
+-- Separate CRM-facing followup entry; no direct access to private task records.
+create role portal_ci_fresh_followup_ingress nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_fresh_followup_ingress;
+grant select(id) on public.objecten to portal_ci_fresh_followup_executor;
+grant select(id,bedrijfsnaam) on public.relaties to portal_ci_fresh_followup_executor;
+grant select(id,naam) on public.relatie_contactpersonen to portal_ci_fresh_followup_executor;
+grant select on bito_portal_private.activity_progress to portal_ci_fresh_followup_executor;
+grant insert(event_id,version,status,actor_id) on bito_portal_private.activity_progress to portal_ci_fresh_followup_executor;
+create policy fresh_followup_object on public.objecten for select to portal_ci_fresh_followup_executor using(true);
+create policy fresh_followup_relation on public.relaties for select to portal_ci_fresh_followup_executor using(true);
+create policy fresh_followup_contact on public.relatie_contactpersonen for select to portal_ci_fresh_followup_executor using(true);
+create policy fresh_followup_progress_read on bito_portal_private.activity_progress for select to portal_ci_fresh_followup_executor using(true);
+create policy fresh_followup_progress_insert on bito_portal_private.activity_progress for insert to portal_ci_fresh_followup_executor with check(true);
+grant create on schema bito_portal_private to portal_ci_fresh_followup_executor;
+alter function bito_portal_private.runtime_interest_followups(uuid,jsonb) owner to portal_ci_fresh_followup_executor;
+alter function bito_portal_private.runtime_interest_followups(uuid,jsonb) security definer;
+revoke create on schema bito_portal_private from portal_ci_fresh_followup_executor;
+grant execute on function bito_portal_private.runtime_interest_followups(uuid,jsonb) to portal_ci_fresh_followup_ingress;
+set local role portal_ci_fresh_followup_ingress;
+do $followup_http$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000012'; rel uuid:='00000000-0000-4000-8000-000000000010'; ev uuid; w jsonb; cmd jsonb;
+begin
+ w:=bito_portal_private.runtime_interest_followups(actor,jsonb_build_object('actie','interesse_historie','objectId',obj,'relatieId',rel,'cursor',null));
+ ev:=(w->'items'->0->>'eventId')::uuid;
+ if ev is null or w->'items'->0->>'taakId' is null then raise exception 'Followup history missing';end if;
+ cmd:=jsonb_build_object('actie','voortgang_delen','objectId',obj,'relatieId',rel,'eventId',ev,'verwachteVersie',0,'status','in_behandeling');
+ w:=bito_portal_private.runtime_interest_followups(actor,cmd);
+ if not exists(select 1 from jsonb_array_elements(w->'items') x where x->>'eventId'=ev::text and x->>'gedeeldeStatus'='in_behandeling' and x->>'voortgangVersie'='1') then raise exception 'Explicit progress not shared';end if;
+ begin
+  perform bito_portal_private.runtime_interest_followups(actor,cmd);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'publication_revision_conflict' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_interest_followups(actor,jsonb_set(cmd,'{objectId}',to_jsonb(gen_random_uuid())));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'object_scope_denied' then raise;end if;end;
+ if has_table_privilege(current_user,'public.taken','SELECT') or has_function_privilege(current_user,'bito_portal_private.link_interest_followup(uuid,uuid)','EXECUTE') then raise exception 'Followup ingress bypass';end if;
+end $followup_http$;
+reset role;
+do $followup_boundary$
+begin
+ if has_function_privilege('portal_ci_fresh_ingress','bito_portal_private.runtime_interest_followups(uuid,jsonb)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_followup_executor','public.biedingen','INSERT') then raise exception 'Followup crossed commercial boundary';end if;
+end $followup_boundary$;
+select 'PASS: fresh internal followup history, explicit progress and scope boundaries' as result;
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh controlled commercial ingress, scoped activity read, wrong identity denied, no direct writes' as result;

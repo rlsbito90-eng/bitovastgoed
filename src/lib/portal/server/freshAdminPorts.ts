@@ -1,3 +1,4 @@
+import type {FollowupRequest} from '../interestFollowup';
 import type {PublicatieRequest} from '../connectPublicatieClient';
 import type {InboxIdentity} from './accountInboxService';
 import type {InboxCommand} from '../accountInboxClient';
@@ -80,4 +81,10 @@ export const FRESH_WORKSPACE_SQL='select bito_portal_private.runtime_internal_pu
 export function maakFreshWorkspacePort(db:FreshAdminDb){
  if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing publication port');
  return async(actor:string,cmd:PublicatieRequest)=>{actorId(actor);if(!uuid.test(cmd.objectId))throw Error('Invalid object scope');return call(db,FRESH_WORKSPACE_SQL,[actor,cmd.objectId,payload(cmd)]);};
+}
+
+export const FRESH_FOLLOWUP_SQL='select bito_portal_private.runtime_interest_followups($1::uuid,$2::text::jsonb) as result';
+export function maakFreshFollowupPort(db:FreshAdminDb){
+ if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing followup port');
+ return async(actor:string,cmd:FollowupRequest)=>{actorId(actor);if(!uuid.test(cmd.objectId))throw Error('Invalid followup scope');return call(db,FRESH_FOLLOWUP_SQL,[actor,payload(cmd,4096)]);};
 }

@@ -14,7 +14,7 @@ import type {VerifiedPortalIdentity} from '../accountToegang';
 import {normalizedEmail} from './crmPartyMatch';
 import {maakFreshTermsPorts,type FreshTermsDb} from './freshTermsPorts';
 import {maakFreshHistoryPorts,FRESH_LIVE_SQL,type FreshHistoryDb} from './freshHistoryPorts';
-import {maakFreshAdminPorts,maakFreshWorkspacePort,type FreshAdminDb} from './freshAdminPorts';
+import {maakFreshAdminPorts,maakFreshWorkspacePort,maakFreshFollowupPort,type FreshAdminDb} from './freshAdminPorts';
 import type {RegistrationQuery} from './accountStatusDb';
 
 type RouterConfig=Parameters<typeof maakConnectStagingRouter>[0];
@@ -99,6 +99,7 @@ type StagingPorts={
  freshHistoryDbs?:{receiptDb:FreshHistoryDb;historyDb:FreshHistoryDb};
  freshLiveAccess?:true;
  freshWorkspaceDb?:FreshAdminDb;
+ freshFollowupDb?:FreshAdminDb;
  freshAdminDbs?:{accountDb:FreshAdminDb;legalDb:FreshAdminDb;mandateDb:FreshAdminDb;sellerDb:FreshAdminDb};
  // Dedicated restricted V1 action role. No generic legacy command port.
  actionDb?:VersionedOfferDb;
@@ -163,6 +164,11 @@ export function maakConnectStagingComposition(config:ConnectStagingConfig,ports:
   const ds=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb,ports.freshTermsDbs?.termsDb,ports.freshTermsDbs?.onboardingDb,ports.freshHistoryDbs?.receiptDb,ports.freshHistoryDbs?.historyDb,...Object.values(ports.freshAdminDbs??{})];
   if(ds.some(db=>db===ports.freshWorkspaceDb))throw Error('Shared publication workspace port');
   internalPorts={...internalPorts,execute:maakFreshWorkspacePort(ports.freshWorkspaceDb)};
+ }
+ if(ports.freshFollowupDb){
+  const ds=[ports.statusDb,ports.liveAccessDb,ports.externalSessionDb,ports.offerDb,ports.actionDb,ports.contactControlDb,ports.preferenceDb,ports.freshTermsDbs?.termsDb,ports.freshTermsDbs?.onboardingDb,ports.freshHistoryDbs?.receiptDb,ports.freshHistoryDbs?.historyDb,ports.freshWorkspaceDb,...Object.values(ports.freshAdminDbs??{})];
+  if(ds.some(db=>db===ports.freshFollowupDb))throw Error('Shared followup database port');
+  internalPorts={...internalPorts,followup:maakFreshFollowupPort(ports.freshFollowupDb)};
  }
  const handlers:StagingHandlers={
   preferences:ports.preferenceDb?maakPreferenceHttp({...external,lookup:verifyApplicant,db:ports.preferenceDb}):undefined,
