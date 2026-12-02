@@ -6,7 +6,7 @@ export const historyRequest=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('bewijs'),...scope,bewijs:id}).strict()
 ]);
 export type HistoryRequest=z.infer<typeof historyRequest>;
-const row=z.object({bewijs:id,relatieId:id,contactId:id,partij:z.string().nullable(),contact:z.string().nullable(),kind,revision,datum:z.string().datetime({offset:true}),hash:z.string().regex(/^[0-9a-f]{64}$/),actueleVersie:z.boolean(),bevoegd:z.literal(true)}).strict();
+const row=z.object({bewijs:id,relatieId:id,contactId:id,partij:z.string().nullable(),contact:z.string().nullable(),kind,revision,datum:z.string().datetime({offset:true}),hash:z.string().regex(/^[0-9a-f]{64}$/),actueleVersie:z.boolean(),versieType:z.enum(['publicatie','voorwaarden']).optional(),ingetrokken:z.boolean().optional(),bevoegd:z.literal(true)}).strict();
 export const historyPage=z.object({ok:z.literal(true),...scope,items:z.array(row).max(25),nextCursor:id.nullable()}).strict();
 export const historyProof=z.object({ok:z.literal(true),...scope,item:row.extend({tekst:z.string().min(1).max(12000)}).strict()}).strict();
 export type HistoryPage=z.infer<typeof historyPage>;
