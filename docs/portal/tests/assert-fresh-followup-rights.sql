@@ -40,4 +40,22 @@ begin
  exception when insufficient_privilege then null;end;
 end $rights$;
 reset role;
-select 'PASS: fresh restricted followup executor relink and denied unrelated access' as result;
+-- Separate ingress from the executor: the ingress role has no direct table
+-- grants and cannot invoke the followup helper, even when it knows an event ID.
+create role portal_ci_fresh_ingress nologin noinherit nobypassrls;
+grant usage on schema bito_portal_private to portal_ci_fresh_ingress;
+set local role portal_ci_fresh_ingress;
+do $ingress$
+begin
+ if has_function_privilege(current_user,'bito_portal_private.link_interest_followup(uuid,uuid)','EXECUTE') or has_function_privilege(current_user,'bito_portal_private.runtime_interest_api(text,text,jsonb)','EXECUTE') or has_function_privilege(current_user,'bito_portal_private.runtime_bid_api(text,text,jsonb)','EXECUTE') or has_table_privilege(current_user,'bito_portal_private.interest_events','SELECT') or has_table_privilege(current_user,'public.taken','INSERT') then raise exception 'Unexpected ingress privilege';end if;
+ begin
+  perform bito_portal_private.link_interest_followup(gen_random_uuid(),null);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform bito_portal_private.runtime_bid_api('invalid','invalid','{}'::jsonb);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+end $ingress$;
+reset role;
+select 'PASS: fresh restricted followup executor relink and denied unrelated access; ingress direct helper denial' as result;
