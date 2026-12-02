@@ -41,3 +41,21 @@ test('external session port connects only to external auth target',()=>{
  assert.doesNotThrow(()=>assertFreshStagingQuery('session',query,['id','session']));
  assert.throws(()=>assertFreshStagingQuery('account',query,['id','session']));
 });
+
+import {freshStagingPortInventory,FRESH_HTTP_DB_KINDS,validateFreshHttpDbConfigs,createFreshHttpDbs} from './fresh-staging-db.mjs';
+test('complete HTTP transport validates every isolated credential before client construction',async()=>{
+ const catalog=freshStagingPortInventory();
+ assert.equal(FRESH_HTTP_DB_KINDS.length,17);
+ const configs=Object.fromEntries(FRESH_HTTP_DB_KINDS.map(k=>[k,{...cfg,user:catalog[k].role,password:'synthetic-unique-password-'+k,host:'db.'+(k==='session'?b:a)+'.supabase.co'}]));
+ assert.doesNotThrow(()=>validateFreshHttpDbConfigs(configs));
+ const {session,...missing}=configs;
+ assert.throws(()=>validateFreshHttpDbConfigs(missing));
+ assert.throws(()=>validateFreshHttpDbConfigs({...configs,session:{...session,host:cfg.host}}));
+ assert.throws(()=>validateFreshHttpDbConfigs({...configs,offer:{...configs.offer,password:configs.action.password}}));
+ assert.throws(()=>validateFreshHttpDbConfigs({...configs,live:{...configs.live,reservedProjectRefs:['d'.repeat(20)]}}));
+ assert.throws(()=>validateFreshHttpDbConfigs({...configs,budget:{...configs.budget,enabled:false}}));
+ const batch=createFreshHttpDbs(configs);
+ try{assert.deepEqual(Object.keys(batch.dbs),FRESH_HTTP_DB_KINDS);await assert.rejects(batch.dbs.offer.query('select 1',[]),/Unsupported staging operation/);}
+ finally{await batch.close();}
+ assert.throws(()=>{catalog.offer.queries[0][0]='select 1';},TypeError);
+});

@@ -67,6 +67,10 @@ const ports=Object.freeze({
  onboarding:{role:'bito_portal_onboarding_worker',queries:[
   ['select bito_portal_private.runtime_onboarding_nda($1::text,$2::text,$3::text::jsonb) as result',3]]}
 });
+// A read-only structural projection for deployment preflight and CI; no credentials.
+export function freshStagingPortInventory(){
+ return Object.freeze(Object.fromEntries(Object.entries(ports).map(([k,v])=>[k,Object.freeze({role:v.role,queries:Object.freeze(v.queries.map(q=>Object.freeze([...q])))})])));
+}
 const ref=/^[a-z0-9]{20}$/;
 export function validateFreshStagingDb(kind,cfg){
  const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
@@ -102,4 +106,27 @@ export function createFreshStagingDb(kind,cfg){
    return {rows:await conn.unsafe(statement,values,{prepare:false})};
   }finally{conn.release();}
  },async close(){await sql.end({timeout:5});}};
+}
+
+/** Validate the complete server configuration before constructing any client.
+ * No cloud connection is opened here; postgres clients connect lazily.
+ * The caller still needs approved actual targets, secrets and ingress.
+ */
+export const FRESH_HTTP_DB_KINDS=Object.freeze(['status','live','session','budget','offer','action','terms','onboarding','receipt','history','account','legal','mandate','seller','publication','followup','preferences']);
+export function validateFreshHttpDbConfigs(configs){
+ if(!configs||Object.keys(configs).length!==FRESH_HTTP_DB_KINDS.length||FRESH_HTTP_DB_KINDS.some(k=>!Object.hasOwn(configs,k)))throw Error('Incomplete fresh HTTP database configuration');
+ const first=configs.status;
+ for(const k of FRESH_HTTP_DB_KINDS){
+  const cfg=configs[k];
+  validateFreshStagingDb(k,cfg);
+  if(cfg.projectRef!==first.projectRef||cfg.externalProjectRef!==first.externalProjectRef||
+  JSON.stringify([...cfg.approvedStagingProjectRefs].sort())!==JSON.stringify([...first.approvedStagingProjectRefs].sort())||
+  JSON.stringify([...cfg.reservedProjectRefs].sort())!==JSON.stringify([...first.reservedProjectRefs].sort()))throw Error('Inconsistent fresh HTTP targets');
+ }
+ if(new Set(FRESH_HTTP_DB_KINDS.map(k=>configs[k].password)).size!==FRESH_HTTP_DB_KINDS.length)throw Error('Shared fresh HTTP credentials');
+}
+export function createFreshHttpDbs(configs){
+ validateFreshHttpDbConfigs(configs);
+ const dbs=Object.freeze(Object.fromEntries(FRESH_HTTP_DB_KINDS.map(k=>[k,createFreshStagingDb(k,configs[k])])));
+ return {dbs,async close(){await Promise.allSettled(Object.values(dbs).map(db=>db.close()));}};
 }

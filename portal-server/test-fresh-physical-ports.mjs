@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from './fresh-media-worker.mjs';
 import postgres from 'postgres';
-import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
+import {assertFreshStagingQuery,freshStagingPortInventory} from './fresh-staging-db.mjs';
 
 const crmPort=Number(process.env.FRESH_CI_CRM_PORT),authPort=Number(process.env.FRESH_CI_AUTH_PORT);
 assert.equal(process.env.GITHUB_ACTIONS,'true');
@@ -25,7 +25,7 @@ const specs=[
  ['offer','bito_portal_offer_reader','portal_ci_fresh_ingress','bito_portal_private.runtime_v1_offer_page(text,text,text,uuid,integer)','select item from bito_portal_private.runtime_v1_offer_page($1::text,$2::text,$3::text,$4::uuid,$5::integer)',[issuer,'fresh-lifecycle-fixture','fresh@example.invalid',null,25],r=>assert.equal(r.length,0)],
  ['budget','bito_portal_budget_worker','portal_ci_fresh_budget_ingress','bito_portal_private.consume_request_budget(text,text)','select bito_portal_private.consume_request_budget($1::text,$2::text) as allowed',['seller','c'.repeat(64)],r=>assert.equal(typeof r[0].allowed,'boolean')]
 ];
-const connections=[];
+const connections=[],byRole=new Map();
 async function provision(root,role,schema,signature,port,database,reviewedIngress=null){
  assert.match(role,/^bito_portal_[a-z_]+$/);
  assert.match(signature,/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\([a-z0-9_,]*\)$/);
@@ -35,7 +35,7 @@ async function provision(root,role,schema,signature,port,database,reviewedIngres
  await root.unsafe("create role "+role+" login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+password+"'");
  await root.unsafe('grant usage on schema '+schema+' to '+role);
  await root.unsafe('grant execute on function '+signature+' to '+role);
- const connection=db(port,database,role,password);connections.push(connection);
+ const connection=db(port,database,role,password);connections.push(connection);byRole.set(role,connection);
  const [who]=await connection`select current_user::text as role,session_user::text as login,current_database() as db`;
  assert.deepEqual({...who},{role,login:role,db:database});
  return connection;
@@ -100,6 +100,56 @@ test('fresh CRM and session store use different physical databases and narrowly 
   assert.equal((await session.unsafe(sql,[user,sid]))[0].allowed,true);
   await authAdmin`delete from auth.sessions where id=${sid}`;
   assert.equal((await session.unsafe(sql,[user,sid]))[0].allowed,false);
+
+  // Security regression: every fixed transport statement must map to a
+  // reviewed SQL entrypoint; every physical login receives exactly its own
+  // functions, even where an earlier rehearsal combined several ingresses.
+  const approved={
+   live:'portal_ci_fresh_live_ingress',receipt:'portal_ci_fresh_receipt_ingress',history:'portal_ci_fresh_internal_history_ingress',
+   account:'portal_ci_fresh_account_ingress',legal:'portal_ci_fresh_legal_admin_ingress',mandate:'portal_ci_fresh_mandate_ingress',
+   seller:'portal_ci_fresh_seller_ingress',publication:'portal_ci_fresh_internal_ingress',session:null,followup:'portal_ci_fresh_followup_ingress',
+   media:'portal_ci_fresh_media_ingress',mandateTasks:'portal_ci_fresh_mandate_task_ingress',accountNotifications:'portal_ci_fresh_notification_ingress',
+   mailPreview:'portal_ci_fresh_mail_ingress',status:'portal_ci_fresh_registration_ingress',offer:'portal_ci_fresh_ingress',
+   action:'portal_ci_fresh_ingress',preferences:'portal_ci_fresh_ingress',budget:'portal_ci_fresh_budget_ingress',
+   terms:'portal_ci_fresh_ingress',onboarding:'portal_ci_fresh_registration_ingress'
+  };
+  const inventory=freshStagingPortInventory();
+  assert.deepEqual(Object.keys(inventory).sort(),Object.keys(approved).sort());
+  assert.equal(new Set(Object.values(inventory).map(v=>v.role)).size,Object.keys(inventory).length);
+  function signature(statement){
+   const m=statement.match(/\b((?:bito_portal_private|bito_connect_auth)\.[a-z_][a-z0-9_]*)\(([^)]*)\)/);
+   assert.ok(m,'Missing static function');
+   const args=m[2]?m[2].split(',').map(a=>{assert.match(a,/^\$\d+(?:::[a-z0-9_]+)+$/);return a.split('::').at(-1);}):[];
+   return m[1]+'('+args.join(',')+')';
+  }
+  for(const [kind,spec] of Object.entries(inventory)){
+   const isSession=kind==='session',root=isSession?authAdmin:admin,schema=isSession?'bito_connect_auth':'bito_portal_private';
+   const sigs=spec.queries.map(([q])=>signature(q));
+   const expected=[];
+   for(const sig of sigs){
+    const [f]=await root`select p.oid::text as oid,p.prosecdef as definer,p.proconfig as config from pg_proc p where p.oid=to_regprocedure(${sig})`;
+    assert.ok(f?.definer,kind+': '+sig+' must be controlled definer');
+    assert.ok(f.config?.some(x=>x.startsWith('search_path=')),kind+': missing fixed search path');
+    if(approved[kind]){
+     const [a]=await root`select has_function_privilege(${approved[kind]},${sig},'EXECUTE') as allowed`;
+     assert.equal(a.allowed,true,kind+': unreviewed entrypoint '+sig);
+    }
+    expected.push(f.oid);
+   }
+   const connection=byRole.get(spec.role)??await provision(root,spec.role,schema,sigs[0],isSession?authPort:crmPort,isSession?'portal_auth_ci':'portal_ci',approved[kind]);
+   for(const sig of sigs)await root.unsafe('grant execute on function '+sig+' to '+spec.role);
+   const grants=await connection`select p.oid::text as oid from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=${schema} and has_function_privilege(current_user,p.oid,'EXECUTE')`;
+   assert.deepEqual(grants.map(x=>x.oid).sort(),[...new Set(expected)].sort(),kind+': unexpected function privilege');
+   const [flags]=await connection`select rolcanlogin,rolsuper,rolinherit,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication from pg_roles where rolname=current_user`;
+   assert.deepEqual({...flags},{rolcanlogin:true,rolsuper:false,rolinherit:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false},kind);
+   const [membership]=await connection`select count(*)::integer as n from pg_auth_members where member=(select oid from pg_roles where rolname=current_user)`;
+   assert.equal(membership.n,0,kind+': inherited roles');
+   const tableGrants=await connection`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p','v','m') and (n.nspname=${schema} or (n.nspname='auth' and c.relname in ('users','sessions')) or (n.nspname='public' and c.relname in ('relaties','relatie_contactpersonen','objecten','object_pipeline','taken','biedingen','notification_events','notification_deliveries'))) and (has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') or has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER'))`;
+   assert.deepEqual(tableGrants.map(x=>x.relname),[],kind+': direct table privilege');
+   assert.equal((await connection`select has_schema_privilege(current_user,${schema},'CREATE') as allowed`)[0].allowed,false,kind+': schema CREATE');
+   assert.throws(()=>assertFreshStagingQuery(kind,'select 1',[]));
+  }
+  console.log('PASS: all '+Object.keys(inventory).length+' fresh transport login roles have exact function-only privileges and no direct table grants');
  }finally{
   await Promise.all([...connections,admin,authAdmin].map(c=>c.end({timeout:5})));
  }
