@@ -2,7 +2,9 @@ import postgres from 'postgres';
 const ROLE='bito_portal_brochure_generator',CI_ROLE='portal_ci_brochure_generator';
 const INPUT='select bito_portal_private.runtime_brochure_input($1::uuid,$2::integer) as payload';
 const IMAGE='select data from bito_portal_private.runtime_brochure_image($1::uuid,$2::integer,$3::uuid,$4::text)';
-const STORE='select bito_portal_private.runtime_store_brochure($1::uuid,$2::integer,$3::text,$4::bytea) as saved';
+// The four-argument store exists only in the older disposable fixture.
+const LEGACY_FIXTURE_STORE='select bito_portal_private.runtime_store_brochure($1::uuid,$2::integer,$3::text,$4::bytea) as saved';
+const STORE='select bito_portal_private.runtime_store_brochure($1::uuid,$2::integer,$3::uuid,$4::text,$5::bytea) as saved';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=/^[0-9a-f]{64}$/;
 const max=20*1024*1024;
@@ -41,9 +43,10 @@ export function createBrochureGenerationDb({host,port,database,user,password,ca,
    if(rows.length!==1||!(rows[0].data instanceof Uint8Array)||rows[0].data.byteLength>max)throw new Error('Invalid image');
    return Uint8Array.from(rows[0].data);
   },
-  async save(id,revision,fingerprint,bytes){
+  async save(id,revision,fingerprint,bytes,lease){
+   if(!ciFixture&&(typeof lease!=='string'||!uuid.test(lease)))return false;
    if(!valid(id,revision)||typeof fingerprint!=='string'||!hash.test(fingerprint)||!(bytes instanceof Uint8Array)||bytes.byteLength>max||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-')return false;
-   const rows=await run(STORE,[id,revision,fingerprint,Buffer.from(bytes)]);
+   const rows=await run(ciFixture?LEGACY_FIXTURE_STORE:STORE,ciFixture?[id,revision,fingerprint,Buffer.from(bytes)]:[id,revision,lease,fingerprint,Buffer.from(bytes)]);
    if(rows.length!==1||typeof rows[0].saved!=='boolean')throw new Error('Invalid generation result');
    return rows[0].saved;
   },
