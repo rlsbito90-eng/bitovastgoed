@@ -327,6 +327,7 @@ create unique index uq_taken_active_source_slot_per_user on public.taken(owner_u
 \ir ../migration-candidates/07g-fresh-commercial-runtime.sql
 \ir ../migration-candidates/07h-fresh-followup.sql
 \ir ../migration-candidates/07i-fresh-brochure-runtime.sql
+\ir ../migration-candidates/07j-fresh-publication-commands.sql
 do $fresh_runtime$
 declare obj constant uuid:='00000000-0000-4000-8000-000000000012';
  party constant uuid:='00000000-0000-4000-8000-000000000010';
@@ -412,6 +413,7 @@ select 'PASS: fresh account source, terms acceptance, locked and visible offers,
 \ir assert-fresh-action-rights.sql
 \ir assert-fresh-read-terms-rights.sql
 \ir assert-fresh-brochure-rights.sql
+\ir assert-fresh-publication-rights.sql
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
