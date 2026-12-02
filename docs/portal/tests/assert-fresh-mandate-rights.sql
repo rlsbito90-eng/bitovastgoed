@@ -8,10 +8,10 @@ grant usage on schema public to portal_ci_fresh_mandate_executor,portal_ci_fresh
 grant select(user_id,role) on public.user_roles to portal_ci_fresh_mandate_executor;
 grant select(id,status,is_archived,soft_deleted_at,eigenaar_relatie_id,verkoper_relatie_id,aanbieder_relatie_id) on public.objecten to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 grant select(id,soft_deleted_at) on public.relaties to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
-grant select(bedrijfsnaam) on public.relaties to portal_ci_fresh_mandate_executor;
+grant select(bedrijfsnaam) on public.relaties to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 grant select(id,relatie_id,email) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 -- Invite listing reads the explicit fields below; no CRM contact notes.
-grant select(naam) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor;
+grant select(naam) on public.relatie_contactpersonen to portal_ci_fresh_mandate_executor,portal_ci_fresh_seller_executor;
 grant select on bito_portal_private.publications,bito_portal_private.seller_permissions,bito_portal_private.exclusive_mandates,bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_mandate_executor;
 grant select on bito_portal_private.mandate_invites,bito_portal_private.contact_access_events to portal_ci_fresh_seller_executor;
 grant update(id) on bito_portal_private.publications to portal_ci_fresh_mandate_executor;
@@ -108,6 +108,10 @@ begin
  exception when raise_exception then if sqlerrm<>'active_invite_exists' then raise;end if;end;
 end $invite$;
 reset role;
+-- Investor-contact access is blocked temporarily; seller authority is still independently reviewed.
+insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason)
+select '00000000-0000-4000-8000-000000000010',current_setting('bito.fresh_lifecycle_contact')::uuid,coalesce(max(revision),0)+1,true,'00000000-0000-4000-8000-000000000001','Synthetic investor-only block'
+from bito_portal_private.contact_access_events where relation_id='00000000-0000-4000-8000-000000000010' and contact_id=current_setting('bito.fresh_lifecycle_contact')::uuid;
 set local role portal_ci_fresh_seller_ingress;
 do $seller$
 declare result jsonb; cmd jsonb; hash text;
@@ -125,6 +129,9 @@ begin
  if has_table_privilege(current_user,'bito_portal_private.mandate_invites','SELECT') or has_function_privilege(current_user,'bito_portal_private.runtime_mandate_invites(uuid,jsonb,text)','EXECUTE') then raise exception 'Seller ingress bypass';end if;
 end $seller$;
 reset role;
+insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason)
+select '00000000-0000-4000-8000-000000000010',current_setting('bito.fresh_lifecycle_contact')::uuid,coalesce(max(revision),0)+1,false,'00000000-0000-4000-8000-000000000001','Synthetic restore investor contact'
+from bito_portal_private.contact_access_events where relation_id='00000000-0000-4000-8000-000000000010' and contact_id=current_setting('bito.fresh_lifecycle_contact')::uuid;
 set local role portal_ci_fresh_mandate_ingress;
 do $review$
 declare actor uuid:='00000000-0000-4000-8000-000000000001'; obj uuid:='00000000-0000-4000-8000-000000000013'; existing_obj uuid:='00000000-0000-4000-8000-000000000012'; result jsonb; cmd jsonb; m uuid;
