@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {readFile,writeFile,readdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {join} from 'node:path';
+import {freshStagingPortInventory,FRESH_HTTP_DB_KINDS,FRESH_ALL_DB_KINDS} from '../../portal-server/fresh-staging-db.mjs';
+
+// Produce an evidence index, never a migration, credential file or deployment.
+assert.equal(process.env.GITHUB_ACTIONS,'true');
+assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
+const event=JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8'));
+const pr=event.pull_request;
+assert.equal(pr.number,656);
+assert.equal(pr.head.ref,'feat/investeerdersportal-fundering');
+assert.equal(pr.base.ref,'main');
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const shaPattern=/^[0-9a-f]{40}$/;
+const checkout=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+for(const sha of [checkout,pr.head.sha,pr.base.sha,process.env.GITHUB_SHA])assert.match(sha,shaPattern);
+assert.equal(checkout,process.env.GITHUB_SHA);
+const dir='portal-ci-artifacts/v1-release',visual='portal-ci-artifacts/v1-visual';
+const json=async name=>JSON.parse(await readFile(join(dir,name),'utf8'));
+const cfg=JSON.parse(await readFile('vercel.json','utf8'));
+assert.equal(cfg.git.deploymentEnabled[pr.head.ref],false);
+const manifest=await json('fresh-candidate-manifest.json');
+assert.equal(manifest.count,26);
+assert.equal(manifest.files.length,26);
+for(const entry of manifest.files){
+ assert.match(entry.name,/^[a-z0-9-]+\.sql$/);
+ const body=await readFile(join('docs/portal/migration-candidates',entry.name));
+ assert.equal(hash(body),entry.sha256,entry.name);
+ assert.equal(body.length,entry.bytes,entry.name);
+}
+const review=await readFile(join(dir,'fresh-candidate-schema-review.sql'));
+assert.equal(hash(review),manifest.sha256);
+assert.match(review.toString(),/^-- REVIEW ONLY:[^\n]+\n[^\n]+\n\\quit\n/);
+const physical=await json('fresh-physical-evidence.json');
+assert.equal(physical.commit,checkout);
+const inventory=freshStagingPortInventory();
+assert.equal(FRESH_HTTP_DB_KINDS.length,17);
+assert.equal(FRESH_ALL_DB_KINDS.length,22);
+assert.equal(physical.roles.length,22);
+assert.deepEqual(physical.roles.map(r=>r.kind).sort(),Object.keys(inventory).sort());
+for(const role of physical.roles){
+ assert.equal(role.role,inventory[role.kind].role);
+ assert.equal(role.functions.length,inventory[role.kind].queries.length);
+}
+assert.equal(physical.acceptance.length,9);
+const screenshots=(await readdir(visual)).filter(f=>/\.png$/.test(f)).sort();
+for(const prefix of ['01-','02-','03-','04-','05-','06-','07-','08-','09-','10-','11-','12-'])assert.ok(screenshots.some(f=>f.startsWith(prefix)),prefix);
+const files=[];
+for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json']],[visual,[...screenshots,'browser-brochure.pdf']]]){
+ for(const name of names){const bytes=await readFile(join(folder,name));assert.ok(bytes.length>0);files.push({path:join(folder,name),bytes:bytes.length,sha256:hash(bytes)});}
+}
+const report={
+ format:1,scope:'synthetic CI evidence; not production authorization',checkout,head:pr.head.sha,base:pr.base.sha,pr:pr.number,
+ runId:process.env.GITHUB_RUN_ID,
+ migrationCandidates:26,physicalRoles:22,httpPorts:17,reviewFiles:files,
+ gates:[
+ {id:'G1',status:'partial',evidence:'database/Chromium/physical acceptance passed on this checkout; independent Verify and owner visual review must also be confirmed'},
+ {id:'G2',status:'open',required:'actual authorized catalog reconciliation and reviewed formal migrations'},
+ {id:'G3',status:'open',required:'actual CRM consumers, RLS/RPC/Storage and security review'},
+ {id:'G4',status:'open',required:'approved separate auth/CRM targets, actual identity/session checks, TLS and host routing'},
+ {id:'G5',status:'open',required:'immutable real storage, independently validated content scanning and media acceptance'},
+ {id:'G6',status:'open',required:'explicitly approved legal texts and retention'},
+ {id:'G7',status:'open',required:'authorized operational pilot, worker schedules and mail decision; explicit owner release'}
+ ],
+ branchDeploymentDisabled:true,releaseApproved:false,decision:'NO-GO'
+};
+await writeFile(join(dir,'release-evidence-index.json'),JSON.stringify(report,null,2)+'\n');
+console.log('PASS: release evidence bound to checkout, 26 ordered candidate hashes, 22 isolated roles and 12+ browser images; production remains NO-GO');

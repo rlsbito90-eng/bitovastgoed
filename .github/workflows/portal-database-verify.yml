@@ -61,6 +61,10 @@ jobs:
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: bash scripts/portal/verify-fresh-physical-ports.sh
 
+      - name: Assemble commit-bound V1 release evidence
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: node scripts/portal/build-release-evidence.mjs
+
       - name: Upload synthetic brochure for visual review
         if: success()
         uses: actions/upload-artifact@v4

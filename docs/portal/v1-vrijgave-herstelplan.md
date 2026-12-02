@@ -114,3 +114,8 @@ Verkopersacceptatie uitgebreid met echte Chromium-weergave en werkelijke fresh, 
 ### Gecontroleerde acceptatiebevinding
 
 Run 46992111368 op e47f9e3: volledige standaard database/browserrehearsal groen; 21 fysieke rollen, concurrent bod, kill switch/herstel, gelijktijdige pauze, actuele NDA/fee, interesse, meerdere bezoekmomenten, CRM-opvolging en mail opt-in/opt-out zonder verzending allemaal expliciet PASS. Daarmee is het afgesproken blok 3 op de geïsoleerde ontwikkelomgeving bewezen. De aanvullende verkopersbrowsertest stopte op horizontale overflow bij 390 px, vóór ondertekening. Het echte SellerMandate-scherm krijgt een afzonderlijke eenkoloms-layout, compacte responsieve titel, afbreekbare lange tekst en leesbare checkboxrijen; norm blijft geen horizontale overflow. Dezelfde fysieke proef valideert bovendien de CRM-workspace via echte HTTP-handler en clientcontract vóór en na beoordeling. Nieuwe CI vereist. Blok 2 niet definitief groen totdat die test en de algemene Verify geslaagd zijn. Geen productieaanpassing.
+
+
+## Blok 1 — gecontroleerde vrijgaveoverdracht
+
+Zie `v1-vrijgavebesluit.md` voor huidige go/no-go, eigenaarsbesluiten, operationele releasevolgorde en terugval. Run 46992654675 op c0e4155 volledig groen inclusief verkoper Chromium. Nieuwe release-inventaris omvat ook brochureworker (22 afzonderlijke rollen), complete credentialpreflight en commit-gebonden CI-bewijs. Geen echte infrastructuur vrijgegeven, geen productieactie. Formele migraties en G2–G7 blijven open; releaseApproved=false. Nieuwe CI vereist.
