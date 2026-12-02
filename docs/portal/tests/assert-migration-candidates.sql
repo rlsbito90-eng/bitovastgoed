@@ -409,6 +409,7 @@ end $fresh_runtime$;
 select 'PASS: fresh account source, terms acceptance, locked and visible offers, fee gate, artifact scope and revocation' as result;
 \ir assert-fresh-followup-rights.sql
 \ir assert-fresh-action-rights.sql
+\ir assert-fresh-read-terms-rights.sql
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
@@ -418,5 +419,5 @@ select jsonb_pretty(jsonb_agg(jsonb_build_object('name',c.relname,'rls',c.relrow
 \pset tuples_only off
 \pset format aligned
 rollback;
-do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null then raise exception 'Candidate rehearsal left schema behind';end if;end $cleanup$;
+do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null or to_regclass('public.biedingen') is not null or exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%') then raise exception 'Candidate rehearsal left schema or roles behind';end if;end $cleanup$;
 select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
