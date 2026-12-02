@@ -29,7 +29,8 @@ export function validateFreshStagingDb(kind,cfg){
  cfg.approvedStagingProjectRefs.length!==2||new Set(cfg.approvedStagingProjectRefs).size!==2||
  !cfg.reservedProjectRefs.length||![...cfg.approvedStagingProjectRefs,...cfg.reservedProjectRefs].every(x=>ref.test(x))||
  cfg.approvedStagingProjectRefs.some(x=>cfg.reservedProjectRefs.includes(x))||
- !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||
+ !ref.test(cfg.externalProjectRef??'')||cfg.externalProjectRef===cfg.projectRef||
+ !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||!cfg.approvedStagingProjectRefs.includes(cfg.externalProjectRef)||
  cfg.host!=='db.'+cfg.projectRef+'.supabase.co'||cfg.port!==5432||cfg.database!=='postgres'||
  cfg.user!==spec.role||typeof cfg.password!=='string'||cfg.password.length<16||
  typeof cfg.ca!=='string'||!cfg.ca.includes('BEGIN CERTIFICATE'))throw Error('Invalid isolated staging database configuration');
@@ -44,13 +45,14 @@ export function assertFreshStagingQuery(kind,statement,values){
 }
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
+ const database=cfg.database;
  const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:role,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
  return {async query(statement,values){
   assertFreshStagingQuery(kind,statement,values);
   const conn=await sql.reserve();
   try{
    const roles=await conn`select current_user::text as current_role,session_user::text as login_role,current_database() as db`;
-   if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==cfg.database)throw Error('Unexpected staging connection');
+   if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==database)throw Error('Unexpected staging connection');
    return {rows:await conn.unsafe(statement,values,{prepare:false})};
   }finally{conn.release();}
  },async close(){await sql.end({timeout:5});}};
