@@ -195,3 +195,8 @@ Integrale volgorde:
 - `assert-fresh-account-rights.sql`
 
 Geen operationele grants, echte mailverzending of productie-aanpassingen. Resterend: intern beheer van juridische templates en objectconfig, seller-mandate runtime, media-ingestie, echte transport/rollen en catalogus, operationele releasebeslissingen en browseracceptatie. De testport is nog geen operationele migratie.
+
+
+## 2 december 2026 — juridische administratie
+
+CI 46960194375 op 8f1ccc7adf30903fafc857d27d8fe96a32c38914: Verify en portal-database geslaagd, inclusief request budget, opt-in voorkeuren, mailpreview en nieuwe object-NDA/fee-bewijzen onder de beperkte rol. 07o-fresh-legal-admin.sql voegt zes bestaande gereviewde beheerfuncties toe; assert-fresh-legal-admin-rights.sql draait als laatste binnen de disposable rollback. Afzonderlijke NOLOGIN juridische uitvoerder en ingress, zonder browserrechten of commerciële writes. Test: medewerker geweigerd, conceptrevisie, review vereist, officiële release zonder impliciete activering, expliciete platformactivatie met exacte hash en replay, historie, objectconfig met 175 bp en beoordeelde selectie, stale revision, geen impliciete publicatie. Alle teksten synthetisch; geen operationele juridische vrijgave. Nieuwe gecombineerde CI vereist. Verkopersmandaat, media-ingestie, volledige interne transportintegratie en formele migraties blijven open.
