@@ -1,0 +1,57 @@
+import postgres from 'postgres';
+
+// Only fixed, reviewed statements. These are intended staging login names,
+// not roles that this module creates. No default project, DSN or credentials.
+const ports=Object.freeze({
+ status:{role:'bito_portal_registration',queries:[
+  ['select status,toegang from bito_portal_private.runtime_account_status($1::text,$2::text)',2]]},
+ offer:{role:'bito_portal_offer_reader',queries:[
+  ['select item from bito_portal_private.runtime_v1_offer_page($1::text,$2::text,$3::text,$4::uuid,$5::integer)',5],
+  ['select bito_portal_private.runtime_v1_offer_detail($1::text,$2::text,$3::text,$4::uuid) as item',4],
+  ['select mime,data from bito_portal_private.runtime_v1_media($1::text,$2::text,$3::text,$4::uuid,$5::integer,$6::uuid)',6],
+  ['select data from bito_portal_private.runtime_v1_brochure($1::text,$2::text,$3::text,$4::uuid,$5::integer)',5]]},
+ action:{role:'bito_portal_action_worker',queries:[
+  ['select bito_portal_private.runtime_v1_action($1::text,$2::text,$3::text,$4::text::jsonb) as result',4]]},
+ preferences:{role:'bito_portal_preferences_worker',queries:[
+  ['select bito_portal_private.runtime_offer_email_preferences($1::text,$2::text,$3::text,$4::text::jsonb) as result',4]]},
+ budget:{role:'bito_portal_budget_worker',queries:[
+  ['select bito_portal_private.consume_request_budget($1::text,$2::text) as allowed',2]]},
+ terms:{role:'bito_portal_terms_worker',queries:[
+  ['select bito_portal_private.runtime_v1_terms($1::text,$2::text,$3::text,$4::text,$5::text::jsonb) as result',5]]},
+ onboarding:{role:'bito_portal_onboarding_worker',queries:[
+  ['select bito_portal_private.runtime_onboarding_nda($1::text,$2::text,$3::text::jsonb) as result',3]]}
+});
+const ref=/^[a-z0-9]{20}$/;
+export function validateFreshStagingDb(kind,cfg){
+ const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
+ if(!spec||!cfg||cfg.environment!=='staging'||cfg.enabled!==true||
+ !ref.test(cfg.projectRef??'')||!Array.isArray(cfg.approvedStagingProjectRefs)||!Array.isArray(cfg.reservedProjectRefs)||
+ cfg.approvedStagingProjectRefs.length!==2||new Set(cfg.approvedStagingProjectRefs).size!==2||
+ !cfg.reservedProjectRefs.length||![...cfg.approvedStagingProjectRefs,...cfg.reservedProjectRefs].every(x=>ref.test(x))||
+ cfg.approvedStagingProjectRefs.some(x=>cfg.reservedProjectRefs.includes(x))||
+ !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||
+ cfg.host!=='db.'+cfg.projectRef+'.supabase.co'||cfg.port!==5432||cfg.database!=='postgres'||
+ cfg.user!==spec.role||typeof cfg.password!=='string'||cfg.password.length<16||
+ typeof cfg.ca!=='string'||!cfg.ca.includes('BEGIN CERTIFICATE'))throw Error('Invalid isolated staging database configuration');
+ return spec.role;
+}
+// Query validation is intentionally independent of network initialization.
+export function assertFreshStagingQuery(kind,statement,values){
+ const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
+ const match=spec?.queries.find(([sql])=>sql===statement);
+ if(!match||!Array.isArray(values)||values.length!==match[1]||
+ values.some(v=>v!==null&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
+}
+export function createFreshStagingDb(kind,cfg){
+ const role=validateFreshStagingDb(kind,cfg);
+ const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:role,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
+ return {async query(statement,values){
+  assertFreshStagingQuery(kind,statement,values);
+  const conn=await sql.reserve();
+  try{
+   const roles=await conn`select current_user::text as current_role,session_user::text as login_role,current_database() as db`;
+   if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==cfg.database)throw Error('Unexpected staging connection');
+   return {rows:await conn.unsafe(statement,values,{prepare:false})};
+  }finally{conn.release();}
+ },async close(){await sql.end({timeout:5});}};
+}
