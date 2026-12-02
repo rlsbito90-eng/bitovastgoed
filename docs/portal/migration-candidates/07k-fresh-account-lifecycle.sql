@@ -28,6 +28,8 @@ begin
  if not exists(select 1 from public.user_roles where user_id=p_actor and role='admin') then
   raise exception 'no_admin' using errcode='42501';
  end if;
+ -- Serialize with onboarding evidence, approval and reactivation.
+ perform pg_advisory_xact_lock(739128,1);
  select * into a from bito_portal_private.accounts where id=p_account and identity_issuer=(select external_issuer from bito_portal_private.settings where singleton) for update;
  if not found or a.revision is distinct from p_revision or a.revision>=2147483647 then return false; end if;
  case p_action
@@ -36,7 +38,6 @@ begin
      or not bito_portal_private.contact_is_current(p_relation,p_contact) then
     return false;
    end if;
-   -- The actual CRM active-contact predicate must be reconciled before migration.
    v_status:='goedgekeurd';v_event:='goedgekeurd';
   when 'afwijzen' then
    if a.status<>'in_beoordeling' then return false; end if;
