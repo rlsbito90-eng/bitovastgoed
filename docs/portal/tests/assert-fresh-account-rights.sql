@@ -126,7 +126,32 @@ begin
  cmd:=jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',6,'versie',doc->>'versie','hash',doc->>'hash','bevoegd',true,'akkoord',true);
  result:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
  if result->>'bewijs' is null then raise exception 'New restricted fee proof failed';end if;
+ perform set_config('bito.fresh_own_fee_proof',result->>'bewijs',true);
 end $new_evidence$;
+reset role;
+select set_config('bito.fresh_other_proof',(select e.id::text from bito_portal_private.terms_evidence e join bito_portal_private.accounts a on a.id=e.account_id where a.identity_subject='fresh-guard-fixture' order by e.id limit 1),true);
+set local role portal_ci_fresh_receipt_ingress;
+do $own_history$
+declare issuer text:='https://abcdefghijklmnopqrst.supabase.co/auth/v1'; sub text:='fresh-lifecycle-fixture'; mail text:='fresh@example.invalid'; p uuid:=current_setting('bito.fresh_own_fee_proof')::uuid; other uuid:=current_setting('bito.fresh_other_proof')::uuid; result jsonb;
+begin
+ result:=bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,null);
+ if jsonb_array_length(result)<>3 or not exists(select 1 from jsonb_array_elements(result) x where x->>'soort'='platform_nda' and x->'registratie'->>'bewijs'=current_setting('bito.fresh_lifecycle_registration')) then raise exception 'Missing scoped onboarding receipt';end if;
+ result:=bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,p);
+ if jsonb_array_length(result)<>1 or result->0->>'bewijs' is distinct from p::text or result->0->>'soort' is distinct from 'buyer_fee' or encode(sha256(convert_to(result->0->>'tekst','UTF8')),'hex') is distinct from result->0->>'hash' then raise exception 'Own fee receipt mismatch';end if;
+ if bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,other) is distinct from '[]'::jsonb then raise exception 'Other account proof exposed';end if;
+ begin
+  perform bito_portal_private.runtime_v1_own_receipts(issuer,sub,'wrong@example.invalid',null,null);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'account_not_available' then raise;end if;end;
+ if has_function_privilege(current_user,'bito_portal_private.receipt_history_projection(uuid,uuid,uuid,uuid,uuid)','EXECUTE') or has_function_privilege(current_user,'bito_portal_private.runtime_relation_receipts(uuid,uuid,uuid,uuid)','EXECUTE') then raise exception 'Receipt ingress bypass';end if;
+end $own_history$;
+reset role;
+set local role portal_ci_fresh_live_ingress;
+do $live$
+begin
+ if not bito_portal_private.runtime_v1_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','fresh@example.invalid') or bito_portal_private.runtime_v1_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','wrong@example.invalid') then raise exception 'Live access facade mismatch';end if;
+ if has_function_privilege(current_user,'bito_portal_private.runtime_live_access(text,text,text)','EXECUTE') or has_table_privilege(current_user,'bito_portal_private.accounts','SELECT') then raise exception 'Live ingress bypass';end if;
+end $live$;
 reset role;
 set local role portal_ci_fresh_account_ingress;
 do $review_continued$
@@ -246,5 +271,48 @@ begin
  if bito_portal_private.preview_offer_mail_key('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-guard-fixture','fresh@example.invalid','weekoverzicht',null) is not null then raise exception 'Suspended account eligible for mail';end if;
 end $mail_revoked$;
 reset role;
+set local role portal_ci_fresh_receipt_ingress;
+do $revoked_history$
+begin
+ begin
+  perform bito_portal_private.runtime_v1_own_receipts('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','fresh@example.invalid',null,null);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'account_not_available' then raise;end if;end;
+end $revoked_history$;
+reset role;
+set local role portal_ci_fresh_live_ingress;
+do $revoked_live$
+begin
+ if bito_portal_private.runtime_v1_live_access('https://abcdefghijklmnopqrst.supabase.co/auth/v1','fresh-lifecycle-fixture','fresh@example.invalid') then raise exception 'Revoked account retained access facade';end if;
+end $revoked_live$;
+reset role;
+set local role portal_ci_fresh_internal_history_ingress;
+do $crm_history$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; employee uuid:='00000000-0000-4000-8000-000000000002'; outsider uuid:='00000000-0000-4000-8000-000000000003'; rel uuid:='00000000-0000-4000-8000-000000000010'; obj uuid:='00000000-0000-4000-8000-000000000012'; proof uuid:=current_setting('bito.fresh_own_fee_proof')::uuid; result jsonb;
+begin
+ result:=bito_portal_private.runtime_relation_receipts(actor,rel,null,proof);
+ if jsonb_array_length(result)<>1 or result->0->>'bewijs' is distinct from proof::text then raise exception 'Historical CRM receipt unavailable';end if;
+ result:=bito_portal_private.runtime_agreement_history(employee,jsonb_build_object('actie','bewijs','objectId',obj,'relatieId',rel,'bewijs',proof));
+ if result->'item'->>'bewijs' is distinct from proof::text or result->'item'->>'versieType' is distinct from 'voorwaarden' then raise exception 'Object proof mismatch';end if;
+ begin
+  perform bito_portal_private.runtime_relation_receipts(employee,rel,null,proof);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'internal_actor_required' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_agreement_history(outsider,jsonb_build_object('actie','bewijs','objectId',obj,'relatieId',rel,'bewijs',proof));
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'internal_actor_required' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_agreement_history(actor,jsonb_build_object('actie','bewijs','objectId','00000000-0000-4000-8000-000000000013','relatieId',rel,'bewijs',proof));
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'object_scope_denied' then raise;end if;end;
+ if has_table_privilege(current_user,'bito_portal_private.terms_evidence','SELECT') or has_function_privilege(current_user,'bito_portal_private.runtime_v1_own_receipts(text,text,text,uuid,uuid)','EXECUTE') then raise exception 'Internal history ingress bypass';end if;
+end $crm_history$;
+reset role;
+do $history_boundary$
+begin
+ if has_any_column_privilege('portal_ci_fresh_receipt_executor','bito_portal_private.terms_evidence','INSERT') or has_any_column_privilege('portal_ci_fresh_internal_history_executor','bito_portal_private.terms_evidence','UPDATE') or has_table_privilege('portal_ci_fresh_live_executor','bito_portal_private.terms_evidence','SELECT') then raise exception 'History/live role boundary failed';end if;
+end $history_boundary$;
+select 'PASS: fresh own receipt scope, verified live access, revocation and object/relation history' as result;
 update bito_portal_private.settings set enabled=false,external_issuer=null where singleton;
 select 'PASS: fresh separated registration and admin review, NDA replay, approval, suspension, reactivation and revocation' as result;
