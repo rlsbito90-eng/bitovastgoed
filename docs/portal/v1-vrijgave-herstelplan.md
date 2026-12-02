@@ -65,3 +65,8 @@ Vóór definitieve afsluiting van blok 4:
 - Geen juridische activering, echte uitnodigingen, mailverzending of productievrijgave tijdens deze technische fase.
 
 De voortgangscijfers van eerdere SQL-deelgebieden zijn geen percentage van operationele gereedheid. Blok 4 blijft open totdat bovengenoemde vereisten aantoonbaar zijn afgedekt. Geen nieuwe betaalde cloudresources zonder toestemming.
+
+
+### Eerste geïsoleerde CI-opstelling
+
+Verify 46978441576 en Portal database verify 46978441647 op f0dcad3 zijn geslaagd. De nieuwe dedicated PR-stap start twee tijdelijke PostgreSQL 17 containers binnen dezelfde runner, met afzonderlijke loopbackpoorten en databases. Alleen in de verse CRM-container wordt de bestaande volledig geteste candidate-rehearsal na alle asserts gecommit; de gewone rehearsal blijft rollback. Afzonderlijke fysieke loginrollen krijgen per geteste ingang uitsluitend één eerder gereviewde EXECUTE en schema-USAGE. De sessiecontainer bevat uitsluitend een synthetische sessiestore; test controleert eigen sessie, andere gebruiker, verloop en intrekking, directe tabelrechten en cross-portweigering. Containers worden op EXIT verwijderd. Geen echte Supabase Auth, storage of operationele rollen; de productiehostvalidator blijft intact. Nieuwe CI vereist. Extra CI-minuten mogelijk, geen nieuw betaald abonnement of gehost project.

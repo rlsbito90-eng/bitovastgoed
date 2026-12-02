@@ -57,6 +57,10 @@ jobs:
           BITO_PORTAL_BROWSER_CI: ${{ github.head_ref == 'feat/investeerdersportal-fundering' && '1' || '0' }}
         run: bash scripts/portal/verify-database.sh
 
+      - name: Rehearse physically separate fresh CRM and session stores
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: bash scripts/portal/verify-fresh-physical-ports.sh
+
       - name: Upload synthetic brochure for visual review
         if: success()
         uses: actions/upload-artifact@v4
