@@ -27,6 +27,6 @@ if(cfg){
  });
  el('account').onclick=()=>void run(async()=>{if(!logged)return;const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token)throw Error('session');
  const r=await fetch('/api/portal/account/status',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,Accept:'application/json'},credentials:'same-origin',mode:'same-origin',referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'});
- if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(result.ok!==true||result.status!=='in_beoordeling'||result.toegang!==false)throw Error('unexpected status');el('result').textContent=JSON.stringify({status:result.status,toegang:result.toegang},null,2);el('registration').hidden=!cfg.registration;});
+ if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(result.ok!==true||!['in_beoordeling','goedgekeurd'].includes(result.status)||typeof result.toegang!=='boolean'||(result.status==='in_beoordeling'&&result.toegang!==false))throw Error('unexpected status');el('result').textContent=JSON.stringify({status:result.status,toegang:result.toegang},null,2);el('registration').hidden=!cfg.registration||result.status!=='in_beoordeling';});
  el('logout').onclick=()=>void run(async()=>{try{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;}finally{reset();}});
 }
