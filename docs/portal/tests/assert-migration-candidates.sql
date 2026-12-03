@@ -335,6 +335,59 @@ create table public.biedingen(
 alter table public.taken alter column id set default gen_random_uuid(),add column owner_user_id uuid references auth.users(id),add column titel text not null,add column type_taak text,add column prioriteit public.taak_prioriteit not null,add column status public.taak_status not null,add column object_id uuid references public.objecten(id),add column relatie_id uuid references public.relaties(id),add column source_kind text,add column source_id uuid,add column source_slot text,add column deadline date,add column deadline_tijd time,add column soft_deleted_at timestamptz,add column created_at timestamptz not null default now();
 create unique index uq_taken_active_source_slot_per_user on public.taken(owner_user_id,source_kind,source_id,source_slot)
  where owner_user_id is not null and source_kind is not null and source_id is not null and source_slot is not null and soft_deleted_at is null and status in ('open','in_uitvoering','wacht_op_reactie');
+-- CRM integration prerequisites, copied from the read-only 2026-12-03 catalog.
+-- Existing bid audit migration, reused unmodified in both local rehearsals.
+\ir ../../../supabase/migrations/20261116083421_biedboek_append_only_audit_events.sql
+create type public.volgende_actie_type as enum ('bellen','mailen','whatsapp','nda_sturen','stukken_delen','bezichtiging_plannen','bieding_opvolgen','onderhandelen','overig');
+alter table public.object_pipeline add column volgende_actie public.volgende_actie_type,add column volgende_actie_omschrijving text,add column volgende_actie_datum date;
+alter table public.taken add column deal_id uuid;
+-- Existing production trigger body (metadata only); never installed on CRM by this file.
+create function public.sync_pipeline_next_action_task()
+returns trigger language plpgsql security definer set search_path to 'public','auth' as $crm_trigger$
+declare
+  v_user_id uuid;
+  v_task_id uuid;
+  v_active boolean;
+  v_title text;
+  v_type text;
+begin
+  v_active := new.soft_deleted_at is null
+    and new.pipeline_fase::text not in ('afgerond', 'afgevallen', 'afgehaakt', 'afgewezen_door_ons', 'gewonnen')
+    and new.volgende_actie_datum is not null;
+  select t.id,t.owner_user_id into v_task_id,v_user_id
+  from public.taken t where t.source_kind='object_pipeline' and t.source_id=new.id
+    and t.source_slot='volgende_actie' and t.soft_deleted_at is null
+    and t.status in ('open','in_uitvoering','wacht_op_reactie')
+  order by t.created_at asc,t.id asc limit 1;
+  v_user_id:=coalesce(v_user_id,auth.uid());
+  if not v_active then
+    if v_task_id is not null then update public.taken set status='geannuleerd' where id=v_task_id;end if;
+    return new;
+  end if;
+  if v_user_id is null then return new;end if;
+  v_title:=coalesce(nullif(btrim(new.volgende_actie_omschrijving),''),'Volgende actie kandidaat');
+  v_type:=case new.volgende_actie::text
+    when 'bellen' then 'Bellen' when 'mailen' then 'E-mailen' when 'whatsapp' then 'WhatsApp'
+    when 'nda_opvolgen' then 'NDA opvolgen' when 'bieding_opvolgen' then 'Bieding opvolgen'
+    when 'bod_opvolgen' then 'Bieding opvolgen' when 'bezichtiging_plannen' then 'Bezichtiging plannen'
+    when 'bezichtiging_inplannen' then 'Bezichtiging plannen' else 'Follow-up' end;
+  if v_task_id is not null then
+    update public.taken set owner_user_id=v_user_id,titel=v_title,type_taak=v_type,
+      deadline=new.volgende_actie_datum,deadline_tijd=null,prioriteit=coalesce(prioriteit,'normaal'),
+      relatie_id=new.relatie_id,object_id=new.object_id,deal_id=null,source_kind='object_pipeline',
+      source_id=new.id,source_slot='volgende_actie' where id=v_task_id;
+    return new;
+  end if;
+  insert into public.taken(owner_user_id,titel,type_taak,deadline,deadline_tijd,prioriteit,status,relatie_id,object_id,source_kind,source_id,source_slot)
+  values(v_user_id,v_title,v_type,new.volgende_actie_datum,null,'normaal','open',new.relatie_id,new.object_id,'object_pipeline',new.id,'volgende_actie')
+  on conflict do nothing;
+  return new;
+end $crm_trigger$;
+revoke all on function public.sync_pipeline_next_action_task() from public,anon,authenticated,service_role;
+create trigger trg_sync_pipeline_next_action_task after insert or update of volgende_actie,volgende_actie_omschrijving,volgende_actie_datum,pipeline_fase,soft_deleted_at,relatie_id,object_id on public.object_pipeline for each row execute function public.sync_pipeline_next_action_task();
+-- Existing CHECKs directly relevant to Connect submissions.
+alter table public.biedingen add check(bod_karakter is null or bod_karakter in ('indicatief','formeel'));
+alter table public.taken add check((source_kind is null and source_id is null and source_slot is null) or (source_kind is not null and source_id is not null and source_slot is not null));
 \ir ../migration-candidates/07g-fresh-commercial-runtime.sql
 \ir ../migration-candidates/07h-fresh-followup.sql
 \ir ../migration-candidates/07i-fresh-brochure-runtime.sql
@@ -471,6 +524,39 @@ select 'PASS: fresh account source, terms acceptance, locked and visible offers,
 \ir assert-fresh-mandate-rights.sql
 \ir assert-fresh-media-rights.sql
 \ir assert-fresh-workspace-rights.sql
+-- Verify that the existing CRM audit and next-action consumer continue to work
+-- with the restricted Connect path. No real data; additional CRM task lifecycle
+-- checks use a savepoint so the physical runtime fixture remains unchanged.
+do $audit_coexist$
+begin
+ if not exists(select 1 from bito_portal_private.bid_receipts) then raise exception 'Missing bid receipt fixture';end if;
+ if exists(select 1 from bito_portal_private.bid_receipts r where
+  (select count(*) from public.bieding_audit_events a where a.bieding_id=r.bid_id and a.operation='INSERT')<>1
+  or not exists(select 1 from public.bieding_audit_events a where a.bieding_id=r.bid_id and a.operation='INSERT' and a.object_id=(select p.object_id from bito_portal_private.publications p where p.id=r.publication_id) and a.relatie_id=r.relation_id and a.new_snapshot->>'bedrag'=r.submitted_payload->>'bedrag')
+ ) then raise exception 'CRM bid audit not atomic or duplicated';end if;
+ if has_table_privilege('portal_ci_fresh_ingress','public.bieding_audit_events','SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('portal_ci_fresh_action_executor','public.bieding_audit_events','SELECT,INSERT,UPDATE,DELETE') then raise exception 'Connect acquired direct bid audit privileges';end if;
+ if has_table_privilege('anon','public.bieding_audit_events','SELECT') or has_table_privilege('authenticated','public.bieding_audit_events','INSERT,UPDATE,DELETE') then raise exception 'Bid audit ACL regression';end if;
+end $audit_coexist$;
+savepoint crm_task_consumer;
+do $task_coexist$
+declare
+ o uuid:=gen_random_uuid(); r uuid:=gen_random_uuid(); c uuid; t uuid;
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+begin
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ insert into public.objecten(id,label,status,is_archived) values(o,'Synthetic CRM consumer','beschikbaar',false);
+ insert into public.relaties(id,label,bedrijfsnaam) values(r,'Synthetic CRM party','Synthetic CRM party');
+ insert into public.object_pipeline(object_id,relatie_id,pipeline_fase,interesse_niveau,volgende_actie,volgende_actie_omschrijving,volgende_actie_datum)
+ values(o,r,'match_gevonden','lauw','bellen','Synthetic call',current_date+1) returning id into c;
+ select id into strict t from public.taken where source_id=c and source_kind='object_pipeline' and source_slot='volgende_actie' and owner_user_id=actor and status='open';
+ update public.object_pipeline set pipeline_fase='interesse_ontvangen',volgende_actie_datum=current_date+2 where id=c;
+ if (select count(*) from public.taken where source_id=c)<>1 or not exists(select 1 from public.taken where id=t and deadline=current_date+2 and status='open') then raise exception 'Existing CRM task sync duplicated or lost the task';end if;
+ update public.object_pipeline set pipeline_fase='afgevallen' where id=c;
+ if not exists(select 1 from public.taken where id=t and status='geannuleerd') then raise exception 'Existing CRM task cancellation failed';end if;
+end $task_coexist$;
+rollback to savepoint crm_task_consumer;
+release savepoint crm_task_consumer;
+select 'PASS: existing CRM bid audit trigger, restricted audit ACL and next-action task update/cancellation' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
