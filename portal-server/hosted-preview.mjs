@@ -221,15 +221,44 @@ export function readHostedCrmEnv(env,inventory){
  const {raw,configs}=readHostedDbCredentials(env,inventory);
  return hostedComposition(env,portal,crm,raw,configs);
 }
+
+const CRM_ACCEPTANCE_PROJECT='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM';
+const fixtureUuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export function readCrmAcceptanceScope(env,now=Date.now()){
+ if(env.BITO_CONNECT_CRM_ACCEPTANCE_ENABLED!=='true'){
+  if(env.VERCEL_PROJECT_ID===CRM_ACCEPTANCE_PROJECT)fail();
+  return null;
+ }
+ const subject=env.BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT,externalSubject=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT,objectId=env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID;
+ const expires=Date.parse(env.BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES??'');
+ if(![subject,externalSubject,objectId].every(v=>secret(v,fixtureUuid))||subject===externalSubject||
+    !Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
+ return {subject,externalSubject,objectId,expires};
+}
+async function allowAcceptanceCommand(request,scope){
+ if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
+ const path=new URL(request.url).pathname;
+ if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie'].includes(path))return false;
+ const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let size=0,body='';
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
+  const cmd=JSON.parse(body+decoder.decode());
+  return path.endsWith('/accounts')?keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null:
+    keys(cmd,['actie','objectId'])&&cmd.objectId===scope.objectId&&['lezen','aanmaken'].includes(cmd.actie);
+ }catch{return false;}finally{reader.releaseLock();}
+}
+
 export function readHostedCrmBrowserConfig(env,inventory){
  if(env.BITO_CONNECT_CRM_BROWSER_ENABLED!=='true')return null;
  const {config}=readHostedCrmEnv(env,inventory);
+ readCrmAcceptanceScope(env);
  if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
  return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
   fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID};
 }
-export function makeHostedCrmFetch({env,inventory,createDbs,compose}){
- let runtime;
+export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
+ let runtime,verifyAcceptance;
  return async request=>{
   try{
    if(env.BITO_CONNECT_CRM_HOSTING_ENABLED!=='true')return deny();
@@ -240,12 +269,17 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose}){
       !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
    if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(request.headers.get('Authorization')??'')||
       (request.headers.get('Authorization')??'').length>8199)return deny(401);
+   const scope=readCrmAcceptanceScope(env,now());
+   if(scope&&(!createAcceptanceVerifier||!await allowAcceptanceCommand(request,scope)))return deny(403);
    if(!runtime){
     const {config,configs,ingressKey}=readHostedCrmEnv(env,inventory);
     const db=await createDbs(configs);
-    try{runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
-    catch(e){await db.close?.();throw e;}
+    try{
+     if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);
+     runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));
+    }catch(e){await db.close?.();throw e;}
    }
+   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7))!==true)return deny(401);
    return await boundedResponse(await runtime(request));
   }catch{return deny();}
  };

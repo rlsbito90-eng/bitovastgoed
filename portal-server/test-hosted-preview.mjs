@@ -137,3 +137,22 @@ test('hosted connection preflight tests all HTTP ports exactly once in fixed gro
  }
  assert.deepEqual([...opened].sort(),[...HOSTED_HTTP_KINDS].sort());assert.equal(opened.length,17);assert.deepEqual(closed,opened);
 });
+
+test('hosted CRM acceptance restricts subject, duration, commands and exact synthetic object',async()=>{
+ const {makeHostedCrmFetch,readCrmAcceptanceScope}=await import('./hosted-preview.mjs');
+ const id='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM',crm='https://crm-fixture.vercel.app',now=Date.now(),objectId='b1700000-0000-4000-8000-000000000001';
+ const admin={...env,VERCEL_PROJECT_ID:id,VERCEL_URL:'crm-fixture.vercel.app',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:id,BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CRM_HOSTING_ENABLED:'true',BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:origin,BITO_CONNECT_CRM_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000002',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_CRM_FIXTURE_OBJECT_ID:objectId,BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString()};
+ delete admin.BITO_CONNECT_VERCEL_PROJECT_ID;
+ let opens=0,verified=0,executed=0;
+ const deps={env:admin,inventory,now:()=>now,createDbs:()=>{opens++;return {dbs:{}};},createAcceptanceVerifier:(_c,_d,s)=>async t=>{verified++;assert.equal(s.objectId,objectId);return t==='a.b.c';},compose:()=>async r=>{executed++;return new Response(JSON.stringify(await r.json()));}};
+ const request=(path,body,token='a.b.c')=>new Request(crm+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:crm,'x-vercel-deployment-url':'crm-fixture.vercel.app','x-vercel-forwarded-for':'192.0.2.1',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ for(const patch of [{BITO_CONNECT_CRM_ACCEPTANCE_ENABLED:'false'},{BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(now-1).toISOString()},{BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(now+86400001).toISOString()},{BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT:undefined}])assert.throws(()=>readCrmAcceptanceScope({...admin,...patch},now));
+ const handler=makeHostedCrmFetch(deps);
+ for(const [path,body] of [['platform-activering',{actie:'lezen'}],['accounts',{actie:'status'}],['accounts',{actie:'lezen',cursor:'abc'}],['publicatie',{actie:'publiceren',objectId}],['publicatie',{actie:'aanmaken',objectId:'b1700000-0000-4000-8000-000000000009'}],['publicatie',{actie:'lezen',objectId,extra:true}]])assert.equal((await handler(request(path,body))).status,403);
+ assert.equal(opens,0);
+ assert.equal((await handler(request('accounts',{actie:'lezen',cursor:null},'x.y.z'))).status,401);
+ assert.equal(executed,0);
+ for(const body of [{actie:'lezen',objectId},{actie:'aanmaken',objectId}]){const r=await handler(request('publicatie',body));assert.equal(r.status,200);assert.deepEqual(await r.json(),body);}
+ assert.equal((await handler(request('accounts',{actie:'lezen',cursor:null}))).status,200);
+ assert.equal(opens,1);assert.equal(verified,4);assert.equal(executed,3);
+});

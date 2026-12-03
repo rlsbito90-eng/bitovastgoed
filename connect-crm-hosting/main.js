@@ -14,7 +14,7 @@ if(cfg){
   try{await fn();el('status').textContent=logged?'Interne testsessie':'Beheer gesloten voor niet-aangemelde gebruikers.';}
   catch{el('result').textContent='';canCreate=false;el('concept').hidden=true;el('status').textContent='Opdracht niet bevestigd. Controleer de testsessie of probeer opnieuw.';}
   finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false;}}
- reset();el('status').textContent='Meld aan met het fictieve interne testaccount.';
+ reset();el('email').value='connect-crm-test@example.invalid';el('email').readOnly=true;el('status').textContent='Meld aan met het fictieve interne testaccount.';
  el('login-form').addEventListener('submit',event=>{event.preventDefault();const password=el('password').value,email=el('email').value;el('password').value='';void run(async()=>{
   const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.session)throw Error('login');
   logged=true;el('login').hidden=true;el('workspace').hidden=false;
