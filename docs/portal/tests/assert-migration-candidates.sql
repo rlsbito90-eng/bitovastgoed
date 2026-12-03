@@ -1216,6 +1216,124 @@ rollback to savepoint crm_refresh_consumer;
 release savepoint crm_refresh_consumer;
 select 'PASS: existing notification refresh service-only ACL, browser denial, scoped deduplicated events and resolution; no dispatch' as result;
 
+-- CRM number generators: preserve existing browser and DEFAULT consumers.
+-- Review-only candidate based on the 2026-12-03 metadata catalog. The entire
+-- additional fixture rolls back; no real sequence is accessed or advanced.
+savepoint crm_number_consumer;
+alter table public.objecten add column intern_referentienummer text,add column crm_objectnummer text;
+create sequence public.crm_objectnummer_seq;
+-- Under SECURITY DEFINER current_user is the function owner, NOT the
+-- invoker. Resolve the real SQL role (SET ROLE or session role), not an
+-- untrusted role claim. Internal authenticated requests must also pass the
+-- existing CRM actor predicate. Only the already trusted service/owner
+-- entrypoints may operate without a user JWT.
+create function public.generate_refnummer()
+returns text language plpgsql security definer set search_path to 'public','pg_temp' as $ref_candidate$
+declare
+  jaar text;
+  volgnr int;
+  invoker text:=coalesce(nullif(current_setting('role',true),'none'),session_user::text);
+begin
+  if invoker not in ('postgres','service_role') and
+    (invoker<>'authenticated' or not public.is_intern_gebruiker(auth.uid())) then
+    raise exception 'internal_actor_required' using errcode='42501';
+  end if;
+  -- Keep the historical fallback but do not swallow an authorization error.
+  begin
+    jaar:=to_char(now(),'YYYY');
+    select coalesce(max(cast(nullif(regexp_replace(intern_referentienummer,'^BITO-\d{4}-',''),'') as int)),0)+1 into volgnr
+      from public.objecten where intern_referentienummer~('^BITO-'||jaar||'-\d+
+\pset tuples_only on
+\pset format unaligned
+\o portal-ci-artifacts/v1-release/candidate-tables.json
+select jsonb_pretty(jsonb_agg(jsonb_build_object('name',c.relname,'rls',c.relrowsecurity,'columns',(select jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),'required',a.attnotnull) order by a.attnum) from pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped)) order by c.relname)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r';
+\o
+\pset tuples_only off
+\pset format aligned
+rollback;
+do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null or to_regclass('public.biedingen') is not null or exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%') then raise exception 'Candidate rehearsal left schema or roles behind';end if;end $cleanup$;
+select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
+);
+    return 'BITO-'||jaar||'-'||lpad(volgnr::text,3,'0');
+  exception when others then
+    return 'BITO-'||to_char(now(),'YYYY-MMDDHH24MI');
+  end;
+end $ref_candidate$;
+create function public.next_crm_objectnummer()
+returns text language plpgsql security definer set search_path to 'public','pg_temp' as $number_candidate$
+declare
+ invoker text:=coalesce(nullif(current_setting('role',true),'none'),session_user::text);
+begin
+ if invoker not in ('postgres','service_role') and
+   (invoker<>'authenticated' or not public.is_intern_gebruiker(auth.uid())) then
+   raise exception 'internal_actor_required' using errcode='42501';
+ end if;
+ return 'OBJ-'||lpad(nextval('public.crm_objectnummer_seq')::text,6,'0');
+end $number_candidate$;
+revoke all on function public.generate_refnummer(),public.next_crm_objectnummer() from public,anon,authenticated,service_role;
+grant execute on function public.generate_refnummer(),public.next_crm_objectnummer() to authenticated,service_role;
+alter table public.objecten alter column crm_objectnummer set default public.next_crm_objectnummer();
+-- Match existing service access for the synthetic INSERT consumer only.
+grant insert(id,label,status,is_archived,intern_referentienummer),select(crm_objectnummer) on public.objecten to service_role;
+update public.objecten set intern_referentienummer='BITO-'||to_char(now(),'YYYY')||'-007'
+where id='00000000-0000-4000-8000-000000000010';
+set local role authenticated;
+do $number_denied$
+begin
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',true);
+ begin
+  perform public.generate_refnummer();raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.next_crm_objectnummer();raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.objecten(id,label,status,is_archived) values(gen_random_uuid(),'Denied object','beschikbaar',false);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','',true);
+ begin
+  perform public.generate_refnummer();raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.next_crm_objectnummer();raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+end $number_denied$;
+reset role;
+do $number_no_effect$
+begin
+ if (select is_called from public.crm_objectnummer_seq) then raise exception 'Denied requests advanced sequence';end if;
+ if exists(select 1 from public.objecten where label='Denied object') then raise exception 'Denied request created object';end if;
+ if has_function_privilege('anon','public.generate_refnummer()','EXECUTE') or has_function_privilege('anon','public.next_crm_objectnummer()','EXECUTE') or has_function_privilege('portal_ci_fresh_ingress','public.next_crm_objectnummer()','EXECUTE') or has_sequence_privilege('authenticated','public.crm_objectnummer_seq','USAGE') then raise exception 'Number generator privileges too broad';end if;
+end $number_no_effect$;
+set local role authenticated;
+do $number_internal$
+declare n text;
+begin
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+ if public.generate_refnummer() is distinct from ('BITO-'||to_char(now(),'YYYY')||'-008') then raise exception 'Internal reference RPC regression';end if;
+ insert into public.objecten(id,label,status,is_archived) values(gen_random_uuid(),'Synthetic employee object','beschikbaar',false) returning crm_objectnummer into n;
+ if n is distinct from 'OBJ-000001' then raise exception 'Internal DEFAULT regression';end if;
+end $number_internal$;
+reset role;
+set local role service_role;
+do $number_service$
+declare n text;
+begin
+ perform set_config('request.jwt.claim.sub','',true);
+ if public.generate_refnummer() is distinct from ('BITO-'||to_char(now(),'YYYY')||'-008') then raise exception 'Service reference regression';end if;
+ insert into public.objecten(id,label,status,is_archived) values(gen_random_uuid(),'Synthetic service object','beschikbaar',false) returning crm_objectnummer into n;
+ if n is distinct from 'OBJ-000002' then raise exception 'Service DEFAULT regression';end if;
+end $number_service$;
+reset role;
+do $number_owner$
+begin
+ if public.next_crm_objectnummer() is distinct from 'OBJ-000003' then raise exception 'Owner maintenance regression';end if;
+end $number_owner$;
+rollback to savepoint crm_number_consumer;
+release savepoint crm_number_consumer;
+select 'PASS: candidate CRM number authorization, denied sequence advance, existing internal RPC, column DEFAULT and service/owner behavior' as result;
+
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
