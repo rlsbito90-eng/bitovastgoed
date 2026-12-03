@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { leesKandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
 import { useDataStore } from '@/hooks/useDataStore';
+import { useAuth } from '@/hooks/useAuth';
+import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
 import PdokLocatieVerifier from '@/components/geo/PdokLocatieVerifier';
 import {
   formatCurrency,
@@ -169,6 +171,8 @@ export default function RelatieDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const store = useDataStore();
+  const auth = useAuth();
+  const showConnectHistory = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const matchObjectId=new URLSearchParams(location.search).get('matchObject');
   const matchObject=matchObjectId?store.getObjectById(matchObjectId):undefined;
   const relatie = store.getRelatieById(id!);
@@ -381,7 +385,7 @@ export default function RelatieDetailPage() {
 
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
-          {import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED==='true'&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id} relationId={relatie.id}/></Suspense>}
+          {showConnectHistory&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>}
 
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />
