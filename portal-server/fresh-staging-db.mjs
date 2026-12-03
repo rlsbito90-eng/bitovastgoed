@@ -110,14 +110,20 @@ export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
  const database=cfg.database;
  const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:cfg.user,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca,servername:cfg.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
+ async function verifyIdentity(conn){
+  const roles=await conn`select current_user::text as current_role,session_user::text as login_role,current_database() as db`;
+  if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==database)throw Error('Unexpected staging connection');
+ }
  return {async query(statement,values){
   assertFreshStagingQuery(kind,statement,values);
   const conn=await sql.reserve();
   try{
-   const roles=await conn`select current_user::text as current_role,session_user::text as login_role,current_database() as db`;
-   if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==database)throw Error('Unexpected staging connection');
+   await verifyIdentity(conn);
    return {rows:await conn.unsafe(statement,values,{prepare:false})};
   }finally{conn.release();}
+ },async probeConnection(){
+  const conn=await sql.reserve();
+  try{await verifyIdentity(conn);}finally{conn.release();}
  },async close(){await sql.end({timeout:5});}};
 }
 

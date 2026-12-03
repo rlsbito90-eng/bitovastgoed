@@ -73,3 +73,22 @@ test('optional shared session pooler is restricted to fixed project refs, region
  for(const patch of [{user:'postgres.omdxaxicsolspjzbsjfb'},{user:'bito_portal_offer_reader.qjidjzhqftohhfuqlsbj'},{port:6543},{projectRef:'otherprojectfixturex'},{host:'example.com'}])assert.throws(()=>validateFreshStagingDb('offer',{...configs.offer,...patch}));
  assert.throws(()=>validateFreshHttpDbConfigs({...configs,offer:{...configs.offer,host:pooler.BITO_CONNECT_EXTERNAL_POOLER_HOST}}));
 });
+
+test('connection probe only runs pair, with both app flags explicitly closed and no CRM origin',async()=>{
+ const {makeHostedConnectionProbe}=await import('./hosted-preview.mjs');
+ const pooler={BITO_CONNECT_CRM_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_EXTERNAL_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com'};
+ const probeEnv={...env,...pooler,BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CONNECTION_PROBE_ENABLED:'true'};
+ delete probeEnv.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
+ let opens=[],closes=[];
+ const make=(vars,failKind)=>makeHostedConnectionProbe({env:vars,inventory,createDb:(k,cfg)=>{opens.push(k);assert.match(cfg.user,/^bito_portal_[a-z_]+\.[a-z0-9]{20}$/);return {async probeConnection(){if(k===failKind)throw Error('secret must not leak');},async close(){closes.push(k);}};}});
+ const request=new Request(origin+'/api/portal/connection-check');
+ for(const patch of [{BITO_CONNECT_CONNECTION_PROBE_ENABLED:'false'},{BITO_CONNECT_BROWSER_AUTH_ENABLED:'true'},{BITO_CONNECT_HOSTING_ENABLED:'true'},{VERCEL_ENV:'production'},{BITO_CONNECT_CRM_POOLER_HOST:undefined}]){
+  assert.equal((await make({...probeEnv,...patch})(request)).status,503);
+ }
+ assert.equal((await make(probeEnv)(new Request(origin+'/api/portal/connection-check',{method:'POST'}))).status,405);
+ assert.equal(opens.length,0);
+ const good=await make(probeEnv)(request);
+ assert.equal(good.status,200);assert.deepEqual(await good.json(),{ok:true,results:{status:'verified',session:'verified'}});
+ assert.deepEqual(opens,['status','session']);assert.deepEqual(closes,opens);
+ const bad=await make(probeEnv,'session')(request);assert.equal(bad.status,503);assert.deepEqual(await bad.json(),{ok:false,results:{status:'verified',session:'failed'}});
+});

@@ -41,9 +41,8 @@ export function assertHostedPreviewIdentity(env){
     liveOrigins.includes('https://'+env.VERCEL_URL)||env.VERCEL_URL===env.VERCEL_PROJECT_PRODUCTION_URL)fail();
  return 'https://'+env.VERCEL_URL;
 }
-export function readHostedPreviewEnv(env,inventory){
- const portal=assertHostedPreviewIdentity(env);
- if(env.BITO_CONNECT_HOSTING_ENABLED!=='true'||!secret(env.BITO_CONNECT_INGRESS_HMAC_KEY,hex))fail();
+function readHostedDbCredentials(env,inventory){
+ if(!secret(env.BITO_CONNECT_INGRESS_HMAC_KEY,hex))fail();
  const fields={
   crmPublishableKey:'BITO_CONNECT_CRM_PUBLISHABLE_KEY',
   externalPublishableKey:'BITO_CONNECT_EXTERNAL_PUBLISHABLE_KEY',
@@ -73,9 +72,7 @@ export function readHostedPreviewEnv(env,inventory){
   if(typeof ca!=='string'||ca.length>20000||!ca.startsWith('-----BEGIN CERTIFICATE-----'))fail();
   try{if(!new X509Certificate(ca).ca)fail();}catch{fail();}
  }
- const crmOrigin=env.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
- if(typeof crmOrigin!=='string'||!crmOrigin.startsWith('https://')||!hostPattern.test(crmOrigin.slice(8))||
-    crmOrigin===portal||liveOrigins.includes(crmOrigin)||crmOrigin==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+
  const poolerPattern=/^aws-[0-9]+-eu-north-1\.pooler\.supabase\.com$/;
  const crmPooler=env.BITO_CONNECT_CRM_POOLER_HOST,externalPooler=env.BITO_CONNECT_EXTERNAL_POOLER_HOST;
  const pooled=crmPooler!==undefined||externalPooler!==undefined;
@@ -91,6 +88,15 @@ export function readHostedPreviewEnv(env,inventory){
    user:pooled?role+'.'+project:role,password:raw.passwords[k],ca:k==='session'?raw.externalCA:raw.crmCA}];
  }));
  if(new Set(Object.values(configs).map(c=>c.user)).size!==HOSTED_HTTP_KINDS.length)fail();
+ return {raw,configs};
+}
+export function readHostedPreviewEnv(env,inventory){
+ const portal=assertHostedPreviewIdentity(env);
+ if(env.BITO_CONNECT_HOSTING_ENABLED!=='true')fail();
+ const crmOrigin=env.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
+ if(typeof crmOrigin!=='string'||!crmOrigin.startsWith('https://')||!hostPattern.test(crmOrigin.slice(8))||
+    crmOrigin===portal||liveOrigins.includes(crmOrigin)||crmOrigin==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+ const {raw,configs}=readHostedDbCredentials(env,inventory);
  const config={environment:'staging',enabled:true,origins:{portal,seller:portal,crm:crmOrigin},
   productionOrigins:[...liveOrigins],databaseProjectRef:CRM,reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],
   crm:{projectRef:CRM,publishableKey:raw.crmPublishableKey},
@@ -152,6 +158,33 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose}){
     catch(e){await db.close?.();throw e;}
    }
    return await boundedResponse(await runtime(request));
+  }catch{return deny();}
+ };
+}
+
+/** Temporary protected, no-data connection rehearsal. Only the two least-
+ * privilege test ports may be opened; never run business queries, and never
+ * expose connection strings, SQL errors or secrets. Both app flags stay off.
+ */
+export function makeHostedConnectionProbe({env,inventory,createDb}){
+ return async request=>{
+  try{
+   if(env.BITO_CONNECT_CONNECTION_PROBE_ENABLED!=='true'||
+      env.BITO_CONNECT_HOSTING_ENABLED!=='false'||env.BITO_CONNECT_BROWSER_AUTH_ENABLED!=='false')return deny();
+   const origin=assertHostedPreviewIdentity(env),url=new URL(request.url);
+   if(url.origin!==origin||url.pathname!=='/api/portal/connection-check')return deny(404);
+   if(request.method!=='GET'||url.search)return deny(405);
+   const {configs}=readHostedDbCredentials(env,inventory);
+   if(configs.status.transport!=='session-pooler'||configs.session.transport!=='session-pooler')return deny();
+   const results={};
+   for(const kind of ['status','session']){
+    let db;
+    try{db=createDb(kind,configs[kind]);await db.probeConnection();results[kind]='verified';}
+    catch(e){const code=e?.code;results[kind]=['28P01','28000','53300','57P03','ETIMEDOUT','ECONNREFUSED','ECONNRESET','ENETUNREACH','CONNECT_TIMEOUT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','SELF_SIGNED_CERT_IN_CHAIN','ERR_TLS_CERT_ALTNAME_INVALID'].includes(code)?code:'failed';}
+    finally{try{await db?.close();}catch{}}
+   }
+   const ok=Object.values(results).every(r=>r==='verified');
+   return new Response(JSON.stringify({ok,results}),{status:ok?200:503,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}});
   }catch{return deny();}
  };
 }

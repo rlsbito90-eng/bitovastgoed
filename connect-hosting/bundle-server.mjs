@@ -14,9 +14,11 @@ await build({entryPoints:[resolve(here,'server.ts')],outfile:output,bundle:true,
  sourcemap:false,logLevel:'warning'});
 // Default-closed import/execution proof with no network or credentials.
 process.env.BITO_CONNECT_HOSTING_ENABLED='false';
-const {fetchConnectPreview}=await import(pathToFileURL(output).href);
+process.env.BITO_CONNECT_CONNECTION_PROBE_ENABLED='false';
+const {fetchConnectPreview,fetchConnectionProbe}=await import(pathToFileURL(output).href);
 assert.equal(typeof fetchConnectPreview,'function');
 const response=await fetchConnectPreview(new Request('https://closed.example.invalid/api/portal/account/status',{method:'POST'}));
 assert.equal(response.status,503);
 assert.equal(response.headers.get('cache-control'),'private, no-store');
+assert.equal((await fetchConnectionProbe(new Request('https://closed.example.invalid/api/portal/connection-check'))).status,503);
 console.log('PASS: bundled Node server imports and closes without credentials');
