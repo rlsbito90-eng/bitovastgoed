@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {maakTemplateClient,maakDocumentAdminClient,maakPlatformActivationClient} from '../src/lib/portal/agreementTemplateClient';
 import {maakAccountInboxClient} from '../src/lib/portal/accountInboxClient';
 import {maakOnboardingReviewClient} from '../src/lib/portal/onboardingReviewClient';
 import {maakConnectPublicatieClient} from '../src/lib/portal/connectPublicatieClient';
@@ -9,10 +10,10 @@ if(cfg){
  const client=createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const token=async()=>{const {data,error}=await client.auth.getSession();return error?null:data.session?.access_token??null;};
  const send=makeProtectedCrmFetch(window.location.origin,fetch);
- const accounts=maakAccountInboxClient(token,send),publication=maakConnectPublicatieClient(token,send),reviews=maakOnboardingReviewClient(token,send);
+ const accounts=maakAccountInboxClient(token,send),publication=maakConnectPublicatieClient(token,send),reviews=maakOnboardingReviewClient(token,send),templates=maakTemplateClient(token,send),documents=maakDocumentAdminClient(token,send),activation=maakPlatformActivationClient(token,send);
  let busy=false,logged=false,canCreate=false,editable=null,reviewAccount=null,reviewProof=null;
  function resetReview(){reviewAccount=null;reviewProof=null;el('review').hidden=true;el('review-check').hidden=true;el('review-confirm').checked=false;}
- function reset(){resetReview();logged=false;canCreate=false;editable=null;el('edit-concept').hidden=true;el('result').textContent='';el('workspace').hidden=true;el('login').hidden=false;el('concept').hidden=true;}
+ function reset(){resetReview();el('legal-setup').hidden=true;el('legal-confirm').checked=false;logged=false;canCreate=false;editable=null;el('edit-concept').hidden=true;el('result').textContent='';el('workspace').hidden=true;el('login').hidden=false;el('concept').hidden=true;}
  function showWorkspace(w){editable=w.concept?.id===cfg.editConceptId&&w.concept?.status==='concept'&&w.concept?.revision===0?w.concept:null;el('edit-concept').hidden=!editable;canCreate=!w.concept;el('concept').hidden=!canCreate;el('result').textContent=JSON.stringify({objectId:w.objectId,concept:w.concept?{id:w.concept.id,status:w.concept.status,revision:w.concept.revision,inhoud:w.concept.inhoud}:null,mandaat:w.mandaat?.status??'onbekend'},null,2);}
  async function run(fn){if(busy)return;busy=true;for(const b of document.querySelectorAll('button'))b.disabled=true;el('status').textContent='Bezig…';
   try{await fn();el('status').textContent=logged?'Interne testsessie':'Beheer gesloten voor niet-aangemelde gebruikers.';}
@@ -21,8 +22,23 @@ if(cfg){
  reset();el('email').value='connect-crm-test@example.invalid';el('email').readOnly=true;el('status').textContent='Meld aan met het fictieve interne testaccount.';
  el('login-form').addEventListener('submit',event=>{event.preventDefault();const password=el('password').value,email=el('email').value;el('password').value='';void run(async()=>{
   const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.session)throw Error('login');
-  logged=true;el('login').hidden=true;el('workspace').hidden=false;
+  logged=true;el('login').hidden=true;el('workspace').hidden=false;if(cfg.legal){el('legal-text').textContent=cfg.legal.text;el('legal-setup').hidden=false;}
  });});
+ el('legal-run').onclick=()=>void run(async()=>{
+  if(!logged||!cfg.legal||!el('legal-confirm').checked)return;
+  const f=cfg.legal,key=f.key;let w=await templates.request({actie:'lezen',key});
+  if(!w.concept)w=await templates.request({actie:'opslaan',key,expectedRevision:0,kind:f.kind,language:f.language,title:f.title,text:f.text});
+  if(w.concept?.revision!==1||w.concept.text!==f.text||w.concept.title!==f.title)throw Error('fixture draft');
+  if(!w.beoordeeld)w=await templates.request({actie:'beoordeling_registreren',key,expectedRevision:1,reviewer:f.reviewer,reviewReference:f.reviewReference});
+  if(!w.laatsteVersie)w=await templates.request({actie:'goedkeuren',key,expectedRevision:1});
+  if(w.laatsteVersie?.hash!==f.hash||w.laatsteVersie.versie!==1)throw Error('fixture snapshot');
+  const h=await documents.history(key);if(h.items.length!==1||h.items[0].snapshotId!==w.laatsteVersie.id||h.items[0].hash!==f.hash||h.items[0].tekst!==f.text)throw Error('fixture history');
+  const releaseId=h.items[0].releaseId??(await documents.release({actie:'vrijgeven',key,expectedRevision:1,snapshotId:w.laatsteVersie.id,expectedReleaseId:null,bevestigd:true})).id;
+  let a=await activation.status();if(a.latest?.releaseId!==releaseId||a.latest.hash!==f.hash)throw Error('fixture release');
+  if(!a.current){await activation.activate({actie:'activeren',releaseId,expectedTermsId:null,hash:f.hash,bevestigd:true});a=await activation.status();}
+  if(a.current?.releaseId!==releaseId||a.current.versie!==1||!a.current.usable)throw Error('fixture activation');
+  el('legal-confirm').checked=false;el('result').textContent=JSON.stringify({synthetisch:true,voorwaardenId:a.current.voorwaardenId,hash:f.hash,versie:1,releaseId},null,2);
+ });
  el('accounts').onclick=()=>void run(async()=>{if(!logged)return;editable=null;el('edit-concept').hidden=true;canCreate=false;el('concept').hidden=true;resetReview();const page=await accounts.read(null);if(cfg.review&&page.items.length===1&&!page.nextCursor){const a=page.items[0];if(a.status==='in_beoordeling'&&a.revision===0&&a.emailGeverifieerd===true&&a.email==='connect-investor-test@example.invalid'&&a.contactOpties.length===1&&a.koppeling==='uniek_contact'&&a.contactOpties[0].relatieId===cfg.review.relationId&&a.contactOpties[0].contactpersoonId===cfg.review.contactId){reviewAccount=a;el('review').hidden=false;}}el('result').textContent=JSON.stringify({aantal:page.items.length,accounts:page.items.map(x=>({id:x.id,status:x.status,revision:x.revision,koppeling:x.koppeling})),volgendePagina:Boolean(page.nextCursor)},null,2);});
  el('review-load').onclick=()=>void run(async()=>{if(!logged||!reviewAccount)return;const w=await reviews.read(reviewAccount.id);
   if(w.revision!==0||!w.bewijs?.actueel||w.bewijs.versie!==cfg.review.version||w.bewijs.hash!==cfg.review.hash||Object.entries(cfg.review.party).some(([k,v])=>w.bewijs.partij[k]!==v))throw Error('proof');
