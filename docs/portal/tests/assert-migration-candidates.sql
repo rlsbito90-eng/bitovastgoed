@@ -1323,6 +1323,692 @@ rollback to savepoint crm_number_consumer;
 release savepoint crm_number_consumer;
 select 'PASS: candidate CRM number authorization, denied sequence advance, existing internal RPC, column DEFAULT and service/owner behavior' as result;
 
+-- CRM productiekern + bronimport review-only. Exact observed column types
+-- and function bodies, no data, no operational trigger/constraint replica.
+-- Synthetic shells and guard modifications are rolled back as one savepoint.
+savepoint crm_commercial_authorization;
+create table public.off_market_brieven (id uuid primary key default gen_random_uuid(), signaal_id uuid, eigenaar_naam text, eigenaar_bedrijfsnaam text, verzendadres text, objectadres text, objectomschrijving text, aanhef text, onderwerp text, brieftekst text, status text, verzonden_op timestamp with time zone, aangemaakt_door uuid, created_at timestamp with time zone, updated_at timestamp with time zone, archived_at timestamp with time zone, archived_reason text, kanaal text, campagne_stap text, geadresseerde_key text, printdatum date, postdatum date, verzendstatus text, opvolgdatum date, gekoppelde_taak_id uuid, responsstatus text, responsdatum date, respons_kanaal text, respons_samenvatting text, vastgoedkans_id uuid, briefnummer text, selectie_id uuid, object_id uuid, relatie_id uuid, actieve_versie integer, vervanging_van_brief_id uuid, definitief_op timestamp with time zone, vergrendeld_op timestamp with time zone, annuleringsreden text, copy_variant_id uuid, copy_profiel text, copy_variant_key text, copy_variant_code text, copy_hypothese text, respons_richting text, geadresseerde_label text, adresseerwijze text);
+alter table public.off_market_brieven enable row level security;
+revoke all on table public.off_market_brieven from public,anon,authenticated;
+create table public.off_market_brief_versies (id uuid primary key default gen_random_uuid(), brief_id uuid, versienummer integer, status text, inhoud_snapshot jsonb, geadresseerde_snapshot jsonb, template_id text, template_versie text, bestand_referentie text, aangemaakt_door uuid, created_at timestamp with time zone, vervallen_op timestamp with time zone, verzonden_op timestamp with time zone);
+alter table public.off_market_brief_versies enable row level security;
+revoke all on table public.off_market_brief_versies from public,anon,authenticated;
+create table public.off_market_printbatches (id uuid primary key default gen_random_uuid(), batchnummer text, status text, documentversie integer, aanvulling_op_batch_id uuid, aangemaakt_door uuid, created_at timestamp with time zone, heropend_op timestamp with time zone, printdatum timestamp with time zone, verzenddatum timestamp with time zone, geannuleerd_op timestamp with time zone, annuleringsreden text, bron_type text);
+alter table public.off_market_printbatches enable row level security;
+revoke all on table public.off_market_printbatches from public,anon,authenticated;
+create table public.off_market_printbatch_brieven (id uuid primary key default gen_random_uuid(), batch_id uuid, brief_id uuid, brief_versie_id uuid, toegevoegd_door uuid, created_at timestamp with time zone, verwijderd_op timestamp with time zone, afwijkingsstatus text, afwijkingsreden text);
+alter table public.off_market_printbatch_brieven enable row level security;
+revoke all on table public.off_market_printbatch_brieven from public,anon,authenticated;
+create table public.off_market_productie_events (id uuid primary key default gen_random_uuid(), operation_key text, event_type text, signaal_id uuid, selectie_id uuid, brief_id uuid, brief_versie_id uuid, batch_id uuid, batchdocument_id uuid, actor_id uuid, event_at timestamp with time zone, metadata jsonb, vastgoedkans_id uuid, unique(operation_key));
+alter table public.off_market_productie_events enable row level security;
+revoke all on table public.off_market_productie_events from public,anon,authenticated;
+create table public.off_market_productie_nummerreeksen (reeks_type text, reeks_sleutel text, laatste_nummer integer, updated_at timestamp with time zone, primary key(reeks_type,reeks_sleutel));
+alter table public.off_market_productie_nummerreeksen enable row level security;
+revoke all on table public.off_market_productie_nummerreeksen from public,anon,authenticated;
+alter table public.vastgoedrekenen_bronpakketten add column code text, add column versie integer, add column naam text, add column status text, add column bron_type text, add column bron_naam text, add column bron_referentie text, add column bron_versie text, add column prijspeildatum date, add column geldig_vanaf date, add column vervaldatum date, add column valuta_code text, add column geografische_scope text, add column location_keys text[], add column meetgrondslag text, add column scope_inclusief text, add column scope_exclusief text, add column indexeringsmethode text, add column betrouwbaarheid text, add column toelichting text, add column system_managed boolean, add column goedgekeurd_door uuid, add column goedgekeurd_op timestamp with time zone, add column created_by uuid, add column created_at timestamp with time zone, add column updated_at timestamp with time zone;
+alter table public.vastgoedrekenen_bronpakketten alter column id set default gen_random_uuid();
+create table public.vastgoedrekenen_kengetallen (id uuid primary key default gen_random_uuid(), code text, naam text, categorie text, eenheid text, minimum_waarde numeric, basis_waarde numeric, maximum_waarde numeric, scenario_veld text, bron_type text, bron_naam text, bron_referentie text, bron_peildatum date, geldig_vanaf date, vervaldatum date, toepassingsgebied text[], regio text[], projectfase text[], risicoklasse text[], betrouwbaarheid text, toelichting text, actief boolean, versie integer, created_by uuid, created_at timestamp with time zone, updated_at timestamp with time zone, asset_type_codes text[], strategy_codes text[], project_phase_codes text[], risk_class_codes text[], quality_level_codes text[], complexity_codes text[], location_type_codes text[], market_condition_codes text[], scenario_profile_codes text[], location_keys text[], unit_code text, vat_treatment_code text, classification_schema_version integer, conservative_band text, optimistic_band text, bronpakket_id uuid);
+alter table public.vastgoedrekenen_kengetallen enable row level security;
+revoke all on table public.vastgoedrekenen_kengetallen from public,anon,authenticated;
+alter table public.vastgoedrekenen_bronimport_runs add column bronpakket_id uuid, add column bestand_naam text, add column bestand_type text, add column bestand_grootte bigint, add column bestand_sha256 text, add column werkblad text, add column kolom_mapping jsonb, add column validatie_samenvatting jsonb, add column rij_aantal integer, add column geimporteerd_aantal integer, add column created_by uuid, add column created_at timestamp with time zone;
+alter table public.vastgoedrekenen_bronimport_runs alter column id set default gen_random_uuid();
+create table public.vastgoedrekenen_taxonomie_opties (id uuid primary key default gen_random_uuid(), dimension_code text, option_code text, label text, parent_dimension_code text, parent_option_code text, description text, sort_order integer, active boolean, version integer, system_managed boolean, created_by uuid, created_at timestamp with time zone, updated_at timestamp with time zone);
+alter table public.vastgoedrekenen_taxonomie_opties enable row level security;
+revoke all on table public.vastgoedrekenen_taxonomie_opties from public,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION public.off_market_productiekern_assert_interne_actor(p_actor_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_user_id uuid;
+begin
+  v_user_id := auth.uid();
+  if v_user_id is null then raise exception 'productiekern_auth_verplicht'; end if;
+  if p_actor_id is null or p_actor_id is distinct from v_user_id then raise exception 'productiekern_actor_mismatch'; end if;
+  if not public.is_intern_gebruiker(v_user_id) then raise exception 'productiekern_intern_gebruiker_verplicht'; end if;
+end;
+$function$;
+revoke all on function public.off_market_productiekern_assert_interne_actor(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.off_market_productiekern_assert_interne_actor(uuid) to service_role;
+
+CREATE OR REPLACE FUNCTION public.off_market_batch_gepost_markeren(p_batch_id uuid, p_actor_id uuid, p_operation_key text, p_verwacht_documentversie integer, p_verzenddatum timestamp with time zone)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_status text;
+  v_documentversie integer;
+  v_printdatum timestamptz;
+  v_bestaande_verzenddatum timestamptz;
+  v_aantal integer;
+  v_postdatum date;
+  v_event_brief_id uuid;
+  v_event_brief_versie_id uuid;
+begin
+  perform public.off_market_productiekern_assert_interne_actor(p_actor_id);
+  if p_batch_id is null then raise exception 'batch_id_verplicht'; end if;
+  if p_actor_id is null then raise exception 'actor_id_verplicht'; end if;
+  if nullif(trim(p_operation_key), '') is null then raise exception 'operation_key_verplicht'; end if;
+  if p_verzenddatum is null then raise exception 'verzenddatum_verplicht'; end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(p_operation_key, 0));
+
+  -- Idempotente retry: dezelfde batchhandeling is dan al volledig uitgevoerd.
+  if exists (
+    select 1
+    from public.off_market_productie_events
+    where operation_key = p_operation_key
+  ) then
+    return;
+  end if;
+
+  select status, documentversie, printdatum, verzenddatum
+    into v_status, v_documentversie, v_printdatum, v_bestaande_verzenddatum
+  from public.off_market_printbatches
+  where id = p_batch_id
+  for update;
+
+  if not found then raise exception 'batch_niet_gevonden'; end if;
+  if v_status <> 'geprint' then raise exception 'batch_niet_geprint'; end if;
+  if v_printdatum is null then raise exception 'printdatum_ontbreekt'; end if;
+  if v_bestaande_verzenddatum is not null then raise exception 'verzenddatum_bestaat_al'; end if;
+  if v_documentversie <> p_verwacht_documentversie then raise exception 'optimistic_lock_conflict'; end if;
+
+  select count(*)
+    into v_aantal
+  from public.off_market_printbatch_brieven pb
+  where pb.batch_id = p_batch_id
+    and pb.verwijderd_op is null;
+
+  if v_aantal = 0 then raise exception 'batch_zonder_brieven'; end if;
+
+  -- Fail-closed vóór de eerste mutatie. Een geprinte BAT mag alleen atomisch
+  -- worden gepost wanneer iedere actieve koppeling nog een definitieve brief
+  -- met de bijbehorende actieve immutable versie bevat.
+  if exists (
+    select 1
+    from public.off_market_printbatch_brieven pb
+    left join public.off_market_brief_versies bv
+      on bv.id = pb.brief_versie_id
+    left join public.off_market_brieven b
+      on b.id = pb.brief_id
+    where pb.batch_id = p_batch_id
+      and pb.verwijderd_op is null
+      and (
+        bv.id is null
+        or b.id is null
+        or bv.brief_id <> b.id
+        or bv.status <> 'actief'
+        or b.status <> 'definitief'
+      )
+  ) then
+    raise exception 'batch_bevat_niet_verzendbare_brief';
+  end if;
+
+  -- Houd ook bij een streng audit-schema één bestaande brief/versie als
+  -- representatieve referentie aan. De metadata blijft expliciet aangeven dat
+  -- het event de volledige batchtransactie betreft.
+  select pb.brief_id, pb.brief_versie_id
+    into v_event_brief_id, v_event_brief_versie_id
+  from public.off_market_printbatch_brieven pb
+  where pb.batch_id = p_batch_id
+    and pb.verwijderd_op is null
+  order by pb.brief_id, pb.brief_versie_id
+  limit 1;
+
+  v_postdatum := (p_verzenddatum at time zone 'Europe/Amsterdam')::date;
+
+  update public.off_market_brief_versies bv
+  set status = 'verzonden',
+      verzonden_op = p_verzenddatum
+  where exists (
+    select 1
+    from public.off_market_printbatch_brieven pb
+    where pb.batch_id = p_batch_id
+      and pb.verwijderd_op is null
+      and pb.brief_versie_id = bv.id
+  );
+
+  update public.off_market_brieven b
+  set status = 'verstuurd',
+      verzendstatus = 'gepost',
+      printdatum = coalesce(b.printdatum, v_printdatum::date),
+      postdatum = v_postdatum,
+      verzonden_op = p_verzenddatum,
+      opvolgdatum = v_postdatum + 21,
+      updated_at = p_verzenddatum
+  where exists (
+    select 1
+    from public.off_market_printbatch_brieven pb
+    where pb.batch_id = p_batch_id
+      and pb.verwijderd_op is null
+      and pb.brief_id = b.id
+  );
+
+  update public.off_market_printbatches
+  set status = 'gepost',
+      verzenddatum = p_verzenddatum
+  where id = p_batch_id;
+
+  -- Gebruik het bestaande productie-eventtype; metadata maakt expliciet dat dit
+  -- één atomische BAT-handeling was. De operation_key borgt idempotentie.
+  insert into public.off_market_productie_events(
+    id,
+    operation_key,
+    event_type,
+    batch_id,
+    brief_id,
+    brief_versie_id,
+    actor_id,
+    event_at,
+    metadata
+  ) values (
+    gen_random_uuid(),
+    p_operation_key,
+    'brief_gepost',
+    p_batch_id,
+    v_event_brief_id,
+    v_event_brief_versie_id,
+    p_actor_id,
+    p_verzenddatum,
+    jsonb_build_object(
+      'modus', 'atomische_batch',
+      'aantal_brieven', v_aantal,
+      'postdatum', v_postdatum,
+      'opvolgdatum', v_postdatum + 21,
+      'documentversie', v_documentversie
+    )
+  );
+end;
+$function$;
+revoke all on function public.off_market_batch_gepost_markeren(uuid,uuid,text,integer,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function public.off_market_batch_gepost_markeren(uuid,uuid,text,integer,timestamptz) to authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.off_market_brief_definitief_maken(p_brief_id uuid, p_brief_versie_id uuid, p_actor_id uuid, p_operation_key text, p_verwacht_versienummer integer, p_uitgevoerd_op timestamp with time zone, p_jaar integer)
+ RETURNS TABLE(brief_id uuid, briefnummer text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_briefnummer text; v_status text; v_bestaand_nummer text; v_versienummer integer;
+  v_signaal_id uuid; v_vastgoedkans_id uuid; v_selectie_id uuid;
+begin
+  perform public.off_market_productiekern_assert_interne_actor(p_actor_id);
+  if nullif(trim(p_operation_key),'') is null then raise exception 'operation_key_verplicht'; end if;
+  if p_verwacht_versienummer<1 then raise exception 'ongeldig_verwacht_versienummer'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_operation_key,0));
+  if exists(select 1 from public.off_market_productie_events where operation_key=p_operation_key) then
+    return query select e.brief_id,e.metadata->>'briefnummer' from public.off_market_productie_events e where e.operation_key=p_operation_key; return;
+  end if;
+  select b.status,b.briefnummer,b.signaal_id,b.vastgoedkans_id,b.selectie_id into v_status,v_bestaand_nummer,v_signaal_id,v_vastgoedkans_id,v_selectie_id from public.off_market_brieven b where b.id=p_brief_id for update;
+  if not found then raise exception 'brief_niet_gevonden'; end if;
+  if num_nonnulls(v_signaal_id,v_vastgoedkans_id)<>1 then raise exception 'brief_bron_ongeldig'; end if;
+  if v_status is distinct from 'concept' then raise exception 'brief_niet_concept'; end if;
+  if v_bestaand_nummer is not null then raise exception 'briefnummer_bestaat_al'; end if;
+  select v.versienummer into v_versienummer from public.off_market_brief_versies v where v.id=p_brief_versie_id and v.brief_id=p_brief_id and v.status='actief' for update;
+  if not found then raise exception 'actieve_briefversie_niet_gevonden'; end if;
+  if v_versienummer<>p_verwacht_versienummer then raise exception 'optimistic_lock_conflict'; end if;
+  v_briefnummer:=public.reserveer_off_market_briefnummer(p_jaar);
+  update public.off_market_brieven set briefnummer=v_briefnummer,status='definitief',definitief_op=p_uitgevoerd_op,vergrendeld_op=p_uitgevoerd_op where id=p_brief_id;
+  insert into public.off_market_productie_events(id,operation_key,event_type,signaal_id,vastgoedkans_id,selectie_id,brief_id,brief_versie_id,actor_id,event_at,metadata)
+  values(gen_random_uuid(),p_operation_key,'briefnummer_uitgegeven',v_signaal_id,v_vastgoedkans_id,v_selectie_id,p_brief_id,p_brief_versie_id,p_actor_id,p_uitgevoerd_op,
+    jsonb_build_object('briefnummer',v_briefnummer,'versienummer',v_versienummer,'bron',case when v_vastgoedkans_id is null then 'off_market_radar' else 'pandenverkenner' end));
+  return query select p_brief_id,v_briefnummer;
+end; $function$;
+revoke all on function public.off_market_brief_definitief_maken(uuid,uuid,uuid,text,integer,timestamptz,integer) from public,anon,authenticated,service_role;
+grant execute on function public.off_market_brief_definitief_maken(uuid,uuid,uuid,text,integer,timestamptz,integer) to authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.off_market_brief_gepost_markeren(p_brief_id uuid, p_brief_versie_id uuid, p_batch_id uuid, p_geadresseerde_key text, p_actor_id uuid, p_operation_key text, p_verwacht_versienummer integer, p_verzenddatum timestamp with time zone)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_briefstatus text; v_versienummer integer; v_batchstatus text; v_printdatum timestamptz; v_openstaand integer; v_signaal_id uuid; v_vastgoedkans_id uuid;
+begin
+  perform public.off_market_productiekern_assert_interne_actor(p_actor_id);
+  if nullif(trim(p_geadresseerde_key),'') is null then raise exception 'geadresseerde_key_verplicht'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_operation_key,0));
+  if exists(select 1 from public.off_market_productie_events where operation_key=p_operation_key) then return; end if;
+  select status,signaal_id,vastgoedkans_id into v_briefstatus,v_signaal_id,v_vastgoedkans_id from public.off_market_brieven where id=p_brief_id for update;
+  if not found then raise exception 'brief_niet_gevonden'; end if;
+  if v_briefstatus<>'definitief' then raise exception 'brief_niet_definitief'; end if;
+  if num_nonnulls(v_signaal_id,v_vastgoedkans_id)<>1 then raise exception 'brief_bron_ongeldig'; end if;
+  select versienummer into v_versienummer from public.off_market_brief_versies where id=p_brief_versie_id and brief_id=p_brief_id and status='actief' for update;
+  if not found then raise exception 'actieve_briefversie_niet_gevonden'; end if;
+  if v_versienummer<>p_verwacht_versienummer then raise exception 'optimistic_lock_conflict'; end if;
+  select status,printdatum into v_batchstatus,v_printdatum from public.off_market_printbatches where id=p_batch_id for update;
+  if not found then raise exception 'batch_niet_gevonden'; end if;
+  if v_batchstatus not in ('geprint','gedeeltelijk_gepost') or v_printdatum is null then raise exception 'batch_niet_geprint'; end if;
+  if not exists(select 1 from public.off_market_printbatch_brieven where batch_id=p_batch_id and brief_id=p_brief_id and brief_versie_id=p_brief_versie_id and verwijderd_op is null) then raise exception 'briefversie_niet_in_batch'; end if;
+  update public.off_market_brief_versies set status='verzonden',verzonden_op=p_verzenddatum where id=p_brief_versie_id;
+  insert into public.off_market_productie_events(id,operation_key,event_type,signaal_id,vastgoedkans_id,brief_id,brief_versie_id,batch_id,actor_id,event_at,metadata)
+  values(gen_random_uuid(),p_operation_key,'brief_gepost',v_signaal_id,v_vastgoedkans_id,p_brief_id,p_brief_versie_id,p_batch_id,p_actor_id,p_verzenddatum,jsonb_build_object('geadresseerde_key',p_geadresseerde_key,'bron',case when v_vastgoedkans_id is null then 'off_market_radar' else 'pandenverkenner' end));
+  select count(*) into v_openstaand from public.off_market_printbatch_brieven pb join public.off_market_brief_versies bv on bv.id=pb.brief_versie_id where pb.batch_id=p_batch_id and pb.verwijderd_op is null and bv.status<>'verzonden';
+  update public.off_market_printbatches set status=case when v_openstaand=0 then 'gepost' else 'gedeeltelijk_gepost' end,verzenddatum=p_verzenddatum where id=p_batch_id;
+end; $function$;
+revoke all on function public.off_market_brief_gepost_markeren(uuid,uuid,uuid,text,uuid,text,integer,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function public.off_market_brief_gepost_markeren(uuid,uuid,uuid,text,uuid,text,integer,timestamptz) to authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.reserveer_off_market_briefnummer(p_jaar integer)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare v_volgnummer integer;
+begin
+  if p_jaar < 2000 or p_jaar > 9999 then raise exception 'Ongeldig jaar voor briefnummer: %', p_jaar using errcode = '22023'; end if;
+  insert into public.off_market_productie_nummerreeksen (reeks_type,reeks_sleutel,laatste_nummer) values ('brief',p_jaar::text,1)
+  on conflict (reeks_type,reeks_sleutel) do update set laatste_nummer = public.off_market_productie_nummerreeksen.laatste_nummer + 1, updated_at = now()
+  returning laatste_nummer into v_volgnummer;
+  if v_volgnummer > 999999 then raise exception 'Briefnummerreeks voor % is uitgeput', p_jaar using errcode = '22003'; end if;
+  return 'BR' || p_jaar::text || lpad(v_volgnummer::text, 6, '0');
+end; $function$;
+revoke all on function public.reserveer_off_market_briefnummer(integer) from public,anon,authenticated,service_role;
+grant execute on function public.reserveer_off_market_briefnummer(integer) to service_role;
+
+CREATE OR REPLACE FUNCTION public.vastgoedrekenen_import_kengetallen(p_bronpakket_id uuid, p_bestand jsonb, p_kolom_mapping jsonb, p_rows jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_actor uuid := auth.uid();
+  v_package public.vastgoedrekenen_bronpakketten%rowtype;
+  v_row jsonb;
+  v_row_count integer;
+  v_distinct_code_count integer;
+  v_imported integer := 0;
+  v_run_id uuid;
+  v_code text;
+  v_name text;
+  v_category text;
+  v_unit_code text;
+  v_vat_code text;
+  v_scenario_field text;
+  v_conservative_band text;
+  v_optimistic_band text;
+  v_minimum numeric;
+  v_basis numeric;
+  v_maximum numeric;
+  v_location_keys text[];
+  v_file_name text := nullif(btrim(p_bestand->>'bestand_naam'), '');
+  v_file_type text := lower(nullif(btrim(p_bestand->>'bestand_type'), ''));
+  v_file_size bigint;
+  v_file_hash text := lower(nullif(btrim(p_bestand->>'bestand_sha256'), ''));
+  v_sheet text := nullif(btrim(p_bestand->>'werkblad'), '');
+  v_validation jsonb := coalesce(p_bestand->'validatie_samenvatting', '{}'::jsonb);
+begin
+  if v_actor is null then
+    raise exception 'Bronimport vereist een aangemelde gebruiker.';
+  end if;
+  if not public.is_intern_gebruiker(v_actor) then
+    raise exception 'internal_actor_required' using errcode='42501';
+  end if;
+
+  select * into v_package
+  from public.vastgoedrekenen_bronpakketten
+  where id = p_bronpakket_id
+  for update;
+
+  if not found then
+    raise exception 'Bronpakket bestaat niet.';
+  end if;
+  if v_package.status <> 'concept' or v_package.system_managed then
+    raise exception 'Importeren kan uitsluitend in een regulier conceptbronpakket.';
+  end if;
+  if v_package.prijspeildatum is null or v_package.geldig_vanaf is null or v_package.vervaldatum is null then
+    raise exception 'Bronpakket mist prijspeil- of geldigheidsdata.';
+  end if;
+
+  if jsonb_typeof(p_bestand) <> 'object' or jsonb_typeof(p_kolom_mapping) <> 'object' then
+    raise exception 'Bestandsmetadata of kolomkoppeling is ongeldig.';
+  end if;
+  if v_file_name is null or v_file_type is null or v_file_type not in ('csv', 'xls', 'xlsx') then
+    raise exception 'Bestandsnaam of bestandstype is ongeldig.';
+  end if;
+  if jsonb_typeof(p_bestand->'bestand_grootte') <> 'number' then
+    raise exception 'Bestandsgrootte ontbreekt of is ongeldig.';
+  end if;
+  v_file_size := (p_bestand->>'bestand_grootte')::bigint;
+  if v_file_size < 0 or v_file_size > 10485760 then
+    raise exception 'Bestandsgrootte valt buiten de toegestane grens van 10 MB.';
+  end if;
+  if v_file_hash is null or v_file_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'SHA-256-bestandshash ontbreekt of is ongeldig.';
+  end if;
+
+  if exists (
+    select 1 from public.vastgoedrekenen_bronimport_runs run
+    where run.bronpakket_id = p_bronpakket_id
+      and run.bestand_sha256 = v_file_hash
+      and run.werkblad is not distinct from v_sheet
+  ) then
+    raise exception 'Dit bestand en werkblad zijn al in dit bronpakket geïmporteerd.';
+  end if;
+
+  if jsonb_typeof(p_rows) <> 'array' then
+    raise exception 'Importregels moeten als een JSON-array worden aangeleverd.';
+  end if;
+  v_row_count := jsonb_array_length(p_rows);
+  if v_row_count < 1 or v_row_count > 1000 then
+    raise exception 'Een import moet tussen 1 en 1000 regels bevatten.';
+  end if;
+
+  select count(distinct lower(btrim(value->>'code')))
+    into v_distinct_code_count
+  from jsonb_array_elements(p_rows) item(value);
+  if v_distinct_code_count <> v_row_count then
+    raise exception 'Het importbestand bevat lege of dubbele registercodes.';
+  end if;
+
+  for v_row in select value from jsonb_array_elements(p_rows) item(value)
+  loop
+    if jsonb_typeof(v_row) <> 'object' then
+      raise exception 'Een importregel is geen object.';
+    end if;
+
+    v_code := lower(nullif(btrim(v_row->>'code'), ''));
+    v_name := nullif(btrim(v_row->>'naam'), '');
+    v_category := nullif(btrim(v_row->>'categorie'), '');
+    v_unit_code := nullif(btrim(v_row->>'unit_code'), '');
+    v_vat_code := nullif(btrim(v_row->>'vat_treatment_code'), '');
+    v_scenario_field := nullif(btrim(v_row->>'scenario_veld'), '');
+    v_conservative_band := nullif(btrim(v_row->>'conservative_band'), '');
+    v_optimistic_band := nullif(btrim(v_row->>'optimistic_band'), '');
+
+    if v_code is null or v_code !~ '^[a-z0-9][a-z0-9_]*$' then
+      raise exception 'Registercode is leeg of ongeldig.';
+    end if;
+    if v_name is null then
+      raise exception 'Naam ontbreekt bij registercode %.', v_code;
+    end if;
+    if nullif(btrim(v_row->>'eenheid'), '') is null then
+      raise exception 'Leesbare eenheid ontbreekt bij registercode %.', v_code;
+    end if;
+    if v_category not in ('rendement', 'opbrengst', 'bouwkosten', 'projectkosten', 'verkoopkosten', 'exploitatie', 'fiscaal', 'methodologie', 'overig') then
+      raise exception 'Categorie is ongeldig bij registercode %.', v_code;
+    end if;
+    if exists (select 1 from public.vastgoedrekenen_kengetallen where lower(code) = v_code) then
+      raise exception 'Registercode % bestaat al. Bestaande regels worden nooit automatisch overschreven.', v_code;
+    end if;
+
+    if jsonb_typeof(v_row->'minimum_waarde') <> 'number'
+      or jsonb_typeof(v_row->'basis_waarde') <> 'number'
+      or jsonb_typeof(v_row->'maximum_waarde') <> 'number'
+    then
+      raise exception 'Bandbreedte bevat geen geldige getallen bij registercode %.', v_code;
+    end if;
+    v_minimum := (v_row->>'minimum_waarde')::numeric;
+    v_basis := (v_row->>'basis_waarde')::numeric;
+    v_maximum := (v_row->>'maximum_waarde')::numeric;
+    if not (v_minimum <= v_basis and v_basis <= v_maximum) then
+      raise exception 'Bandbreedte voldoet niet aan minimum ≤ basis ≤ maximum bij registercode %.', v_code;
+    end if;
+
+    if v_unit_code is null or not exists (
+      select 1 from public.vastgoedrekenen_taxonomie_opties
+      where dimension_code = 'unit' and option_code = v_unit_code and active
+    ) then
+      raise exception 'Eenheid ontbreekt of is niet actief bij registercode %.', v_code;
+    end if;
+    if v_vat_code is not null and not exists (
+      select 1 from public.vastgoedrekenen_taxonomie_opties
+      where dimension_code = 'vat_treatment' and option_code = v_vat_code and active
+    ) then
+      raise exception 'Btw-behandeling is ongeldig bij registercode %.', v_code;
+    end if;
+    if (v_unit_code = 'eur' or left(v_unit_code, 4) = 'eur_') and v_vat_code is null then
+      raise exception 'Eurogrondslag vereist een btw-behandeling bij registercode %.', v_code;
+    end if;
+
+    if v_scenario_field is not null and v_scenario_field not in (
+      'sale_target_margin_percentage', 'sale_target_roi_percentage', 'sale_target_margin_amount',
+      'sale_costs_percentage', 'unforeseen_percentage', 'target_bar', 'vacancy_percentage',
+      'operating_cost_percentage', 'maintenance_reserve_percentage', 'management_cost_percentage'
+    ) then
+      raise exception 'Scenario-koppeling is ongeldig bij registercode %.', v_code;
+    end if;
+    if v_conservative_band is not null and v_conservative_band not in ('minimum', 'basis', 'maximum') then
+      raise exception 'Conservatieve profielband is ongeldig bij registercode %.', v_code;
+    end if;
+    if v_optimistic_band is not null and v_optimistic_band not in ('minimum', 'basis', 'maximum') then
+      raise exception 'Optimistische profielband is ongeldig bij registercode %.', v_code;
+    end if;
+
+    if not public.vastgoedrekenen_import_codes_valid('asset_type', v_row->'asset_type_codes')
+      or not public.vastgoedrekenen_import_codes_valid('strategy', v_row->'strategy_codes')
+      or not public.vastgoedrekenen_import_codes_valid('project_phase', v_row->'project_phase_codes')
+      or not public.vastgoedrekenen_import_codes_valid('risk_class', v_row->'risk_class_codes')
+      or not public.vastgoedrekenen_import_codes_valid('quality_level', v_row->'quality_level_codes')
+      or not public.vastgoedrekenen_import_codes_valid('complexity', v_row->'complexity_codes')
+      or not public.vastgoedrekenen_import_codes_valid('location_type', v_row->'location_type_codes')
+      or not public.vastgoedrekenen_import_codes_valid('market_condition', v_row->'market_condition_codes')
+      or not public.vastgoedrekenen_import_codes_valid('scenario_profile', v_row->'scenario_profile_codes')
+    then
+      raise exception 'Een classificatiecode is ongeldig of inactief bij registercode %.', v_code;
+    end if;
+
+    if v_row->'location_keys' is not null and jsonb_typeof(v_row->'location_keys') <> 'array' then
+      raise exception 'Gebiedssleutels zijn ongeldig bij registercode %.', v_code;
+    end if;
+    v_location_keys := array(
+      select distinct value from jsonb_array_elements_text(coalesce(v_row->'location_keys', '[]'::jsonb)) item(value)
+    );
+    if cardinality(v_location_keys) = 0 then
+      v_location_keys := v_package.location_keys;
+    elsif exists (
+      select 1 from unnest(v_location_keys) key
+      where not (key = any(v_package.location_keys))
+    ) then
+      raise exception 'Gebiedssleutel valt buiten de officiële scope van het bronpakket bij registercode %.', v_code;
+    end if;
+  end loop;
+
+  for v_row in select value from jsonb_array_elements(p_rows) item(value)
+  loop
+    v_code := lower(btrim(v_row->>'code'));
+    v_unit_code := btrim(v_row->>'unit_code');
+    v_location_keys := array(
+      select distinct value from jsonb_array_elements_text(coalesce(v_row->'location_keys', '[]'::jsonb)) item(value)
+    );
+    if cardinality(v_location_keys) = 0 then
+      v_location_keys := v_package.location_keys;
+    end if;
+
+    insert into public.vastgoedrekenen_kengetallen (
+      code, naam, categorie, eenheid,
+      minimum_waarde, basis_waarde, maximum_waarde,
+      conservative_band, optimistic_band, scenario_veld,
+      bron_type, bron_naam, bron_referentie, bron_peildatum, geldig_vanaf, vervaldatum,
+      toepassingsgebied, regio, projectfase, risicoklasse,
+      betrouwbaarheid, toelichting, actief, versie,
+      asset_type_codes, strategy_codes, project_phase_codes, risk_class_codes,
+      quality_level_codes, complexity_codes, location_type_codes, market_condition_codes,
+      scenario_profile_codes, location_keys, unit_code, vat_treatment_code,
+      classification_schema_version, bronpakket_id, created_by
+    ) values (
+      v_code,
+      btrim(v_row->>'naam'),
+      btrim(v_row->>'categorie'),
+      btrim(v_row->>'eenheid'),
+      (v_row->>'minimum_waarde')::numeric,
+      (v_row->>'basis_waarde')::numeric,
+      (v_row->>'maximum_waarde')::numeric,
+      nullif(btrim(v_row->>'conservative_band'), ''),
+      nullif(btrim(v_row->>'optimistic_band'), ''),
+      nullif(btrim(v_row->>'scenario_veld'), ''),
+      v_package.bron_type,
+      v_package.bron_naam,
+      v_package.bron_referentie,
+      v_package.prijspeildatum,
+      v_package.geldig_vanaf,
+      v_package.vervaldatum,
+      '{}', '{}', '{}', '{}',
+      v_package.betrouwbaarheid,
+      nullif(btrim(v_row->>'toelichting'), ''),
+      true,
+      1,
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'asset_type_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'strategy_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'project_phase_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'risk_class_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'quality_level_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'complexity_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'location_type_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'market_condition_codes', '[]'::jsonb)) item(value)),
+      array(select value from jsonb_array_elements_text(coalesce(v_row->'scenario_profile_codes', '[]'::jsonb)) item(value)),
+      v_location_keys,
+      v_unit_code,
+      nullif(btrim(v_row->>'vat_treatment_code'), ''),
+      coalesce((v_row->>'classification_schema_version')::integer, 1),
+      v_package.id,
+      v_actor
+    );
+    v_imported := v_imported + 1;
+  end loop;
+
+  insert into public.vastgoedrekenen_bronimport_runs (
+    bronpakket_id, bestand_naam, bestand_type, bestand_grootte, bestand_sha256,
+    werkblad, kolom_mapping, validatie_samenvatting, rij_aantal, geimporteerd_aantal, created_by
+  ) values (
+    v_package.id, v_file_name, v_file_type, v_file_size, v_file_hash,
+    v_sheet, p_kolom_mapping, v_validation, v_row_count, v_imported, v_actor
+  ) returning id into v_run_id;
+
+  return jsonb_build_object('import_run_id', v_run_id, 'imported_count', v_imported);
+end;
+$function$;
+revoke all on function public.vastgoedrekenen_import_kengetallen(uuid,jsonb,jsonb,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.vastgoedrekenen_import_kengetallen(uuid,jsonb,jsonb,jsonb) to authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.vastgoedrekenen_import_codes_valid(p_dimension text, p_codes jsonb)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case
+    when p_codes is null then true
+    when jsonb_typeof(p_codes) <> 'array' then false
+    else not exists (
+      select 1
+      from jsonb_array_elements_text(p_codes) as code(value)
+      where not exists (
+        select 1
+        from public.vastgoedrekenen_taxonomie_opties option
+        where option.dimension_code = p_dimension
+          and option.option_code = code.value
+          and option.active
+      )
+    )
+  end;
+$function$;
+revoke all on function public.vastgoedrekenen_import_codes_valid(text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.vastgoedrekenen_import_codes_valid(text,jsonb) to service_role;
+
+
+-- Two independent synthetic letter/batch paths and one synthetic import.
+insert into public.off_market_brieven(id,signaal_id,status) values
+ ('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000010','concept'),
+ ('50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000010','concept');
+insert into public.off_market_brief_versies(id,brief_id,versienummer,status) values
+ ('50000000-0000-4000-8000-000000000011','50000000-0000-4000-8000-000000000001',1,'actief'),
+ ('50000000-0000-4000-8000-000000000012','50000000-0000-4000-8000-000000000002',1,'actief');
+insert into public.off_market_printbatches(id,status,documentversie,printdatum) values
+ ('50000000-0000-4000-8000-000000000021','geprint',1,now()),
+ ('50000000-0000-4000-8000-000000000022','geprint',1,now());
+insert into public.off_market_printbatch_brieven(batch_id,brief_id,brief_versie_id) values
+ ('50000000-0000-4000-8000-000000000021','50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000011'),
+ ('50000000-0000-4000-8000-000000000022','50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000012');
+insert into public.vastgoedrekenen_bronpakketten(id,status,system_managed,prijspeildatum,geldig_vanaf,vervaldatum,location_keys,bron_type,bron_naam,betrouwbaarheid)
+ values('50000000-0000-4000-8000-000000000030','concept',false,current_date,current_date,current_date+365,array['NL'],'synthetic','Synthetic source','synthetic');
+insert into public.vastgoedrekenen_taxonomie_opties(dimension_code,option_code,active) values('unit','percentage',true);
+select set_config('bito.synthetic_import_file',jsonb_build_object('bestand_naam','synthetic.csv','bestand_type','csv','bestand_grootte',100,'bestand_sha256',repeat('a',64))::text,true);
+select set_config('bito.synthetic_import_rows','[{"code":"synthetic_review","naam":"Synthetic","categorie":"rendement","eenheid":"%","unit_code":"percentage","minimum_waarde":1,"basis_waarde":2,"maximum_waarde":3}]',true);
+set local role authenticated;
+do $commercial_denied$
+declare
+ actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ external constant uuid:='00000000-0000-4000-8000-000000000003';
+ claim text; submitted uuid; expected text; command text;
+begin
+ for claim,submitted,expected in select * from (values
+ ('',actor,'productiekern_auth_verplicht'),
+ (external::text,actor,'productiekern_actor_mismatch'),
+ (external::text,external,'productiekern_intern_gebruiker_verplicht'),
+ (actor::text,external,'productiekern_actor_mismatch')
+ ) x(claim,submitted,expected) loop
+  perform set_config('request.jwt.claim.sub',claim,true);
+  foreach command in array array[
+   'select * from public.off_market_brief_definitief_maken(''50000000-0000-4000-8000-000000000001'',''50000000-0000-4000-8000-000000000011'',$1,''synthetic-finalize-a'',1,now(),2026)',
+   'select public.off_market_batch_gepost_markeren(''50000000-0000-4000-8000-000000000021'',$1,''synthetic-batch-a'',1,now())',
+   'select public.off_market_brief_gepost_markeren(''50000000-0000-4000-8000-000000000002'',''50000000-0000-4000-8000-000000000012'',''50000000-0000-4000-8000-000000000022'',''synthetic'',$1,''synthetic-post-b'',1,now())'
+  ] loop
+   begin
+    execute command using submitted;
+    raise exception 'unexpected_success';
+   exception when raise_exception then if sqlerrm<>expected then raise;end if;end;
+  end loop;
+ end loop;
+ perform set_config('request.jwt.claim.sub',external::text,true);
+ begin
+  perform public.vastgoedrekenen_import_kengetallen('50000000-0000-4000-8000-000000000030',current_setting('bito.synthetic_import_file')::jsonb,'{}',current_setting('bito.synthetic_import_rows')::jsonb);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then if sqlerrm<>'internal_actor_required' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub','',true);
+ begin
+  perform public.vastgoedrekenen_import_kengetallen('50000000-0000-4000-8000-000000000030',current_setting('bito.synthetic_import_file')::jsonb,'{}',current_setting('bito.synthetic_import_rows')::jsonb);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'Bronimport vereist een aangemelde gebruiker.' then raise;end if;end;
+end $commercial_denied$;
+reset role;
+do $commercial_no_effect$
+begin
+ if exists(select 1 from public.off_market_productie_events) or exists(select 1 from public.off_market_productie_nummerreeksen) or exists(select 1 from public.off_market_brieven where status<>'concept' or briefnummer is not null) or exists(select 1 from public.off_market_printbatches where status<>'geprint') or exists(select 1 from public.vastgoedrekenen_kengetallen) then raise exception 'Denied commercial request changed data';end if;
+ if has_function_privilege('authenticated','public.off_market_productiekern_assert_interne_actor(uuid)','EXECUTE') or has_function_privilege('authenticated','public.reserveer_off_market_briefnummer(integer)','EXECUTE') or has_function_privilege('authenticated','public.vastgoedrekenen_import_codes_valid(text,jsonb)','EXECUTE') or has_function_privilege('anon','public.off_market_brief_definitief_maken(uuid,uuid,uuid,text,integer,timestamptz,integer)','EXECUTE') or has_function_privilege('portal_ci_fresh_ingress','public.vastgoedrekenen_import_kengetallen(uuid,jsonb,jsonb,jsonb)','EXECUTE') then raise exception 'Commercial authorization helper or ingress privilege leak';end if;
+end $commercial_no_effect$;
+set local role authenticated;
+do $commercial_positive$
+declare
+ actor constant uuid:='00000000-0000-4000-8000-000000000002';
+ nr text; result jsonb;
+begin
+ perform set_config('request.jwt.claim.sub',actor::text,true);
+ select briefnummer into strict nr from public.off_market_brief_definitief_maken('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000011',actor,'synthetic-finalize-a',1,now(),2026);
+ if nr<>'BR2026000001' then raise exception 'Internal finalize regression';end if;
+ select briefnummer into strict nr from public.off_market_brief_definitief_maken('50000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000011',actor,'synthetic-finalize-a',1,now(),2026);
+ if nr<>'BR2026000001' then raise exception 'Internal retry regression';end if;
+ select briefnummer into strict nr from public.off_market_brief_definitief_maken('50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000012',actor,'synthetic-finalize-b',1,now(),2026);
+ if nr<>'BR2026000002' then raise exception 'Second finalize regression';end if;
+ perform public.off_market_batch_gepost_markeren('50000000-0000-4000-8000-000000000021',actor,'synthetic-batch-a',1,now());
+ perform public.off_market_batch_gepost_markeren('50000000-0000-4000-8000-000000000021',actor,'synthetic-batch-a',1,now());
+ perform public.off_market_brief_gepost_markeren('50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000012','50000000-0000-4000-8000-000000000022','synthetic',actor,'synthetic-post-b',1,now());
+ perform public.off_market_brief_gepost_markeren('50000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000012','50000000-0000-4000-8000-000000000022','synthetic',actor,'synthetic-post-b',1,now());
+ result:=public.vastgoedrekenen_import_kengetallen('50000000-0000-4000-8000-000000000030',current_setting('bito.synthetic_import_file')::jsonb,'{}',current_setting('bito.synthetic_import_rows')::jsonb);
+ if result->>'imported_count' is distinct from '1' then raise exception 'Internal import regression';end if;
+end $commercial_positive$;
+reset role;
+do $commercial_results$
+declare actor constant uuid:='00000000-0000-4000-8000-000000000002';
+begin
+ if (select count(*) from public.off_market_productie_events)<>4 or exists(select 1 from public.off_market_productie_events where actor_id is distinct from actor) or (select laatste_nummer from public.off_market_productie_nummerreeksen where reeks_type='brief' and reeks_sleutel='2026')<>2 or (select count(*) from public.off_market_printbatches where status='gepost')<>2 or (select count(*) from public.off_market_brief_versies where status='verzonden')<>2 then raise exception 'Commercial audit or posting regression';end if;
+ if (select count(*) from public.vastgoedrekenen_kengetallen where code='synthetic_review' and created_by=actor)<>1 or (select count(*) from public.vastgoedrekenen_bronimport_runs where bronpakket_id='50000000-0000-4000-8000-000000000030' and created_by=actor and geimporteerd_aantal=1)<>1 then raise exception 'Import actor or row regression';end if;
+ if exists(select 1 from public.notification_deliveries) then raise exception 'Unexpected notification delivery';end if;
+end $commercial_results$;
+rollback to savepoint crm_commercial_authorization;
+release savepoint crm_commercial_authorization;
+select 'PASS: four CRM commercial/import actor guards before writes, authorized synthetic finalize/post/import, idempotency and audit' as result;
+
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
