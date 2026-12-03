@@ -48,3 +48,15 @@ test('hosted response limits never serve a truncated or oversized binary',async(
  const good=await make(new Response(new Uint8Array([1,2,3])))(req());
  assert.equal(good.status,200);assert.equal(good.headers.get('Content-Length'),'3');assert.equal(good.headers.get('Cache-Control'),'private, no-store');
 });
+
+test('split credentials are equivalent to legacy bundle and cannot mix or omit fields',()=>{
+ const split={...env};delete split.BITO_CONNECT_STAGING_CONFIG;
+ Object.assign(split,{BITO_CONNECT_CRM_PUBLISHABLE_KEY:raw.crmPublishableKey,BITO_CONNECT_EXTERNAL_PUBLISHABLE_KEY:raw.externalPublishableKey,BITO_CONNECT_EXTERNAL_SECRET:raw.externalSecret,BITO_CONNECT_CRM_CA:raw.crmCA,BITO_CONNECT_EXTERNAL_CA:raw.externalCA,BITO_CONNECT_PORT_PASSWORDS:JSON.stringify(raw.passwords)});
+ assert.deepEqual(readHostedPreviewEnv(split,inventory),readHostedPreviewEnv(env,inventory));
+ for(const k of ['BITO_CONNECT_CRM_PUBLISHABLE_KEY','BITO_CONNECT_EXTERNAL_PUBLISHABLE_KEY','BITO_CONNECT_EXTERNAL_SECRET','BITO_CONNECT_CRM_CA','BITO_CONNECT_EXTERNAL_CA','BITO_CONNECT_PORT_PASSWORDS']){
+  const missing={...split};delete missing[k];assert.throws(()=>readHostedPreviewEnv(missing,inventory));
+ }
+ assert.throws(()=>readHostedPreviewEnv({...split,BITO_CONNECT_STAGING_CONFIG:env.BITO_CONNECT_STAGING_CONFIG},inventory));
+ assert.throws(()=>readHostedPreviewEnv({...split,BITO_CONNECT_PORT_PASSWORDS:'{}'},inventory));
+ assert.throws(()=>readHostedPreviewEnv({...split,BITO_CONNECT_EXTERNAL_SECRET:'sb_publishable_wrong'},inventory));
+});

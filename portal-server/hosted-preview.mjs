@@ -43,10 +43,26 @@ export function assertHostedPreviewIdentity(env){
 }
 export function readHostedPreviewEnv(env,inventory){
  const portal=assertHostedPreviewIdentity(env);
- if(env.BITO_CONNECT_HOSTING_ENABLED!=='true'||!secret(env.BITO_CONNECT_INGRESS_HMAC_KEY,hex)||
-    typeof env.BITO_CONNECT_STAGING_CONFIG!=='string'||env.BITO_CONNECT_STAGING_CONFIG.length>150000)fail();
+ if(env.BITO_CONNECT_HOSTING_ENABLED!=='true'||!secret(env.BITO_CONNECT_INGRESS_HMAC_KEY,hex))fail();
+ const fields={
+  crmPublishableKey:'BITO_CONNECT_CRM_PUBLISHABLE_KEY',
+  externalPublishableKey:'BITO_CONNECT_EXTERNAL_PUBLISHABLE_KEY',
+  externalSecret:'BITO_CONNECT_EXTERNAL_SECRET',
+  crmCA:'BITO_CONNECT_CRM_CA',
+  externalCA:'BITO_CONNECT_EXTERNAL_CA',
+  passwords:'BITO_CONNECT_PORT_PASSWORDS'
+ };
  let raw;
- try{raw=JSON.parse(env.BITO_CONNECT_STAGING_CONFIG);}catch{fail();}
+ try{
+  if(env.BITO_CONNECT_STAGING_CONFIG!==undefined){
+   if(Object.values(fields).some(k=>env[k]!==undefined)||typeof env.BITO_CONNECT_STAGING_CONFIG!=='string'||env.BITO_CONNECT_STAGING_CONFIG.length>150000)fail();
+   raw=JSON.parse(env.BITO_CONNECT_STAGING_CONFIG);
+  }else{
+   if(Object.values(fields).some(k=>typeof env[k]!=='string'||!env[k]||env[k].length>20000))fail();
+   raw=Object.fromEntries(Object.entries(fields).map(([field,key])=>[field,env[key]]));
+   raw.passwords=JSON.parse(raw.passwords);
+  }
+ }catch{fail();}
  if(!keys(raw,['crmPublishableKey','externalPublishableKey','externalSecret','crmCA','externalCA','passwords'])||
     !keys(raw.passwords,HOSTED_HTTP_KINDS)||!secret(raw.crmPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
     !secret(raw.externalPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
