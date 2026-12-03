@@ -155,6 +155,20 @@ test('hosted CRM acceptance restricts subject, duration, commands and exact synt
  for(const body of [{actie:'lezen',objectId},{actie:'aanmaken',objectId}]){const r=await handler(request('publicatie',body));assert.equal(r.status,200);assert.deepEqual(await r.json(),body);}
  assert.equal((await handler(request('accounts',{actie:'lezen',cursor:null}))).status,200);
  assert.equal(opens,1);assert.equal(verified,4);assert.equal(executed,3);
+ const editConceptId='b1700000-0000-4000-8000-000000000004';
+ const inhoud={titel:'Fictieve acceptatiepropositie',regio:'Testregio',vastgoedtype:'Bedrijfsruimte',samenvatting:'Uitsluitend fictieve testgegevens.',vraagprijs:500000,jaarhuur:40000,oppervlakte:250,verhuursituatie:null,strategie:null};
+ const wijzigingen={niveau:'besloten',inhoud,teaser:null,relatieMachtigingen:[],accountMachtigingen:[]};
+ const edit={actie:'opslaan',objectId,id:editConceptId,expectedRevision:0,wijzigingen};
+ assert.equal((await handler(request('publicatie',edit))).status,403);
+ assert.throws(()=>readCrmAcceptanceScope({...admin,BITO_CONNECT_CRM_ACCEPTANCE_EDIT_CONCEPT_ID:'invalid'},now));
+ const editHandler=makeHostedCrmFetch({...deps,env:{...admin,BITO_CONNECT_CRM_ACCEPTANCE_EDIT_CONCEPT_ID:editConceptId}});
+ for(const bad of [{...edit,id:objectId},{...edit,objectId:editConceptId},{...edit,expectedRevision:1},{...edit,actie:'publiceren'},{...edit,wijzigingen:{...wijzigingen,niveau:'openbaar'}},{...edit,wijzigingen:{...wijzigingen,accountMachtigingen:[editConceptId]}},{...edit,wijzigingen:{...wijzigingen,relatieMachtigingen:[editConceptId]}},{...edit,wijzigingen:{...wijzigingen,inhoud:{...inhoud,vraagprijs:1}}},{...edit,wijzigingen:{...wijzigingen,teaser:{titel:'test'}}},{...edit,extra:true}]){
+  assert.equal((await editHandler(request('publicatie',bad))).status,403);
+ }
+ assert.equal(opens,1);assert.equal(executed,3);
+ assert.equal((await editHandler(request('publicatie',edit,'x.y.z'))).status,401);
+ const saved=await editHandler(request('publicatie',edit));assert.equal(saved.status,200);assert.deepEqual(await saved.json(),edit);
+ assert.equal(executed,4);
 });
 
 test('invalid secret diagnostic reports only the contract, never the submitted value',()=>{
