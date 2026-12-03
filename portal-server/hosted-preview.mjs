@@ -171,9 +171,23 @@ export function readExternalAcceptanceScope(env,now=Date.now()){
  return {subject,expires,...(chain?{chain:true,registration:{...(version?{version}:{}),hash:syntheticLegalHash}}:version?{registration:{version,hash}}:{})};
 }
 const syntheticRegistrationParty=Object.freeze({naam:'SYNTHETISCH - Connect testinvesteerder',adres:'Teststraat 1 0000 XX Testplaats',land:'NL',registratienummer:'TEST-INV-001',vertegenwoordiger:'Fictieve Investeerder'});
+// Some hosting adapters represent a bodyless POST as an empty stream rather
+// than null. Require actual zero bytes; never accept JSON or any other payload
+// on these read-only commands. No changes to origin or identity verification.
+async function emptyAcceptanceBody(request){
+ const length=request.headers.get('Content-Length');
+ if(length!==null&&length!=='0')return false;
+ if(!request.body)return true;
+ const reader=request.clone().body.getReader();
+ try{
+  for(let i=0;i<4;i++){const {done,value}=await reader.read();if(done)return true;if(value?.byteLength){void reader.cancel();return false;}}
+  void reader.cancel();return false;
+ }catch{return false;}finally{reader.releaseLock();}
+}
 async function allowExternalAcceptanceCommand(request,scope,url){
- if(url.pathname==='/api/portal/account/status')return !url.search&&!request.body;
- if(!request.body)return scope.chain===true&&allowExternalChain(url,null);
+ if(url.pathname==='/api/portal/account/status')return !url.search&&await emptyAcceptanceBody(request);
+ if(['/api/portal/aanbod','/api/portal/aanbod/detail'].includes(url.pathname))return scope.chain===true&&allowExternalChain(url,null)&&await emptyAcceptanceBody(request);
+ if(!request.body)return false;
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')return false;
  if(url.pathname!=='/api/portal/akkoorden/registratie'&&!scope.chain)return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -215,7 +229,7 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAc
     try{if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);sellerDb=db.dbs.seller;runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
     catch(e){await db.close?.();throw e;}
    }
-   if(scope&&(seller?await verifySyntheticSeller(request,sellerDb)!==true:await verifyAcceptance(bearer.slice(7))!==true))return deny(401);
+   if(scope&&(seller?await verifySyntheticSeller(request,sellerDb)!==true:await verifyAcceptance(bearer.slice(7))!==true))return acceptanceDeny(env,'portal','identity',401);
    if(scope&&now()>=scope.expires-30000)return deny(503);
    const response=await boundedResponse(await runtime(request));
    if(!response.ok)acceptanceDiagnostic(env,'portal','runtime',response.status);
@@ -358,7 +372,7 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
      runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));
     }catch(e){await db.close?.();throw e;}
    }
-   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7),request)!==true)return deny(401);
+   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7),request)!==true)return acceptanceDeny(env,'crm','identity',401);
    // Auth and connection setup can cross the deadline. Reject before dispatch,
    // and reserve 30 seconds for an in-flight command; never replay a write.
    if(scope&&now()>=scope.expires-30000)return deny(503);
