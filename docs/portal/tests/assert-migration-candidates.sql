@@ -1242,18 +1242,7 @@ begin
   begin
     jaar:=to_char(now(),'YYYY');
     select coalesce(max(cast(nullif(regexp_replace(intern_referentienummer,'^BITO-\d{4}-',''),'') as int)),0)+1 into volgnr
-      from public.objecten where intern_referentienummer~('^BITO-'||jaar||'-\d+
-\pset tuples_only on
-\pset format unaligned
-\o portal-ci-artifacts/v1-release/candidate-tables.json
-select jsonb_pretty(jsonb_agg(jsonb_build_object('name',c.relname,'rls',c.relrowsecurity,'columns',(select jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),'required',a.attnotnull) order by a.attnum) from pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped)) order by c.relname)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r';
-\o
-\pset tuples_only off
-\pset format aligned
-rollback;
-do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null or to_regclass('public.biedingen') is not null or exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%') then raise exception 'Candidate rehearsal left schema or roles behind';end if;end $cleanup$;
-select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
-);
+      from public.objecten where intern_referentienummer~('^BITO-'||jaar||'-\d+$');
     return 'BITO-'||jaar||'-'||lpad(volgnr::text,3,'0');
   exception when others then
     return 'BITO-'||to_char(now(),'YYYY-MMDDHH24MI');
