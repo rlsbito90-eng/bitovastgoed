@@ -85,7 +85,7 @@ export function validateFreshStagingDb(kind,cfg){
  const direct=cfg?.transport===undefined&&cfg?.host==='db.'+project+'.supabase.co'&&cfg?.user===spec?.role;
  // Hosted rehearsal pair only; not a generic DNS/DSN override. Session mode
  // binds pooler login to role.project_ref and still checks actual SQL identity.
- const pooled=cfg?.transport==='session-pooler'&&cfg?.projectRef==='omdxaxicsolspjzbsjfb'&&
+ const pooled=(cfg?.transport==='session-pooler'&&cfg?.port===5432||cfg?.transport==='transaction-pooler'&&cfg?.port===6543&&Object.hasOwn(ports,kind)&&FRESH_HTTP_DB_KINDS.includes(kind))&&cfg?.projectRef==='omdxaxicsolspjzbsjfb'&&
  cfg?.externalProjectRef==='qjidjzhqftohhfuqlsbj'&&/^aws-[0-9]+-eu-north-1\.pooler\.supabase\.com$/.test(cfg?.host??'')&&
  cfg?.user===spec?.role+'.'+project;
  if(!spec||!cfg||cfg.environment!=='staging'||cfg.enabled!==true||
@@ -95,7 +95,7 @@ export function validateFreshStagingDb(kind,cfg){
  cfg.approvedStagingProjectRefs.some(x=>cfg.reservedProjectRefs.includes(x))||
  !ref.test(cfg.externalProjectRef??'')||cfg.externalProjectRef===cfg.projectRef||
  !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||!cfg.approvedStagingProjectRefs.includes(cfg.externalProjectRef)||
- (!direct&&!pooled)||cfg.port!==5432||cfg.database!=='postgres'||
+ (!direct&&!pooled)||(direct&&cfg.port!==5432)||cfg.database!=='postgres'||
  typeof cfg.password!=='string'||cfg.password.length<16||
  typeof cfg.ca!=='string'||!cfg.ca.includes('BEGIN CERTIFICATE'))throw Error('Invalid isolated staging database configuration');
  return spec.role;
@@ -121,21 +121,33 @@ export async function reserveFreshVerified(reserve,verify,delay=ms=>new Promise(
  }
  throw Error('Unreachable connection retry');
 }
+/** Transaction-mode poolers can change physical backends between transactions.
+ * Prove role and database inside the same transaction as the allowed command.
+ * Do not replay a dispatched command, even when commit outcome is uncertain. */
+export async function freshVerifiedTransaction(begin,verify,execute){
+ return await begin(async conn=>{
+  await conn.unsafe("set local statement_timeout = '5s'");
+  await verify(conn);
+  return await execute(conn);
+ });
+}
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
- const database=cfg.database;
- const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:cfg.user,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca,servername:cfg.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
+ const database=cfg.database,transactional=cfg.transport==='transaction-pooler';
+ const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:cfg.user,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca,servername:cfg.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:transactional?{application_name:'bito-connect-fresh-'+kind}:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
  async function verifyIdentity(conn){
   const roles=await conn`select current_user::text as current_role,session_user::text as login_role,current_database() as db`;
   if(roles.length!==1||roles[0].current_role!==role||roles[0].login_role!==role||roles[0].db!==database)throw Error('Unexpected staging connection');
  }
  return {async query(statement,values){
   assertFreshStagingQuery(kind,statement,values);
+  if(transactional)return await freshVerifiedTransaction(fn=>sql.begin(fn),verifyIdentity,async conn=>({rows:await conn.unsafe(statement,values,{prepare:false})}));
   // Only reservation/identity proof can retry. A dispatched command never does.
   const conn=await reserveFreshVerified(()=>sql.reserve(),verifyIdentity);
   try{return {rows:await conn.unsafe(statement,values,{prepare:false})};}
   finally{conn.release();}
  },async probeConnection(){
+  if(transactional){await freshVerifiedTransaction(fn=>sql.begin(fn),verifyIdentity,async()=>true);return;}
   const conn=await reserveFreshVerified(()=>sql.reserve(),verifyIdentity);
   conn.release();
  },async close(){await sql.end({timeout:5});}};
