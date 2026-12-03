@@ -26,3 +26,30 @@ jobs:
           printf '%s\n' 'PUBLIC_SUPABASE_CA_BEGIN'
           openssl x509 -in "$ca" -outform PEM
           printf '%s\n' 'PUBLIC_SUPABASE_CA_END'
+      - name: Check provider pooler TLS without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          ca="$(mktemp)"
+          trap 'rm -f "$ca"' EXIT
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --max-time 25 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -o "$ca"
+          for node in 0 1; do
+            host="aws-$node-eu-north-1.pooler.supabase.com"
+            if ! getent ahostsv4 "$host" >/dev/null; then
+              echo "$host no IPv4 resolution"
+              continue
+            fi
+            for trust in provider system; do
+              if [ "$trust" = provider ]; then
+                args=(-CAfile "$ca" -no-CApath -no-CAstore)
+              else
+                args=(-CAfile /etc/ssl/certs/ca-certificates.crt)
+              fi
+              if timeout 12 openssl s_client -starttls postgres -connect "$host:5432" -servername "$host" -verify_hostname "$host" -verify_return_error "${args[@]}" -brief </dev/null >/tmp/connect-tls-result 2>&1; then
+                echo "$host $trust TLS verified"
+              else
+                echo "$host $trust TLS not verified"
+                grep -E 'Verification error|verify error|certificate verify failed|connect:errno' /tmp/connect-tls-result || true
+              fi
+            done
+          done
