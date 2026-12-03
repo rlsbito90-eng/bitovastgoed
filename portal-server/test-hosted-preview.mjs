@@ -316,3 +316,32 @@ test('full chain hosted scope remains opt-in and rejects a different fixture acc
  assert.equal((await chain(req('/api/portal/aanbod/detail?id='+f.sellerId,{headers:{Authorization:'Bearer a.b.c'}}))).status,403);
  assert.equal(called,1);
 });
+
+
+test('hosted account-status accepts null or genuinely empty stream, never a payload',async()=>{
+ const id='prj_c1Y9znOjf4LXIJlig25Kzpugs445',now=Date.now();
+ const actual={...env,VERCEL_PROJECT_ID:id,BITO_CONNECT_VERCEL_PROJECT_ID:id,BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString()};
+ let called=0;
+ const handler=makeHostedPreviewFetch({env:actual,inventory,now:()=>now,createDbs:()=>({dbs:{}}),compose:()=>async()=>{called++;return new Response(JSON.stringify({ok:true,status:'in_beoordeling',toegang:false}));},createAcceptanceVerifier:()=>async t=>t==='a.b.c'});
+ const request=(body,headers={})=>req('/api/portal/account/status',{headers:{Authorization:'Bearer a.b.c',...headers},...(body===undefined?{}:{body,duplex:'half'})});
+ assert.equal((await handler(request())).status,200);
+ assert.equal((await handler(request(new ReadableStream({start(c){c.close();}}),{'Content-Length':'0'}))).status,200);
+ assert.equal((await handler(request(new ReadableStream({start(c){c.enqueue(new Uint8Array([32]));c.close();}})))).status,403);
+ assert.equal((await handler(request('{}',{'Content-Type':'application/json'}))).status,403);
+ assert.equal((await handler(request(undefined,{'Content-Length':'1'}))).status,403);
+ assert.equal((await handler(request(undefined,{Origin:'https://other.invalid'}))).status,403);
+ assert.equal(called,2);
+});
+test('synthetic platform activation resumes from exact released fixture only',async()=>{
+ const {verifySyntheticLegalState,syntheticDocuments}=await import('./synthetic-legal-acceptance.mjs');
+ const f=syntheticDocuments[0],actor='b1700000-0000-4000-8000-000000000002',releaseId='b1700000-0000-4000-8000-000000000030';
+ const history={key:f.key,items:[{conceptRevisie:1,tekst:f.text,titel:f.title,hash:f.hash,reviewer:f.reviewer,reviewReference:f.reviewReference,releaseId,versie:1}]};
+ const status={latest:{releaseId,versie:1,hash:f.hash},current:null};
+ const db=(h=history,s=status)=>({query:async sql=>({rows:[{result:sql.includes('runtime_platform_activation_status')?s:h}]})});
+ const path='/api/internal/connect/platform-activering',activate={actie:'activeren',releaseId,expectedTermsId:null,hash:f.hash,bevestigd:true};
+ assert.ok(await verifySyntheticLegalState(path,{actie:'lezen'},db(),actor,true));
+ assert.ok(await verifySyntheticLegalState(path,activate,db(),actor,true));
+ assert.equal(await verifySyntheticLegalState(path,{...activate,releaseId:actor},db(),actor,true),false);
+ assert.equal(await verifySyntheticLegalState(path,activate,db({...history,items:[{...history.items[0],tekst:'not synthetic'}]}),actor,true),false);
+ assert.equal(await verifySyntheticLegalState(path,{actie:'lezen'},db(history,{...status,latest:{...status.latest,hash:'0'.repeat(64)}}),actor,true),false);
+});
