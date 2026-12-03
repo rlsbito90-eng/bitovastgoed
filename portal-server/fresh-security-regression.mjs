@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
 import {verifyFreshFunctionalAcceptance} from './fresh-functional-acceptance.mjs';
+import {verifyFreshCrmBrowser} from './fresh-crm-browser.mjs';
 
 const issuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',subject='fresh-security-regression-fixture',email='fresh@example.invalid';
 const actor='00000000-0000-4000-8000-000000000001',object='00000000-0000-4000-8000-000000000012';
@@ -157,6 +158,7 @@ export async function verifyFreshSecurityRegression({admin,byRole,inventory}){
   const reopened=await workspace({actie:'publiceren',id:pub.id,expectedRevision:paused.concept.revision,expectedConfigRevision:cfg.revision});
   assert.equal(reopened.concept.status,'gepubliceerd');
   await verifyFreshFunctionalAcceptance({admin,call,one,action:cmd=>action(cmd,first),terms,identity,actor,object,relation,accountId:account.id,pub:{id:pub.id,rev:reopened.concept.revision}});
+  await verifyFreshCrmBrowser({admin,byRole,inventory,actor,object,relation,accountId:account.id,publication:{id:pub.id,rev:reopened.concept.revision}});
  }finally{
   await Promise.all([first,second].filter(Boolean).map(c=>c.unsafe('rollback').catch(()=>{})));
   first?.release();second?.release();
