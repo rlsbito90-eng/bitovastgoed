@@ -61,6 +61,8 @@ jobs:
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: bash scripts/portal/verify-fresh-physical-ports.sh
 
+      - name: Verify isolated full CRM hosting bundle and transport
+        run: node connect-crm-hosting/test-full-crm-build.mjs
       - name: Capture dependency audit evidence for release review
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: |
