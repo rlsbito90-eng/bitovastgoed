@@ -50,3 +50,6 @@ Na uitvoering exact één test-admin en profiel verifiëren. Bij afwijking stopp
 
 ## Opschonen
 Bij elke blokkade: beide appflags terug false voor volgende builds, geen nieuwe publicatie, alle 22 transportrollen NOLOGIN; controleer feitelijke catalogusstatus. Verwijder later synthetische sessies/accounts via ondersteunde Auth-adminfuncties en verwijder synthetische data uitsluitend uit de testomgeving op basis van exacte IDs. Log geen secrets. Tijdelijke branchkosten blijven lopen; houd de eerder goedgekeurde limiet aan.
+
+## Diagnostic retirement
+After 17/17 successful hosted TLS checks, the deployed diagnostic entrypoint and server export are removed from the next portal build. The diagnostic implementation stays only for regression tests. Build refuses an enabled diagnostic flag and verifies that the route/export are absent. Prior immutable deployments still exist; leave all logins disabled and rotate the previous credentials before operational acceptance. The absence of the route must be verified online after the new deployment. No test accounts have yet been created.
