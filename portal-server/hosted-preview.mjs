@@ -308,7 +308,7 @@ async function allowAcceptanceCommand(request,scope){
    if(keys(cmd,['actie','accountId'])&&cmd.actie==='lezen')return true;
    return keys(cmd,['actie','accountId','expectedRevision','bewijs','relatieId','contactpersoonId','partij','bevoegdheidGecontroleerd','partijGecontroleerd','referentie'])&&cmd.actie==='goedkeuren'&&cmd.expectedRevision===0&&secret(cmd.bewijs,fixtureUuid)&&cmd.relatieId==='b1700000-0000-4000-8000-000000000010'&&cmd.contactpersoonId==='b1700000-0000-4000-8000-000000000011'&&cmd.bevoegdheidGecontroleerd===true&&cmd.partijGecontroleerd===true&&cmd.referentie==='SYNTHETISCH - technische acceptatie'&&keys(cmd.partij,Object.keys(syntheticRegistrationParty))&&Object.entries(syntheticRegistrationParty).every(([k,v])=>cmd.partij[k]===v);
   }
-  if(cmd?.objectId!==scope.objectId)return false;
+  if(!path.endsWith('/publicatie')||cmd?.objectId!==scope.objectId)return false;
   if(keys(cmd,['actie','objectId'])&&['lezen','aanmaken'].includes(cmd.actie))return true;
   // One explicit revision-0 edit of the separately configured synthetic concept. Never publish or grant access.
   if(!scope.editConceptId||!keys(cmd,['actie','objectId','id','expectedRevision','wijzigingen'])||cmd.actie!=='opslaan'||cmd.id!==scope.editConceptId||cmd.expectedRevision!==0)return false;
