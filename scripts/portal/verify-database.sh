@@ -63,6 +63,7 @@ npm ci --ignore-scripts --no-audit --no-fund
 node connect-hosting/bundle-server.mjs
 node connect-crm-hosting/bundle-server.mjs
 npm exec -- vite build --config connect-crm-hosting/vite.config.mjs
+node scripts/portal/verify-external-acceptance-build.mjs
 # Only the explicit browser acceptance mode in the existing CI job installs
 # the already locked Playwright browser. No extra runner or hosted service.
 if [[ "${BITO_PORTAL_BROWSER_CI:-}" == 1 && "${GITHUB_ACTIONS:-}" == true ]]; then
