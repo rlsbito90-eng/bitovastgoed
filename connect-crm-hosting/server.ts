@@ -4,7 +4,8 @@ import {maakCompleteFreshStagingComposition} from '../src/lib/portal/server/conn
 import {maakSupabaseIdentityVerifier,maakCrmLiveSessionCheck} from '../src/lib/portal/server/identityVerifier';
 import {maakStagingApplicantLookup} from '../src/lib/portal/server/applicantDirectory';
 import {syntheticLegalPaths,verifySyntheticLegalState} from '../portal-server/synthetic-legal-acceptance.mjs';
-function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;legal?:boolean;review?:{version:string;hash:string}}){
+import {allowCrmChain,verifyCrmChain} from '../portal-server/synthetic-chain-acceptance.mjs';
+function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;legal?:boolean;chain?:boolean;review?:{version?:string;hash:string}}){
  const internalIssuer='https://'+config.crm.projectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.external.projectRef+'.supabase.co/auth/v1';
  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.external.serverSecret});
@@ -14,7 +15,7 @@ function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;exter
   const external=await lookup(externalIssuer,scope.externalSubject);
   if(external?.subject!==scope.externalSubject||external.issuer!==externalIssuer||external.emailVerified!==true)return false;
   if(request&&syntheticLegalPaths.includes(new URL(request.url).pathname)){
-   return scope.legal===true&&await verifySyntheticLegalState(new URL(request.url).pathname,await request.clone().json(),dbs.legal,scope.subject);
+   return scope.legal===true&&await verifySyntheticLegalState(new URL(request.url).pathname,await request.clone().json(),dbs.legal,scope.subject,scope.chain===true);
   }
   if(request&&new URL(request.url).pathname.endsWith('/onboarding-review')){
    if(!scope.review||external.email!=='connect-investor-test@example.invalid')return false;
@@ -28,9 +29,11 @@ function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;exter
     if(row.status!=='in_beoordeling'||row.revision!==0)return false;
     const result=await dbs.account.query('select bito_portal_private.runtime_onboarding_review_read($1::uuid,$2::uuid) as result',[scope.subject,cmd.accountId]);
     const proof=result.rows?.[0]?.result;
-    if(result.rows?.length!==1||proof?.accountId!==cmd.accountId||proof.revision!==0||proof.bewijs?.id!==cmd.bewijs||proof.bewijs.versie!==scope.review.version||proof.bewijs.hash!==scope.review.hash||proof.bewijs.actueel!==true)return false;
+    if(result.rows?.length!==1||proof?.accountId!==cmd.accountId||proof.revision!==0||proof.bewijs?.id!==cmd.bewijs||(scope.review.version!==undefined&&proof.bewijs.versie!==scope.review.version)||proof.bewijs.hash!==scope.review.hash||proof.bewijs.actueel!==true)return false;
+    if(scope.chain){const a=await dbs.legal.query('select bito_portal_private.runtime_platform_activation_status($1::uuid) as result',[scope.subject]);const s=a.rows?.[0]?.result;if(a.rows?.length!==1||s?.latest?.hash!==scope.review.hash||s.current?.voorwaardenId!==proof.bewijs.versie||s.current?.versie!==1||!s.current?.usable)return false;}
    }
   }
+  if(scope.chain&&request){const path=new URL(request.url).pathname,cmd=await request.clone().json();if(allowCrmChain(path,cmd))return external.email==='connect-investor-test@example.invalid'&&await verifyCrmChain(path,cmd,dbs,scope.subject,externalIssuer,scope.externalSubject);}
   return true;
  };
 }
