@@ -183,7 +183,7 @@ export function readHostedExternalBrowserConfig(env,inventory){
  if(env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED!=='true')return null;
  const scope=readExternalAcceptanceScope(env);
  const {config}=readHostedPreviewEnv(env,inventory);
- return {url:'https://'+config.external.projectRef+'.supabase.co',publishableKey:config.external.publishableKey,...(scope.registration?{registration:{...scope.registration,party:syntheticRegistrationParty}}:{}),...(scope.chain?{chain:fixtureChain}:{})};
+ return {url:'https://'+config.external.projectRef+'.supabase.co',publishableKey:config.external.publishableKey,...(scope.registration?{registration:{...scope.registration,party:syntheticRegistrationParty}}:{}),...(scope.chain?{chain:{publicationId:fixtureChain.publicationId,revision:fixtureChain.revision,content:fixtureChain.content,sellerName:fixtureChain.sellerName,sellerSnapshot:fixtureChain.sellerSnapshot,bidId:fixtureChain.bidId,hashes:fixtureChain.hashes}}:{})};
 }
 export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance,sellerDb;
