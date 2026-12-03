@@ -9,7 +9,7 @@ import react from '@vitejs/plugin-react';
 // the provider client replaced by the existing local demo implementation.
 // The Connect HTTP adapter and restricted SQL ports are those already
 // proven by the component rehearsal. No live CRM/provider is contacted.
-export async function verifyFreshCrmRoutes({browser,handler,actor,object,relation,publication,crmOrigin,token}){
+export async function verifyFreshCrmRoutes({browser,handler,actor,object,relation,publication,crmOrigin,token,targetReceipt,receiptOccurrence}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');
  assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
  assert.equal(actor,'00000000-0000-4000-8000-000000000001');
@@ -46,10 +46,10 @@ if(location.hostname!=='127.0.0.1')throw Error('Local route rehearsal only');
 globalThis.Buffer=globalThis.Buffer??Buffer;
 createRoot(document.getElementById('root')!).render(<App/>);
 `);
-  server=await createServer({configFile:false,root,envDir:root,envPrefix:'BITO_CONNECT_BROWSER_TEST_NEVER_EXPOSE_',publicDir:false,plugins:[react()],
+  server=await createServer({configFile:false,root,cacheDir:join(root,'.vite-cache'),envDir:root,envPrefix:'BITO_CONNECT_BROWSER_TEST_NEVER_EXPOSE_',publicDir:false,plugins:[react()],
    resolve:{alias:[{find:'@/integrations/supabase/client',replacement:join(root,'client.ts')},{find:'@',replacement:join(repository,'src')}]},
    define:Object.fromEntries(['ACCOUNT_ADMIN','VERSIONED_TERMS','TEMPLATES','PUBLICATIE'].map(k=>['import.meta.env.VITE_CONNECT_'+k+'_ENABLED',JSON.stringify('true')])),
-   css:{postcss:repository},server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false,fs:{allow:[repository]}},logLevel:'error'});
+   css:{postcss:repository},server:{host:'127.0.0.1',port:5181,strictPort:true,hmr:false,fs:{allow:[repository]}},logLevel:'error'});
   await server.listen();
   const addr=server.httpServer?.address();assert.ok(addr&&typeof addr!=='string'&&addr.address==='127.0.0.1');
   const origin='http://127.0.0.1:'+addr.port;
@@ -112,8 +112,10 @@ createRoot(document.getElementById('root')!).render(<App/>);
   await page.goto(origin+'/relaties/'+relation);
   const receipts=page.getByRole('region',{name:'Bito Connect overeenkomsten',exact:true});
   await receipts.getByRole('button',{name:'Historie laden'}).click();
-  await receipts.getByRole('button',{name:/^Algemene geheimhoudingsovereenkomst|^Aanvullende geheimhoudingsovereenkomst|^Koperfee-overeenkomst/}).first().click();
-  await receipts.getByText(/Bewijsnummer:/).waitFor();
+  const titles={platform_nda:'Algemene geheimhoudingsovereenkomst',object_nda:'Aanvullende geheimhoudingsovereenkomst',buyer_fee:'Koperfee-overeenkomst'};
+  assert.ok(targetReceipt?.bewijs&&Object.hasOwn(titles,targetReceipt.soort));
+  await receipts.getByRole('button',{name:new RegExp('^'+titles[targetReceipt.soort])}).nth(receiptOccurrence).click();
+  await receipts.getByText('Bewijsnummer: '+targetReceipt.bewijs,{exact:true}).waitFor();
   const [pdf]=await Promise.all([page.waitForEvent('download'),receipts.getByRole('button',{name:'Akkoordbewijs downloaden'}).click()]);
   assert.equal((await readFile(await pdf.path())).subarray(0,5).toString(),'%PDF-');
   console.log('PASS: actual /relaties/:id agreement history and PDF');
