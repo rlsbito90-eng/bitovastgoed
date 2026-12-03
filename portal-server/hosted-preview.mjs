@@ -33,6 +33,14 @@ const deny=(status=503)=>new Response(JSON.stringify({ok:false}),{status,headers
  'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'
 }});
 function fail(reason='configuration'){throw Error('Connect hosted preview configuration rejected: '+reason);}
+// Fixed diagnostic categories only; no request headers, tokens, payloads, database
+// errors or identifiers. Only the exact isolated owner acceptance deployments.
+function acceptanceDiagnostic(env,surface,stage,status){
+ const active=surface==='crm'?env.VERCEL_PROJECT_ID==='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM'&&env.BITO_CONNECT_CRM_ACCEPTANCE_ENABLED==='true':env.VERCEL_PROJECT_ID==='prj_c1Y9znOjf4LXIJlig25Kzpugs445'&&env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED==='true';
+ if(active&&env.VERCEL_ENV==='preview'&&env.VERCEL_TARGET_ENV==='preview')console.info('CONNECT_ACCEPTANCE',surface,stage,status);
+}
+function acceptanceDeny(env,surface,stage,status=503){acceptanceDiagnostic(env,surface,stage,status);return deny(status);}
+
 export function assertHostedPreviewIdentity(env){
  if(env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||
     env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||
@@ -194,12 +202,13 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAc
    const url=new URL(request.url);
    if(url.origin!==origin||!HOSTED_EXTERNAL_PATHS.includes(url.pathname))return deny(404);
    if(request.method!=='POST')return deny(405);
-   if(request.headers.get('Origin')!==origin||request.headers.get('x-vercel-deployment-url')!==url.host||
-      !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
+   if(request.headers.get('Origin')!==origin)return acceptanceDeny(env,'portal','origin',403);
+   if(request.headers.get('x-vercel-deployment-url')!==url.host)return acceptanceDeny(env,'portal','deployment-header',403);
+   if(!normalizedIp(request.headers.get('x-vercel-forwarded-for')))return acceptanceDeny(env,'portal','ingress',403);
    const scope=readExternalAcceptanceScope(env,now());
-   if(scope&&(!createAcceptanceVerifier||!await allowExternalAcceptanceCommand(request,scope,url)))return deny(403);
+   if(scope&&(!createAcceptanceVerifier||!await allowExternalAcceptanceCommand(request,scope,url)))return acceptanceDeny(env,'portal','command-scope',403);
    const bearer=request.headers.get('Authorization')??'',seller=scope?.chain===true&&url.pathname==='/api/verkoper/mandaat';
-   if(scope&&(seller?!/^Bearer [0-9a-f]{64}$/.test(bearer):(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(bearer)||bearer.length>8199)))return deny(401);
+   if(scope&&(seller?!/^Bearer [0-9a-f]{64}$/.test(bearer):(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(bearer)||bearer.length>8199)))return acceptanceDeny(env,'portal','identity',401);
    if(!runtime){
     const {config,configs,ingressKey}=readHostedPreviewEnv(env,inventory);
     const db=await createDbs(configs);
@@ -209,6 +218,7 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAc
    if(scope&&(seller?await verifySyntheticSeller(request,sellerDb)!==true:await verifyAcceptance(bearer.slice(7))!==true))return deny(401);
    if(scope&&now()>=scope.expires-30000)return deny(503);
    const response=await boundedResponse(await runtime(request));
+   if(!response.ok)acceptanceDiagnostic(env,'portal','runtime',response.status);
    return scope?.chain&&!await verifyChainResponse(url.pathname,response)?deny(503):response;
   }catch{return deny();}
  };
@@ -333,12 +343,13 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
    const origin=assertHostedCrmPreviewIdentity(env),url=new URL(request.url);
    if(url.origin!==origin||!HOSTED_INTERNAL_PATHS.includes(url.pathname)||url.search)return deny(404);
    if(request.method!=='POST')return deny(405);
-   if(request.headers.get('Origin')!==origin||request.headers.get('x-vercel-deployment-url')!==url.host||
-      !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
+   if(request.headers.get('Origin')!==origin)return acceptanceDeny(env,'crm','origin',403);
+   if(request.headers.get('x-vercel-deployment-url')!==url.host)return acceptanceDeny(env,'crm','deployment-header',403);
+   if(!normalizedIp(request.headers.get('x-vercel-forwarded-for')))return acceptanceDeny(env,'crm','ingress',403);
    if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(request.headers.get('Authorization')??'')||
-      (request.headers.get('Authorization')??'').length>8199)return deny(401);
+      (request.headers.get('Authorization')??'').length>8199)return acceptanceDeny(env,'crm','identity',401);
    const scope=readCrmAcceptanceScope(env,now());
-   if(scope&&(!createAcceptanceVerifier||!await allowAcceptanceCommand(request,scope)))return deny(403);
+   if(scope&&(!createAcceptanceVerifier||!await allowAcceptanceCommand(request,scope)))return acceptanceDeny(env,'crm','command-scope',403);
    if(!runtime){
     const {config,configs,ingressKey}=readHostedCrmEnv(env,inventory);
     const db=await createDbs(configs);
@@ -351,7 +362,9 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
    // Auth and connection setup can cross the deadline. Reject before dispatch,
    // and reserve 30 seconds for an in-flight command; never replay a write.
    if(scope&&now()>=scope.expires-30000)return deny(503);
-   return await boundedResponse(await runtime(request));
+   const response=await boundedResponse(await runtime(request));
+   if(!response.ok)acceptanceDiagnostic(env,'crm','runtime',response.status);
+   return response;
   }catch{return deny();}
  };
 }
