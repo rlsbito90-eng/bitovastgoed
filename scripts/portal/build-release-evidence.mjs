@@ -46,10 +46,33 @@ for(const role of physical.roles){
  assert.equal(role.functions.length,inventory[role.kind].queries.length);
 }
 assert.equal(physical.acceptance.length,9);
+// Bind the separated A–F review artifacts to this exact verified checkout.
+const migrationPackages=await json('migration-packages-A-F-review.json');
+assert.equal(migrationPackages.checkout,checkout);
+assert.equal(String(migrationPackages.runId),process.env.GITHUB_RUN_ID);
+assert.equal(migrationPackages.releaseApproved,false);
+assert.equal(migrationPackages.decision,'NO-GO');
+assert.deepEqual(migrationPackages.packages.map(p=>p.id),['A','B','C','D','E','F']);
+assert.deepEqual(migrationPackages.packages.slice(0,5).flatMap(p=>p.sources),manifest.files.map(e=>e.name));
+const packageNames=['migration-packages-A-F-review.json'];
+for(const p of migrationPackages.packages.slice(0,5)){
+ assert.match(p.file,/^[A-E]-[a-z-]+\.sql\.txt$/);
+ const content=await readFile(join(dir,p.file));
+ assert.equal(hash(content),p.sha256);
+ assert.ok(content.toString().startsWith('-- REVIEW ONLY;'));
+ packageNames.push(p.file);
+}
+const f=migrationPackages.packages[5];
+assert.equal(f.physicalRoleCount,22);
+assert.deepEqual(f.artifacts.map(a=>a.file),['fresh-crm-authorization-review.json','fresh-auth-authorization-review.json','fresh-physical-evidence.json']);
+for(const a of f.artifacts){
+ const bytes=await readFile(join(dir,a.file));assert.equal(hash(bytes),a.sha256);assert.equal(bytes.length,a.bytes);
+ if(a.file!=='fresh-physical-evidence.json')packageNames.push(a.file);
+}
 const screenshots=(await readdir(visual)).filter(f=>/\.png$/.test(f)).sort();
 for(const prefix of ['01-','02-','03-','04-','05-','06-','07-','08-','09-','10-','11-','12-'])assert.ok(screenshots.some(f=>f.startsWith(prefix)),prefix);
 const files=[];
-for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json']],[visual,[...screenshots,'browser-brochure.pdf']]]){
+for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
  for(const name of names){const bytes=await readFile(join(folder,name));assert.ok(bytes.length>0);files.push({path:join(folder,name),bytes:bytes.length,sha256:hash(bytes)});}
 }
 const report={
