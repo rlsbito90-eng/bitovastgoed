@@ -76,13 +76,19 @@ export function readHostedPreviewEnv(env,inventory){
  const crmOrigin=env.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
  if(typeof crmOrigin!=='string'||!crmOrigin.startsWith('https://')||!hostPattern.test(crmOrigin.slice(8))||
     crmOrigin===portal||liveOrigins.includes(crmOrigin)||crmOrigin==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+ const poolerPattern=/^aws-[0-9]+-eu-north-1\.pooler\.supabase\.com$/;
+ const crmPooler=env.BITO_CONNECT_CRM_POOLER_HOST,externalPooler=env.BITO_CONNECT_EXTERNAL_POOLER_HOST;
+ const pooled=crmPooler!==undefined||externalPooler!==undefined;
+ if(pooled&&(!secret(crmPooler,poolerPattern)||!secret(externalPooler,poolerPattern)))fail();
  const common={environment:'staging',enabled:true,projectRef:CRM,externalProjectRef:EXTERNAL,
   reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],port:5432,database:'postgres'};
  const configs=Object.fromEntries(HOSTED_HTTP_KINDS.map(k=>{
   const role=inventory?.[k]?.role;
   if(!secret(role,/^bito_portal_[a-z_]+$/))fail();
-  return [k,{...common,host:'db.'+(k==='session'?EXTERNAL:CRM)+'.supabase.co',
-   user:role,password:raw.passwords[k],ca:k==='session'?raw.externalCA:raw.crmCA}];
+  const project=k==='session'?EXTERNAL:CRM;
+  return [k,{...common,host:pooled?(k==='session'?externalPooler:crmPooler):'db.'+project+'.supabase.co',
+   ...(pooled?{transport:'session-pooler'}:{}),
+   user:pooled?role+'.'+project:role,password:raw.passwords[k],ca:k==='session'?raw.externalCA:raw.crmCA}];
  }));
  if(new Set(Object.values(configs).map(c=>c.user)).size!==HOSTED_HTTP_KINDS.length)fail();
  const config={environment:'staging',enabled:true,origins:{portal,seller:portal,crm:crmOrigin},

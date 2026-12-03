@@ -60,3 +60,16 @@ test('split credentials are equivalent to legacy bundle and cannot mix or omit f
  assert.throws(()=>readHostedPreviewEnv({...split,BITO_CONNECT_PORT_PASSWORDS:'{}'},inventory));
  assert.throws(()=>readHostedPreviewEnv({...split,BITO_CONNECT_EXTERNAL_SECRET:'sb_publishable_wrong'},inventory));
 });
+
+test('optional shared session pooler is restricted to fixed project refs, region, role and port',async()=>{
+ const {validateFreshStagingDb,validateFreshHttpDbConfigs,freshStagingPortInventory}=await import('./fresh-staging-db.mjs');
+ const pooler={BITO_CONNECT_CRM_POOLER_HOST:'aws-0-eu-north-1.pooler.supabase.com',BITO_CONNECT_EXTERNAL_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com'};
+ const {configs}=readHostedPreviewEnv({...env,...pooler},freshStagingPortInventory());
+ validateFreshHttpDbConfigs(configs);
+ assert.equal(configs.session.user,'bito_portal_external_session.qjidjzhqftohhfuqlsbj');
+ assert.equal(configs.offer.user,'bito_portal_offer_reader.omdxaxicsolspjzbsjfb');
+ assert.equal(configs.offer.port,5432);
+ for(const patch of [{BITO_CONNECT_EXTERNAL_POOLER_HOST:undefined},{BITO_CONNECT_CRM_POOLER_HOST:'evil.example.com'},{BITO_CONNECT_CRM_POOLER_HOST:'aws-0-eu-west-1.pooler.supabase.com'},{BITO_CONNECT_CRM_POOLER_HOST:'aws-0-eu-north-1.pooler.supabase.com:6543'}])assert.throws(()=>readHostedPreviewEnv({...env,...pooler,...patch},freshStagingPortInventory()));
+ for(const patch of [{user:'postgres.omdxaxicsolspjzbsjfb'},{user:'bito_portal_offer_reader.qjidjzhqftohhfuqlsbj'},{port:6543},{projectRef:'otherprojectfixturex'},{host:'example.com'}])assert.throws(()=>validateFreshStagingDb('offer',{...configs.offer,...patch}));
+ assert.throws(()=>validateFreshHttpDbConfigs({...configs,offer:{...configs.offer,host:pooler.BITO_CONNECT_EXTERNAL_POOLER_HOST}}));
+});

@@ -80,6 +80,13 @@ export function freshStagingPortInventory(){
 const ref=/^[a-z0-9]{20}$/;
 export function validateFreshStagingDb(kind,cfg){
  const spec=Object.hasOwn(ports,kind)?ports[kind]:null;
+ const project=kind==='session'?cfg?.externalProjectRef:cfg?.projectRef;
+ const direct=cfg?.transport===undefined&&cfg?.host==='db.'+project+'.supabase.co'&&cfg?.user===spec?.role;
+ // Hosted rehearsal pair only; not a generic DNS/DSN override. Session mode
+ // binds pooler login to role.project_ref and still checks actual SQL identity.
+ const pooled=cfg?.transport==='session-pooler'&&cfg?.projectRef==='omdxaxicsolspjzbsjfb'&&
+ cfg?.externalProjectRef==='qjidjzhqftohhfuqlsbj'&&/^aws-[0-9]+-eu-north-1\.pooler\.supabase\.com$/.test(cfg?.host??'')&&
+ cfg?.user===spec?.role+'.'+project;
  if(!spec||!cfg||cfg.environment!=='staging'||cfg.enabled!==true||
  !ref.test(cfg.projectRef??'')||!Array.isArray(cfg.approvedStagingProjectRefs)||!Array.isArray(cfg.reservedProjectRefs)||
  cfg.approvedStagingProjectRefs.length!==2||new Set(cfg.approvedStagingProjectRefs).size!==2||
@@ -87,8 +94,8 @@ export function validateFreshStagingDb(kind,cfg){
  cfg.approvedStagingProjectRefs.some(x=>cfg.reservedProjectRefs.includes(x))||
  !ref.test(cfg.externalProjectRef??'')||cfg.externalProjectRef===cfg.projectRef||
  !cfg.approvedStagingProjectRefs.includes(cfg.projectRef)||!cfg.approvedStagingProjectRefs.includes(cfg.externalProjectRef)||
- cfg.host!=='db.'+(kind==='session'?cfg.externalProjectRef:cfg.projectRef)+'.supabase.co'||cfg.port!==5432||cfg.database!=='postgres'||
- cfg.user!==spec.role||typeof cfg.password!=='string'||cfg.password.length<16||
+ (!direct&&!pooled)||cfg.port!==5432||cfg.database!=='postgres'||
+ typeof cfg.password!=='string'||cfg.password.length<16||
  typeof cfg.ca!=='string'||!cfg.ca.includes('BEGIN CERTIFICATE'))throw Error('Invalid isolated staging database configuration');
  return spec.role;
 }
@@ -102,7 +109,7 @@ export function assertFreshStagingQuery(kind,statement,values){
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
  const database=cfg.database;
- const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:role,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
+ const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:cfg.user,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca,servername:cfg.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{statement_timeout:5000,application_name:'bito-connect-fresh-'+kind},debug:false});
  return {async query(statement,values){
   assertFreshStagingQuery(kind,statement,values);
   const conn=await sql.reserve();
@@ -127,7 +134,8 @@ function validateDbBatch(configs,kinds){
  for(const k of kinds){
   const cfg=configs[k];
   validateFreshStagingDb(k,cfg);
-  if(cfg.projectRef!==first.projectRef||cfg.externalProjectRef!==first.externalProjectRef||
+  if(cfg.projectRef!==first.projectRef||cfg.externalProjectRef!==first.externalProjectRef||cfg.transport!==first.transport||
+  (k!=='session'&&cfg.host!==first.host)||
   JSON.stringify([...cfg.approvedStagingProjectRefs].sort())!==JSON.stringify([...first.approvedStagingProjectRefs].sort())||
   JSON.stringify([...cfg.reservedProjectRefs].sort())!==JSON.stringify([...first.reservedProjectRefs].sort()))throw Error('Inconsistent fresh HTTP targets');
  }
