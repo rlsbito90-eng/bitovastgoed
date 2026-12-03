@@ -61,6 +61,38 @@ jobs:
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: bash scripts/portal/verify-fresh-physical-ports.sh
 
+      - name: Capture dependency audit evidence for release review
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: |
+          set -eu
+          node --input-type=module <<'NODE'
+          import {spawnSync} from 'node:child_process';
+          import {writeFileSync,mkdirSync} from 'node:fs';
+          import {resolve} from 'node:path';
+          const out=resolve('portal-ci-artifacts/v1-release');
+          mkdirSync(out,{recursive:true});
+          const reports=[];
+          for(const [name,cwd,args] of [
+            ['root-all','.',[]],
+            ['root-runtime','.',['--omit=dev']],
+            ['portal-server-runtime','portal-server',['--omit=dev']]
+          ]){
+            const r=spawnSync('npm',['audit','--json','--ignore-scripts',...args],{cwd,encoding:'utf8',timeout:120000,maxBuffer:16000000});
+            let report;
+            try{report=JSON.parse(r.stdout);}catch{}
+            const counts=report?.metadata?.vulnerabilities;
+            if(r.error||![0,1].includes(r.status)||report?.error||!counts||!['low','moderate','high','critical','total'].every(k=>Number.isSafeInteger(counts[k])&&counts[k]>=0)){
+              reports.push({name,status:'unavailable'});
+              continue;
+            }
+            writeFileSync(resolve(out,'npm-audit-'+name+'.json'),JSON.stringify(report,null,2)+'\n');
+            reports.push({name,status:counts.total?'findings':'clean',counts});
+          }
+          writeFileSync(resolve(out,'npm-audit-summary.json'),JSON.stringify({scope:'dependency inventory only; not exploitability or release approval',reports,releaseApproved:false},null,2)+'\n');
+          for(const r of reports)console.log(r.name,r.status,JSON.stringify(r.counts??{}));
+          if(reports.some(r=>r.status==='unavailable'||(r.counts?.high??0)>0||(r.counts?.critical??0)>0))console.log('::warning::Dependency audit requires manual review before production release');
+          NODE
+
       - name: Assemble commit-bound V1 release evidence
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: node scripts/portal/build-release-evidence.mjs
