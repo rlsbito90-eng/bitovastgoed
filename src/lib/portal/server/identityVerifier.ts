@@ -20,10 +20,18 @@ export const LIVE_SESSION_SQL='select bito_connect_auth.session_exists($1::uuid,
  * permission on the private boolean function only. A matching issuer label
  * is not a substitute for checking the actual connection target at release. */
 export function maakLiveSessionCheck(db:RegistrationQuery,externalIssuer:string):LiveSessionCheck{
- if(!issuerPattern.test(externalIssuer)||typeof db?.query!=='function')throw Error('Invalid external session configuration');
+ return maakProviderSessionCheck(db,externalIssuer,LIVE_SESSION_SQL);
+}
+export const CRM_LIVE_SESSION_SQL='select bito_connect_auth.crm_session_exists($1::uuid,$2::uuid) as allowed';
+/** Separate private CRM gate; never use the external session port. */
+export function maakCrmLiveSessionCheck(db:RegistrationQuery,internalIssuer:string):LiveSessionCheck{
+ return maakProviderSessionCheck(db,internalIssuer,CRM_LIVE_SESSION_SQL);
+}
+function maakProviderSessionCheck(db:RegistrationQuery,externalIssuer:string,sql:typeof LIVE_SESSION_SQL|typeof CRM_LIVE_SESSION_SQL):LiveSessionCheck{
+ if(!issuerPattern.test(externalIssuer)||typeof db?.query!=='function')throw Error('Invalid provider session configuration');
  return async(issuer,subject,sessionId)=>{
   if(issuer!==externalIssuer||!uuid.test(subject)||!uuid.test(sessionId))return false;
-  const {rows}=await db.query(LIVE_SESSION_SQL,[subject,sessionId]);
+  const {rows}=await db.query(sql,[subject,sessionId]);
   if(rows.length!==1||!record(rows[0])||typeof rows[0].allowed!=='boolean')throw Error('Invalid session response');
   return rows[0].allowed;
  };
