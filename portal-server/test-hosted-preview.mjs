@@ -172,7 +172,7 @@ test('hosted CRM acceptance restricts subject, duration, commands and exact synt
  // The request starts inside the window, but authentication consumes the final interval.
  let clock=now;
  const deadline=now+3600000;
- const expiring=makeHostedCrmFetch({...deps,now:()=>clock,createAcceptanceVerifier:()=>async()=>{clock=deadline-1000;return true;},compose:()=>async()=>{assert.fail('expired acceptance dispatched');}});
+ const expiring=makeHostedCrmFetch({...deps,now:()=>clock,createAcceptanceVerifier:()=>async()=>{clock=deadline-1000;return true;},compose:()=>async()=>{executed++;return new Response('unexpected dispatch');}});
  assert.equal((await expiring(request('accounts',{actie:'lezen',cursor:null}))).status,503);
  clock=deadline;
  assert.equal((await expiring(request('accounts',{actie:'lezen',cursor:null}))).status,503);
