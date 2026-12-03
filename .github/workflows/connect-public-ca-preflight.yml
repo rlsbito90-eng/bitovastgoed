@@ -1,0 +1,28 @@
+name: Connect public CA preflight
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/connect-public-ca-preflight.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  public-ca:
+    if: github.head_ref == 'feat/investeerdersportal-fundering' || github.ref == 'refs/heads/feat/investeerdersportal-fundering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch and inspect official public trust anchor
+        shell: bash
+        run: |
+          set -euo pipefail
+          ca="$(mktemp)"
+          trap 'rm -f "$ca"' EXIT
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --max-time 25 'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt' -o "$ca"
+          openssl x509 -in "$ca" -noout -subject -issuer -dates -fingerprint -sha256
+          openssl x509 -in "$ca" -noout -ext basicConstraints | grep -q 'CA:TRUE'
+          openssl x509 -in "$ca" -checkend 86400 -noout
+          openssl verify -CAfile "$ca" "$ca"
+          sha256sum "$ca"
+          printf '%s\n' 'PUBLIC_SUPABASE_CA_BEGIN'
+          openssl x509 -in "$ca" -outform PEM
+          printf '%s\n' 'PUBLIC_SUPABASE_CA_END'
