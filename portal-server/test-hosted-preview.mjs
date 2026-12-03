@@ -169,6 +169,14 @@ test('hosted CRM acceptance restricts subject, duration, commands and exact synt
  assert.equal((await editHandler(request('publicatie',edit,'x.y.z'))).status,401);
  const saved=await editHandler(request('publicatie',edit));assert.equal(saved.status,200);assert.deepEqual(await saved.json(),edit);
  assert.equal(executed,4);
+ // The request starts inside the window, but authentication consumes the final interval.
+ let clock=now;
+ const deadline=now+3600000;
+ const expiring=makeHostedCrmFetch({...deps,now:()=>clock,createAcceptanceVerifier:()=>async()=>{clock=deadline-1000;return true;},compose:()=>async()=>{assert.fail('expired acceptance dispatched');}});
+ assert.equal((await expiring(request('accounts',{actie:'lezen',cursor:null}))).status,503);
+ clock=deadline;
+ assert.equal((await expiring(request('accounts',{actie:'lezen',cursor:null}))).status,503);
+ assert.equal(executed,4);
 });
 
 test('invalid secret diagnostic reports only the contract, never the submitted value',()=>{
