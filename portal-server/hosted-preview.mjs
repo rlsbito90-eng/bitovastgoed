@@ -236,7 +236,9 @@ export function readCrmAcceptanceScope(env,now=Date.now()){
  const expires=Date.parse(env.BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES??'');
  if(![subject,externalSubject,objectId].every(v=>secret(v,fixtureUuid))||subject===externalSubject||
     !Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
- return {subject,externalSubject,objectId,expires};
+ const editConceptId=env.BITO_CONNECT_CRM_ACCEPTANCE_EDIT_CONCEPT_ID;
+ if(editConceptId!==undefined&&!secret(editConceptId,fixtureUuid))fail();
+ return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{})};
 }
 async function allowAcceptanceCommand(request,scope){
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
@@ -247,18 +249,23 @@ async function allowAcceptanceCommand(request,scope){
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
-  return path.endsWith('/accounts')?keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null:
-    keys(cmd,['actie','objectId'])&&cmd.objectId===scope.objectId&&['lezen','aanmaken'].includes(cmd.actie);
+  if(path.endsWith('/accounts'))return keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null;
+  if(cmd?.objectId!==scope.objectId)return false;
+  if(keys(cmd,['actie','objectId'])&&['lezen','aanmaken'].includes(cmd.actie))return true;
+  // One explicit revision-0 edit of the separately configured synthetic concept. Never publish or grant access.
+  if(!scope.editConceptId||!keys(cmd,['actie','objectId','id','expectedRevision','wijzigingen'])||cmd.actie!=='opslaan'||cmd.id!==scope.editConceptId||cmd.expectedRevision!==0)return false;
+  const w=cmd.wijzigingen,i=w?.inhoud;
+  return keys(w,['niveau','inhoud','teaser','relatieMachtigingen','accountMachtigingen'])&&w.niveau==='besloten'&&w.teaser===null&&Array.isArray(w.relatieMachtigingen)&&w.relatieMachtigingen.length===0&&Array.isArray(w.accountMachtigingen)&&w.accountMachtigingen.length===0&&keys(i,['titel','regio','vastgoedtype','samenvatting','vraagprijs','jaarhuur','oppervlakte','verhuursituatie','strategie'])&&i.titel==='Fictieve acceptatiepropositie'&&i.regio==='Testregio'&&i.vastgoedtype==='Bedrijfsruimte'&&i.samenvatting==='Uitsluitend fictieve testgegevens.'&&i.vraagprijs===500000&&i.jaarhuur===40000&&i.oppervlakte===250&&i.verhuursituatie===null&&i.strategie===null;
  }catch{return false;}finally{reader.releaseLock();}
 }
 
 export function readHostedCrmBrowserConfig(env,inventory){
  if(env.BITO_CONNECT_CRM_BROWSER_ENABLED!=='true')return null;
  const {config}=readHostedCrmEnv(env,inventory);
- readCrmAcceptanceScope(env);
+ const scope=readCrmAcceptanceScope(env);
  if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
  return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
-  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID};
+  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{})};
 }
 export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance;
