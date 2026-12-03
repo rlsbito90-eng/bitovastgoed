@@ -359,3 +359,24 @@ test('transaction pooler is opt-in and bound to the exact isolated HTTP project 
  assert.throws(()=>readHostedPreviewEnv({...env,BITO_CONNECT_POOLER_MODE:'transaction'},freshStagingPortInventory()));
  assert.throws(()=>readHostedPreviewEnv({...env,...pooler,BITO_CONNECT_POOLER_MODE:'unknown'},freshStagingPortInventory()));
 });
+
+
+test('scoped empty hosted offers reach the strict downstream adapter with a null body',async()=>{
+ const id='prj_c1Y9znOjf4LXIJlig25Kzpugs445',now=Date.now();
+ const actual={...env,VERCEL_PROJECT_ID:id,BITO_CONNECT_VERCEL_PROJECT_ID:id,BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString()};
+ const publicationId='b51a8ba7-a15c-44d3-80f3-df94194dc6d3';
+ let called=0;
+ const handler=makeHostedPreviewFetch({env:actual,inventory,now:()=>now,createDbs:()=>({dbs:{}}),compose:()=>async r=>{
+  called++;assert.equal(r.body,null);assert.equal(r.headers.get('Authorization'),'Bearer a.b.c');assert.equal(r.headers.get('Origin'),origin);
+  return new Response(JSON.stringify(new URL(r.url).pathname.endsWith('/detail')?{ok:true,item:{id:publicationId,revision:3}}:{ok:true,items:[],nextCursor:null}));
+ },createAcceptanceVerifier:()=>async t=>t==='a.b.c'});
+ for(const path of ['/api/portal/aanbod','/api/portal/aanbod/detail?id='+publicationId]){
+  const request=(body,headers={})=>req(path,{headers:{Authorization:'Bearer a.b.c',...headers},...(body===undefined?{}:{body,duplex:'half'})});
+  assert.equal((await handler(request())).status,200);
+  assert.equal((await handler(request(new ReadableStream({start(c){c.close();}}),{'Content-Length':'0'}))).status,200);
+  assert.equal((await handler(request(new ReadableStream({start(c){c.enqueue(new Uint8Array([32]));c.close();}})))).status,403);
+  assert.equal((await handler(request('{}',{'Content-Type':'application/json'}))).status,403);
+  assert.equal((await handler(request(undefined,{'Content-Length':'1'}))).status,403);
+ }
+ assert.equal(called,4);
+});
