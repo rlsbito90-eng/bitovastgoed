@@ -12,6 +12,13 @@ if(process.env.BITO_CONNECT_CRM_BROWSER_ENABLED==='true'){
  const scope=readCrmAcceptanceScope(process.env);
  if(!scope)throw Error('Missing bounded owner acceptance scope');
  const {configs}=readHostedCrmEnv(process.env,freshStagingPortInventory());
+ if(scope.readonly===true){
+  // The accepted write-enabled deployments may still have an unexpired
+  // immutable acceptance scope. Compile the isolated full CRM without
+  // opening any database role. Actual hosted reads remain a separate gate.
+  if(process.env.BITO_CONNECT_CRM_FULL_APP_ENABLED!=='true'||process.env.BITO_CONNECT_RESUME_PREFLIGHT_ENABLED!=='false'||configs.budget.transport!=='transaction-pooler')throw Error('Closed CRM build requires explicit full-app read-only scope');
+  console.log('PASS: closed CRM build policy; transport probes intentionally deferred until old acceptance scopes expire');
+ }else{
  // Multiple independently initialized clients simulate sequential requests
  // arriving at different Vercel functions. No business mutations or retries.
  // The rehearsal retains the original two-connection role caps.
@@ -75,6 +82,7 @@ if(process.env.BITO_CONNECT_CRM_BROWSER_ENABLED==='true'){
   try{await db.probeConnection();console.log('PASS: owner acceptance connection '+kind);}
   catch{throw Error('Owner acceptance database connection failed: '+kind);}
   finally{await db.close();}
+ }
  }
 }
 for(const [command,args] of [[process.execPath,[resolve(here,'bundle-server.mjs')]],['npm',['exec','--','vite','build','--config',resolve(here,'vite.config.mjs')]]]){
