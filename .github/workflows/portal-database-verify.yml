@@ -93,6 +93,40 @@ jobs:
           if(reports.some(r=>r.status==='unavailable'||(r.counts?.high??0)>0||(r.counts?.critical??0)>0))console.log('::warning::Dependency audit requires manual review before production release');
           NODE
 
+      - name: Prepare isolated non-forced dependency remediation candidate
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: |
+          set -eu
+          node --input-type=module <<'NODE'
+          import {spawnSync} from 'node:child_process';
+          import {copyFileSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {resolve,join} from 'node:path';
+          const out=resolve('portal-ci-artifacts/v1-release');
+          const temp=mkdtempSync(join(tmpdir(),'bito-dep-review-'));
+          const run=(args)=>spawnSync('npm',args,{cwd:temp,encoding:'utf8',timeout:90000,maxBuffer:16000000});
+          const parse=r=>{try{return JSON.parse(r.stdout);}catch{return null;}};
+          try{
+            for(const f of ['package.json','package-lock.json'])copyFileSync(f,join(temp,f));
+            const before=JSON.parse(readFileSync('package-lock.json','utf8'));
+            const result=run(['audit','fix','--package-lock-only','--ignore-scripts','--no-fund','--json']);
+            const fix=parse(result);
+            if(result.error||![0,1].includes(result.status)||!fix||fix.error)throw Error('candidate generation unavailable');
+            const after=JSON.parse(readFileSync(join(temp,'package-lock.json'),'utf8'));
+            const auditResult=run(['audit','--omit=dev','--ignore-scripts','--json']);
+            const audit=parse(auditResult);
+            if(auditResult.error||![0,1].includes(auditResult.status)||!audit?.metadata?.vulnerabilities||audit.error)throw Error('candidate audit unavailable');
+            const changes=Object.keys({...before.packages,...after.packages}).filter(k=>before.packages[k]?.version!==after.packages[k]?.version).map(k=>({path:k,before:before.packages[k]?.version??null,after:after.packages[k]?.version??null}));
+            for(const f of ['package.json','package-lock.json'])copyFileSync(join(temp,f),join(out,'remediation-candidate-'+f+'.txt'));
+            writeFileSync(join(out,'remediation-candidate-audit.json'),JSON.stringify(audit,null,2)+'\n');
+            writeFileSync(join(out,'remediation-candidate-summary.json'),JSON.stringify({status:'review-only',changes,counts:audit.metadata.vulnerabilities,applied:false,releaseApproved:false},null,2)+'\n');
+            console.log('Dependency candidate (NOT applied):',changes.length,'version changes',JSON.stringify(audit.metadata.vulnerabilities));
+          }catch{
+            writeFileSync(join(out,'remediation-candidate-summary.json'),JSON.stringify({status:'unavailable',applied:false,releaseApproved:false},null,2)+'\n');
+            console.log('::warning::Dependency remediation candidate unavailable; manual review required');
+          }finally{rmSync(temp,{recursive:true,force:true});}
+          NODE
+
       - name: Assemble commit-bound V1 release evidence
         if: github.head_ref == 'feat/investeerdersportal-fundering'
         run: node scripts/portal/build-release-evidence.mjs
