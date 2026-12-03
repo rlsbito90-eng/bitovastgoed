@@ -1,5 +1,5 @@
 /** Keep the hosting authentication cookie on the explicit local rehearsal calls only. */
-const allowed=new Set(['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review','/api/internal/connect/templates','/api/internal/connect/documenten','/api/internal/connect/platform-activering']);
+const allowed=new Set(['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review','/api/internal/connect/templates','/api/internal/connect/documenten','/api/internal/connect/platform-activering','/api/internal/connect/mandaatlink','/api/internal/connect/objectvoorwaarden','/api/internal/connect/interesse']);
 export function makeProtectedCrmFetch(origin,send){
  const base=new URL(origin);
  if(base.protocol!=='https:'||base.origin!==origin||!base.hostname.endsWith('.vercel.app')||typeof send!=='function')throw Error('Invalid rehearsal origin');
