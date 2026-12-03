@@ -5,7 +5,8 @@ import {maakSupabaseIdentityVerifier,maakCrmLiveSessionCheck} from '../src/lib/p
 import {maakStagingApplicantLookup} from '../src/lib/portal/server/applicantDirectory';
 import {syntheticLegalPaths,verifySyntheticLegalState} from '../portal-server/synthetic-legal-acceptance.mjs';
 import {allowCrmChain,verifyCrmChain} from '../portal-server/synthetic-chain-acceptance.mjs';
-function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;legal?:boolean;chain?:boolean;review?:{version?:string;hash:string}}){
+import {verifyClosedCrmRead} from '../portal-server/closed-crm-read-acceptance.mjs';
+function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;legal?:boolean;chain?:boolean;readonly?:boolean;review?:{version?:string;hash:string}}){
  const internalIssuer='https://'+config.crm.projectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.external.projectRef+'.supabase.co/auth/v1';
  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.external.serverSecret});
@@ -14,6 +15,10 @@ function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;exter
   if(identity?.subject!==scope.subject||identity.issuer!==internalIssuer||!identity.emailVerified){console.info('CONNECT_ACCEPTANCE','crm','provider-session');return false;}
   const external=await lookup(externalIssuer,scope.externalSubject);
   if(external?.subject!==scope.externalSubject||external.issuer!==externalIssuer||external.emailVerified!==true){console.info('CONNECT_ACCEPTANCE','crm','external-directory');return false;}
+  if(scope.readonly===true){
+   if(!request||external.email!=='connect-investor-test@example.invalid')return false;
+   return await verifyClosedCrmRead(new URL(request.url).pathname,await request.clone().json(),dbs,scope.subject,externalIssuer,scope.externalSubject);
+  }
   if(request&&syntheticLegalPaths.includes(new URL(request.url).pathname)){
    const cmd=await request.clone().json(),path=new URL(request.url).pathname;
    const allowed=scope.legal===true&&await verifySyntheticLegalState(path,cmd,dbs.legal,scope.subject,scope.chain===true);
