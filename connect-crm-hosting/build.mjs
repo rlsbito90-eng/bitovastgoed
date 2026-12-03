@@ -10,6 +10,20 @@ if(process.env.BITO_CONNECT_CRM_BROWSER_ENABLED==='true'){
  const scope=readCrmAcceptanceScope(process.env);
  if(!scope)throw Error('Missing bounded owner acceptance scope');
  const {configs}=readHostedCrmEnv(process.env,freshStagingPortInventory());
+ // Multiple independently initialized clients simulate sequential requests
+ // arriving at different Vercel functions. No business mutations or retries.
+ // The rehearsal retains the original two-connection role caps.
+ if(configs.budget.transport==='transaction-pooler'){
+  for(const kind of ['budget','account']){
+   const clients=Array.from({length:8},()=>createFreshStagingDb(kind,configs[kind]));
+   try{
+    for(const db of clients)await db.probeConnection();
+    for(const db of [...clients].reverse())await db.probeConnection();
+    console.log('PASS: transaction pooler repeated independent client identity '+kind+' 16/16');
+   }catch{throw Error('Owner acceptance multi-client transaction proof failed: '+kind);}
+   finally{await Promise.allSettled(clients.map(db=>db.close()));}
+  }
+ }
  for(const kind of ['account','budget','publication']){
   const db=createFreshStagingDb(kind,configs[kind]);
   try{await db.probeConnection();console.log('PASS: owner acceptance connection '+kind);}
