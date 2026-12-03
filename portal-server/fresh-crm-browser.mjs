@@ -6,6 +6,7 @@ import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
 import {chromium} from '@playwright/test';
 import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
+import {verifyFreshCrmRoutes} from './fresh-crm-routes.mjs';
 
 // Render the actual CRM Connect components against the actual restricted
 // internal HTTP adapters and physical CI roles. The CRM shell, Auth and
@@ -159,6 +160,8 @@ createRoot(document.getElementById('root')!).render(<Fixture/>);`);
   assert.equal(await page.getByRole('region',{name:'Portalaccounts',exact:true}).count(),0);
   assert.equal(await page.getByRole('region',{name:'Publicatiebeheer',exact:true}).count(),0);
   assert.deepEqual(await snapshot(),before,'Read-only CRM component acceptance changed business records');
+  await verifyFreshCrmRoutes({browser,handler,actor,object,relation,publication,crmOrigin,token});
+  assert.deepEqual(await snapshot(),before,'Read-only full CRM route acceptance changed business records');
   console.log('PASS: actual CRM Connect components, read-only restricted HTTP and physical roles, account/filter, publication, seller link, follow-up, proof history, legal status, PDF and local logout');
  }finally{
   try{await browser?.close();}finally{try{await server?.close();}finally{await rm(root,{recursive:true,force:true});}}
