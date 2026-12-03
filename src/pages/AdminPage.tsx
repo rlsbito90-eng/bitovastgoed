@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
 import { useDataStore } from '@/hooks/useDataStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -58,8 +59,8 @@ const VALID_HASHES = new Set([
 export default function AdminPage() {
   const location = useLocation();
   const auth = useAuth();
-  const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && auth.isAdmin && !auth.loading;
-  const showConnectAccounts = import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED === 'true' && auth.isAdmin && !auth.loading;
+  const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
+  const showConnectAccounts = import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const [openHash, setOpenHash] = useState<string | null>(null);
 
   const jumpNaar = useCallback((hash: string) => {
