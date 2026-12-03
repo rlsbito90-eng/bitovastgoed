@@ -97,6 +97,9 @@ export function readHostedPreviewEnv(env,inventory){
  if(typeof crmOrigin!=='string'||!crmOrigin.startsWith('https://')||!hostPattern.test(crmOrigin.slice(8))||
     crmOrigin===portal||liveOrigins.includes(crmOrigin)||crmOrigin==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
  const {raw,configs}=readHostedDbCredentials(env,inventory);
+ return hostedComposition(env,portal,crmOrigin,raw,configs);
+}
+function hostedComposition(env,portal,crmOrigin,raw,configs){
  const config={environment:'staging',enabled:true,origins:{portal,seller:portal,crm:crmOrigin},
   productionOrigins:[...liveOrigins],databaseProjectRef:CRM,reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],
   crm:{projectRef:CRM,publishableKey:raw.crmPublishableKey},
@@ -185,6 +188,57 @@ export function makeHostedConnectionProbe({env,inventory,createDb}){
    }
    const ok=Object.values(results).every(r=>r==='verified');
    return new Response(JSON.stringify({ok,results}),{status:ok?200:503,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}});
+  }catch{return deny();}
+ };
+}
+
+/** A separately deployed management surface. No internal routes are added to
+ * the public Connect deployment. The original CRM project is always excluded.
+ */
+export const HOSTED_INTERNAL_PATHS=Object.freeze(["/api/internal/connect/accounts","/api/internal/connect/onboarding-review","/api/internal/connect/publicatie","/api/internal/connect/voorwaardenhistorie","/api/internal/connect/interesse","/api/internal/connect/mandaatlink","/api/internal/connect/templates","/api/internal/connect/documenten","/api/internal/connect/relatieakkoorden","/api/internal/connect/relatieakkoord-pdf","/api/internal/connect/document-pdf","/api/internal/connect/objectvoorwaarden","/api/internal/connect/platform-activering","/api/internal/connect/contacttoegang"]);
+const CONNECT_PROJECT='prj_c1Y9znOjf4LXIJlig25Kzpugs445';
+export function assertHostedCrmPreviewIdentity(env){
+ const id=env.BITO_CONNECT_CRM_VERCEL_PROJECT_ID;
+ if(!secret(id,projectPattern)||id===CONNECT_PROJECT||id===RESERVED_PROJECT||
+    env.BITO_CONNECT_VERCEL_PROJECT_ID!==undefined||env.BITO_CONNECT_HOSTING_ENABLED!=='false'||
+    env.BITO_CONNECT_BROWSER_AUTH_ENABLED!=='false'||env.BITO_CONNECT_CONNECTION_PROBE_ENABLED==='true')fail();
+ return assertHostedPreviewIdentity({...env,BITO_CONNECT_VERCEL_PROJECT_ID:id});
+}
+export function readHostedCrmEnv(env,inventory){
+ const crm=assertHostedCrmPreviewIdentity(env);
+ if(env.BITO_CONNECT_CRM_HOSTING_ENABLED!=='true')fail();
+ const portal=env.BITO_CONNECT_PORTAL_PREVIEW_ORIGIN;
+ if(typeof portal!=='string'||!portal.startsWith('https://')||!hostPattern.test(portal.slice(8))||
+    portal===crm||liveOrigins.includes(portal)||portal==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+ const {raw,configs}=readHostedDbCredentials(env,inventory);
+ return hostedComposition(env,portal,crm,raw,configs);
+}
+export function readHostedCrmBrowserConfig(env,inventory){
+ if(env.BITO_CONNECT_CRM_BROWSER_ENABLED!=='true')return null;
+ const {config}=readHostedCrmEnv(env,inventory);
+ if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
+ return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
+  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID};
+}
+export function makeHostedCrmFetch({env,inventory,createDbs,compose}){
+ let runtime;
+ return async request=>{
+  try{
+   if(env.BITO_CONNECT_CRM_HOSTING_ENABLED!=='true')return deny();
+   const origin=assertHostedCrmPreviewIdentity(env),url=new URL(request.url);
+   if(url.origin!==origin||!HOSTED_INTERNAL_PATHS.includes(url.pathname)||url.search)return deny(404);
+   if(request.method!=='POST')return deny(405);
+   if(request.headers.get('Origin')!==origin||request.headers.get('x-vercel-deployment-url')!==url.host||
+      !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
+   if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(request.headers.get('Authorization')??'')||
+      (request.headers.get('Authorization')??'').length>8199)return deny(401);
+   if(!runtime){
+    const {config,configs,ingressKey}=readHostedCrmEnv(env,inventory);
+    const db=await createDbs(configs);
+    try{runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
+    catch(e){await db.close?.();throw e;}
+   }
+   return await boundedResponse(await runtime(request));
   }catch{return deny();}
  };
 }

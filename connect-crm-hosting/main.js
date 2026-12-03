@@ -1,0 +1,26 @@
+import {createClient} from '@supabase/supabase-js';
+import {maakAccountInboxClient} from '../src/lib/portal/accountInboxClient';
+import {maakConnectPublicatieClient} from '../src/lib/portal/connectPublicatieClient';
+const cfg=__BITO_CONNECT_CRM_TEST_CONFIG__;
+const el=id=>document.getElementById(id);
+if(cfg){
+ const client=createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const token=async()=>{const {data,error}=await client.auth.getSession();return error?null:data.session?.access_token??null;};
+ const accounts=maakAccountInboxClient(token),publication=maakConnectPublicatieClient(token);
+ let busy=false,logged=false,canCreate=false;
+ function reset(){logged=false;canCreate=false;el('result').textContent='';el('workspace').hidden=true;el('login').hidden=false;el('concept').hidden=true;}
+ function showWorkspace(w){canCreate=!w.concept;el('concept').hidden=!canCreate;el('result').textContent=JSON.stringify({objectId:w.objectId,concept:w.concept?{id:w.concept.id,status:w.concept.status,revision:w.concept.revision,inhoud:w.concept.inhoud}:null,mandaat:w.mandaat?.status??'onbekend'},null,2);}
+ async function run(fn){if(busy)return;busy=true;for(const b of document.querySelectorAll('button'))b.disabled=true;el('status').textContent='Bezig…';
+  try{await fn();el('status').textContent=logged?'Interne testsessie':'Beheer gesloten voor niet-aangemelde gebruikers.';}
+  catch{el('result').textContent='';canCreate=false;el('concept').hidden=true;el('status').textContent='Opdracht niet bevestigd. Controleer de testsessie of probeer opnieuw.';}
+  finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false;}}
+ reset();el('status').textContent='Meld aan met het fictieve interne testaccount.';
+ el('login-form').addEventListener('submit',event=>{event.preventDefault();const password=el('password').value,email=el('email').value;el('password').value='';void run(async()=>{
+  const {data,error}=await client.auth.signInWithPassword({email,password});if(error||!data.session)throw Error('login');
+  logged=true;el('login').hidden=true;el('workspace').hidden=false;
+ });});
+ el('accounts').onclick=()=>void run(async()=>{if(!logged)return;canCreate=false;el('concept').hidden=true;const page=await accounts.read(null);el('result').textContent=JSON.stringify({aantal:page.items.length,accounts:page.items.map(x=>({id:x.id,status:x.status,revision:x.revision,koppeling:x.koppeling})),volgendePagina:Boolean(page.nextCursor)},null,2);});
+ el('publication').onclick=()=>void run(async()=>{if(logged)showWorkspace(await publication.lees(cfg.fixtureObjectId));});
+ el('concept').onclick=()=>void run(async()=>{if(!logged||!canCreate)return;canCreate=false;el('concept').hidden=true;showWorkspace(await publication.voerUit(cfg.fixtureObjectId,{actie:'aanmaken'}));});
+ el('logout').onclick=()=>void run(async()=>{try{await client.auth.signOut({scope:'local'});}finally{reset();}});
+}

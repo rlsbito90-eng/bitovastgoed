@@ -92,3 +92,33 @@ test('connection probe only runs pair, with both app flags explicitly closed and
  assert.deepEqual(opens,['status','session']);assert.deepEqual(closes,opens);
  const bad=await make(probeEnv,'session')(request);assert.equal(bad.status,503);assert.deepEqual(await bad.json(),{ok:false,results:{status:'verified',session:'failed'}});
 });
+
+test('isolated CRM deployment allows only the 14 internal paths and never external routes',async()=>{
+ const {assertHostedCrmPreviewIdentity,readHostedCrmEnv,readHostedCrmBrowserConfig,makeHostedCrmFetch,HOSTED_INTERNAL_PATHS}=await import('./hosted-preview.mjs');
+ const id='prj_syntheticCrmPreview123',crm='https://crm-fixture.vercel.app';
+ const admin={...env,VERCEL_PROJECT_ID:id,VERCEL_URL:'crm-fixture.vercel.app',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:id,
+  BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CRM_HOSTING_ENABLED:'true',
+  BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:origin};
+ delete admin.BITO_CONNECT_VERCEL_PROJECT_ID;
+ delete admin.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
+ assert.equal(assertHostedCrmPreviewIdentity(admin),crm);
+ const {config}=readHostedCrmEnv(admin,inventory);assert.deepEqual(config.origins,{portal:origin,seller:origin,crm});
+ for(const patch of [{VERCEL_ENV:'production'},{VERCEL_PROJECT_ID:'prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:'prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh'},{VERCEL_PROJECT_ID:'prj_c1Y9znOjf4LXIJlig25Kzpugs445',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:'prj_c1Y9znOjf4LXIJlig25Kzpugs445'},{BITO_CONNECT_HOSTING_ENABLED:'true'},{BITO_CONNECT_BROWSER_AUTH_ENABLED:'true'},{BITO_CONNECT_VERCEL_PROJECT_ID:project},{BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:crm},{BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:'https://bitovastgoed.vercel.app'}])assert.throws(()=>readHostedCrmEnv({...admin,...patch},inventory));
+ assert.equal(readHostedCrmBrowserConfig(admin,inventory),null);
+ const browser=readHostedCrmBrowserConfig({...admin,BITO_CONNECT_CRM_BROWSER_ENABLED:'true',BITO_CONNECT_CRM_FIXTURE_OBJECT_ID:'00000000-0000-4000-8000-000000000001'},inventory);
+ assert.deepEqual(Object.keys(browser).sort(),['fixtureObjectId','publishableKey','url']);
+ assert.equal(browser.publishableKey,raw.crmPublishableKey);
+ let opens=0;const deps={env:admin,inventory,createDbs:()=>{opens++;return {dbs:{}};},compose:(c,db,key)=>async r=>{assert.equal(c.origins.crm,crm);assert.match(await key(r),/^[a-f0-9]{64}$/);return new Response('ok');}};
+ const request=(path,patch={})=>new Request(crm+path,{method:'POST',headers:{Origin:crm,'x-vercel-deployment-url':'crm-fixture.vercel.app','x-vercel-forwarded-for':'192.0.2.1',Authorization:'Bearer a.b.c',...patch.headers},...Object.fromEntries(Object.entries(patch).filter(([k])=>k!=='headers'))});
+ const handler=makeHostedCrmFetch(deps);
+ assert.equal((await makeHostedCrmFetch({...deps,env:{...admin,BITO_CONNECT_CRM_HOSTING_ENABLED:'false'}})(request(HOSTED_INTERNAL_PATHS[0]))).status,503);
+ for(const path of HOSTED_EXTERNAL_PATHS)assert.equal((await handler(request(path))).status,404);
+ assert.equal((await handler(request(HOSTED_INTERNAL_PATHS[0]+'?x=1'))).status,404);
+ assert.equal((await handler(request(HOSTED_INTERNAL_PATHS[0],{headers:{Origin:origin}}))).status,403);
+ assert.equal((await handler(request(HOSTED_INTERNAL_PATHS[0],{headers:{Authorization:''}}))).status,401);
+ assert.equal((await handler(request(HOSTED_INTERNAL_PATHS[0],{method:'GET'}))).status,405);
+ assert.equal(opens,0);
+ assert.equal(HOSTED_INTERNAL_PATHS.length,14);
+ for(const path of HOSTED_INTERNAL_PATHS)assert.equal((await handler(request(path))).status,200);
+ assert.equal(opens,1);
+});
