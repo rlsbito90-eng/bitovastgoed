@@ -7,6 +7,8 @@ export function makeProtectedCrmFetch(origin,send){
   if(typeof path!=='string'||!allowed.has(path)||init?.method!=='POST'||
      !/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(new Headers(init.headers).get('Authorization')??''))
    throw Error('Unsupported rehearsal request');
-  return send(path,{...init,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'});
+  const response=await send(path,{...init,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'});
+  if(!response.ok)throw Error('Acceptatie HTTP '+response.status);
+  return response;
  };
 }

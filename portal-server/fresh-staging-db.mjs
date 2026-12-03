@@ -107,6 +107,20 @@ export function assertFreshStagingQuery(kind,statement,values){
  if(!match||!Array.isArray(values)||values.length!==match[1]||
  values.some((v,i)=>(kind==='media'&&match[1]===8&&i===7)||(kind==='brochure'&&match[1]===5&&i===4)?!(Buffer.isBuffer(v)&&v.byteLength>=(kind==='brochure'?5:8)&&v.byteLength<=20*1024*1024):v!==null&&typeof v!=='boolean'&&!(typeof v==='string'&&Buffer.byteLength(v)<=65536)&&!(typeof v==='number'&&Number.isSafeInteger(v))))throw Error('Unsupported staging operation');
 }
+/** Bound a transient Supavisor credential-cache retry to the connection proof.
+ * Never retry a database command or an uncertain transaction result. */
+export async function reserveFreshVerified(reserve,verify,delay=ms=>new Promise(r=>setTimeout(r,ms))){
+ for(let attempt=0;attempt<2;attempt++){
+  let conn;
+  try{conn=await reserve();await verify(conn);return conn;}
+  catch(error){
+   if(conn)conn.release();
+   if(attempt!==0||!['28P01','ECHECKOUTFAILED'].includes(error?.code))throw error;
+   await delay(2000);
+  }
+ }
+ throw Error('Unreachable connection retry');
+}
 export function createFreshStagingDb(kind,cfg){
  const role=validateFreshStagingDb(kind,cfg);
  const database=cfg.database;
@@ -117,14 +131,13 @@ export function createFreshStagingDb(kind,cfg){
  }
  return {async query(statement,values){
   assertFreshStagingQuery(kind,statement,values);
-  const conn=await sql.reserve();
-  try{
-   await verifyIdentity(conn);
-   return {rows:await conn.unsafe(statement,values,{prepare:false})};
-  }finally{conn.release();}
+  // Only reservation/identity proof can retry. A dispatched command never does.
+  const conn=await reserveFreshVerified(()=>sql.reserve(),verifyIdentity);
+  try{return {rows:await conn.unsafe(statement,values,{prepare:false})};}
+  finally{conn.release();}
  },async probeConnection(){
-  const conn=await sql.reserve();
-  try{await verifyIdentity(conn);}finally{conn.release();}
+  const conn=await reserveFreshVerified(()=>sql.reserve(),verifyIdentity);
+  conn.release();
  },async close(){await sql.end({timeout:5});}};
 }
 

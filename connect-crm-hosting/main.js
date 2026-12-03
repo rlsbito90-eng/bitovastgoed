@@ -14,7 +14,7 @@ if(cfg){
  function showWorkspace(w){canCreate=!w.concept;el('concept').hidden=!canCreate;el('result').textContent=JSON.stringify({objectId:w.objectId,concept:w.concept?{id:w.concept.id,status:w.concept.status,revision:w.concept.revision,inhoud:w.concept.inhoud}:null,mandaat:w.mandaat?.status??'onbekend'},null,2);}
  async function run(fn){if(busy)return;busy=true;for(const b of document.querySelectorAll('button'))b.disabled=true;el('status').textContent='Bezig…';
   try{await fn();el('status').textContent=logged?'Interne testsessie':'Beheer gesloten voor niet-aangemelde gebruikers.';}
-  catch{el('result').textContent='';canCreate=false;el('concept').hidden=true;el('status').textContent='Opdracht niet bevestigd. Controleer de testsessie of probeer opnieuw.';}
+  catch(error){el('result').textContent='';canCreate=false;el('concept').hidden=true;const code=typeof error?.message==='string'?error.message.match(/^Acceptatie HTTP (400|401|403|404|405|429|500|502|503|504)$/)?.[1]:null;el('status').textContent='Opdracht niet bevestigd.'+(code?' (HTTP '+code+')':' Controleer de testsessie of probeer opnieuw.');}
   finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=false;}}
  reset();el('email').value='connect-crm-test@example.invalid';el('email').readOnly=true;el('status').textContent='Meld aan met het fictieve interne testaccount.';
  el('login-form').addEventListener('submit',event=>{event.preventDefault();const password=el('password').value,email=el('email').value;el('password').value='';void run(async()=>{

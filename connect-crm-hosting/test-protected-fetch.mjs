@@ -13,3 +13,8 @@ test('protected CRM preview keeps Vercel cookie only on allowed relative POSTs w
  assert.throws(()=>makeProtectedCrmFetch('https://example.org',fetch));
  assert.equal(calls.length,2);
 });
+
+test('owner console reports safe HTTP status without passing provider error body',async()=>{
+ const send=makeProtectedCrmFetch('https://crm-preview.vercel.app',async()=>new Response('private fixture detail',{status:429}));
+ await assert.rejects(send('/api/internal/connect/accounts',{method:'POST',headers:{Authorization:'Bearer a.b.c'}}),e=>e.message==='Acceptatie HTTP 429'&&!e.message.includes('private fixture'));
+});

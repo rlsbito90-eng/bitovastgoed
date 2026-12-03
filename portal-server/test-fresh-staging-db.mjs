@@ -81,3 +81,20 @@ test('release preflight includes all HTTP and worker connections and forbids sha
  assert.throws(()=>assertFreshStagingQuery('offer',store,['id',1,'lease','hash',Buffer.from('%PDF-fixture')]));
  assert.throws(()=>assertFreshStagingQuery('brochure',store,['id',1,'lease','hash','not bytes']));
 });
+
+test('transient pooler authentication is retried once before any command, never other failures',async()=>{
+ const {reserveFreshVerified}=await import('./fresh-staging-db.mjs');
+ let attempts=0,releases=0,waits=0,commands=0;
+ const conn={release(){releases++;}};
+ const reserve=async()=>{attempts++;return conn;};
+ const verify=async()=>{if(attempts===1)throw Object.assign(Error('fixture'),{code:'28P01'});};
+ const verified=await reserveFreshVerified(reserve,verify,async ms=>{assert.equal(ms,2000);waits++;});
+ assert.equal(verified,conn);commands++;verified.release();
+ assert.deepEqual({attempts,releases,waits,commands},{attempts:2,releases:2,waits:1,commands:1});
+ attempts=0;
+ await assert.rejects(reserveFreshVerified(reserve,async()=>{throw Object.assign(Error('denied'),{code:'42501'});},async()=>assert.fail('unexpected retry')),{code:'42501'});
+ assert.equal(attempts,1);
+ attempts=0;
+ await assert.rejects(reserveFreshVerified(reserve,async()=>{throw Object.assign(Error('denied'),{code:'28P01'});},async()=>{}),{code:'28P01'});
+ assert.equal(attempts,2);
+});
