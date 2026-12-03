@@ -520,6 +520,356 @@ select 'PASS: fresh account source, terms acceptance, locked and visible offers,
 \ir assert-fresh-support-rights.sql
 \ir assert-fresh-history-rights.sql
 \ir assert-fresh-account-rights.sql
+-- Existing notification foundation is installed by assert-fresh-account-rights.
+-- Rehearse native task triggers after that foundation; metadata-only source,
+-- 2026-12-03. No dispatch worker, subscription or real recipient.
+alter table public.notification_preferences add column task_default_reminder_minutes integer default 60;
+alter table public.taken add column reminder_policy text not null default 'none',
+ add column reminder_offset_minutes integer,add column reminder_version bigint not null default 1,
+ add column planning_bucket text not null default 'open',add column plan_datum date,
+ add column plan_tijd time,add column plan_reminder_mode text not null default 'at_time';
+alter table public.taken add check(reminder_policy in ('default','none','custom')),
+ add check(reminder_offset_minutes is null or reminder_offset_minutes between 0 and 10080),
+ add check((reminder_policy='custom' and reminder_offset_minutes is not null) or (reminder_policy in ('default','none') and reminder_offset_minutes is null)),
+ add check(planning_bucket in ('open','inbox','later')),
+ add check(plan_reminder_mode in ('none','at_time','on_day','day_before','offset_5','offset_10','offset_15','offset_30','offset_60','offset_120','offset_1440','offset_2880','offset_10080'));
+CREATE OR REPLACE FUNCTION public.bump_task_reminder_version()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if old.deadline is distinct from new.deadline
+     or old.deadline_tijd is distinct from new.deadline_tijd
+     or old.reminder_policy is distinct from new.reminder_policy
+     or old.reminder_offset_minutes is distinct from new.reminder_offset_minutes
+     or old.prioriteit is distinct from new.prioriteit
+     or old.status is distinct from new.status
+     or old.soft_deleted_at is distinct from new.soft_deleted_at
+     or old.owner_user_id is distinct from new.owner_user_id
+     or old.plan_datum is distinct from new.plan_datum
+     or old.plan_tijd is distinct from new.plan_tijd
+     or old.plan_reminder_mode is distinct from new.plan_reminder_mode then
+    new.reminder_version := old.reminder_version + 1;
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.bump_task_reminder_version() from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.ensure_task_notification_preferences()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.owner_user_id is not null then
+    insert into public.notification_preferences (user_id)
+    values (new.owner_user_id)
+    on conflict (user_id) do nothing;
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.ensure_task_notification_preferences() from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.initialize_source_task_reminder_policy()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.source_kind is not null
+     and new.reminder_policy = 'none'
+     and new.reminder_offset_minutes is null then
+    new.reminder_policy := 'default';
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.initialize_source_task_reminder_policy() from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.set_taak_owner_user()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.owner_user_id is null and auth.uid() is not null then
+    new.owner_user_id := auth.uid();
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function public.set_taak_owner_user() from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.sync_task_plan_reminder_event(p_task_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.taken%rowtype;
+  v_timezone text := 'Europe/Amsterdam';
+  v_plan_at timestamptz;
+  v_occurrence_key text;
+  v_mode text;
+  v_offset_minutes integer;
+begin
+  select * into t
+  from public.taken
+  where id = p_task_id;
+
+  if not found then
+    return;
+  end if;
+
+  select coalesce(p.timezone, 'Europe/Amsterdam')
+    into v_timezone
+    from public.notification_preferences p
+   where p.user_id = t.owner_user_id;
+
+  v_timezone := coalesce(v_timezone, 'Europe/Amsterdam');
+  v_mode := coalesce(t.plan_reminder_mode, 'at_time');
+
+  if t.owner_user_id is null
+     or t.soft_deleted_at is not null
+     or t.status in ('afgerond', 'geannuleerd')
+     or t.plan_datum is null
+     or v_mode = 'none'
+     or (v_mode = 'at_time' and t.plan_tijd is null)
+     or (v_mode like 'offset_%' and t.plan_tijd is null
+         and substring(v_mode from 8)::integer < 1440) then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()),
+           updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_plan_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  if v_mode like 'offset_%' then
+    v_offset_minutes := substring(v_mode from 8)::integer;
+    if v_offset_minutes >= 1440 then
+      -- Kalenderdagen, niet UTC-uren, zodat 09:00 lokale tijd bij zomertijd
+      -- ook echt 09:00 blijft. Zonder werktijd gebruiken we 09:00.
+      v_plan_at := ((t.plan_datum - (v_offset_minutes / 1440)) +
+                    coalesce(t.plan_tijd, time '09:00')) at time zone v_timezone;
+    else
+      -- Minuten/uren tellen vanaf het exact gekozen werkmoment.
+      v_plan_at := ((t.plan_datum + t.plan_tijd) at time zone v_timezone)
+                   - make_interval(mins => v_offset_minutes);
+    end if;
+  else
+    v_plan_at := case v_mode
+      when 'on_day' then (t.plan_datum + time '09:00') at time zone v_timezone
+      when 'day_before' then ((t.plan_datum - 1) + time '09:00') at time zone v_timezone
+      else (t.plan_datum + t.plan_tijd) at time zone v_timezone
+    end;
+  end if;
+
+  if v_plan_at <= now() then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()),
+           updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_plan_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  v_occurrence_key := 'task_plan_reminder:' || t.id::text || ':v' || t.reminder_version::text;
+
+  update public.notification_events
+     set resolved_at = coalesce(resolved_at, now()),
+         updated_at = now()
+   where source_type = 'taak'
+     and source_id = t.id::text
+     and event_type = 'task_plan_reminder'
+     and occurrence_key <> v_occurrence_key
+     and resolved_at is null;
+
+  insert into public.notification_events (
+    user_id,
+    event_type,
+    source_type,
+    source_id,
+    occurrence_key,
+    title,
+    body,
+    priority,
+    href,
+    scheduled_at,
+    metadata
+  ) values (
+    t.owner_user_id,
+    'task_plan_reminder',
+    'taak',
+    t.id::text,
+    v_occurrence_key,
+    'Tijd voor je taak',
+    t.titel,
+    case when t.prioriteit in ('hoog', 'urgent') then 'hoog' else 'normaal' end,
+    '/taken/' || t.id::text,
+    v_plan_at,
+    jsonb_build_object(
+      'kind', 'work_plan',
+      'plan_datum', t.plan_datum,
+      'plan_tijd', t.plan_tijd,
+      'reminder_mode', v_mode,
+      'plan_at', v_plan_at,
+      'timezone', v_timezone
+    )
+  )
+  on conflict (user_id, occurrence_key) do update
+    set title = excluded.title,
+        body = excluded.body,
+        priority = excluded.priority,
+        href = excluded.href,
+        scheduled_at = excluded.scheduled_at,
+        metadata = excluded.metadata,
+        updated_at = now()
+  where public.notification_events.resolved_at is null
+    and public.notification_events.dismissed_at is null;
+end;
+$function$;
+revoke all on function public.sync_task_plan_reminder_event(uuid) from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.sync_task_reminder_event(p_task_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.taken%rowtype;
+  v_timezone text := 'Europe/Amsterdam';
+  v_default_minutes integer := 60;
+  v_offset integer;
+  v_deadline_at timestamptz;
+  v_scheduled_at timestamptz;
+  v_occurrence_key text;
+begin
+  select * into t from public.taken where id = p_task_id;
+  if not found then return; end if;
+
+  select coalesce(p.timezone, 'Europe/Amsterdam'), p.task_default_reminder_minutes
+    into v_timezone, v_default_minutes
+    from public.notification_preferences p
+   where p.user_id = t.owner_user_id;
+
+  v_timezone := coalesce(v_timezone, 'Europe/Amsterdam');
+
+  if t.reminder_policy = 'custom' then
+    v_offset := t.reminder_offset_minutes;
+  elsif t.reminder_policy = 'default' then
+    v_offset := v_default_minutes;
+  else
+    v_offset := null;
+  end if;
+
+  if t.owner_user_id is null
+     or t.soft_deleted_at is not null
+     or t.status in ('afgerond', 'geannuleerd')
+     or t.deadline is null
+     or t.deadline_tijd is null
+     or v_offset is null then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  v_deadline_at := (t.deadline + t.deadline_tijd) at time zone v_timezone;
+
+  if v_deadline_at <= now() then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  v_scheduled_at := greatest(v_deadline_at - make_interval(mins => v_offset), now());
+  v_occurrence_key := 'task_reminder:' || t.id::text || ':v' || t.reminder_version::text;
+
+  update public.notification_events
+     set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+   where source_type = 'taak'
+     and source_id = t.id::text
+     and event_type = 'task_reminder'
+     and occurrence_key <> v_occurrence_key
+     and resolved_at is null;
+
+  insert into public.notification_events (
+    user_id, event_type, source_type, source_id, occurrence_key,
+    title, body, priority, href, scheduled_at, metadata
+  ) values (
+    t.owner_user_id,
+    'task_reminder',
+    'taak',
+    t.id::text,
+    v_occurrence_key,
+    'Taakherinnering',
+    t.titel || ' · deadline ' || to_char(v_deadline_at at time zone v_timezone, 'DD-MM-YYYY HH24:MI'),
+    case when t.prioriteit in ('hoog', 'urgent') then 'hoog' else 'normaal' end,
+    '/taken/' || t.id::text,
+    v_scheduled_at,
+    jsonb_build_object(
+      'deadline', t.deadline,
+      'deadline_tijd', t.deadline_tijd,
+      'reminder_policy', t.reminder_policy,
+      'reminder_offset_minutes', v_offset,
+      'deadline_at', v_deadline_at,
+      'timezone', v_timezone
+    )
+  )
+  on conflict (user_id, occurrence_key) do update
+    set title = excluded.title,
+        body = excluded.body,
+        priority = excluded.priority,
+        href = excluded.href,
+        scheduled_at = excluded.scheduled_at,
+        metadata = excluded.metadata,
+        updated_at = now()
+  where public.notification_events.resolved_at is null
+    and public.notification_events.dismissed_at is null;
+end;
+$function$;
+revoke all on function public.sync_task_reminder_event(uuid) from public,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.trigger_sync_task_reminder_event()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.sync_task_reminder_event(new.id);
+  perform public.sync_task_plan_reminder_event(new.id);
+  return new;
+end;
+$function$;
+revoke all on function public.trigger_sync_task_reminder_event() from public,anon,authenticated,service_role;
+CREATE TRIGGER trg_bump_task_reminder_version BEFORE UPDATE ON public.taken FOR EACH ROW EXECUTE FUNCTION bump_task_reminder_version();
+CREATE TRIGGER trg_initialize_source_task_reminder_policy BEFORE INSERT ON public.taken FOR EACH ROW EXECUTE FUNCTION initialize_source_task_reminder_policy();
+CREATE TRIGGER trg_set_taak_owner_user BEFORE INSERT ON public.taken FOR EACH ROW EXECUTE FUNCTION set_taak_owner_user();
+CREATE TRIGGER trg_sync_task_reminder_event AFTER INSERT OR UPDATE OF deadline, deadline_tijd, reminder_policy, reminder_offset_minutes, status, soft_deleted_at, owner_user_id, titel, prioriteit, plan_datum, plan_tijd, plan_reminder_mode ON public.taken FOR EACH ROW EXECUTE FUNCTION trigger_sync_task_reminder_event();
+CREATE TRIGGER trg_zz_ensure_task_notification_preferences BEFORE INSERT OR UPDATE OF owner_user_id ON public.taken FOR EACH ROW EXECUTE FUNCTION ensure_task_notification_preferences();
+
 \ir assert-fresh-legal-admin-rights.sql
 \ir assert-fresh-mandate-rights.sql
 \ir assert-fresh-media-rights.sql
@@ -557,6 +907,34 @@ end $task_coexist$;
 rollback to savepoint crm_task_consumer;
 release savepoint crm_task_consumer;
 select 'PASS: existing CRM bid audit trigger, restricted audit ACL and next-action task update/cancellation' as result;
+-- Mandate tasks were inserted under the actual task triggers. No deadline
+-- time is chosen by Connect, so no timed reminder may be fabricated.
+do $reminder_native$
+begin
+ if not exists(select 1 from public.taken where source_kind='connect_mandaat') then raise exception 'Missing mandate task fixture';end if;
+ if exists(select 1 from public.taken t where t.source_kind='connect_mandaat' and (t.reminder_policy<>'default' or not exists(select 1 from public.notification_preferences p where p.user_id=t.owner_user_id))) then raise exception 'Existing task reminder defaults/preferences not applied';end if;
+ if exists(select 1 from public.notification_events e join public.taken t on e.source_id=t.id::text where e.source_type='taak' and t.source_kind='connect_mandaat' and e.resolved_at is null) then raise exception 'Unexpected timed mandate reminder';end if;
+ if exists(select 1 from public.notification_deliveries) then raise exception 'Unexpected notification dispatch';end if;
+ if has_function_privilege('portal_ci_fresh_ingress','public.sync_task_reminder_event(uuid)','EXECUTE') or has_function_privilege('portal_ci_fresh_mandate_task_executor','public.sync_task_reminder_event(uuid)','EXECUTE') or has_any_column_privilege('portal_ci_fresh_mandate_task_executor','public.notification_events','INSERT,UPDATE') then raise exception 'Direct notification privilege leaked';end if;
+end $reminder_native$;
+savepoint crm_reminder_consumer;
+do $reminder_lifecycle$
+declare
+ t uuid; actor constant uuid:='00000000-0000-4000-8000-000000000001';
+ future date:=(now() at time zone 'Europe/Amsterdam')::date+5;
+begin
+ select id into strict t from public.taken where source_kind='connect_mandaat' order by id limit 1;
+ update public.taken set owner_user_id=actor,status='open',deadline=future,deadline_tijd='14:00',plan_datum=future,plan_tijd='10:00',reminder_policy='default',reminder_offset_minutes=null where id=t;
+ if (select count(*) from public.notification_events where user_id=actor and source_type='taak' and source_id=t::text and resolved_at is null and event_type in ('task_reminder','task_plan_reminder'))<>2 then raise exception 'Existing reminder scheduling failed';end if;
+ update public.taken set deadline_tijd='15:00' where id=t;
+ if (select count(*) from public.notification_events where user_id=actor and source_type='taak' and source_id=t::text and resolved_at is null and event_type in ('task_reminder','task_plan_reminder'))<>2 then raise exception 'Reminder revision produced duplicates';end if;
+ update public.taken set status='afgerond' where id=t;
+ if exists(select 1 from public.notification_events where source_type='taak' and source_id=t::text and resolved_at is null) then raise exception 'Completed task retained notification';end if;
+ if exists(select 1 from public.notification_deliveries) then raise exception 'Unexpected notification delivery';end if;
+end $reminder_lifecycle$;
+rollback to savepoint crm_reminder_consumer;
+release savepoint crm_reminder_consumer;
+select 'PASS: existing native task defaults, notification preferences, reminder revision and resolution; no dispatch' as result;
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
