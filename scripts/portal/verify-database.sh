@@ -37,6 +37,7 @@ pg -f docs/portal/tests/transport-fixture.sql
 npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
 node --test portal-server/test-fresh-staging-db.mjs
 node --test portal-server/test-hosted-preview.mjs
+node --test connect-crm-hosting/test-protected-fetch.mjs
 node --test portal-server/test-fresh-media-worker.mjs
 node --test portal-server/test-fresh-worker-ports.mjs
 node portal-server/test-registration-db.mjs

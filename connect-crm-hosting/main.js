@@ -1,12 +1,14 @@
 import {createClient} from '@supabase/supabase-js';
 import {maakAccountInboxClient} from '../src/lib/portal/accountInboxClient';
 import {maakConnectPublicatieClient} from '../src/lib/portal/connectPublicatieClient';
+import {makeProtectedCrmFetch} from './protected-fetch.mjs';
 const cfg=__BITO_CONNECT_CRM_TEST_CONFIG__;
 const el=id=>document.getElementById(id);
 if(cfg){
  const client=createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const token=async()=>{const {data,error}=await client.auth.getSession();return error?null:data.session?.access_token??null;};
- const accounts=maakAccountInboxClient(token),publication=maakConnectPublicatieClient(token);
+ const send=makeProtectedCrmFetch(window.location.origin,fetch);
+ const accounts=maakAccountInboxClient(token,send),publication=maakConnectPublicatieClient(token,send);
  let busy=false,logged=false,canCreate=false;
  function reset(){logged=false;canCreate=false;el('result').textContent='';el('workspace').hidden=true;el('login').hidden=false;el('concept').hidden=true;}
  function showWorkspace(w){canCreate=!w.concept;el('concept').hidden=!canCreate;el('result').textContent=JSON.stringify({objectId:w.objectId,concept:w.concept?{id:w.concept.id,status:w.concept.status,revision:w.concept.revision,inhoud:w.concept.inhoud}:null,mandaat:w.mandaat?.status??'onbekend'},null,2);}
