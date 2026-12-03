@@ -41,3 +41,10 @@ Stop bij ongeautoriseerde toegang, onjuist akkoord of publicatie, inconsistente 
 ## Status
 
 Programmeerscope bevroren. Geen nieuwe V1-functionaliteit nodig om de huidige synthetische acceptatie te beoordelen. De ontbrekende infrastructuur, formele migraties, juridische goedkeuring, werkelijke bestandscontrole en pilot zijn daadwerkelijke blokkerende vrijgavevoorwaarden. Blok 1 blijft open. Geen cloudcreatie, echte verzending, productieaanpassing of merge in deze overdracht.
+
+
+## Operationele voortgang — 3 december 2026
+
+Bewezen basis b3ddc771c873f6e9f06c4d83f7bf7800c53b4278: Verify 46993906435 beide jobs groen (983 testsuites geslaagd, 22 overgeslagen), Portal database verify 46993906406 groen met 26 kandidaat-hashes, 22 fysieke rollen, verkoper Chromium en release-index. Nieuwe providerproef gebruikt een vastgezette Supabase CLI 2.113.0 in een aparte tijdelijke CI-directory, zonder gekoppelde repositoryconfiguratie, cloudtoken, externe mail, productiebron of cloudproject. Echte lokale Auth en Storage: actueel ondertekend token, bevestigd testaccount, exacte sessiepoort met afzonderlijke login, cross-user denial, werkelijke logout; private Storage met byte-digest, weigering publieke en geauthenticeerde directe toegang en upload zonder overwrite. Geen aanpassing aan staging/production issuer- of hostvalidatie. CI vereist; dit is geen echte gehoste providerintegratie, mailconfirmatieflow, immutable providerbinding of onafhankelijke sanitizer. Nieuwe CI-job kan runner-minuten verbruiken; geen nieuw abonnement.
+
+Supabase inventaris opnieuw read-only: actief CRM en inactieve BAG-shadow; geen geautoriseerde nieuwe doelen. Lokale Supabase is kostenvrij wat betreft cloudprojecten; hosted plan en precieze kosten nog niet bevestigd. Officiële referenties: https://supabase.com/docs/guides/local-development ; https://supabase.com/docs/guides/auth/sessions ; https://supabase.com/docs/guides/platform/billing-on-supabase . Geen projectcreatie of toegang tot bestaande DB. G2–G7 blijven open; bespreek uitsluitend de echte hosting-/catalogus-/juridische vrijgavebeslissingen nadat het nieuwe bewijs is gecontroleerd.

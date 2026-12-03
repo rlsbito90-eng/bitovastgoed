@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {randomBytes,randomUUID,createHash} from 'node:crypto';
+import {createClient} from '@supabase/supabase-js';
+import postgres from '../../portal-server/node_modules/postgres/src/index.js';
+
+assert.equal(process.env.GITHUB_ACTIONS,'true');
+assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
+const statusFile=process.env.BITO_PROVIDER_CI_STATUS;
+assert.ok(statusFile?.startsWith(process.env.RUNNER_TEMP+'/bito-connect-provider-'));
+const info=JSON.parse(await readFile(statusFile,'utf8'));
+const api=new URL(info.API_URL),dbUrl=new URL(info.DB_URL);
+assert.equal(api.origin,'http://127.0.0.1:54321');
+assert.equal(dbUrl.hostname,'127.0.0.1');assert.equal(dbUrl.port,'54322');
+assert.equal(dbUrl.pathname,'/postgres');assert.equal(dbUrl.username,'postgres');
+const publishable=info.PUBLISHABLE_KEY??info.ANON_KEY,secret=info.SECRET_KEY??info.SERVICE_ROLE_KEY;
+assert.ok(typeof publishable==='string'&&publishable.length>30&&typeof secret==='string'&&secret.length>30&&publishable!==secret);
+const auth={persistSession:false,autoRefreshToken:false,detectSessionInUrl:false};
+const localFetch=(input,init)=>{
+ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+ if(url.origin!==api.origin)throw Error('Nonlocal provider request refused');
+ return fetch(input,{...init,redirect:'error',signal:AbortSignal.timeout(10000),cache:'no-store'});
+};
+const client=key=>createClient(api.origin,key,{auth,global:{fetch:localFetch}});
+const admin=client(secret),user=client(publishable),anonymous=client(publishable);
+const db=postgres({host:dbUrl.hostname,port:Number(dbUrl.port),database:'postgres',username:'postgres',password:decodeURIComponent(dbUrl.password),ssl:false,max:1,prepare:false,connect_timeout:5,debug:false});
+const loginPassword=randomBytes(32).toString('hex');
+let restricted;
+const ok=result=>{if(result.error)throw Error('Local provider operation failed: '+(result.error.code??result.error.status??result.error.name??'unknown'));return result.data;};
+try{
+ const [guard]=await db`select current_database() as db,to_regclass('auth.sessions') is not null as auth,to_regclass('storage.objects') is not null as storage,to_regnamespace('bito_portal_private') is null as isolated,to_regnamespace('bito_connect_auth') is null as clean`;
+ assert.deepEqual({...guard},{db:'postgres',auth:true,storage:true,isolated:true,clean:true});
+ assert.equal((await db`select count(*)::integer as n from auth.users`)[0].n,0,'Not a clean provider fixture');
+ // Reuse the exact function definition already proven in the synthetic session rehearsal.
+ const fixture=await readFile('docs/portal/tests/fresh-ci-auth-isolation.sql','utf8');
+ const start=fixture.indexOf('create function bito_connect_auth.session_exists(');
+ const end=fixture.indexOf('\nrevoke all on function bito_connect_auth.session_exists',start);
+ assert.ok(start>=0&&end>start);
+ const definition=fixture.slice(start,end);
+ assert.match(definition,/^create function bito_connect_auth\.session_exists\(p_user uuid,p_session uuid\)/);
+ assert.match(definition,/set search_path=''/);
+ await db.begin(async tx=>{
+  await tx.unsafe('create schema bito_connect_auth; revoke all on schema bito_connect_auth from public; create role bito_ci_provider_executor nologin noinherit nobypassrls; grant usage on schema auth,bito_connect_auth to bito_ci_provider_executor; grant select(id,user_id,not_after) on auth.sessions to bito_ci_provider_executor;');
+  await tx.unsafe(definition);
+  await tx.unsafe("revoke all on function bito_connect_auth.session_exists(uuid,uuid) from public,anon,authenticated,service_role; grant create on schema bito_connect_auth to bito_ci_provider_executor; alter function bito_connect_auth.session_exists(uuid,uuid) owner to bito_ci_provider_executor; alter function bito_connect_auth.session_exists(uuid,uuid) security definer; revoke create on schema bito_connect_auth from bito_ci_provider_executor;");
+  await tx.unsafe("create role bito_ci_provider_session login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+loginPassword+"'; grant usage on schema bito_connect_auth to bito_ci_provider_session; grant execute on function bito_connect_auth.session_exists(uuid,uuid) to bito_ci_provider_session;");
+ });
+ restricted=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'bito_ci_provider_session',password:loginPassword,ssl:false,max:1,prepare:false,connect_timeout:5,debug:false});
+ const active=async (id,sid)=>(await restricted`select bito_connect_auth.session_exists(${id}::uuid,${sid}::uuid) as allowed`)[0].allowed;
+ const email='connect-ci-'+randomUUID()+'@example.invalid',password=randomBytes(24).toString('hex')+'Aa1!';
+ const created=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;
+ assert.ok(created.id);
+ const session=ok(await user.auth.signInWithPassword({email,password})).session;
+ assert.ok(session?.access_token);
+ const token=session.access_token;
+ const claims=ok(await anonymous.auth.getClaims(token)).claims;
+ const current=ok(await anonymous.auth.getUser(token)).user;
+ assert.equal(claims.iss,api.origin+'/auth/v1');
+ assert.equal(claims.aud,'authenticated');assert.equal(claims.role,'authenticated');
+ assert.equal(claims.sub,created.id);assert.equal(current.id,created.id);
+ assert.ok(current.email_confirmed_at);assert.ok(claims.session_id);
+ assert.equal(await active(created.id,claims.session_id),true);
+ assert.equal(await active(randomUUID(),claims.session_id),false);
+ assert.equal(await active(created.id,randomUUID()),false);
+ await assert.rejects(restricted.unsafe('select * from auth.sessions'),{code:'42501'});
+ await assert.rejects(restricted.unsafe('select * from auth.users'),{code:'42501'});
+ const [privileges]=await db`select has_function_privilege('anon','bito_connect_auth.session_exists(uuid,uuid)','EXECUTE') as anon,has_function_privilege('authenticated','bito_connect_auth.session_exists(uuid,uuid)','EXECUTE') as authenticated,has_function_privilege('service_role','bito_connect_auth.session_exists(uuid,uuid)','EXECUTE') as service`;
+ assert.deepEqual({...privileges},{anon:false,authenticated:false,service:false});
+ ok(await user.auth.signOut({scope:'local'}));
+ assert.equal(await active(created.id,claims.session_id),false,'Provider sign-out did not remove the authoritative session');
+ console.log('PASS: real local Supabase JWT claims, current verified user, restricted session query, cross-user denial and actual sign-out');
+
+ // Actual private Storage API; no public policy and no signed URLs issued.
+ // This does NOT prove a production immutable-version binding or content scanner.
+ const bucket='connect-ci-private',path='synthetic/fixture.txt',bytes=Buffer.from('Connect local provider test only\n');
+ ok(await admin.storage.createBucket(bucket,{public:false,fileSizeLimit:1024}));
+ const store=admin.storage.from(bucket);
+ ok(await store.upload(path,bytes,{contentType:'text/plain',upsert:false}));
+ const blob=ok(await store.download(path));
+ assert.equal(createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex'),createHash('sha256').update(bytes).digest('hex'));
+ assert.ok((await store.upload(path,Buffer.from('replacement'),{contentType:'text/plain',upsert:false})).error);
+ assert.ok((await anonymous.storage.from(bucket).download(path)).error);
+ const loggedIn=ok(await user.auth.signInWithPassword({email,password})).session;
+ assert.ok(loggedIn?.access_token);
+ assert.ok((await user.storage.from(bucket).download(path)).error);
+ assert.ok((await user.storage.from(bucket).upload('synthetic/unauthorized.txt',bytes)).error);
+ assert.equal((await localFetch(store.getPublicUrl(path).data.publicUrl)).ok,false);
+ console.log('PASS: real local private Storage, exact digest, no-overwrite upload and anonymous/authenticated denial');
+ await mkdir('portal-ci-artifacts/provider',{recursive:true});
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',emailConfirmation:'admin-created confirmed test account; no mail flow tested',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+}finally{
+ await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
+}
