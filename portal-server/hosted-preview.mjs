@@ -1,5 +1,6 @@
 import {allowCrmChain,allowExternalChain,verifySyntheticSeller,verifyChainResponse,fixtureChain} from './synthetic-chain-acceptance.mjs';
 import {allowSyntheticLegal,syntheticLegal,syntheticLegalHash,syntheticLegalPaths,syntheticDocuments,syntheticObjectSelection,syntheticObjectId} from './synthetic-legal-acceptance.mjs';
+import {closedCrmFixture,closedCrmReadPaths,allowClosedCrmRead} from './closed-crm-read-acceptance.mjs';
 import {createHmac,X509Certificate} from 'node:crypto';
 import {isIP} from 'node:net';
 
@@ -305,14 +306,21 @@ export function readHostedCrmEnv(env,inventory){
 const CRM_ACCEPTANCE_PROJECT='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM';
 const fixtureUuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export function readCrmAcceptanceScope(env,now=Date.now()){
+ const readonly=env.BITO_CONNECT_CRM_READONLY_ACCEPTANCE_ENABLED==='true';
  if(env.BITO_CONNECT_CRM_ACCEPTANCE_ENABLED!=='true'){
-  if(env.VERCEL_PROJECT_ID===CRM_ACCEPTANCE_PROJECT)fail();
+  if(readonly||env.VERCEL_PROJECT_ID===CRM_ACCEPTANCE_PROJECT)fail();
   return null;
  }
  const subject=env.BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT,externalSubject=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT,objectId=env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID;
  const expires=Date.parse(env.BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES??'');
  if(![subject,externalSubject,objectId].every(v=>secret(v,fixtureUuid))||subject===externalSubject||
     !Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
+ // A separate immutable post-acceptance review mode must never coexist
+ // with either write-enabled synthetic acceptance scope.
+ if(readonly){
+  if(env.VERCEL_PROJECT_ID!==closedCrmFixture.project||subject!==closedCrmFixture.subject||externalSubject!==closedCrmFixture.externalSubject||objectId!==closedCrmFixture.objectId||env.BITO_CONNECT_CRM_ACCEPTANCE_CHAIN_ENABLED!=='false'||env.BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED!=='false')fail('closed-crm-read-scope');
+  return {subject,externalSubject,objectId,expires,readonly:true};
+ }
  const editConceptId=env.BITO_CONNECT_CRM_ACCEPTANCE_EDIT_CONCEPT_ID;
  if(editConceptId!==undefined&&!secret(editConceptId,fixtureUuid))fail();
  const version=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION,hash=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH;
@@ -325,12 +333,13 @@ export function readCrmAcceptanceScope(env,now=Date.now()){
 async function allowAcceptanceCommand(request,scope){
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
  const path=new URL(request.url).pathname;
- if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review','/api/internal/connect/mandaatlink','/api/internal/connect/interesse',...syntheticLegalPaths].includes(path))return false;
+ if(!(scope.readonly?closedCrmReadPaths:['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review','/api/internal/connect/mandaatlink','/api/internal/connect/interesse',...syntheticLegalPaths]).includes(path))return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,body='';
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
+  if(scope.readonly===true)return allowClosedCrmRead(path,cmd);
   if(syntheticLegalPaths.includes(path))return scope.legal===true&&allowSyntheticLegal(path,cmd,scope.chain===true);
   if(scope.chain===true&&allowCrmChain(path,cmd))return true;
   if(path.endsWith('/accounts'))return keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null;
