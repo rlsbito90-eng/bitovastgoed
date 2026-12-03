@@ -29,5 +29,39 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/auth",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/objecten",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/objecten/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/relaties",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/relaties/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/taken",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/taken/:id",
+      "destination": "/index.html"
+    }
   ]
 }
