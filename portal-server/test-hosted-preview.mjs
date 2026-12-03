@@ -183,3 +183,29 @@ test('invalid secret diagnostic reports only the contract, never the submitted v
  const fixture='synthetic-wrong-secret-never-log-this';
  assert.throws(()=>readHostedPreviewEnv({...env,BITO_CONNECT_STAGING_CONFIG:JSON.stringify({...raw,externalSecret:fixture})},inventory),e=>e.message==='Connect hosted preview configuration rejected: external-secret-key-format'&&!e.message.includes(fixture));
 });
+
+
+test('actual external preview only admits bounded fixture account status; other commands fail closed',async()=>{
+ const {readExternalAcceptanceScope,readHostedExternalBrowserConfig}=await import('./hosted-preview.mjs');
+ const id='prj_c1Y9znOjf4LXIJlig25Kzpugs445',subject='b1700000-0000-4000-8000-000000000003',now=Date.now();
+ const actual={...env,VERCEL_PROJECT_ID:id,BITO_CONNECT_VERCEL_PROJECT_ID:id,BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:subject,BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString()};
+ assert.deepEqual(readExternalAcceptanceScope(actual,now),{subject,expires:now+3600000});
+ const browser=readHostedExternalBrowserConfig(actual,inventory);
+ assert.deepEqual(browser,{url:'https://qjidjzhqftohhfuqlsbj.supabase.co',publishableKey:raw.externalPublishableKey});
+ let opened=0,executed=0,verified=0;
+ const deps={env:actual,inventory,now:()=>now,createDbs:()=>{opened++;return {dbs:{}};},compose:()=>async()=>{executed++;return new Response('ok');},createAcceptanceVerifier:(_c,_d,s)=>async t=>{verified++;assert.equal(s.subject,subject);return t==='a.b.c';}};
+ const call=(path='/api/portal/account/status',token='a.b.c',body)=>req(path,{headers:{Authorization:'Bearer '+token},...(body===undefined?{}:{body})});
+ for(const patch of [{BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'false'},{BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'invalid'},{BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now-1).toISOString()},{BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+86400001).toISOString()}]){
+  assert.equal((await makeHostedPreviewFetch({...deps,env:{...actual,...patch}})(call())).status,503);
+ }
+ const handler=makeHostedPreviewFetch(deps);
+ for(const path of ['/api/portal/aanbod','/api/portal/akkoorden/registratie','/api/portal/voorwaarden','/api/verkoper/mandaat','/api/portal/account/status?x=1'])assert.equal((await handler(call(path))).status,403);
+ assert.equal((await handler(call(undefined,'a.b.c','{}'))).status,403);
+ assert.equal((await handler(call(undefined,'invalid'))).status,401);
+ assert.equal(opened,0);assert.equal(executed,0);
+ assert.equal((await handler(call(undefined,'x.y.z'))).status,401);
+ assert.equal(executed,0);
+ assert.equal((await handler(call())).status,200);assert.equal(executed,1);assert.equal(verified,2);
+ const cutoff=makeHostedPreviewFetch({...deps,now:()=>now+3600000-1000});
+ assert.equal((await cutoff(call())).status,503);assert.equal(executed,1);
+});
