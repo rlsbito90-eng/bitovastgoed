@@ -89,15 +89,17 @@ function readHostedDbCredentials(env,inventory){
  const poolerPattern=/^aws-[0-9]+-eu-north-1\.pooler\.supabase\.com$/;
  const crmPooler=env.BITO_CONNECT_CRM_POOLER_HOST,externalPooler=env.BITO_CONNECT_EXTERNAL_POOLER_HOST;
  const pooled=crmPooler!==undefined||externalPooler!==undefined;
+ const mode=env.BITO_CONNECT_POOLER_MODE??'session';
+ if(!['session','transaction'].includes(mode)||(mode==='transaction'&&!pooled))fail('pooler-mode');
  if(pooled&&(!secret(crmPooler,poolerPattern)||!secret(externalPooler,poolerPattern)))fail();
  const common={environment:'staging',enabled:true,projectRef:CRM,externalProjectRef:EXTERNAL,
-  reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],port:5432,database:'postgres'};
+  reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],port:mode==='transaction'?6543:5432,database:'postgres'};
  const configs=Object.fromEntries(HOSTED_HTTP_KINDS.map(k=>{
   const role=inventory?.[k]?.role;
   if(!secret(role,/^bito_portal_[a-z_]+$/))fail();
   const project=k==='session'?EXTERNAL:CRM;
   return [k,{...common,host:pooled?(k==='session'?externalPooler:crmPooler):'db.'+project+'.supabase.co',
-   ...(pooled?{transport:'session-pooler'}:{}),
+   ...(pooled?{transport:mode==='transaction'?'transaction-pooler':'session-pooler'}:{}),
    user:pooled?role+'.'+project:role,password:raw.passwords[k],ca:k==='session'?raw.externalCA:raw.crmCA}];
  }));
  if(new Set(Object.values(configs).map(c=>c.user)).size!==HOSTED_HTTP_KINDS.length)fail();
@@ -259,7 +261,7 @@ export function makeHostedConnectionProbe({env,inventory,createDb}){
    if(url.search&&(url.searchParams.size!==1||!Object.hasOwn(groups,group??'')))return deny(405);
    const selected=groups[group??'baseline'];
    const {configs}=readHostedDbCredentials(env,inventory);
-   if(selected.some(k=>configs[k].transport!=='session-pooler'))return deny();
+   if(selected.some(k=>!['session-pooler','transaction-pooler'].includes(configs[k].transport)))return deny();
    const results={};
    for(const kind of selected){
     let db;
