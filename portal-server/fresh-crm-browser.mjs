@@ -78,6 +78,21 @@ createRoot(document.getElementById('root')!).render(<Fixture/>);`);
   const req=(auth,source)=>new Request(crmOrigin+path,{method:'POST',headers:{Authorization:'Bearer '+auth,Origin:source,'Content-Type':'application/json'},body});
   assert.equal((await handler(req('wrong-token',crmOrigin))).status,401);
   assert.equal((await handler(req(token,'https://other.example.invalid'))).status,403);
+  // Validate the actual SQL projection and HTTP contract separately. Report
+  // schema paths only; never dump proof text, identifiers or party details.
+  const {receiptRows,relationReceiptPage,receiptTitles}=await load('portal/receiptContract.ts');
+  const rawHistory=await history.relation(actor,relation,null);
+  const validation=receiptRows.safeParse(rawHistory);
+  if(!validation.success)throw Error('CRM relation projection contract: '+JSON.stringify(validation.error.issues.map(i=>({path:i.path,code:i.code}))));
+  assert.ok(validation.data.length>0,'Expected relation receipts');
+  const historyRequest=()=>new Request(crmOrigin+'/api/internal/connect/relatieakkoorden',{method:'POST',headers:{Authorization:'Bearer '+token,Origin:crmOrigin,'Content-Type':'application/json'},body:JSON.stringify({relatieId:relation,cursor:null})});
+  const directHistory=await handler(historyRequest());
+  assert.equal(directHistory.status,200,'CRM relation history HTTP');
+  const historyPage=relationReceiptPage.parse(await directHistory.json());
+  const receiptIndex=historyPage.items.findIndex(x=>x.partij&&x.contact);
+  assert.ok(receiptIndex>=0,'Expected a downloadable proof on first relation page');
+  const targetReceipt=historyPage.items[receiptIndex];
+  console.log('PASS: restricted CRM relation history SQL and HTTP, '+historyPage.items.length+' receipt rows');
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true,serviceWorkers:'block'});
   const page=await context.newPage();page.setDefaultTimeout(15000);
@@ -98,7 +113,7 @@ createRoot(document.getElementById('root')!).render(<Fixture/>);`);
     const headers=new Headers(request.headers());headers.set('Origin',crmOrigin);
     const response=await handler(new Request(crmOrigin+url.pathname,{method:'POST',headers,body:request.postDataBuffer()}));
     assert.equal(response.headers.get('Cache-Control'),'private, no-store');
-    if(!response.ok)errors.push(name+': HTTP '+response.status);
+    if(!response.ok){errors.push(name+': HTTP '+response.status);console.error('CRM browser route: '+name+' HTTP '+response.status);}
     seen.add(name);
     await intercepted.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
    }catch(e){errors.push(String(e.message??e));await intercepted.abort();}
@@ -124,9 +139,12 @@ createRoot(document.getElementById('root')!).render(<Fixture/>);`);
   await legal.getByRole('button',{name:'Activeringsstatus laden'}).click();
   await legal.getByText(/Actief: versie|Geen bruikbare actieve versie/).waitFor();
   const relationPanel=page.getByRole('region',{name:'Bito Connect overeenkomsten',exact:true});
-  await relationPanel.getByRole('button',{name:'Historie laden'}).click();
-  await relationPanel.getByRole('button').nth(1).click();
-  await relationPanel.getByText(/Bewijsnummer:/).waitFor();
+  const [historyResponse]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/internal/connect/relatieakkoorden'),relationPanel.getByRole('button',{name:'Historie laden'}).click()]);
+  assert.equal(historyResponse.status(),200,'Browser relation history HTTP');
+  const receiptButtons=relationPanel.getByRole('button',{name:new RegExp('^'+receiptTitles[targetReceipt.soort])});
+  const occurrence=historyPage.items.slice(0,receiptIndex).filter(x=>x.soort===targetReceipt.soort).length;
+  await receiptButtons.nth(occurrence).click();
+  await relationPanel.getByText('Bewijsnummer: '+targetReceipt.bewijs,{exact:true}).waitFor();
   const download=relationPanel.getByRole('button',{name:'Akkoordbewijs downloaden'});
   const [pdf]=await Promise.all([page.waitForEvent('download'),download.click()]);
   assert.match(pdf.suggestedFilename(),/^akkoordbewijs-.*\.pdf$/);
