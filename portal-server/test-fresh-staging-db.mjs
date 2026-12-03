@@ -98,3 +98,19 @@ test('transient pooler authentication is retried once before any command, never 
  await assert.rejects(reserveFreshVerified(reserve,async()=>{throw Object.assign(Error('denied'),{code:'28P01'});},async()=>{}),{code:'28P01'});
  assert.equal(attempts,2);
 });
+
+
+test('transaction mode keeps verification and one command in a single transaction, with no replay',async()=>{
+ const {freshVerifiedTransaction}=await import('./fresh-staging-db.mjs');
+ const events=[],conn={unsafe:async statement=>{events.push(statement);}};
+ const begin=async f=>{events.push('begin');try{const result=await f(conn);events.push('commit');return result;}catch(e){events.push('rollback');throw e;}};
+ const verify=async c=>{assert.equal(c,conn);events.push('verify');};
+ assert.equal(await freshVerifiedTransaction(begin,verify,async c=>{assert.equal(c,conn);events.push('execute');return 42;}),42);
+ assert.deepEqual(events,['begin',"set local statement_timeout = '5s'",'verify','execute','commit']);
+ events.length=0;
+ await assert.rejects(freshVerifiedTransaction(begin,async()=>{events.push('verify');throw Error('wrong identity');},async()=>assert.fail('unverified command')),/wrong identity/);
+ assert.deepEqual(events,['begin',"set local statement_timeout = '5s'",'verify','rollback']);
+ events.length=0;
+ await assert.rejects(freshVerifiedTransaction(begin,verify,async()=>{events.push('execute');throw Object.assign(Error('unknown result'),{code:'ECHECKOUTFAILED'});}),/unknown result/);
+ assert.deepEqual(events,['begin',"set local statement_timeout = '5s'",'verify','execute','rollback']);
+});
