@@ -422,6 +422,34 @@ begin
  end;
  insert into bito_portal_private.released_brochures(publication_id,revision,data) values(p,3,convert_to('%PDF-synthetic-fresh','UTF8'));
  if not exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,2)) or exists(select 1 from bito_portal_private.runtime_v1_media(issuer,sub,mail,p,3,gen_random_uuid())) then raise exception 'Fresh artifact version or scope gate failed';end if;
+ -- Rehearse deletion boundaries, without deleting evidence or adopting a
+ -- retention policy. Actual CRM physical deletion semantics require review.
+ declare
+  deletion_object uuid:=gen_random_uuid(); deletion_publication uuid;
+  evidence_before bigint; evidence_after bigint;
+ begin
+  select count(*) into evidence_before from bito_portal_private.terms_evidence where account_id=a;
+  update public.objecten set soft_deleted_at=now() where id=obj;
+  if bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) then raise exception 'Soft-deleted object retained external access';end if;
+  update public.objecten set soft_deleted_at=null where id=obj;
+  update public.relaties set soft_deleted_at=now() where id=party;
+  if bito_portal_private.runtime_live_access(issuer,sub,mail) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null then raise exception 'Soft-deleted relation retained external access';end if;
+  update public.relaties set soft_deleted_at=null where id=party;
+  select count(*) into evidence_after from bito_portal_private.terms_evidence where account_id=a;
+  if evidence_before=0 or evidence_after<>evidence_before then raise exception 'Soft-delete removed historical terms evidence';end if;
+  -- New disposable source with no other CRM references: the private
+  -- publication FK alone must reject physical removal. No real data involved.
+  insert into public.objecten(id,label,status,is_archived) values(deletion_object,'Synthetic deletion fixture','beschikbaar',false);
+  insert into bito_portal_private.publications(object_id) values(deletion_object) returning id into deletion_publication;
+  begin
+   delete from public.objecten where id=deletion_object;
+   raise exception 'unexpected_success';
+  exception when foreign_key_violation then null;end;
+  if not exists(select 1 from bito_portal_private.publications where id=deletion_publication) then raise exception 'Physical deletion removed publication history';end if;
+  -- Clean only the newly created, never-released test record and source.
+  delete from bito_portal_private.publications where id=deletion_publication;
+  delete from public.objecten where id=deletion_object;
+ end;
  update public.relaties set bedrijfsnaam='Changed synthetic BV' where id=party;
  if bito_portal_private.runtime_live_access(issuer,sub,mail) or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is not null or exists(select 1 from bito_portal_private.runtime_v1_brochure(issuer,sub,mail,p,3)) then raise exception 'Changed legal source retained V1 access';end if;
  update public.relaties set bedrijfsnaam='Synthetic BV' where id=party;
