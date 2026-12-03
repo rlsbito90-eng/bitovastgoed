@@ -11,11 +11,14 @@ function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;exter
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.external.serverSecret});
  return async(token:string,request?:Request)=>{
   const identity=await verify(token);
-  if(identity?.subject!==scope.subject||identity.issuer!==internalIssuer||!identity.emailVerified)return false;
+  if(identity?.subject!==scope.subject||identity.issuer!==internalIssuer||!identity.emailVerified){console.info('CONNECT_ACCEPTANCE','crm','provider-session');return false;}
   const external=await lookup(externalIssuer,scope.externalSubject);
-  if(external?.subject!==scope.externalSubject||external.issuer!==externalIssuer||external.emailVerified!==true)return false;
+  if(external?.subject!==scope.externalSubject||external.issuer!==externalIssuer||external.emailVerified!==true){console.info('CONNECT_ACCEPTANCE','crm','external-directory');return false;}
   if(request&&syntheticLegalPaths.includes(new URL(request.url).pathname)){
-   return scope.legal===true&&await verifySyntheticLegalState(new URL(request.url).pathname,await request.clone().json(),dbs.legal,scope.subject,scope.chain===true);
+   const cmd=await request.clone().json(),path=new URL(request.url).pathname;
+   const allowed=scope.legal===true&&await verifySyntheticLegalState(path,cmd,dbs.legal,scope.subject,scope.chain===true);
+   if(!allowed)console.info('CONNECT_ACCEPTANCE','crm','legal-state',path.split('/').at(-1),['lezen','opslaan','beoordeling_registreren','goedkeuren','historie','vrijgeven','activeren','beoordelen'].includes(cmd.actie)?cmd.actie:'other');
+   return allowed;
   }
   if(request&&new URL(request.url).pathname.endsWith('/onboarding-review')){
    if(!scope.review||external.email!=='connect-investor-test@example.invalid')return false;
