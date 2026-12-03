@@ -1,4 +1,5 @@
-import {allowSyntheticLegal,syntheticLegal,syntheticLegalHash,syntheticLegalPaths} from './synthetic-legal-acceptance.mjs';
+import {allowCrmChain,allowExternalChain,verifySyntheticSeller,verifyChainResponse,fixtureChain} from './synthetic-chain-acceptance.mjs';
+import {allowSyntheticLegal,syntheticLegal,syntheticLegalHash,syntheticLegalPaths,syntheticDocuments,syntheticObjectSelection,syntheticObjectId} from './synthetic-legal-acceptance.mjs';
 import {createHmac,X509Certificate} from 'node:crypto';
 import {isIP} from 'node:net';
 
@@ -157,30 +158,35 @@ export function readExternalAcceptanceScope(env,now=Date.now()){
  if(env.VERCEL_PROJECT_ID!==CONNECT_PROJECT||!secret(subject,fixtureUuid)||!Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
  const version=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_NDA_VERSION,hash=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_NDA_HASH;
  if((version!==undefined||hash!==undefined)&&(!secret(version,fixtureUuid)||!secret(hash,hex)))fail();
- return {subject,expires,...(version?{registration:{version,hash}}:{})};
+ const chain=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED==='true';
+ if(chain&&version&&hash!==syntheticLegalHash)fail();
+ return {subject,expires,...(chain?{chain:true,registration:{...(version?{version}:{}),hash:syntheticLegalHash}}:version?{registration:{version,hash}}:{})};
 }
 const syntheticRegistrationParty=Object.freeze({naam:'SYNTHETISCH - Connect testinvesteerder',adres:'Teststraat 1 0000 XX Testplaats',land:'NL',registratienummer:'TEST-INV-001',vertegenwoordiger:'Fictieve Investeerder'});
 async function allowExternalAcceptanceCommand(request,scope,url){
- if(url.search)return false;
- if(url.pathname==='/api/portal/account/status')return !request.body;
- if(url.pathname!=='/api/portal/akkoorden/registratie'||!scope.registration||request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
+ if(url.pathname==='/api/portal/account/status')return !url.search&&!request.body;
+ if(!request.body)return scope.chain===true&&allowExternalChain(url,null);
+ if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json')return false;
+ if(url.pathname!=='/api/portal/akkoorden/registratie'&&!scope.chain)return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,body='';
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
+  if(url.pathname!=='/api/portal/akkoorden/registratie')return scope.chain===true&&allowExternalChain(url,cmd);
+  if(url.search||!scope.registration)return false;
   if(keys(cmd,['actie'])&&cmd.actie==='lezen')return true;
-  return keys(cmd,['actie','versie','hash','accountRevision','partij','bevoegd','akkoord'])&&cmd.actie==='bevestigen'&&cmd.versie===scope.registration.version&&cmd.hash===scope.registration.hash&&cmd.accountRevision===0&&cmd.bevoegd===true&&cmd.akkoord===true&&keys(cmd.partij,Object.keys(syntheticRegistrationParty))&&Object.entries(syntheticRegistrationParty).every(([k,v])=>cmd.partij[k]===v);
+  return keys(cmd,['actie','versie','hash','accountRevision','partij','bevoegd','akkoord'])&&cmd.actie==='bevestigen'&&secret(cmd.versie,fixtureUuid)&&(!scope.registration.version||cmd.versie===scope.registration.version)&&cmd.hash===scope.registration.hash&&cmd.accountRevision===0&&cmd.bevoegd===true&&cmd.akkoord===true&&keys(cmd.partij,Object.keys(syntheticRegistrationParty))&&Object.entries(syntheticRegistrationParty).every(([k,v])=>cmd.partij[k]===v);
  }catch{return false;}finally{reader.releaseLock();}
 }
 export function readHostedExternalBrowserConfig(env,inventory){
  if(env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED!=='true')return null;
  const scope=readExternalAcceptanceScope(env);
  const {config}=readHostedPreviewEnv(env,inventory);
- return {url:'https://'+config.external.projectRef+'.supabase.co',publishableKey:config.external.publishableKey,...(scope.registration?{registration:{...scope.registration,party:syntheticRegistrationParty}}:{})};
+ return {url:'https://'+config.external.projectRef+'.supabase.co',publishableKey:config.external.publishableKey,...(scope.registration?{registration:{...scope.registration,party:syntheticRegistrationParty}}:{}),...(scope.chain?{chain:fixtureChain}:{})};
 }
 export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
- let runtime,verifyAcceptance;
+ let runtime,verifyAcceptance,sellerDb;
  return async request=>{
   try{
    if(env.BITO_CONNECT_HOSTING_ENABLED!=='true')return deny();
@@ -192,17 +198,18 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAc
       !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
    const scope=readExternalAcceptanceScope(env,now());
    if(scope&&(!createAcceptanceVerifier||!await allowExternalAcceptanceCommand(request,scope,url)))return deny(403);
-   const bearer=request.headers.get('Authorization')??'';
-   if(scope&&(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(bearer)||bearer.length>8199))return deny(401);
+   const bearer=request.headers.get('Authorization')??'',seller=scope?.chain===true&&url.pathname==='/api/verkoper/mandaat';
+   if(scope&&(seller?!/^Bearer [0-9a-f]{64}$/.test(bearer):(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(bearer)||bearer.length>8199)))return deny(401);
    if(!runtime){
     const {config,configs,ingressKey}=readHostedPreviewEnv(env,inventory);
     const db=await createDbs(configs);
-    try{if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
+    try{if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);sellerDb=db.dbs.seller;runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
     catch(e){await db.close?.();throw e;}
    }
-   if(scope&&await verifyAcceptance(bearer.slice(7))!==true)return deny(401);
+   if(scope&&(seller?await verifySyntheticSeller(request,sellerDb)!==true:await verifyAcceptance(bearer.slice(7))!==true))return deny(401);
    if(scope&&now()>=scope.expires-30000)return deny(503);
-   return await boundedResponse(await runtime(request));
+   const response=await boundedResponse(await runtime(request));
+   return scope?.chain&&!await verifyChainResponse(url.pathname,response)?deny(503):response;
   }catch{return deny();}
  };
 }
@@ -279,20 +286,22 @@ export function readCrmAcceptanceScope(env,now=Date.now()){
  if(editConceptId!==undefined&&!secret(editConceptId,fixtureUuid))fail();
  const version=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION,hash=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH;
  if((version!==undefined||hash!==undefined)&&(!secret(version,fixtureUuid)||!secret(hash,hex)))fail();
- const legal=env.BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED==='true';
+ const legal=env.BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED==='true',chain=env.BITO_CONNECT_CRM_ACCEPTANCE_CHAIN_ENABLED==='true';
  if(legal&&env.VERCEL_PROJECT_ID!==CRM_ACCEPTANCE_PROJECT)fail();
- return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{}),...(version?{review:{version,hash}}:{}),...(legal?{legal:true}:{})};
+ if(chain&&(!legal||objectId!==syntheticObjectId||version&&hash!==syntheticLegalHash))fail();
+ return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{}),...(chain?{chain:true,review:{...(version?{version}:{}),hash:syntheticLegalHash}}:version?{review:{version,hash}}:{}),...(legal?{legal:true}:{})};
 }
 async function allowAcceptanceCommand(request,scope){
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
  const path=new URL(request.url).pathname;
- if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review',...syntheticLegalPaths].includes(path))return false;
+ if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review','/api/internal/connect/mandaatlink','/api/internal/connect/interesse',...syntheticLegalPaths].includes(path))return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,body='';
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
-  if(syntheticLegalPaths.includes(path))return scope.legal===true&&allowSyntheticLegal(path,cmd);
+  if(syntheticLegalPaths.includes(path))return scope.legal===true&&allowSyntheticLegal(path,cmd,scope.chain===true);
+  if(scope.chain===true&&allowCrmChain(path,cmd))return true;
   if(path.endsWith('/accounts'))return keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null;
   if(path.endsWith('/onboarding-review')){
    if(!scope.review||!secret(cmd?.accountId,fixtureUuid))return false;
@@ -314,7 +323,7 @@ export function readHostedCrmBrowserConfig(env,inventory){
  const scope=readCrmAcceptanceScope(env);
  if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
  return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
-  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.legal?{legal:{...syntheticLegal,hash:syntheticLegalHash}}:{}),...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{}),...(scope?.review?{review:{...scope.review,party:syntheticRegistrationParty,relationId:'b1700000-0000-4000-8000-000000000010',contactId:'b1700000-0000-4000-8000-000000000011'}}:{})};
+  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.legal?{legal:{...syntheticLegal,hash:syntheticLegalHash},documents:scope.chain?syntheticDocuments:[syntheticDocuments[0]]}:{}),...(scope?.chain?{chain:{...fixtureChain,selection:syntheticObjectSelection}}:{}),...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{}),...(scope?.review?{review:{...scope.review,party:syntheticRegistrationParty,relationId:'b1700000-0000-4000-8000-000000000010',contactId:'b1700000-0000-4000-8000-000000000011'}}:{})};
 }
 export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance;
