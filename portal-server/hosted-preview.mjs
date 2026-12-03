@@ -290,6 +290,9 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
     }catch(e){await db.close?.();throw e;}
    }
    if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7))!==true)return deny(401);
+   // Auth and connection setup can cross the deadline. Reject before dispatch,
+   // and reserve 30 seconds for an in-flight command; never replay a write.
+   if(scope&&now()>=scope.expires-30000)return deny(503);
    return await boundedResponse(await runtime(request));
   }catch{return deny();}
  };
