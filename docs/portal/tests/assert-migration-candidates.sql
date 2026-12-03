@@ -117,13 +117,13 @@ begin
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'onboarding_binding_required' then raise;end if;end;
  insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,party_snapshot,contact_snapshot)
- values(platform,h,account,obj,contact,true,'Synthetic party','Synthetic contact') returning id,accepted_at into first_proof,accepted;
+ values(platform,h,account,obj,contact,true,'Synthetic BV','Synthetic contact') returning id,accepted_at into first_proof,accepted;
  begin
   insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,evidence_revision,replaces_evidence_id) values(platform,h,account,obj,contact,true,2,first_proof);
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'invalid_evidence_predecessor' then raise;end if;end;
- insert into bito_portal_private.onboarding_nda_evidence(account_id,account_revision,version_id,terms_hash,party,authority_attested,accepted_at) values(account,0,platform,h,'{}',true,accepted) returning id into registration;
- insert into bito_portal_private.onboarding_nda_bindings(registration_id,evidence_id,account_id,approved_revision,relation_id,contact_id,verified_party,review_reference,reviewed_by) values(registration,first_proof,account,1,obj,contact,'{}','Synthetic review',actor);
+ insert into bito_portal_private.onboarding_nda_evidence(account_id,account_revision,version_id,terms_hash,party,authority_attested,accepted_at) values(account,0,platform,h,'{"naam":"Synthetic BV","registratienummer":"12345678","adres":"Synthetic street 1 1234 AB Synthetic city","land":"Nederland","vertegenwoordiger":"Synthetic contact"}'::jsonb,true,accepted) returning id into registration;
+ insert into bito_portal_private.onboarding_nda_bindings(registration_id,evidence_id,account_id,approved_revision,relation_id,contact_id,verified_party,review_reference,reviewed_by) values(registration,first_proof,account,1,obj,contact,'{"naam":"Synthetic BV","registratienummer":"12345678","adres":"Synthetic street 1 1234 AB Synthetic city","land":"Nederland","vertegenwoordiger":"Synthetic contact"}'::jsonb,'Synthetic review',actor);
  update bito_portal_private.accounts set status='goedgekeurd',revision=1,relatie_id=obj,contactpersoon_id=contact,approved_by=actor,approved_at=now() where id=account;
  if not exists(select 1 from bito_portal_private.accounts where id=account and status='goedgekeurd' and revision=1) then raise exception 'Bound approval failed';end if;
  insert into bito_portal_private.terms_evidence_withdrawals(evidence_id,withdrawn_by,reason) values(first_proof,actor,'Synthetic replacement');
@@ -416,8 +416,9 @@ begin
  update public.relaties set bedrijfsnaam='Synthetic BV',kvk_nummer='12345678',vestigingsadres='Synthetic street 1',vestigingspostcode='1234 AB',vestigingsplaats='Synthetic city',vestigingsland='Nederland' where id=party;
  update public.relatie_contactpersonen set naam='Synthetic contact',email=mail where id=contact;
  verified:=jsonb_build_object('naam','Synthetic BV','registratienummer','12345678','adres','Synthetic street 1 1234 AB Synthetic city','land','Nederland','vertegenwoordiger','Synthetic contact');
- -- Complete synthetic source snapshots prepared by the earlier guard test.
- update bito_portal_private.onboarding_nda_bindings set verified_party=verified where account_id=a;
+ -- Earlier guard fixture must already contain the complete immutable party.
+ -- Do not rewrite historical bindings to make the later live-access check pass.
+ if not exists(select 1 from bito_portal_private.onboarding_nda_bindings b join bito_portal_private.onboarding_nda_evidence o on o.id=b.registration_id join bito_portal_private.terms_evidence e on e.id=b.evidence_id where b.account_id=a and b.verified_party=verified and o.party=verified and e.party_snapshot=verified->>'naam' and e.contact_snapshot=verified->>'vertegenwoordiger') then raise exception 'Synthetic historical registration snapshot mismatch';end if;
  insert into bito_portal_private.contact_access_events(relation_id,contact_id,revision,blocked,actor_id,reason) values(party,contact,2,false,actor,'Synthetic unblock');
  update bito_portal_private.publications set revision=3,released_revision=3 where id=p;
  if bito_portal_private.runtime_live_access(issuer,sub,mail) or exists(select 1 from bito_portal_private.runtime_v1_locked_page(issuer,sub,mail,null,25)) then raise exception 'Disabled fresh runtime exposed account or offer';end if;
