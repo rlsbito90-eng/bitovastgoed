@@ -112,7 +112,7 @@ createRoot(document.getElementById('root')!).render(<App/>);
   await page.goto(origin+'/relaties/'+relation);
   const receipts=page.getByRole('region',{name:'Bito Connect overeenkomsten',exact:true});
   await receipts.getByRole('button',{name:'Historie laden'}).click();
-  await receipts.getByRole('button',{name:/^Algemene geheimhouding|^Objectgebonden geheimhouding|^Kopersvergoeding/}).first().click();
+  await receipts.getByRole('button',{name:/^Algemene geheimhoudingsovereenkomst|^Aanvullende geheimhoudingsovereenkomst|^Koperfee-overeenkomst/}).first().click();
   await receipts.getByText(/Bewijsnummer:/).waitFor();
   const [pdf]=await Promise.all([page.waitForEvent('download'),receipts.getByRole('button',{name:'Akkoordbewijs downloaden'}).click()]);
   assert.equal((await readFile(await pdf.path())).subarray(0,5).toString(),'%PDF-');
