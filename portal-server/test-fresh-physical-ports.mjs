@@ -151,6 +151,20 @@ test('fresh CRM and session store use different physical databases and narrowly 
    assert.equal((await connection`select has_schema_privilege(current_user,${schema},'CREATE') as allowed`)[0].allowed,false,kind+': schema CREATE');
    assert.throws(()=>assertFreshStagingQuery(kind,'select 1',[]));
   }
+  const internal=byRole.get('bito_portal_account_admin'),internalSid='30000000-0000-4000-8000-000000000001';
+  const crmSql='select bito_portal_private.runtime_internal_session_exists($1::uuid,$2::uuid) as allowed';
+  assertFreshStagingQuery('account',crmSql,[actor,internalSid]);
+  assert.equal((await internal.unsafe(crmSql,[actor,internalSid]))[0].allowed,true);
+  assert.equal((await internal.unsafe(crmSql,[user,internalSid]))[0].allowed,false);
+  await assert.rejects(internal.unsafe('select * from auth.sessions'),{code:'42501'});
+  await assert.rejects(session.unsafe(crmSql,[actor,internalSid]),{code:'3F000'});
+  await admin`update auth.sessions set not_after=now()-interval '1 second' where id=${internalSid}`;
+  assert.equal((await internal.unsafe(crmSql,[actor,internalSid]))[0].allowed,false);
+  await admin`update auth.sessions set not_after=null where id=${internalSid}`;
+  assert.equal((await internal.unsafe(crmSql,[actor,internalSid]))[0].allowed,true);
+  await admin`delete from auth.sessions where id=${internalSid}`;
+  assert.equal((await internal.unsafe(crmSql,[actor,internalSid]))[0].allowed,false);
+  console.log('PASS: distinct CRM session query, cross-user denial, expiry and revocation without table privileges');
   console.log('PASS: all '+Object.keys(inventory).length+' fresh transport login roles have exact function-only privileges and no direct table grants');
   await verifyFreshSecurityRegression({admin,byRole,inventory});
   await verifyFreshSellerBrowser({admin,byRole,inventory});

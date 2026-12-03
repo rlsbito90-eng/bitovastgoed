@@ -48,6 +48,7 @@ if(s.split(mark).length!==2||!s.includes('\nrollback;\n')||!s.includes('\\ir ass
 writeFileSync(process.argv[2],s.split(mark)[0]+'\ncommit;\n');
 NODE
 pg -f "$harness"
+pg -f docs/portal/tests/fresh-ci-crm-session.sql
 PGPORT="$FRESH_CI_AUTH_PORT" PGDATABASE=portal_auth_ci pg -f docs/portal/tests/fresh-ci-auth-isolation.sql
 node --test portal-server/test-fresh-physical-ports.mjs
 # Capture the ACTUAL committed disposable fresh catalog, not the legacy fixture.

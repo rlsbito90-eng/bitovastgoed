@@ -11,7 +11,7 @@ const ports=Object.freeze({
   ['select bito_portal_private.runtime_relation_receipts($1::uuid,$2::uuid,$3::uuid,$4::uuid) as result',4],
   ['select bito_portal_private.runtime_agreement_history($1::uuid,$2::text::jsonb) as result',2]]},
  account:{role:'bito_portal_account_admin',queries:[
-  ['select bito_connect_auth.crm_session_exists($1::uuid,$2::uuid) as allowed',2],
+  ['select bito_portal_private.runtime_internal_session_exists($1::uuid,$2::uuid) as allowed',2],
   ["select bito_portal_private.runtime_inbox_rows($1::uuid,$2::uuid) as result",2],
   ["select bito_portal_private.runtime_inbox_contacts($1::uuid,$2::uuid,$3::integer,$4::text) as result",4],
   ["select bito_portal_private.runtime_inbox_transition($1::uuid,$2::uuid,$3::integer,$4::text) as result",4],

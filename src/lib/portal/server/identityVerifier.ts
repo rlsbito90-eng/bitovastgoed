@@ -22,7 +22,7 @@ export const LIVE_SESSION_SQL='select bito_connect_auth.session_exists($1::uuid,
 export function maakLiveSessionCheck(db:RegistrationQuery,externalIssuer:string):LiveSessionCheck{
  return maakProviderSessionCheck(db,externalIssuer,LIVE_SESSION_SQL);
 }
-export const CRM_LIVE_SESSION_SQL='select bito_connect_auth.crm_session_exists($1::uuid,$2::uuid) as allowed';
+export const CRM_LIVE_SESSION_SQL='select bito_portal_private.runtime_internal_session_exists($1::uuid,$2::uuid) as allowed';
 /** Separate private CRM gate; never use the external session port. */
 export function maakCrmLiveSessionCheck(db:RegistrationQuery,internalIssuer:string):LiveSessionCheck{
  return maakProviderSessionCheck(db,internalIssuer,CRM_LIVE_SESSION_SQL);
