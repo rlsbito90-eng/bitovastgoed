@@ -1,0 +1,135 @@
+import {createHmac,X509Certificate} from 'node:crypto';
+import {isIP} from 'node:net';
+
+// This is the reviewed, isolated rehearsal pair only. Never accept a DSN,
+// infer a production target, reuse the existing CRM project or turn on LOGIN.
+const CRM='omdxaxicsolspjzbsjfb', EXTERNAL='qjidjzhqftohhfuqlsbj';
+const RESERVED=['vyjocdlwfxrblusfngfq','xfygspvpeugxowxbcvnm','ljudxyrqoifhfikueric'];
+const RESERVED_PROJECT='prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh';
+const BRANCH='feat/investeerdersportal-fundering';
+const liveOrigins=['https://bitovastgoed.nl','https://www.bitovastgoed.nl','https://bitovastgoed.vercel.app'];
+const hostPattern=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
+const projectPattern=/^prj_[A-Za-z0-9]{10,80}$/;
+const shaPattern=/^[a-f0-9]{40}$/;
+const hex=/^[a-f0-9]{64}$/;
+export const HOSTED_HTTP_KINDS=Object.freeze(['status','live','session','budget','offer','action','terms','onboarding','receipt','history','account','legal','mandate','seller','publication','followup','preferences']);
+export const HOSTED_EXTERNAL_PATHS=Object.freeze([
+ '/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail',
+ '/api/portal/aanbod/brochure','/api/portal/aanbod/media','/api/portal/voorwaarden',
+ '/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf',
+ '/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf',
+ '/api/portal/akkoorden/object','/api/portal/akkoorden/historie',
+ '/api/portal/akkoorden/bewijs-pdf','/api/portal/voorkeuren','/api/verkoper/mandaat'
+]);
+export const HOSTED_MAX_BYTES=4_000_000;
+const own=(o,k)=>Object.hasOwn(o,k);
+const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const keys=(o,list)=>record(o)&&Object.keys(o).length===list.length&&list.every(k=>own(o,k));
+const secret=(s,p)=>typeof s==='string'&&p.test(s);
+const deny=(status=503)=>new Response(JSON.stringify({ok:false}),{status,headers:{
+ 'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
+ 'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'
+}});
+function fail(){throw Error('Connect hosted preview configuration rejected');}
+export function assertHostedPreviewIdentity(env){
+ if(env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||
+    env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||
+    env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||env.VERCEL_GIT_COMMIT_REF!==BRANCH||
+    !secret(env.BITO_CONNECT_EXPECTED_COMMIT,shaPattern)||env.VERCEL_GIT_COMMIT_SHA!==env.BITO_CONNECT_EXPECTED_COMMIT||
+    !secret(env.BITO_CONNECT_VERCEL_PROJECT_ID,projectPattern)||env.VERCEL_PROJECT_ID!==env.BITO_CONNECT_VERCEL_PROJECT_ID||
+    env.VERCEL_PROJECT_ID===RESERVED_PROJECT||!secret(env.VERCEL_URL,hostPattern)||
+    liveOrigins.includes('https://'+env.VERCEL_URL)||env.VERCEL_URL===env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+ return 'https://'+env.VERCEL_URL;
+}
+export function readHostedPreviewEnv(env,inventory){
+ const portal=assertHostedPreviewIdentity(env);
+ if(env.BITO_CONNECT_HOSTING_ENABLED!=='true'||!secret(env.BITO_CONNECT_INGRESS_HMAC_KEY,hex)||
+    typeof env.BITO_CONNECT_STAGING_CONFIG!=='string'||env.BITO_CONNECT_STAGING_CONFIG.length>150000)fail();
+ let raw;
+ try{raw=JSON.parse(env.BITO_CONNECT_STAGING_CONFIG);}catch{fail();}
+ if(!keys(raw,['crmPublishableKey','externalPublishableKey','externalSecret','crmCA','externalCA','passwords'])||
+    !keys(raw.passwords,HOSTED_HTTP_KINDS)||!secret(raw.crmPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
+    !secret(raw.externalPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
+    raw.crmPublishableKey===raw.externalPublishableKey||!secret(raw.externalSecret,/^sb_secret_[A-Za-z0-9_-]+$/)||
+    new Set(Object.values(raw.passwords)).size!==HOSTED_HTTP_KINDS.length||
+    Object.values(raw.passwords).some(p=>!secret(p,/^[a-f0-9]{64}$/)))fail();
+ for(const ca of [raw.crmCA,raw.externalCA]){
+  if(typeof ca!=='string'||ca.length>20000||!ca.startsWith('-----BEGIN CERTIFICATE-----'))fail();
+  try{if(!new X509Certificate(ca).ca)fail();}catch{fail();}
+ }
+ const crmOrigin=env.BITO_CONNECT_CRM_PREVIEW_ORIGIN;
+ if(typeof crmOrigin!=='string'||!crmOrigin.startsWith('https://')||!hostPattern.test(crmOrigin.slice(8))||
+    crmOrigin===portal||liveOrigins.includes(crmOrigin)||crmOrigin==='https://'+env.VERCEL_PROJECT_PRODUCTION_URL)fail();
+ const common={environment:'staging',enabled:true,projectRef:CRM,externalProjectRef:EXTERNAL,
+  reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],port:5432,database:'postgres'};
+ const configs=Object.fromEntries(HOSTED_HTTP_KINDS.map(k=>{
+  const role=inventory?.[k]?.role;
+  if(!secret(role,/^bito_portal_[a-z_]+$/))fail();
+  return [k,{...common,host:'db.'+(k==='session'?EXTERNAL:CRM)+'.supabase.co',
+   user:role,password:raw.passwords[k],ca:k==='session'?raw.externalCA:raw.crmCA}];
+ }));
+ if(new Set(Object.values(configs).map(c=>c.user)).size!==HOSTED_HTTP_KINDS.length)fail();
+ const config={environment:'staging',enabled:true,origins:{portal,seller:portal,crm:crmOrigin},
+  productionOrigins:[...liveOrigins],databaseProjectRef:CRM,reservedProjectRefs:[...RESERVED],approvedStagingProjectRefs:[CRM,EXTERNAL],
+  crm:{projectRef:CRM,publishableKey:raw.crmPublishableKey},
+  external:{projectRef:EXTERNAL,publishableKey:raw.externalPublishableKey,serverSecret:raw.externalSecret}};
+ return {config,configs,ingressKey:env.BITO_CONNECT_INGRESS_HMAC_KEY};
+}
+function normalizedIp(value){
+ if(typeof value!=='string'||value.includes(',')||value.includes('%')||value.trim()!==value)return null;
+ const n=isIP(value);
+ if(n===4)return value;
+ if(n===6){try{return new URL('http://['+value+']/').hostname.slice(1,-1);}catch{return null;}}
+ return null;
+}
+// Only called in the exact Vercel preview after platform/deployment checks.
+// Vercel's edge overwrites x-vercel-forwarded-for; never fall back to
+// x-forwarded-for or x-real-ip. Still verify spoof rejection on actual ingress.
+export function makeHostedClientKey(origin,key){
+ return async request=>{
+  if(new URL(request.url).origin!==origin||request.headers.get('x-vercel-deployment-url')!==new URL(origin).host)return null;
+  const ip=normalizedIp(request.headers.get('x-vercel-forwarded-for'));
+  return ip?createHmac('sha256',Buffer.from(key,'hex')).update('bito-connect-ingress-v1\0'+ip).digest('hex'):null;
+ };
+}
+async function boundedResponse(r){
+ if(!r.body)return r;
+ const length=r.headers.get('Content-Length');
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>HOSTED_MAX_BYTES)){
+  await r.body.cancel().catch(()=>{});return deny(413);
+ }
+ const reader=r.body.getReader(), chunks=[];
+ let n=0;
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;
+   if(n>HOSTED_MAX_BYTES){await reader.cancel();return deny(413);}chunks.push(value);
+  }
+ }finally{reader.releaseLock();}
+ if(length!==null&&Number(length)!==n)return deny();
+ const headers=new Headers(r.headers);headers.set('Content-Length',String(n));
+ headers.set('Cache-Control','private, no-store');
+ return new Response(Buffer.concat(chunks,n),{status:r.status,headers});
+}
+// No route is enabled by importing this module. All DB clients are lazily
+// constructed only after a real request satisfies deployment and ingress checks.
+export function makeHostedPreviewFetch({env,inventory,createDbs,compose}){
+ let runtime;
+ return async request=>{
+  try{
+   if(env.BITO_CONNECT_HOSTING_ENABLED!=='true')return deny();
+   const origin=assertHostedPreviewIdentity(env);
+   const url=new URL(request.url);
+   if(url.origin!==origin||!HOSTED_EXTERNAL_PATHS.includes(url.pathname))return deny(404);
+   if(request.method!=='POST')return deny(405);
+   if(request.headers.get('Origin')!==origin||request.headers.get('x-vercel-deployment-url')!==url.host||
+      !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
+   if(!runtime){
+    const {config,configs,ingressKey}=readHostedPreviewEnv(env,inventory);
+    const db=await createDbs(configs);
+    try{runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
+    catch(e){await db.close?.();throw e;}
+   }
+   return await boundedResponse(await runtime(request));
+  }catch{return deny();}
+ };
+}
