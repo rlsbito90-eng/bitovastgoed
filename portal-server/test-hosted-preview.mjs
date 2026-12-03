@@ -209,3 +209,23 @@ test('actual external preview only admits bounded fixture account status; other 
  const cutoff=makeHostedPreviewFetch({...deps,now:()=>now+3600000-1000});
  assert.equal((await cutoff(call())).status,503);assert.equal(executed,1);
 });
+
+
+test('external registration allows only the configured version, exact synthetic party and explicit consent',async()=>{
+ const id='prj_c1Y9znOjf4LXIJlig25Kzpugs445',subject='b1700000-0000-4000-8000-000000000003',version='b1700000-0000-4000-8000-000000000030',hash='a'.repeat(64),now=Date.now();
+ const actual={...env,VERCEL_PROJECT_ID:id,BITO_CONNECT_VERCEL_PROJECT_ID:id,BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:subject,BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString(),BITO_CONNECT_EXTERNAL_ACCEPTANCE_NDA_VERSION:version,BITO_CONNECT_EXTERNAL_ACCEPTANCE_NDA_HASH:hash};
+ const party={naam:'SYNTHETISCH - Connect testinvesteerder',adres:'Teststraat 1 0000 XX Testplaats',land:'NL',registratienummer:'TEST-INV-001',vertegenwoordiger:'Fictieve Investeerder'};
+ let dispatched=0;
+ const deps={env:actual,inventory,now:()=>now,createDbs:()=>({dbs:{}}),compose:()=>async()=>{dispatched++;return new Response('ok');},createAcceptanceVerifier:()=>async()=>true};
+ const handler=makeHostedPreviewFetch(deps);
+ const call=body=>req('/api/portal/akkoorden/registratie',{headers:{Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)});
+ const confirm={actie:'bevestigen',versie:version,hash,accountRevision:0,partij:party,bevoegd:true,akkoord:true};
+ for(const invalid of [{...confirm,versie:subject},{...confirm,hash:'b'.repeat(64)},{...confirm,accountRevision:1},{...confirm,bevoegd:false},{...confirm,akkoord:false},{...confirm,partij:{...party,naam:'Other'}},{...confirm,extra:true}]){
+  assert.equal((await handler(call(invalid))).status,403);
+ }
+ assert.equal(dispatched,0);
+ assert.equal((await makeHostedPreviewFetch({...deps,env:{...actual,BITO_CONNECT_EXTERNAL_ACCEPTANCE_NDA_HASH:undefined}})(call({actie:'lezen'}))).status,503);
+ assert.equal((await handler(call({actie:'lezen'}))).status,200);
+ assert.equal((await handler(call(confirm))).status,200);
+ assert.equal(dispatched,2);
+});
