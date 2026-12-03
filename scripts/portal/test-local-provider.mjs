@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
-import {basename,dirname} from 'node:path';
 import {createClient} from '@supabase/supabase-js';
 import postgres from '../../portal-server/node_modules/postgres/src/index.js';
 
@@ -41,42 +39,22 @@ try{
  const definition=fixture.slice(start,end);
  assert.match(definition,/^create function bito_connect_auth\.session_exists\(p_user uuid,p_session uuid\)/);
  assert.match(definition,/set search_path=''/);
- // The CLI's postgres role is not the provider superuser. Only the disposable
- // container bootstrap may grant Auth-owned column privileges. This deliberately
- // does NOT assert that a hosted postgres role can provision this function.
- const stackName=basename(dirname(statusFile));
- assert.match(stackName,/^bito-connect-provider-[A-Za-z0-9]{6}$/);
- const container='supabase_db_'+stackName;
- const bootstrapSQL=`
- begin;
- do $guard$ begin
-   if current_user <> 'supabase_admin' or current_database() <> 'postgres'
-      or not (select rolsuper from pg_roles where rolname=current_user)
-      or to_regnamespace('bito_connect_auth') is not null
-      or to_regnamespace('bito_portal_private') is not null
-      or exists(select 1 from auth.users) then
-     raise exception 'Refusing non-disposable provider bootstrap';
-   end if;
- end $guard$;
- create schema bito_connect_auth;
- revoke all on schema bito_connect_auth from public;
- create role bito_ci_provider_executor nologin noinherit nobypassrls;
- grant usage on schema auth,bito_connect_auth to bito_ci_provider_executor;
- grant select(id,user_id,not_after) on auth.sessions to bito_ci_provider_executor;
- ${definition}
- revoke all on function bito_connect_auth.session_exists(uuid,uuid) from public,anon,authenticated,service_role;
- grant create on schema bito_connect_auth to bito_ci_provider_executor;
- alter function bito_connect_auth.session_exists(uuid,uuid) owner to bito_ci_provider_executor;
- alter function bito_connect_auth.session_exists(uuid,uuid) security definer;
- revoke create on schema bito_connect_auth from bito_ci_provider_executor;
- create role bito_ci_provider_session login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '${loginPassword}';
- grant usage on schema bito_connect_auth to bito_ci_provider_session;
- grant execute on function bito_connect_auth.session_exists(uuid,uuid) to bito_ci_provider_session;
- commit;
- `;
- const provision=spawnSync('docker',['exec','-i',container,'sh','-c','PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -U supabase_admin -d postgres -X -w -q -v ON_ERROR_STOP=1'],{input:bootstrapSQL,encoding:'utf8',timeout:30000});
- if(provision.status!==0)throw Error('Isolated provider bootstrap failed: '+(provision.stderr?.split('\n').find(line=>/^(ERROR|FATAL|psql: error):/.test(line))?.replaceAll(loginPassword,'[redacted]')??provision.error?.code??provision.status));
- console.log('PASS: disposable container-only Auth privilege provisioning (not hosted provisioning)');
+ // Supabase's hosted-compatible pattern: the provider postgres role owns one
+ // narrow private SECURITY DEFINER function; the application login gets only
+ // EXECUTE, never access to Auth tables, membership in postgres or a superuser.
+ // This is a local rehearsal of the supported provisioning pattern, not a
+ // production grant or approval of the provider-owner tradeoff.
+ const [owner]=await db`select current_user as name,rolsuper from pg_roles where rolname=current_user`;
+ assert.deepEqual({...owner},{name:'postgres',rolsuper:false});
+ await db.begin(async tx=>{
+  await tx.unsafe('create schema bito_connect_auth; revoke all on schema bito_connect_auth from public,anon,authenticated,service_role;');
+  await tx.unsafe(definition);
+  await tx.unsafe("alter function bito_connect_auth.session_exists(uuid,uuid) security definer; revoke all on function bito_connect_auth.session_exists(uuid,uuid) from public,anon,authenticated,service_role;");
+  await tx.unsafe("create role bito_ci_provider_session login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+loginPassword+"'; grant usage on schema bito_connect_auth to bito_ci_provider_session; grant execute on function bito_connect_auth.session_exists(uuid,uuid) to bito_ci_provider_session;");
+ });
+ const [gate]=await db`select pg_get_userbyid(p.proowner) as owner,p.prosecdef as definer,r.rolsuper as superuser,has_schema_privilege('bito_ci_provider_session','auth','USAGE') as direct_auth,has_schema_privilege('bito_ci_provider_session','bito_connect_auth','CREATE') as create_gate,pg_has_role('bito_ci_provider_session','postgres','MEMBER') as owner_member from pg_proc p join pg_namespace n on n.oid=p.pronamespace join pg_roles r on r.oid=p.proowner where n.nspname='bito_connect_auth' and p.proname='session_exists'`;
+ assert.deepEqual({...gate},{owner:'postgres',definer:true,superuser:false,direct_auth:false,create_gate:false,owner_member:false});
+ console.log('PASS: narrow private Auth gate provisioned by ordinary provider postgres (local rehearsal only)');
 
  restricted=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'bito_ci_provider_session',password:loginPassword,ssl:false,max:1,prepare:false,connect_timeout:5,debug:false});
  const active=async (id,sid)=>(await restricted`select bito_connect_auth.session_exists(${id}::uuid,${sid}::uuid) as allowed`)[0].allowed;
@@ -97,6 +75,7 @@ try{
  assert.equal(await active(created.id,randomUUID()),false);
  await assert.rejects(restricted.unsafe('select * from auth.sessions'),{code:'42501'});
  await assert.rejects(restricted.unsafe('select * from auth.users'),{code:'42501'});
+ await assert.rejects(restricted.unsafe('set role postgres'),{code:'42501'});
  const [privileges]=await db`select has_function_privilege('anon',p.oid,'EXECUTE') as anon,has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated,has_function_privilege('service_role',p.oid,'EXECUTE') as service from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='bito_connect_auth' and p.proname='session_exists'`;
  assert.deepEqual({...privileges},{anon:false,authenticated:false,service:false});
  ok(await user.auth.signOut({scope:'local'}));
@@ -120,7 +99,7 @@ try{
  assert.equal((await localFetch(store.getPublicUrl(path).data.publicUrl)).ok,false);
  console.log('PASS: real local private Storage, exact digest, no-overwrite upload and anonymous/authenticated denial');
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'disposable container superuser only; hosted grants unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
