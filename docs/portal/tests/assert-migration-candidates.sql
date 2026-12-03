@@ -935,6 +935,287 @@ end $reminder_lifecycle$;
 rollback to savepoint crm_reminder_consumer;
 release savepoint crm_reminder_consumer;
 select 'PASS: existing native task defaults, notification preferences, reminder revision and resolution; no dispatch' as result;
+-- CRM security regression (review candidate only, never active migration).
+-- Existing function from metadata-only catalog. Verified caller on main:
+-- supabase/functions/notification-engine-tick/index.ts uses service_role.
+-- Retain exact implementation and worker signature. The ONLY proposed
+-- production change is the ACL below; separately approve all consumers.
+CREATE OR REPLACE FUNCTION public.refresh_task_notification_events(p_user_id uuid)
+ RETURNS TABLE(created_count integer, resolved_count integer)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_today date := (now() at time zone 'Europe/Amsterdam')::date;
+  v_created integer := 0;
+  v_resolved integer := 0;
+begin
+  if p_user_id is null then
+    return query select 0, 0;
+    return;
+  end if;
+
+  insert into public.notification_events (
+    user_id, event_type, source_type, source_id, occurrence_key,
+    title, body, priority, href, metadata
+  )
+  select
+    t.owner_user_id,
+    'task_due_today',
+    'taak',
+    t.id::text,
+    'task_due_today:' || t.id::text || ':' || v_today::text || ':all-day',
+    'Taak verloopt vandaag',
+    t.titel,
+    'hoog',
+    '/taken/' || t.id::text,
+    jsonb_build_object('deadline', t.deadline, 'prioriteit', t.prioriteit)
+  from public.taken t
+  where t.owner_user_id = p_user_id
+    and t.soft_deleted_at is null
+    and t.status not in ('afgerond', 'geannuleerd')
+    and t.deadline = v_today
+    and t.deadline_tijd is null
+  on conflict (user_id, occurrence_key) do nothing;
+  get diagnostics v_created = row_count;
+
+  insert into public.notification_events (
+    user_id, event_type, source_type, source_id, occurrence_key,
+    title, body, priority, href, metadata
+  )
+  select
+    t.owner_user_id,
+    'task_overdue',
+    'taak',
+    t.id::text,
+    'task_overdue:' || t.id::text || ':' || t.deadline::text || ':' || coalesce(left(t.deadline_tijd::text, 5), 'eod'),
+    'Taak verlopen',
+    t.titel,
+    'kritiek',
+    '/taken/' || t.id::text,
+    jsonb_build_object('deadline', t.deadline, 'deadline_tijd', t.deadline_tijd, 'prioriteit', t.prioriteit)
+  from public.taken t
+  where t.owner_user_id = p_user_id
+    and t.soft_deleted_at is null
+    and t.status not in ('afgerond', 'geannuleerd')
+    and t.deadline is not null
+    and t.deadline < v_today
+  on conflict (user_id, occurrence_key) do nothing;
+  get diagnostics v_resolved = row_count;
+  v_created := v_created + v_resolved;
+  v_resolved := 0;
+
+  insert into public.notification_events (
+    user_id, event_type, source_type, source_id, occurrence_key,
+    title, body, priority, href, scheduled_at, metadata
+  )
+  select
+    t.owner_user_id,
+    'high_priority_task',
+    'taak',
+    t.id::text,
+    'high_priority_task:' || t.id::text || ':v' || t.reminder_version::text,
+    case when t.prioriteit = 'urgent' then 'Urgente taak' else 'Hoge prioriteitstaak' end,
+    t.titel,
+    'hoog',
+    '/taken/' || t.id::text,
+    x.attention_at,
+    jsonb_build_object(
+      'deadline', t.deadline,
+      'deadline_tijd', t.deadline_tijd,
+      'prioriteit', t.prioriteit,
+      'attention_offset_minutes', x.attention_minutes,
+      'deadline_at', x.deadline_at,
+      'timezone', coalesce(p.timezone, 'Europe/Amsterdam')
+    )
+  from public.taken t
+  left join public.notification_preferences p on p.user_id = t.owner_user_id
+  cross join lateral (
+    select
+      case when t.prioriteit = 'urgent' then 60 else 30 end as attention_minutes,
+      (t.deadline + t.deadline_tijd) at time zone coalesce(p.timezone, 'Europe/Amsterdam') as deadline_at
+  ) d
+  cross join lateral (
+    select
+      d.attention_minutes,
+      d.deadline_at,
+      d.deadline_at - make_interval(mins => d.attention_minutes) as attention_at
+  ) x
+  where t.owner_user_id = p_user_id
+    and t.soft_deleted_at is null
+    and t.status not in ('afgerond', 'geannuleerd')
+    and t.prioriteit in ('hoog', 'urgent')
+    and t.deadline is not null
+    and t.deadline_tijd is not null
+    and t.reminder_policy <> 'none'
+    and x.deadline_at > now()
+    and x.attention_at > now()
+    and not exists (
+      select 1
+      from public.notification_events r
+      where r.user_id = t.owner_user_id
+        and r.source_type = 'taak'
+        and r.source_id = t.id::text
+        and r.event_type = 'task_reminder'
+        and r.resolved_at is null
+        and r.dismissed_at is null
+        and r.scheduled_at = x.attention_at
+    )
+  on conflict (user_id, occurrence_key) do update
+    set title = excluded.title,
+        body = excluded.body,
+        priority = excluded.priority,
+        href = excluded.href,
+        scheduled_at = excluded.scheduled_at,
+        metadata = excluded.metadata,
+        updated_at = now()
+  where public.notification_events.resolved_at is null
+    and public.notification_events.dismissed_at is null;
+  get diagnostics v_resolved = row_count;
+  v_created := v_created + v_resolved;
+  v_resolved := 0;
+
+  update public.notification_events e
+     set resolved_at = now(), updated_at = now()
+   where e.user_id = p_user_id
+     and e.source_type = 'taak'
+     and e.resolved_at is null
+     and e.event_type in ('task_due_today', 'task_overdue', 'high_priority_task')
+     and (
+       not exists (
+         select 1 from public.taken t
+          where t.id::text = e.source_id
+            and t.owner_user_id = p_user_id
+            and t.soft_deleted_at is null
+            and t.status not in ('afgerond', 'geannuleerd')
+       )
+       or (e.event_type = 'task_due_today' and not exists (
+         select 1 from public.taken t
+          where t.id::text = e.source_id and t.owner_user_id = p_user_id
+            and t.soft_deleted_at is null and t.status not in ('afgerond', 'geannuleerd')
+            and t.deadline = v_today and t.deadline_tijd is null
+       ))
+       or (e.event_type = 'task_overdue' and not exists (
+         select 1 from public.taken t
+          where t.id::text = e.source_id and t.owner_user_id = p_user_id
+            and t.soft_deleted_at is null and t.status not in ('afgerond', 'geannuleerd')
+            and t.deadline is not null and t.deadline < v_today
+       ))
+       or (e.event_type = 'high_priority_task' and not exists (
+         select 1
+         from public.taken t
+         left join public.notification_preferences p on p.user_id = t.owner_user_id
+         cross join lateral (
+           select
+             case when t.prioriteit = 'urgent' then 60 else 30 end as attention_minutes,
+             (t.deadline + t.deadline_tijd) at time zone coalesce(p.timezone, 'Europe/Amsterdam') as deadline_at
+         ) d
+         cross join lateral (
+           select d.deadline_at - make_interval(mins => d.attention_minutes) as attention_at
+         ) x
+         where t.id::text = e.source_id
+           and t.owner_user_id = p_user_id
+           and t.soft_deleted_at is null
+           and t.status not in ('afgerond', 'geannuleerd')
+           and t.prioriteit in ('hoog', 'urgent')
+           and t.deadline is not null
+           and t.deadline_tijd is not null
+           and t.reminder_policy <> 'none'
+           and d.deadline_at > now()
+           and e.occurrence_key = 'high_priority_task:' || t.id::text || ':v' || t.reminder_version::text
+           and not exists (
+             select 1
+             from public.notification_events r
+             where r.user_id = t.owner_user_id
+               and r.source_type = 'taak'
+               and r.source_id = t.id::text
+               and r.event_type = 'task_reminder'
+               and r.resolved_at is null
+               and r.dismissed_at is null
+               and r.scheduled_at = x.attention_at
+           )
+       ))
+     );
+  get diagnostics v_resolved = row_count;
+
+  return query select v_created, v_resolved;
+end;
+$function$;
+revoke all on function public.refresh_task_notification_events(uuid) from public,anon,authenticated;
+grant execute on function public.refresh_task_notification_events(uuid) to service_role;
+do $refresh_acl$
+begin
+ if has_function_privilege('anon','public.refresh_task_notification_events(uuid)','EXECUTE') or has_function_privilege('authenticated','public.refresh_task_notification_events(uuid)','EXECUTE') or has_function_privilege('portal_ci_fresh_ingress','public.refresh_task_notification_events(uuid)','EXECUTE') or has_function_privilege('portal_ci_fresh_mandate_task_executor','public.refresh_task_notification_events(uuid)','EXECUTE') or not has_function_privilege('service_role','public.refresh_task_notification_events(uuid)','EXECUTE') then raise exception 'Refresh RPC privilege boundary failed';end if;
+end $refresh_acl$;
+savepoint crm_refresh_consumer;
+do $refresh_fixture$
+declare
+ a constant uuid:='00000000-0000-4000-8000-000000000001';
+ b constant uuid:='00000000-0000-4000-8000-000000000002';
+ x uuid; y uuid;
+begin
+ insert into public.taken(owner_user_id,titel,prioriteit,status,deadline,reminder_policy)
+ values(a,'Synthetic refresh A','normaal','open',(now() at time zone 'Europe/Amsterdam')::date,'none') returning id into x;
+ insert into public.taken(owner_user_id,titel,prioriteit,status,deadline,reminder_policy)
+ values(b,'Synthetic refresh B','normaal','open',(now() at time zone 'Europe/Amsterdam')::date,'none') returning id into y;
+ perform set_config('bito.refresh_task_a',x::text,true);
+ perform set_config('bito.refresh_task_b',y::text,true);
+end $refresh_fixture$;
+set local role authenticated;
+do $refresh_browser$
+declare
+ a constant uuid:='00000000-0000-4000-8000-000000000001';
+ b constant uuid:='00000000-0000-4000-8000-000000000002';
+begin
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ begin
+  perform public.refresh_task_notification_events(b);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+ begin
+  perform public.refresh_task_notification_events(a);
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+end $refresh_browser$;
+reset role;
+set local role anon;
+do $refresh_anon$
+begin
+ begin
+  perform public.refresh_task_notification_events('00000000-0000-4000-8000-000000000001');
+  raise exception 'unexpected_success';
+ exception when insufficient_privilege then null;end;
+end $refresh_anon$;
+reset role;
+do $refresh_no_effect$
+begin
+ if exists(select 1 from public.notification_events where source_type='taak' and source_id in(current_setting('bito.refresh_task_a'),current_setting('bito.refresh_task_b'))) then raise exception 'Denied browser call had side effects';end if;
+end $refresh_no_effect$;
+set local role service_role;
+select * from public.refresh_task_notification_events('00000000-0000-4000-8000-000000000001');
+select * from public.refresh_task_notification_events('00000000-0000-4000-8000-000000000001');
+reset role;
+do $refresh_scope$
+begin
+ if (select count(*) from public.notification_events where source_type='taak' and source_id=current_setting('bito.refresh_task_a') and event_type='task_due_today' and resolved_at is null)<>1 or exists(select 1 from public.notification_events where source_type='taak' and source_id=current_setting('bito.refresh_task_b')) then raise exception 'Service refresh scope or idempotency failed';end if;
+end $refresh_scope$;
+set local role service_role;
+select * from public.refresh_task_notification_events('00000000-0000-4000-8000-000000000002');
+reset role;
+update public.taken set status='afgerond' where id=current_setting('bito.refresh_task_a')::uuid;
+set local role service_role;
+select * from public.refresh_task_notification_events('00000000-0000-4000-8000-000000000001');
+reset role;
+do $refresh_resolution$
+begin
+ if not exists(select 1 from public.notification_events where source_type='taak' and source_id=current_setting('bito.refresh_task_a') and event_type='task_due_today' and resolved_at is not null) or (select count(*) from public.notification_events where source_type='taak' and source_id=current_setting('bito.refresh_task_b') and event_type='task_due_today' and resolved_at is null)<>1 then raise exception 'Service refresh resolution or independent scope failed';end if;
+ if exists(select 1 from public.notification_deliveries) then raise exception 'Unexpected notification dispatch';end if;
+end $refresh_resolution$;
+rollback to savepoint crm_refresh_consumer;
+release savepoint crm_refresh_consumer;
+select 'PASS: existing notification refresh service-only ACL, browser denial, scoped deduplicated events and resolution; no dispatch' as result;
+
 -- Export only structural metadata before rollback, never data or paths.
 \pset tuples_only on
 \pset format unaligned
