@@ -1,3 +1,4 @@
+import {allowSyntheticLegal,syntheticLegal,syntheticLegalHash,syntheticLegalPaths} from './synthetic-legal-acceptance.mjs';
 import {createHmac,X509Certificate} from 'node:crypto';
 import {isIP} from 'node:net';
 
@@ -278,17 +279,20 @@ export function readCrmAcceptanceScope(env,now=Date.now()){
  if(editConceptId!==undefined&&!secret(editConceptId,fixtureUuid))fail();
  const version=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION,hash=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH;
  if((version!==undefined||hash!==undefined)&&(!secret(version,fixtureUuid)||!secret(hash,hex)))fail();
- return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{}),...(version?{review:{version,hash}}:{})};
+ const legal=env.BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED==='true';
+ if(legal&&env.VERCEL_PROJECT_ID!==CRM_ACCEPTANCE_PROJECT)fail();
+ return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{}),...(version?{review:{version,hash}}:{}),...(legal?{legal:true}:{})};
 }
 async function allowAcceptanceCommand(request,scope){
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
  const path=new URL(request.url).pathname;
- if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review'].includes(path))return false;
+ if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review',...syntheticLegalPaths].includes(path))return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,body='';
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
+  if(syntheticLegalPaths.includes(path))return scope.legal===true&&allowSyntheticLegal(path,cmd);
   if(path.endsWith('/accounts'))return keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null;
   if(path.endsWith('/onboarding-review')){
    if(!scope.review||!secret(cmd?.accountId,fixtureUuid))return false;
@@ -310,7 +314,7 @@ export function readHostedCrmBrowserConfig(env,inventory){
  const scope=readCrmAcceptanceScope(env);
  if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
  return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
-  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{}),...(scope?.review?{review:{...scope.review,party:syntheticRegistrationParty,relationId:'b1700000-0000-4000-8000-000000000010',contactId:'b1700000-0000-4000-8000-000000000011'}}:{})};
+  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.legal?{legal:{...syntheticLegal,hash:syntheticLegalHash}}:{}),...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{}),...(scope?.review?{review:{...scope.review,party:syntheticRegistrationParty,relationId:'b1700000-0000-4000-8000-000000000010',contactId:'b1700000-0000-4000-8000-000000000011'}}:{})};
 }
 export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance;
