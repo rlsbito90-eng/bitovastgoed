@@ -94,7 +94,7 @@ test('connection probe only runs pair, with both app flags explicitly closed and
 });
 
 test('isolated CRM deployment allows only the 14 internal paths and never external routes',async()=>{
- const {assertHostedCrmPreviewIdentity,readHostedCrmEnv,readHostedCrmBrowserConfig,makeHostedCrmFetch,HOSTED_INTERNAL_PATHS}=await import('./hosted-preview.mjs');
+ const {assertHostedCrmPreviewIdentity,readHostedCrmEnv,readHostedCrmBrowserConfig,makeHostedCrmFetch,HOSTED_INTERNAL_PATHS,HOSTED_EXTERNAL_PATHS}=await import('./hosted-preview.mjs');
  const id='prj_syntheticCrmPreview123',crm='https://crm-fixture.vercel.app';
  const admin={...env,VERCEL_PROJECT_ID:id,VERCEL_URL:'crm-fixture.vercel.app',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:id,
   BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CRM_HOSTING_ENABLED:'true',
