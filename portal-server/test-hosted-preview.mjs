@@ -229,3 +229,25 @@ test('external registration allows only the configured version, exact synthetic 
  assert.equal((await handler(call(confirm))).status,200);
  assert.equal(dispatched,2);
 });
+
+
+test('CRM fixture review allows only fixed approval contract with separate proof binding',async()=>{
+ const id='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM',crm='https://crm-fixture.vercel.app',now=Date.now(),objectId='b1700000-0000-4000-8000-000000000001',accountId='b1700000-0000-4000-8000-000000000031',version='b1700000-0000-4000-8000-000000000030',proof='b1700000-0000-4000-8000-000000000032',hash='a'.repeat(64);
+ const admin={...env,VERCEL_PROJECT_ID:id,VERCEL_URL:'crm-fixture.vercel.app',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:id,BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CRM_HOSTING_ENABLED:'true',BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:origin,BITO_CONNECT_CRM_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000002',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_CRM_FIXTURE_OBJECT_ID:objectId,BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString(),BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION:version,BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH:hash};
+ delete admin.BITO_CONNECT_VERCEL_PROJECT_ID;
+ const {makeHostedCrmFetch}=await import('./hosted-preview.mjs');
+ let executed=0;
+ const deps={env:admin,inventory,now:()=>now,createDbs:()=>({dbs:{}}),compose:()=>async()=>{executed++;return new Response('ok');},createAcceptanceVerifier:(_c,_d,s)=>async(t,r)=>{const cmd=await r.clone().json();return t==='a.b.c'&&s.review.version===version&&s.review.hash===hash&&cmd.accountId===accountId&&(cmd.actie==='lezen'||cmd.bewijs===proof);}};
+ const request=body=>new Request(crm+'/api/internal/connect/onboarding-review',{method:'POST',headers:{Origin:crm,'x-vercel-deployment-url':'crm-fixture.vercel.app','x-vercel-forwarded-for':'192.0.2.1',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)});
+ const party={naam:'SYNTHETISCH - Connect testinvesteerder',adres:'Teststraat 1 0000 XX Testplaats',land:'NL',registratienummer:'TEST-INV-001',vertegenwoordiger:'Fictieve Investeerder'};
+ const approval={actie:'goedkeuren',accountId,expectedRevision:0,bewijs:proof,relatieId:'b1700000-0000-4000-8000-000000000010',contactpersoonId:'b1700000-0000-4000-8000-000000000011',partij:party,bevoegdheidGecontroleerd:true,partijGecontroleerd:true,referentie:'SYNTHETISCH - technische acceptatie'};
+ const handler=makeHostedCrmFetch(deps);
+ for(const invalid of [{...approval,expectedRevision:1},{...approval,relatieId:objectId},{...approval,contactpersoonId:objectId},{...approval,partij:{...party,naam:'Other'}},{...approval,partijGecontroleerd:false},{...approval,bevoegdheidGecontroleerd:false},{...approval,referentie:'Real review'},{...approval,actie:'heractiveren'},{...approval,vervangAkkoordbewijs:proof}])assert.equal((await handler(request(invalid))).status,403);
+ assert.equal((await makeHostedCrmFetch({...deps,env:{...admin,BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION:undefined,BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH:undefined}})(request({actie:'lezen',accountId}))).status,403);
+ assert.equal((await handler(request({...approval,accountId:objectId}))).status,401);
+ assert.equal((await handler(request({...approval,bewijs:objectId}))).status,401);
+ assert.equal(executed,0);
+ assert.equal((await handler(request({actie:'lezen',accountId}))).status,200);
+ assert.equal((await handler(request(approval))).status,200);
+ assert.equal(executed,2);
+});
