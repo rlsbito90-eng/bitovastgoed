@@ -233,7 +233,12 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAc
    }
    if(scope&&(seller?await verifySyntheticSeller(request,sellerDb)!==true:await verifyAcceptance(bearer.slice(7))!==true))return acceptanceDeny(env,'portal','identity',401);
    if(scope&&now()>=scope.expires-30000)return deny(503);
-   const response=await boundedResponse(await runtime(request));
+   // The scoped command gate already proved zero bytes for these read-only
+   // POST routes. Normalize only that verified empty stream to the null body
+   // required by the downstream offer adapter. Preserve all verified headers.
+   const bodyless=scope&&['/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail'].includes(url.pathname);
+   const downstream=bodyless&&request.body!==null?new Request(request.url,{method:request.method,headers:request.headers,signal:request.signal}):request;
+   const response=await boundedResponse(await runtime(downstream));
    if(!response.ok)acceptanceDiagnostic(env,'portal','runtime',response.status);
    return scope?.chain&&!await verifyChainResponse(url.pathname,response)?deny(503):response;
   }catch{return deny();}
