@@ -63,6 +63,9 @@ export function allowExternalChain(url,c){
  if(p==='/api/portal/aanbod/detail')return c===null&&url.searchParams.size===1&&url.searchParams.get('id')===publicationId;
  if(url.search)return false;
  if(p==='/api/verkoper/mandaat')return keys(c,['actie'])&&c.actie==='lezen'||keys(c,['actie','hash','naam','bevoegd','akkoord'])&&c.actie==='bevestigen'&&hash(c.hash)&&c.naam===fixtureSellerName&&c.bevoegd===true&&c.akkoord===true;
+ if(p==='/api/portal/akkoorden/historie')return keys(c,['cursor'])&&c.cursor===null;
+ if(p==='/api/portal/akkoorden/bewijs-pdf')return keys(c,['bewijs'])&&uuid(c.bewijs);
+ if(p==='/api/portal/akkoorden/registratie-pdf'||p==='/api/portal/akkoorden/platform-pdf')return keys(c,['versie','hash'])&&uuid(c.versie)&&c.hash===syntheticLegalHash;
  if(p==='/api/portal/akkoorden/platform'){
   return keys(c,['actie'])&&c.actie==='lezen'||keys(c,['actie','versie','hash','bevoegd','akkoord'])&&c.actie==='bevestigen'&&uuid(c.versie)&&c.hash===syntheticLegalHash&&c.bevoegd===true&&c.akkoord===true;
  }
@@ -87,6 +90,10 @@ export async function verifySyntheticSeller(request,db){
  return w.ok===true&&w.status==='open'&&same(w.voorwaarden,fixtureSellerSnapshot)&&hash(w.hash)&&(c.actie==='lezen'||c.hash===w.hash);
 }
 export async function verifyChainResponse(path,response){
+ if(response.ok&&path==='/api/portal/akkoorden/historie'){
+  const w=await response.clone().json(),hashes={platform_nda:syntheticLegalHash,...syntheticObjectHashes};
+  return Array.isArray(w.items)&&w.nextCursor===null&&w.items.every(i=>Object.hasOwn(hashes,i.soort)&&i.hash===hashes[i.soort]&&i.versie===1&&i.objectId===(i.soort==='platform_nda'?null:objectId));
+ }
  if(!response.ok||!['/api/portal/aanbod','/api/portal/aanbod/detail','/api/portal/voorwaarden'].includes(path))return true;
  const w=await response.clone().json();
  const matches=i=>i?.id===publicationId&&i.revision===3;
