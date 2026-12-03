@@ -251,3 +251,68 @@ test('CRM fixture review allows only fixed approval contract with separate proof
  assert.equal((await handler(request(approval))).status,200);
  assert.equal(executed,2);
 });
+
+
+test('full synthetic chain rejects nonfixture documents, revisions, recipients and commands',async()=>{
+ const {allowSyntheticLegal,syntheticDocuments,syntheticObjectSelection,syntheticLegalHash}=await import('./synthetic-legal-acceptance.mjs');
+ const {allowCrmChain,allowExternalChain,fixtureChain:f,verifyChainResponse}=await import('./synthetic-chain-acceptance.mjs');
+ const template='/api/internal/connect/templates',publication='/api/internal/connect/publicatie',legal='/api/internal/connect/objectvoorwaarden',external='https://connect-fixture.vercel.app';
+ for(const d of syntheticDocuments){
+  const cmd={actie:'opslaan',key:d.key,expectedRevision:0,kind:d.kind,language:d.language,title:d.title,text:d.text};
+  assert.equal(allowSyntheticLegal(template,cmd,true),true);
+  assert.equal(allowSyntheticLegal(template,{...cmd,text:'real document'},true),false);
+  assert.equal(allowSyntheticLegal(template,{...cmd,expectedRevision:1},true),false);
+  if(d.key!=='platform_nda_nl')assert.equal(allowSyntheticLegal(template,cmd,false),false);
+ }
+ const cfg={actie:'opslaan',objectId:f.objectId,publicationId:f.publicationId,expectedPublicationRevision:2,expectedConfigRevision:0,selection:syntheticObjectSelection};
+ assert.ok(allowSyntheticLegal(legal,cfg,true));
+ assert.equal(allowSyntheticLegal(legal,{...cfg,selection:{...cfg.selection,fee:{...cfg.selection.fee,percentageBp:300}}},true),false);
+ assert.equal(allowSyntheticLegal(legal,cfg,false),false);
+ const save={actie:'opslaan',objectId:f.objectId,id:f.publicationId,expectedRevision:1,wijzigingen:{niveau:'geselecteerd',inhoud:f.content,teaser:null,relatieMachtigingen:[f.investorId],accountMachtigingen:[]}};
+ assert.ok(allowCrmChain(publication,save));
+ for(const bad of [{...save,id:f.objectId},{...save,expectedRevision:2},{...save,wijzigingen:{...save.wijzigingen,niveau:'besloten'}},{...save,wijzigingen:{...save.wijzigingen,relatieMachtigingen:[f.sellerId]}},{...save,wijzigingen:{...save.wijzigingen,accountMachtigingen:[f.sellerId]}}])assert.equal(allowCrmChain(publication,bad),false);
+ const publish={actie:'publiceren',objectId:f.objectId,id:f.publicationId,expectedRevision:2,expectedConfigRevision:1};
+ assert.ok(allowCrmChain(publication,publish));assert.equal(allowCrmChain(publication,{...publish,expectedConfigRevision:2}),false);
+ const invite={actie:'uitnodigen',objectId:f.objectId,expectedMandate:null,partijId:f.sellerId,contactId:f.sellerContact,voorwaarden:f.mandate,gecontroleerd:true};
+ assert.ok(allowCrmChain('/api/internal/connect/mandaatlink',invite));assert.equal(allowCrmChain('/api/internal/connect/mandaatlink',{...invite,voorwaarden:{...f.mandate,dagen:90}}),false);
+ const target={id:f.publicationId,revision:3},action={actie:'interesse',...target},url=p=>new URL(external+p);
+ assert.ok(allowExternalChain(url('/api/portal/voorwaarden'),action));assert.equal(allowExternalChain(url('/api/portal/voorwaarden'),{...action,revision:4}),false);
+ assert.ok(allowExternalChain(url('/api/portal/aanbod/detail?id='+f.publicationId),null));assert.equal(allowExternalChain(url('/api/portal/aanbod/detail?id='+f.sellerId),null),false);
+ assert.equal(allowExternalChain(url('/api/portal/aanbod?cursor=abc'),null),false);
+ const consent={actie:'bevestigen',versie:f.bidId,hash:syntheticLegalHash,bevoegd:true,akkoord:true};
+ assert.ok(allowExternalChain(url('/api/portal/akkoorden/platform'),consent));
+ assert.equal(allowExternalChain(url('/api/portal/akkoorden/platform'),{...consent,hash:'0'.repeat(64)}),false);
+ const b={actie:'bod',...target,requestId:f.bidId,bevestigd:true,bod:{bedrag:475000,karakter:'indicatief',kosten:'kk',financiering:'nader_te_bepalen',dd:'ja',geldigTot:'2026-12-05',levering:null,voorwaarden:'SYNTHETISCH - geen echt bod'}};
+ assert.ok(allowExternalChain(url('/api/portal/voorwaarden'),b));assert.equal(allowExternalChain(url('/api/portal/voorwaarden'),{...b,bod:{...b.bod,bedrag:1}}),false);
+ assert.equal(await verifyChainResponse('/api/portal/aanbod',new Response(JSON.stringify({items:[target],nextCursor:null}))),true);
+ assert.equal(await verifyChainResponse('/api/portal/aanbod',new Response(JSON.stringify({items:[{...target,id:f.sellerId}],nextCursor:null}))),false);
+ assert.equal(await verifyChainResponse('/api/portal/aanbod',new Response(JSON.stringify({items:[target],nextCursor:'unexpected'}))),false);
+});
+test('synthetic legal state guard rejects a real draft or a mismatched release',async()=>{
+ const {verifySyntheticLegalState,syntheticDocuments}=await import('./synthetic-legal-acceptance.mjs');
+ const f=syntheticDocuments[0],actor='b1700000-0000-4000-8000-000000000002',snapshot='b1700000-0000-4000-8000-000000000030';
+ const db=result=>({query:async()=>({rows:[{result}]})});
+ const draft={key:f.key,revision:1,kind:f.kind,language:f.language,title:f.title,text:f.text};
+ const review={actie:'beoordeling_registreren',key:f.key,expectedRevision:1,reviewer:f.reviewer,reviewReference:f.reviewReference};
+ const path='/api/internal/connect/templates';
+ assert.ok(await verifySyntheticLegalState(path,review,db({key:f.key,concept:draft,laatsteVersie:null}),actor,true));
+ assert.equal(await verifySyntheticLegalState(path,review,db({key:f.key,concept:{...draft,text:'real'},laatsteVersie:null}),actor,true),false);
+ const release={actie:'vrijgeven',key:f.key,expectedRevision:1,snapshotId:snapshot,expectedReleaseId:null,bevestigd:true};
+ const h={snapshotId:snapshot,conceptRevisie:1,tekst:f.text,titel:f.title,hash:f.hash,reviewer:f.reviewer,reviewReference:f.reviewReference,releaseId:null,versie:null};
+ assert.ok(await verifySyntheticLegalState('/api/internal/connect/documenten',release,db({key:f.key,items:[h]}),actor,true));
+ assert.equal(await verifySyntheticLegalState('/api/internal/connect/documenten',release,db({key:f.key,items:[{...h,snapshotId:actor}]}),actor,true),false);
+});
+test('full chain hosted scope remains opt-in and rejects a different fixture account or publication',async()=>{
+ const {fixtureChain:f}=await import('./synthetic-chain-acceptance.mjs');
+ const id='prj_c1Y9znOjf4LXIJlig25Kzpugs445',now=Date.now();
+ const actual={...env,VERCEL_PROJECT_ID:id,BITO_CONNECT_VERCEL_PROJECT_ID:id,BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(now+3600000).toISOString()};
+ let called=0;
+ const deps={env:actual,inventory,now:()=>now,createDbs:()=>({dbs:{}}),compose:()=>async()=>{called++;return new Response(JSON.stringify({items:[{id:f.publicationId,revision:3}],nextCursor:null}));},createAcceptanceVerifier:()=>async t=>t==='a.b.c'};
+ const list=token=>req('/api/portal/aanbod',{headers:{Authorization:'Bearer '+token}});
+ assert.equal((await makeHostedPreviewFetch(deps)(list('a.b.c'))).status,403);assert.equal(called,0);
+ const chain=makeHostedPreviewFetch({...deps,env:{...actual,BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED:'true'}});
+ assert.equal((await chain(list('x.y.z'))).status,401);assert.equal(called,0);
+ assert.equal((await chain(list('a.b.c'))).status,200);assert.equal(called,1);
+ assert.equal((await chain(req('/api/portal/aanbod/detail?id='+f.sellerId,{headers:{Authorization:'Bearer a.b.c'}}))).status,403);
+ assert.equal(called,1);
+});
