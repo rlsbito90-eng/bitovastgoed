@@ -276,18 +276,25 @@ export function readCrmAcceptanceScope(env,now=Date.now()){
     !Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
  const editConceptId=env.BITO_CONNECT_CRM_ACCEPTANCE_EDIT_CONCEPT_ID;
  if(editConceptId!==undefined&&!secret(editConceptId,fixtureUuid))fail();
- return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{})};
+ const version=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_VERSION,hash=env.BITO_CONNECT_CRM_ACCEPTANCE_NDA_HASH;
+ if((version!==undefined||hash!==undefined)&&(!secret(version,fixtureUuid)||!secret(hash,hex)))fail();
+ return {subject,externalSubject,objectId,expires,...(editConceptId?{editConceptId}:{}),...(version?{review:{version,hash}}:{})};
 }
 async function allowAcceptanceCommand(request,scope){
  if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)return false;
  const path=new URL(request.url).pathname;
- if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie'].includes(path))return false;
+ if(!['/api/internal/connect/accounts','/api/internal/connect/publicatie','/api/internal/connect/onboarding-review'].includes(path))return false;
  const reader=request.clone().body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
  let size=0,body='';
  try{
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1024){void reader.cancel();return false;}body+=decoder.decode(value,{stream:true});}
   const cmd=JSON.parse(body+decoder.decode());
   if(path.endsWith('/accounts'))return keys(cmd,['actie','cursor'])&&cmd.actie==='lezen'&&cmd.cursor===null;
+  if(path.endsWith('/onboarding-review')){
+   if(!scope.review||!secret(cmd?.accountId,fixtureUuid))return false;
+   if(keys(cmd,['actie','accountId'])&&cmd.actie==='lezen')return true;
+   return keys(cmd,['actie','accountId','expectedRevision','bewijs','relatieId','contactpersoonId','partij','bevoegdheidGecontroleerd','partijGecontroleerd','referentie'])&&cmd.actie==='goedkeuren'&&cmd.expectedRevision===0&&secret(cmd.bewijs,fixtureUuid)&&cmd.relatieId==='b1700000-0000-4000-8000-000000000010'&&cmd.contactpersoonId==='b1700000-0000-4000-8000-000000000011'&&cmd.bevoegdheidGecontroleerd===true&&cmd.partijGecontroleerd===true&&cmd.referentie==='SYNTHETISCH - technische acceptatie'&&keys(cmd.partij,Object.keys(syntheticRegistrationParty))&&Object.entries(syntheticRegistrationParty).every(([k,v])=>cmd.partij[k]===v);
+  }
   if(cmd?.objectId!==scope.objectId)return false;
   if(keys(cmd,['actie','objectId'])&&['lezen','aanmaken'].includes(cmd.actie))return true;
   // One explicit revision-0 edit of the separately configured synthetic concept. Never publish or grant access.
@@ -303,7 +310,7 @@ export function readHostedCrmBrowserConfig(env,inventory){
  const scope=readCrmAcceptanceScope(env);
  if(!secret(env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/))fail();
  return {url:'https://'+config.crm.projectRef+'.supabase.co',publishableKey:config.crm.publishableKey,
-  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{})};
+  fixtureObjectId:env.BITO_CONNECT_CRM_FIXTURE_OBJECT_ID,...(scope?.editConceptId?{editConceptId:scope.editConceptId}:{}),...(scope?.review?{review:{...scope.review,party:syntheticRegistrationParty,relationId:'b1700000-0000-4000-8000-000000000010',contactId:'b1700000-0000-4000-8000-000000000011'}}:{})};
 }
 export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance;
@@ -327,7 +334,7 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
      runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));
     }catch(e){await db.close?.();throw e;}
    }
-   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7))!==true)return deny(401);
+   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7),request)!==true)return deny(401);
    // Auth and connection setup can cross the deadline. Reject before dispatch,
    // and reserve 30 seconds for an in-flight command; never replay a write.
    if(scope&&now()>=scope.expires-30000)return deny(503);
