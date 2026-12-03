@@ -146,8 +146,24 @@ async function boundedResponse(r){
 }
 // No route is enabled by importing this module. All DB clients are lazily
 // constructed only after a real request satisfies deployment and ingress checks.
-export function makeHostedPreviewFetch({env,inventory,createDbs,compose}){
- let runtime;
+export function readExternalAcceptanceScope(env,now=Date.now()){
+ if(env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED!=='true'){
+  if(env.VERCEL_PROJECT_ID===CONNECT_PROJECT)fail();
+  return null;
+ }
+ const subject=env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT;
+ const expires=Date.parse(env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES??'');
+ if(env.VERCEL_PROJECT_ID!==CONNECT_PROJECT||!secret(subject,fixtureUuid)||!Number.isFinite(expires)||expires<=now||expires-now>24*60*60*1000)fail();
+ return {subject,expires};
+}
+export function readHostedExternalBrowserConfig(env,inventory){
+ if(env.BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED!=='true')return null;
+ readExternalAcceptanceScope(env);
+ const {config}=readHostedPreviewEnv(env,inventory);
+ return {url:'https://'+config.external.projectRef+'.supabase.co',publishableKey:config.external.publishableKey};
+}
+export function makeHostedPreviewFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
+ let runtime,verifyAcceptance;
  return async request=>{
   try{
    if(env.BITO_CONNECT_HOSTING_ENABLED!=='true')return deny();
@@ -157,12 +173,18 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose}){
    if(request.method!=='POST')return deny(405);
    if(request.headers.get('Origin')!==origin||request.headers.get('x-vercel-deployment-url')!==url.host||
       !normalizedIp(request.headers.get('x-vercel-forwarded-for')))return deny(403);
+   const scope=readExternalAcceptanceScope(env,now());
+   if(scope&&(url.pathname!=='/api/portal/account/status'||url.search||request.body||!createAcceptanceVerifier))return deny(403);
+   const bearer=request.headers.get('Authorization')??'';
+   if(scope&&(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(bearer)||bearer.length>8199))return deny(401);
    if(!runtime){
     const {config,configs,ingressKey}=readHostedPreviewEnv(env,inventory);
     const db=await createDbs(configs);
-    try{runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
+    try{if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));}
     catch(e){await db.close?.();throw e;}
    }
+   if(scope&&await verifyAcceptance(bearer.slice(7))!==true)return deny(401);
+   if(scope&&now()>=scope.expires-30000)return deny(503);
    return await boundedResponse(await runtime(request));
   }catch{return deny();}
  };
