@@ -156,3 +156,8 @@ test('hosted CRM acceptance restricts subject, duration, commands and exact synt
  assert.equal((await handler(request('accounts',{actie:'lezen',cursor:null}))).status,200);
  assert.equal(opens,1);assert.equal(verified,4);assert.equal(executed,3);
 });
+
+test('invalid secret diagnostic reports only the contract, never the submitted value',()=>{
+ const fixture='synthetic-wrong-secret-never-log-this';
+ assert.throws(()=>readHostedPreviewEnv({...env,BITO_CONNECT_STAGING_CONFIG:JSON.stringify({...raw,externalSecret:fixture})},inventory),e=>e.message==='Connect hosted preview configuration rejected: external-secret-key-format'&&!e.message.includes(fixture));
+});

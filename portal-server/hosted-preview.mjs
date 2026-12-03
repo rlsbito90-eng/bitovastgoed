@@ -30,7 +30,7 @@ const deny=(status=503)=>new Response(JSON.stringify({ok:false}),{status,headers
  'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store',
  'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'
 }});
-function fail(){throw Error('Connect hosted preview configuration rejected');}
+function fail(reason='configuration'){throw Error('Connect hosted preview configuration rejected: '+reason);}
 export function assertHostedPreviewIdentity(env){
  if(env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||
     env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||
@@ -62,12 +62,15 @@ function readHostedDbCredentials(env,inventory){
    raw.passwords=JSON.parse(raw.passwords);
   }
  }catch{fail();}
- if(!keys(raw,['crmPublishableKey','externalPublishableKey','externalSecret','crmCA','externalCA','passwords'])||
-    !keys(raw.passwords,HOSTED_HTTP_KINDS)||!secret(raw.crmPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
-    !secret(raw.externalPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/)||
-    raw.crmPublishableKey===raw.externalPublishableKey||!secret(raw.externalSecret,/^sb_secret_[A-Za-z0-9_-]+$/)||
-    new Set(Object.values(raw.passwords)).size!==HOSTED_HTTP_KINDS.length||
-    Object.values(raw.passwords).some(p=>!secret(p,/^[a-f0-9]{64}$/)))fail();
+ // Configuration errors identify only the failed contract; never log values.
+ if(!keys(raw,['crmPublishableKey','externalPublishableKey','externalSecret','crmCA','externalCA','passwords']))fail('credential-bundle-shape');
+ if(!keys(raw.passwords,HOSTED_HTTP_KINDS))fail('database-password-inventory');
+ if(!secret(raw.crmPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/))fail('crm-publishable-key-format');
+ if(!secret(raw.externalPublishableKey,/^sb_publishable_[A-Za-z0-9_-]+$/))fail('external-publishable-key-format');
+ if(raw.crmPublishableKey===raw.externalPublishableKey)fail('distinct-publishable-keys-required');
+ if(!secret(raw.externalSecret,/^sb_secret_[A-Za-z0-9_-]+$/))fail('external-secret-key-format');
+ if(new Set(Object.values(raw.passwords)).size!==HOSTED_HTTP_KINDS.length)fail('distinct-database-passwords-required');
+ if(Object.values(raw.passwords).some(p=>!secret(p,/^[a-f0-9]{64}$/)))fail('database-password-format');
  for(const ca of [raw.crmCA,raw.externalCA]){
   if(typeof ca!=='string'||ca.length>20000||!ca.startsWith('-----BEGIN CERTIFICATE-----'))fail();
   try{if(!new X509Certificate(ca).ca)fail();}catch{fail();}
