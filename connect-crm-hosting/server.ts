@@ -3,7 +3,8 @@ import {freshStagingPortInventory,createFreshHttpDbs} from '../portal-server/fre
 import {maakCompleteFreshStagingComposition} from '../src/lib/portal/server/connectStagingComposition';
 import {maakSupabaseIdentityVerifier,maakCrmLiveSessionCheck} from '../src/lib/portal/server/identityVerifier';
 import {maakStagingApplicantLookup} from '../src/lib/portal/server/applicantDirectory';
-function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;review?:{version:string;hash:string}}){
+import {syntheticLegalPaths,verifySyntheticLegalState} from '../portal-server/synthetic-legal-acceptance.mjs';
+function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;externalSubject:string;legal?:boolean;review?:{version:string;hash:string}}){
  const internalIssuer='https://'+config.crm.projectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.external.projectRef+'.supabase.co/auth/v1';
  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:config.crm.publishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.external.serverSecret});
@@ -12,6 +13,9 @@ function createAcceptanceVerifier(config:any,dbs:any,scope:{subject:string;exter
   if(identity?.subject!==scope.subject||identity.issuer!==internalIssuer||!identity.emailVerified)return false;
   const external=await lookup(externalIssuer,scope.externalSubject);
   if(external?.subject!==scope.externalSubject||external.issuer!==externalIssuer||external.emailVerified!==true)return false;
+  if(request&&syntheticLegalPaths.includes(new URL(request.url).pathname)){
+   return scope.legal===true&&await verifySyntheticLegalState(new URL(request.url).pathname,await request.clone().json(),dbs.legal,scope.subject);
+  }
   if(request&&new URL(request.url).pathname.endsWith('/onboarding-review')){
    if(!scope.review||external.email!=='connect-investor-test@example.invalid')return false;
    const cmd=await request.clone().json();
