@@ -92,6 +92,19 @@ if(cfg){
   const proofs=[interest.bewijs,v.bewijs,saved.bewijs];if(activity.nextCursor!==null||activity.items?.length!==3||!proofs.every(id=>activity.items.some(i=>i.referentie===id)))throw Error('activity');
   el('result').textContent=JSON.stringify({geslaagd:true,interesse:interest.bewijs,bezichtiging:v.bewijs,bod:saved.bewijs,activiteiten:activity.items.length,dubbeleRegistraties:0},null,2);
  });
+ el('proof-check').onclick=()=>void run(async()=>{
+  if(!logged||!cfg.chain)return;
+  const h=await post('/api/portal/akkoorden/historie',{cursor:null}),expected={platform_nda:cfg.chain.hashes.platform,object_nda:cfg.chain.hashes.object_nda,buyer_fee:cfg.chain.hashes.buyer_fee};
+  if(h.items?.length!==3||h.nextCursor!==null||!Object.keys(expected).every(k=>h.items.some(i=>i.soort===k&&i.hash===expected[k]&&i.versie===1&&!i.ingetrokken)))throw Error('agreement history');
+  const {data,error}=await client.auth.getSession();if(error||!data.session?.access_token)throw Error('session');
+  const files=[];
+  for(const item of h.items){
+   const r=await request('/api/portal/akkoorden/bewijs-pdf',{bewijs:item.bewijs},data.session.access_token,'application/pdf');
+   const b=await r.arrayBuffer();if(r.headers.get('Content-Type')?.split(';')[0]!=='application/pdf'||b.byteLength<5||b.byteLength>4000000||new TextDecoder().decode(b.slice(0,5))!=='%PDF-')throw Error('agreement PDF');
+   files.push({soort:item.soort,bewijs:item.bewijs,bytes:b.byteLength});
+  }
+  el('result').textContent=JSON.stringify({geslaagd:true,akkoordbewijzen:files},null,2);
+ });
  el('denial-check').onclick=()=>void run(async()=>{
   if(!logged||!cfg.chain)return;
   const account=await post('/api/portal/account/status');if(account.status!=='opgeschort'||account.toegang!==false)throw Error('not suspended');
