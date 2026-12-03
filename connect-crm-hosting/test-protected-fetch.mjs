@@ -3,10 +3,10 @@ import test from 'node:test';
 import {makeProtectedCrmFetch} from './protected-fetch.mjs';
 test('protected CRM preview keeps Vercel cookie only on allowed relative POSTs with independent bearer',async()=>{
  const calls=[];const send=makeProtectedCrmFetch('https://crm-preview.vercel.app',async(path,init)=>{calls.push({path,init});return new Response('{}');});
- const init={method:'POST',headers:{Authorization:'Bearer a.b.c','Content-Type':'application/json'},credentials:'omit',body:'{}'};
+ const init={method:'POST',headers:{Authorization:'Bearer a.b.c','Content-Type':'application/json'},credentials:'omit',referrerPolicy:'no-referrer',body:'{}'};
  for(const path of ['/api/internal/connect/accounts','/api/internal/connect/publicatie'])await send(path,init);
  assert.equal(calls.length,2);
- for(const {init:actual} of calls){assert.equal(actual.credentials,'same-origin');assert.equal(actual.mode,'same-origin');assert.equal(actual.redirect,'error');assert.equal(actual.cache,'no-store');assert.equal(actual.headers.Authorization,'Bearer a.b.c');assert.equal(actual.body,'{}');}
+ for(const {init:actual} of calls){assert.equal(actual.credentials,'same-origin');assert.equal(actual.mode,'same-origin');assert.equal(actual.referrerPolicy,'strict-origin');assert.equal(actual.redirect,'error');assert.equal(actual.cache,'no-store');assert.equal(actual.headers.Authorization,'Bearer a.b.c');assert.equal(actual.body,'{}');}
  for(const path of ['https://crm-preview.vercel.app/api/internal/connect/accounts','//example.org/api/internal/connect/accounts','/api/internal/connect/accounts?x=1','/api/internal/connect/platform-activering','/api/portal/aanbod'])await assert.rejects(send(path,init));
  await assert.rejects(send('/api/internal/connect/accounts',{...init,method:'GET'}));
  await assert.rejects(send('/api/internal/connect/accounts',{...init,headers:{}}));
