@@ -345,3 +345,17 @@ test('synthetic platform activation resumes from exact released fixture only',as
  assert.equal(await verifySyntheticLegalState(path,activate,db({...history,items:[{...history.items[0],tekst:'not synthetic'}]}),actor,true),false);
  assert.equal(await verifySyntheticLegalState(path,{actie:'lezen'},db(history,{...status,latest:{...status.latest,hash:'0'.repeat(64)}}),actor,true),false);
 });
+
+
+test('transaction pooler is opt-in and bound to the exact isolated HTTP project pair and port',async()=>{
+ const {freshStagingPortInventory,validateFreshStagingDb,validateFreshHttpDbConfigs}=await import('./fresh-staging-db.mjs');
+ const pooler={BITO_CONNECT_CRM_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_EXTERNAL_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_POOLER_MODE:'transaction'};
+ const {configs}=readHostedPreviewEnv({...env,...pooler},freshStagingPortInventory());
+ assert.equal(Object.keys(configs).length,17);
+ assert.ok(Object.values(configs).every(c=>c.transport==='transaction-pooler'&&c.port===6543));
+ assert.doesNotThrow(()=>validateFreshHttpDbConfigs(configs));
+ for(const patch of [{port:5432},{user:'postgres'},{environment:'production'},{host:'localhost'},{projectRef:'z'.repeat(20)}])assert.throws(()=>validateFreshStagingDb('budget',{...configs.budget,...patch}));
+ assert.throws(()=>validateFreshStagingDb('brochure',{...configs.budget,user:'bito_portal_brochure_generator.'+configs.budget.projectRef}));
+ assert.throws(()=>readHostedPreviewEnv({...env,BITO_CONNECT_POOLER_MODE:'transaction'},freshStagingPortInventory()));
+ assert.throws(()=>readHostedPreviewEnv({...env,...pooler,BITO_CONNECT_POOLER_MODE:'unknown'},freshStagingPortInventory()));
+});
