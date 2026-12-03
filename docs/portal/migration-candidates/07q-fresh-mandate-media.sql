@@ -33,7 +33,7 @@ end $$;
 
 create function bito_portal_private.sync_mandate_renewal_task(p_mandate uuid)
 returns text language plpgsql set search_path='' as $$
-declare m bito_portal_private.exclusive_mandates%rowtype; obj uuid; remaining integer; due date; priority text; t public.taken%rowtype; valid boolean;
+declare m bito_portal_private.exclusive_mandates%rowtype; obj uuid; remaining integer; due date; priority public.taken.prioriteit%type; t public.taken%rowtype; valid boolean;
 begin
  select object_id into obj from bito_portal_private.exclusive_mandates where id=p_mandate;
  if not found then return 'missing';end if;
@@ -68,7 +68,7 @@ end $$;
 
 create function bito_portal_private.sync_mandate_preparation_task(p_mandate uuid)
 returns text language plpgsql set search_path='' as $$
-declare m bito_portal_private.exclusive_mandates%rowtype; obj uuid; t public.taken%rowtype; valid boolean; due date; today date; priority text; active_count integer;
+declare m bito_portal_private.exclusive_mandates%rowtype; obj uuid; t public.taken%rowtype; valid boolean; due date; today date; priority public.taken.prioriteit%type; active_count integer;
 begin
  select object_id into obj from bito_portal_private.exclusive_mandates where id=p_mandate;
  if not found then return 'missing';end if;
