@@ -166,7 +166,7 @@ export function makeHostedPreviewFetch({env,inventory,createDbs,compose}){
 }
 
 /** Temporary protected, no-data connection rehearsal. Only the two least-
- * privilege test ports may be opened; never run business queries, and never
+ * privilege ports in one fixed group may be opened; never run business queries, and never
  * expose connection strings, SQL errors or secrets. Both app flags stay off.
  */
 export function makeHostedConnectionProbe({env,inventory,createDb}){
@@ -176,11 +176,19 @@ export function makeHostedConnectionProbe({env,inventory,createDb}){
       env.BITO_CONNECT_HOSTING_ENABLED!=='false'||env.BITO_CONNECT_BROWSER_AUTH_ENABLED!=='false')return deny();
    const origin=assertHostedPreviewIdentity(env),url=new URL(request.url);
    if(url.origin!==origin||url.pathname!=='/api/portal/connection-check')return deny(404);
-   if(request.method!=='GET'||url.search)return deny(405);
+   if(request.method!=='GET')return deny(405);
+   const group=url.searchParams.get('group');
+   const groups=Object.freeze({
+    baseline:['status','session'],access:['live','budget','offer','action'],
+    legal:['terms','onboarding','receipt','history'],admin:['account','legal','mandate','seller'],
+    workspace:['publication','followup','preferences']
+   });
+   if(url.search&&(url.searchParams.size!==1||!Object.hasOwn(groups,group??'')))return deny(405);
+   const selected=groups[group??'baseline'];
    const {configs}=readHostedDbCredentials(env,inventory);
-   if(configs.status.transport!=='session-pooler'||configs.session.transport!=='session-pooler')return deny();
+   if(selected.some(k=>configs[k].transport!=='session-pooler'))return deny();
    const results={};
-   for(const kind of ['status','session']){
+   for(const kind of selected){
     let db;
     try{db=createDb(kind,configs[kind]);await db.probeConnection();results[kind]='verified';}
     catch(e){const code=e?.code;results[kind]=['28P01','28000','53300','57P03','ETIMEDOUT','ECONNREFUSED','ECONNRESET','ENETUNREACH','CONNECT_TIMEOUT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','SELF_SIGNED_CERT_IN_CHAIN','ERR_TLS_CERT_ALTNAME_INVALID'].includes(code)?code:'failed';}

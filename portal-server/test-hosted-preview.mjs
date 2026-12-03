@@ -122,3 +122,18 @@ test('isolated CRM deployment allows only the 14 internal paths and never extern
  for(const path of HOSTED_INTERNAL_PATHS)assert.equal((await handler(request(path))).status,200);
  assert.equal(opens,1);
 });
+
+test('hosted connection preflight tests all HTTP ports exactly once in fixed groups, never workers',async()=>{
+ const {makeHostedConnectionProbe}=await import('./hosted-preview.mjs');
+ const pooler={BITO_CONNECT_CRM_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_EXTERNAL_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com'};
+ const probeEnv={...env,...pooler,BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CONNECTION_PROBE_ENABLED:'true'};
+ const opened=[],closed=[];
+ const handler=makeHostedConnectionProbe({env:probeEnv,inventory,createDb:(k)=>{opened.push(k);return {async probeConnection(){},async close(){closed.push(k);}}}});
+ const url=origin+'/api/portal/connection-check';
+ for(const query of ['?group=media','?group=access&group=admin','?x=1','?group=__proto__','?group=','?group=accountNotifications'])assert.equal((await handler(new Request(url+query))).status,405);
+ assert.equal(opened.length,0);
+ for(const group of ['baseline','access','legal','admin','workspace']){
+  const r=await handler(new Request(url+'?group='+group));assert.equal(r.status,200);assert.equal((await r.json()).ok,true);
+ }
+ assert.deepEqual([...opened].sort(),[...HOSTED_HTTP_KINDS].sort());assert.equal(opened.length,17);assert.deepEqual(closed,opened);
+});
