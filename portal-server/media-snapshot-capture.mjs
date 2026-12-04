@@ -42,7 +42,7 @@ export function createMediaSnapshotCapture({storage,bucket,resolveIntake,readOri
   // A changed source or withdrawn approval between upload and commit is
   // rejected by the atomic registry contract; no usable reference is returned.
   const committed=await register(Object.freeze({...identity,intakeId:intake.intakeId,binding}));
-  if(!keys(committed,['intakeId','objectId','source','sourceId','binding'])||committed.intakeId!==intake.intakeId||committed.objectId!==objectId||committed.source!==source||committed.sourceId!==sourceId||!equalDescriptor(d,{path:committed.binding?.sourcePath,kind:committed.binding?.sourceKind,bytes:committed.binding?.sourceBytes,sourceVersion:committed.binding?.sourceVersion})||committed.binding?.sha256!==intake.sha256)throw Error('Registry commit not confirmed');
+  if(!keys(committed,['intakeId','objectId','source','sourceId','binding'])||committed.intakeId!==intake.intakeId||committed.objectId!==objectId||committed.source!==source||committed.sourceId!==sourceId||!keys(committed.binding,['sourcePath','sourceKind','sourceBytes','sourceVersion','sha256','snapshotId'])||typeof committed.binding.snapshotId!=='string'||!uuid.test(committed.binding.snapshotId)||!equalDescriptor(d,{path:committed.binding?.sourcePath,kind:committed.binding?.sourceKind,bytes:committed.binding?.sourceBytes,sourceVersion:committed.binding?.sourceVersion})||committed.binding?.sha256!==intake.sha256)throw Error('Registry commit not confirmed');
   if(!equalBinding(committed.binding,binding))await verify(committed.binding);
   return Object.freeze({...committed.binding});
  };
