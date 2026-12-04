@@ -25,6 +25,36 @@ order by n.nspname,c.relname
 \gexec
 SQL
 }
+# Compare effective privileges and executable function bodies as well as raw
+# catalog ACLs. The same cluster supplies role definitions, not a restored
+# cluster-global role backup. Store comparisons in the private temp directory.
+effective() {
+  sql "$1" "$2" <<'SQL'
+set search_path='';
+with roles as (
+ select oid,rolname from pg_catalog.pg_roles where rolname like 'bito_portal_%'
+), relations as (
+ select c.oid,n.nspname,c.relname from pg_catalog.pg_class c
+ join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+ where c.relkind in ('r','p','v','m','f') and n.nspname in ('public','auth','bito_portal_private','bito_connect_auth')
+), functions as (
+ select p.oid,n.nspname,p.proname,pg_catalog.pg_get_function_identity_arguments(p.oid) args
+ from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+ where p.prokind='f' and n.nspname in ('bito_portal_private','bito_connect_auth')
+)
+select pg_catalog.jsonb_build_object(
+ 'role',r.rolname,
+ 'schemaPrivileges',(select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(n.nspname,pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE'),pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE')) order by n.nspname) from pg_catalog.pg_namespace n where n.nspname in ('public','auth','bito_portal_private','bito_connect_auth')),
+ 'tablePrivileges',(select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(t.nspname,t.relname,pg_catalog.has_any_column_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,REFERENCES'),pg_catalog.has_table_privilege(r.oid,t.oid,'DELETE,TRUNCATE,TRIGGER')) order by t.nspname,t.relname) from relations t),
+ 'functionPrivileges',(select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(f.nspname,f.proname,f.args,pg_catalog.has_function_privilege(r.oid,f.oid,'EXECUTE')) order by f.nspname,f.proname,f.args) from functions f)
+)::text from roles r order by r.rolname;
+select 'function_body|'||n.nspname||'.'||p.proname||'('||pg_catalog.pg_get_function_identity_arguments(p.oid)||')|'||
+ pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.pg_get_functiondef(p.oid),'UTF8')),'hex')
+ from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+ where p.prokind='f' and n.nspname in ('bito_portal_private','bito_connect_auth')
+ order by n.nspname,p.proname,pg_catalog.pg_get_function_identity_arguments(p.oid);
+SQL
+}
 restore() {
   local container=$1 source=$2 target=$3 kind=$4
   [[ "$(docker inspect -f '{{.Config.Image}} {{.HostConfig.AutoRemove}}' "$container")" == 'postgres:17 true' ]]
@@ -34,6 +64,8 @@ restore() {
   else
     [[ "$(sql "$container" "$source" -c "select to_regnamespace('bito_connect_auth') is not null and to_regnamespace('bito_portal_private') is null")" == t ]]
   fi
+  effective "$container" "$source" > "$tmp/$kind.rights-before"
+  [[ -s "$tmp/$kind.rights-before" ]]
   fingerprint "$container" "$source" > "$tmp/$kind.before"
   [[ -s "$tmp/$kind.before" ]]
   # pg_dump/restore use the container's own binaries and local Unix socket.
@@ -42,6 +74,8 @@ restore() {
   [[ -s "$tmp/$kind.dump" ]]
   docker exec "$container" createdb -U postgres -T template0 "$target"
   docker exec -i "$container" pg_restore -U postgres -d "$target" --exit-on-error --single-transaction < "$tmp/$kind.dump"
+  effective "$container" "$target" > "$tmp/$kind.rights-after"
+  cmp -s "$tmp/$kind.rights-before" "$tmp/$kind.rights-after" || { echo "Restored $kind effective privileges or function bodies differ" >&2; exit 1; }
   fingerprint "$container" "$target" > "$tmp/$kind.after"
   cmp -s "$tmp/$kind.before" "$tmp/$kind.after" || { echo "Restored $kind table data differs" >&2; exit 1; }
   wc -l < "$tmp/$kind.after" | tr -d '[:space:]' > "$tmp/$kind.count"
@@ -76,7 +110,7 @@ assert.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
 writeFileSync('portal-ci-artifacts/v1-release/fresh-restore-evidence.json',JSON.stringify({
  scope:'synthetic database-only backup/restore; same disposable clusters, no cluster globals, provider storage or production data',
  checkout:process.env.GITHUB_SHA,databases:[{source:'portal_ci',restored:'portal_restore_ci',tables:crm},{source:'portal_auth_ci',restored:'portal_auth_restore_ci',tables:auth}],
- rowDigestsMatch:true,sourceUnchanged:true,closedPortal:true,restoredSessionsCleared:true,selectedAclChecks:true,oldSessionsDenied:true,releaseApproved:false
+ rowDigestsMatch:true,sourceUnchanged:true,closedPortal:true,restoredSessionsCleared:true,selectedAclChecks:true,allTransportEffectiveRightsMatch:true,privateFunctionBodiesMatch:true,oldSessionsDenied:true,releaseApproved:false
 },null,2)+'\n');
 NODE
 echo 'PASS: both disposable database backups restored, table fingerprints equal, source unchanged, recovery access closed'
