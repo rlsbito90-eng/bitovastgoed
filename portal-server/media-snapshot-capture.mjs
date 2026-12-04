@@ -28,12 +28,14 @@ export function createMediaSnapshotCapture({storage,bucket,resolveIntake,readOri
   const identity=Object.freeze({objectId,source,sourceId,sourceVersion});
   const intake=await resolveIntake(identity);
   if(!keys(intake,['intakeId','objectId','source','sourceId','descriptor','sha256'])||typeof intake.intakeId!=='string'||!uuid.test(intake.intakeId)||intake.objectId!==objectId||intake.source!==source||intake.sourceId!==sourceId||typeof intake.sha256!=='string'||!hex.test(intake.sha256))throw Error('No trusted intake record');
+  // Pin independently committed identity and digest before any async storage read.
+  const intakeId=intake.intakeId,expectedHash=intake.sha256;
   const d=Object.freeze({...intake.descriptor});
   const dir=source==='foto'?'fotos':'documenten',suffix=source==='foto'?'(?:jpg|jpeg|png|webp)':'(?:[pP][dD][fF])';
   if(!keys(d,['path','kind','bytes','sourceVersion'])||d.sourceVersion!==sourceVersion||typeof d.path!=='string'||d.path.length>500||d.path.includes('..')||!new RegExp('^'+objectId+'/'+dir+'/[a-zA-Z0-9_-][a-zA-Z0-9._-]*[.]'+suffix+'$').test(d.path)||!Number.isSafeInteger(d.bytes)||d.bytes<1||d.bytes>max||!(source==='foto'?['foto','plattegrond']:['document','plattegrond']).includes(d.kind))throw Error('Intake descriptor rejected');
   const raw=await readOriginal(d);
-  if(!(raw instanceof Uint8Array)||raw.length!==d.bytes||hash(raw)!==intake.sha256)throw Error('Original no longer matches trusted intake');
-  const binding=Object.freeze({sourcePath:d.path,sourceKind:d.kind,sourceBytes:d.bytes,sourceVersion:d.sourceVersion,sha256:intake.sha256,snapshotId:randomUUID()});
+  if(!(raw instanceof Uint8Array)||raw.length!==d.bytes||hash(raw)!==expectedHash)throw Error('Original no longer matches trusted intake');
+  const binding=Object.freeze({sourcePath:d.path,sourceKind:d.kind,sourceBytes:d.bytes,sourceVersion:d.sourceVersion,sha256:expectedHash,snapshotId:randomUUID()});
   const path='snapshots/'+objectId+'/'+binding.snapshotId+'/'+binding.sha256;
   const response=await store.upload(path,Buffer.from(raw),{contentType:'application/octet-stream',upsert:false});
   if(response?.error||response?.data?.path!==path)throw Error('Snapshot upload not confirmed');
@@ -41,8 +43,8 @@ export function createMediaSnapshotCapture({storage,bucket,resolveIntake,readOri
   await verify(binding);
   // A changed source or withdrawn approval between upload and commit is
   // rejected by the atomic registry contract; no usable reference is returned.
-  const committed=await register(Object.freeze({...identity,intakeId:intake.intakeId,binding}));
-  if(!keys(committed,['intakeId','objectId','source','sourceId','binding'])||committed.intakeId!==intake.intakeId||committed.objectId!==objectId||committed.source!==source||committed.sourceId!==sourceId||!keys(committed.binding,['sourcePath','sourceKind','sourceBytes','sourceVersion','sha256','snapshotId'])||typeof committed.binding.snapshotId!=='string'||!uuid.test(committed.binding.snapshotId)||!equalDescriptor(d,{path:committed.binding?.sourcePath,kind:committed.binding?.sourceKind,bytes:committed.binding?.sourceBytes,sourceVersion:committed.binding?.sourceVersion})||committed.binding?.sha256!==intake.sha256)throw Error('Registry commit not confirmed');
+  const committed=await register(Object.freeze({...identity,intakeId,binding}));
+  if(!keys(committed,['intakeId','objectId','source','sourceId','binding'])||committed.intakeId!==intakeId||committed.objectId!==objectId||committed.source!==source||committed.sourceId!==sourceId||!keys(committed.binding,['sourcePath','sourceKind','sourceBytes','sourceVersion','sha256','snapshotId'])||typeof committed.binding.snapshotId!=='string'||!uuid.test(committed.binding.snapshotId)||!equalDescriptor(d,{path:committed.binding?.sourcePath,kind:committed.binding?.sourceKind,bytes:committed.binding?.sourceBytes,sourceVersion:committed.binding?.sourceVersion})||committed.binding?.sha256!==expectedHash)throw Error('Registry commit not confirmed');
   if(!equalBinding(committed.binding,binding))await verify(committed.binding);
   return Object.freeze({...committed.binding});
  };
