@@ -109,6 +109,7 @@ declare p uuid:=current_setting('bito.fresh_test_publication')::uuid;
 begin
  if not exists(select 1 from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=6)
  or not exists(select 1 from bito_portal_private.brochure_jobs where publication_id=p and revision=6 and status='wachtrij')
+ or exists(select 1 from bito_portal_private.media_releases where publication_id=p and revision=6)
  or not exists(select 1 from bito_portal_private.publication_events where publication_id=p and revision=6 and actie='publiceren')
  or not exists(select 1 from bito_portal_private.terms_release_pins n join bito_portal_private.terms_release_pins o on o.publication_id=n.publication_id and o.revision=3 and n.object_nda_version=o.object_nda_version and n.buyer_fee_version=o.buyer_fee_version where n.publication_id=p and n.revision=6)
  or not bito_portal_private.exclusive_release_active(p,6) then raise exception 'Restricted release audit, terms, mandate or queue missing';end if;
