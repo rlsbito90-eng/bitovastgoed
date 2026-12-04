@@ -47,3 +47,50 @@ for data in [b"not a PDF",b"%PDF-1.7\ntruncated",source[:100],pdf([a]*11),pdf([a
     r = run(data)
     assert r.returncode != 0 and not r.stdout, "Unsupported input accepted"
 print("PASS: actual multi-page PDF rendering, geometry, visual comparison, metadata removal, no text layer, malformed and oversized document denial")
+
+# Real parsed annotation and attachment fixture, not a string-prefix test.
+# Attachment bytes are inert text; URL is non-routable and never followed.
+def structured_pdf(javascript=False):
+    stream = b"0.1 0.3 0.7 rg 30 30 120 80 re f\n"
+    attached = b"SYNTHETIC PRIVATE ATTACHMENT"
+    extra = b" /OpenAction 9 0 R" if javascript else b""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(fixture.txt) 7 0 R] >> >>" + extra + b" >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 160] /Resources << >> /Contents 4 0 R /Annots [5 0 R] >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"endstream",
+        b"<< /Type /Annot /Subtype /Link /Rect [20 20 100 60] /A << /S /URI /URI (https://example.invalid/synthetic-link) >> >>",
+        b"<< /Type /EmbeddedFile /Length " + str(len(attached)).encode() + b" >>\nstream\n" + attached + b"\nendstream",
+        b"<< /Type /Filespec /F (fixture.txt) /EF << /F 6 0 R >> >>",
+        b"<< /Title (SYNTHETIC PRIVATE TITLE) >>",
+        b"<< /S /JavaScript /JS (1+1) >>"
+    ]
+    if not javascript:
+        objects.pop()
+    result = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for i, obj in enumerate(objects, 1):
+        offsets.append(len(result))
+        result.extend(str(i).encode() + b" 0 obj\n" + obj + b"\nendobj\n")
+    xref = len(result)
+    result.extend(("xref\n0 %d\n0000000000 65535 f \n" % len(offsets)).encode())
+    for offset in offsets[1:]:
+        result.extend(("%010d 00000 n \n" % offset).encode())
+    result.extend(("trailer\n<< /Size %d /Root 1 0 R /Info 8 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(offsets), xref)).encode())
+    return bytes(result)
+r = run(structured_pdf())
+assert r.returncode == 0, r.stderr.decode()
+assert b"SYNTHETIC PRIVATE ATTACHMENT" not in r.stdout and b"example.invalid" not in r.stdout
+with tempfile.TemporaryDirectory() as d:
+    p = pathlib.Path(d)
+    source_path, output_path = p / "source.pdf", p / "output.pdf"
+    source_path.write_bytes(structured_pdf())
+    output_path.write_bytes(r.stdout)
+    assert b"1 embedded files" in subprocess.check_output(["/usr/bin/pdfdetach","-list",str(source_path)],env=env)
+    assert b"0 embedded files" in subprocess.check_output(["/usr/bin/pdfdetach","-list",str(output_path)],env=env)
+    assert b"example.invalid" in subprocess.check_output(["/usr/bin/pdfinfo","-url",str(source_path)],env=env)
+    assert b"example.invalid" not in subprocess.check_output(["/usr/bin/pdfinfo","-url",str(output_path)],env=env)
+r = run(structured_pdf(javascript=True))
+assert r.returncode != 0 and not r.stdout, "Reported JavaScript unexpectedly accepted"
+print("PASS: actual embedded attachment and link omitted from derivative; reported JavaScript denied")
+
