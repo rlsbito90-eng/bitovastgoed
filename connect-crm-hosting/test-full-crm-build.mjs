@@ -109,9 +109,14 @@ try{
   assert.equal(authRequests.filter(x=>x==='POST /auth/v1/token?grant_type=password').length,2);
   // Exercise an unavailable real endpoint in the compiled application.
   // Never confuse a closed or failed backend with an empty account inbox.
-  const accounts=page.getByRole('region',{name:'Portalaccounts',exact:true});
+  const accountCard=page.getByTestId('admin-section-connect-accounts');
+  const accountHeader=accountCard.getByRole('button',{name:/Bito Connect – investeerdersaccounts/});
+  if(await accountHeader.getAttribute('aria-expanded')==='false')await accountHeader.click();
+  const accounts=accountCard.getByRole('region',{name:'Bito Connect accountbeheer',exact:true});
   await accounts.getByRole('button',{name:'Portalaccounts laden',exact:true}).click();
-  await accounts.getByRole('alert').getByText('Accountbeheer is niet beschikbaar. Er zijn geen gegevens geladen.',{exact:true}).waitFor();
+  const alert=accounts.getByRole('alert');
+  await alert.waitFor();
+  assert.equal(await alert.textContent(),'Accountbeheer is niet beschikbaar. Er zijn geen gegevens geladen.');
   assert.equal(crmRequests.filter(x=>x.path==='/api/internal/connect/accounts').length,1);
   assert.deepEqual(crmRequests.find(x=>x.path==='/api/internal/connect/accounts'),{path:'/api/internal/connect/accounts',method:'POST',body:{actie:'lezen',cursor:null}});
   // Switch viewport to the ordinary desktop user menu without reloading.
