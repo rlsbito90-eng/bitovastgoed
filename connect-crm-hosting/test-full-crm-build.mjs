@@ -51,7 +51,7 @@ try{
  const assets=await readdir(join(outDir,'assets'));
  assert.ok(assets.some(x=>x.endsWith('.js')));
  assert.ok(!assets.some(x=>x.endsWith('.map')));
- assert.ok((await readdir(outDir)).includes('logo-bito-vastgoed.png'));
+ for(const asset of ['logo-bito-vastgoed.png','apple-touch-icon-v3.png'])assert.ok((await readdir(outDir)).includes(asset),'Missing CRM brand asset '+asset);
  const js=(await Promise.all(assets.filter(x=>x.endsWith('.js')).map(x=>readFile(join(outDir,'assets',x),'utf8')))).join('\n');
  assert.ok(js.includes(config.publishableKey)&&js.includes(closedCrmFixture.subject));
  assert.ok(!js.includes('BITO_CONNECT_PORT_PASSWORDS')&&!js.includes('BITO_CONNECT_EXTERNAL_SECRET'));
