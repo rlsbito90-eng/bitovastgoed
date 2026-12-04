@@ -6,6 +6,7 @@ from the derivative, not necessarily every visible sensitive detail. Not a
 malware scanner, full PDF security audit, or OS sandbox.
 """
 import io
+import json
 import os
 import pathlib
 import re
@@ -30,6 +31,57 @@ def command(args, cwd, timeout=12):
         raise ValueError("PDF parser rejected")
     return r.stdout.decode("utf-8", errors="replace")
 
+# Inspect parsed PDF names, including objects hidden in object streams.
+# This is an intentionally conservative policy for visual copies, not a
+# guarantee that a parser is safe against all hostile files.
+ACTIVE_NAMES = frozenset({
+    "/OpenAction", "/AA", "/JS", "/JavaScript", "/AcroForm", "/XFA",
+    "/Launch", "/SubmitForm", "/ImportData", "/GoToR", "/GoToE",
+    "/RichMedia", "/Rendition", "/Movie", "/Sound", "/3D",
+    "/Sig", "/ByteRange", "/Encrypt", "/UserUnit"
+})
+DERIVATIVE_NAMES = ACTIVE_NAMES | {
+    "/Annots", "/EmbeddedFiles", "/EmbeddedFile", "/Filespec", "/AF",
+    "/URI", "/Metadata", "/OCProperties", "/OCG"
+}
+
+def inspect_structure(path, root, derivative=False):
+    # qpdf JSON v2 represents resolved PDF names and object dictionaries.
+    # Do not request decoded stream payloads. Bound the JSON file itself.
+    graph = pathlib.Path(root) / "structure.json"
+    try:
+        with graph.open("wb") as out:
+            r = subprocess.run(
+                ["/usr/bin/qpdf", "--json=2", "--json-key=qpdf",
+                 "--json-stream-data=none", str(path)],
+                cwd=root, env=ENV, stdout=out, stderr=subprocess.PIPE,
+                timeout=12
+            )
+        if r.returncode != 0 or r.stderr or not 1 <= graph.stat().st_size <= 8 * 1024 * 1024:
+            raise ValueError("PDF structure rejected")
+        document = json.loads(graph.read_bytes())
+        qpdf = document.get("qpdf")
+        if document.get("version") != 2 or not isinstance(qpdf, list) or len(qpdf) != 2 or not isinstance(qpdf[1], dict) or "trailer" not in qpdf[1]:
+            raise ValueError("PDF structure unavailable")
+        forbidden = DERIVATIVE_NAMES if derivative else ACTIVE_NAMES
+        stack = [qpdf[1]]
+        count = 0
+        while stack:
+            value = stack.pop()
+            count += 1
+            if count > 250_000:
+                raise ValueError("PDF object budget exceeded")
+            if isinstance(value, dict):
+                if any(k in forbidden for k in value):
+                    raise ValueError("PDF interactive or restricted structure rejected")
+                stack.extend(value.values())
+            elif isinstance(value, list):
+                stack.extend(value)
+            elif isinstance(value, str) and value in forbidden:
+                raise ValueError("PDF restricted object rejected")
+    finally:
+        graph.unlink(missing_ok=True)
+
 def field(info, name):
     m = re.search(r"^" + re.escape(name) + r":\s*([^\n]+)$", info, re.M)
     if not m:
@@ -44,6 +96,7 @@ def normalize(data):
         base = pathlib.Path(root)
         source = base / "source.pdf"
         source.write_bytes(data)
+        inspect_structure(source, root)
         info = command(["/usr/bin/pdfinfo", str(source)], root)
         pages = int(field(info, "Pages"))
         if not 1 <= pages <= MAX_PAGES or field(info, "Encrypted") != "no":
@@ -87,6 +140,7 @@ def normalize(data):
             images[0].save(result_path, "PDF", save_all=True, append_images=images[1:], resolution=DPI, title="Bito Connect - visuele kopie", author="", subject="", creator="Bito Connect", producer="Bito Connect")
             if not 8 <= result_path.stat().st_size <= MAX_BYTES:
                 raise ValueError("PDF output bounds rejected")
+            inspect_structure(result_path, root, derivative=True)
             after = command(["/usr/bin/pdfinfo", str(result_path)], root)
             if int(field(after, "Pages")) != pages or field(after, "Encrypted") != "no" or field(after, "Form") != "none" or field(after, "JavaScript") != "no":
                 raise ValueError("PDF derivative rejected")
