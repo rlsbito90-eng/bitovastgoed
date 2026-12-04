@@ -101,3 +101,14 @@ print('isolation-ok')
     run(["/opt/bito/normalize-pdf-ci.py"], b"%PDF-1.7\\ntruncated", expect_success=False)
     run(["/opt/bito/normalize-image-ci.py", "foto"], b"invalid image", expect_success=False)
     print("PASS: actual image/PDF decoder in non-root offline read-only disposable containers; production hosting and image pinning unapproved")
+    png_file, pdf_file = context / "fixture.png", context / "fixture.pdf"
+    png_file.write_bytes(png.getvalue())
+    pdf_file.write_bytes(pdf.getvalue())
+    # Host Node executable is from setup-node; no host environment is passed
+    # to the isolated container. Only generated fixture bytes cross the boundary.
+    node = shutil.which("node")
+    assert node
+    subprocess.run([node, str(ROOT.parent.parent / "portal-server" / "test-ci-docker-media-runner.mjs"),
+                    image, str(png_file), str(pdf_file)], check=True, timeout=360,
+                   env={**ENV, "GITHUB_ACTIONS": "true", "GITHUB_HEAD_REF": "feat/investeerdersportal-fundering"})
+
