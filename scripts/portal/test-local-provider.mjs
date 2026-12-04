@@ -6,6 +6,7 @@ import postgres from '../../portal-server/node_modules/postgres/src/index.js';
 import {createBoundMediaSnapshotReader} from '../../portal-server/bound-media-snapshot.mjs';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from '../../portal-server/fresh-media-worker.mjs';
 import {createCiImagePreparer} from '../../portal-server/ci-image-preparer.mjs';
+import {createCiMediaPreparer} from '../../portal-server/ci-media-preparer.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
@@ -156,8 +157,37 @@ try{
  await assert.rejects(prepare({source:'foto',kind:'foto',bytes:original,sha256:'0'.repeat(64)}),/rejected/);
  ok(await imageStore.remove([imageKey]));ok(await admin.storage.deleteBucket(imageBucket));
  console.log('PASS: actual private provider bytes through bounded image decoder and media worker; metadata discarded; PDF not approved');
+ // A generated one-page PDF with an inert metadata canary, no real data.
+ const stream='0.1 0.3 0.7 rg 30 30 120 80 re f\n';
+ const pdfObjects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 160] /Resources << >> /Contents 4 0 R >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'endstream','<< /Title (SYNTHETIC PRIVATE PDF TITLE) >>'];
+ let pdfText='%PDF-1.4\n';const offsets=[];
+ for(const [i,obj] of pdfObjects.entries()){offsets.push(Buffer.byteLength(pdfText));pdfText+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}
+ const xref=Buffer.byteLength(pdfText);
+ pdfText+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R /Info 5 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const pdfBytes=Buffer.from(pdfText),pdfDigest=createHash('sha256').update(pdfBytes).digest('hex'),pdfSnapshotId=randomUUID();
+ const pdfBucket='bito-connect-ci-pdf-preparation';
+ const pdfDescriptor=Object.freeze({path:objectId+'/documenten/fixture.pdf',kind:'document',bytes:pdfBytes.length,sourceVersion:'2026-01-03T00:00:00.000Z'});
+ const pdfBinding=Object.freeze({sourcePath:pdfDescriptor.path,sourceKind:pdfDescriptor.kind,sourceBytes:pdfDescriptor.bytes,sourceVersion:pdfDescriptor.sourceVersion,sha256:pdfDigest,snapshotId:pdfSnapshotId});
+ const pdfKey='snapshots/'+objectId+'/'+pdfSnapshotId+'/'+pdfDigest;
+ ok(await admin.storage.createBucket(pdfBucket,{public:false,fileSizeLimit:8192}));
+ const pdfStore=admin.storage.from(pdfBucket);
+ ok(await pdfStore.upload(pdfKey,pdfBytes,{contentType:'application/pdf',upsert:false}));
+ const pdfReader=createBoundMediaSnapshotReader({storage:admin.storage,bucket:pdfBucket,resolveBinding:async()=>pdfBinding});
+ let pdfPrepared;const pdfCalls=[];
+ const pdfWorker=createFreshMediaWorker({db:{async query(sql,values){
+  pdfCalls.push(sql);if(sql===MEDIA_SOURCE_SQL)return {rows:[{result:pdfDescriptor}]};
+  assert.equal(sql,MEDIA_STORE_SQL);assert.equal(values[6],'application/pdf');assert.deepEqual(JSON.parse(values[5]),pdfDescriptor);
+  pdfPrepared=Buffer.from(values[7]);return {rows:[{result:sourceId}]};
+ }},readImmutable:pdfReader,validateAndPrepare:createCiMediaPreparer()});
+ assert.equal(await pdfWorker({...command,source:'document'}),sourceId);
+ assert.deepEqual(pdfCalls,[MEDIA_SOURCE_SQL,MEDIA_STORE_SQL]);
+ assert.equal(pdfPrepared.subarray(0,5).toString(),'%PDF-');assert.ok(!pdfPrepared.includes(Buffer.from('SYNTHETIC PRIVATE PDF TITLE'))&&!pdfPrepared.equals(pdfBytes));
+ assert.ok((await user.storage.from(pdfBucket).download(pdfKey)).error);
+ ok(await pdfStore.remove([pdfKey]));pdfCalls.length=0;await assert.rejects(pdfWorker({...command,source:'document'}));assert.deepEqual(pdfCalls,[MEDIA_SOURCE_SQL]);
+ ok(await admin.storage.deleteBucket(pdfBucket));
+ console.log('PASS: actual private provider PDF bytes through visual derivative and media worker; original metadata omitted; deletion fails closed');
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',pdfVisualDerivative:'passed in disposable provider with synthetic document; not a legal original, searchable PDF, scale-certified drawing or production scanner',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
