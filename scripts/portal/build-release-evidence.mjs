@@ -71,6 +71,11 @@ for(const a of f.artifacts){
 }
 const screenshots=(await readdir(visual)).filter(f=>/\.png$/.test(f)).sort();
 for(const prefix of ['01-','02-','03-','04-','05-','06-','07-','08-','09-','10-','11-','12-'])assert.ok(screenshots.some(f=>f.startsWith(prefix)),prefix);
+const restore=await json('fresh-restore-evidence.json');
+assert.equal(restore.checkout,checkout);
+assert.equal(restore.releaseApproved,false);
+assert.deepEqual(restore.databases.map(d=>[d.source,d.restored]),[['portal_ci','portal_restore_ci'],['portal_auth_ci','portal_auth_restore_ci']]);
+for(const flag of ['rowDigestsMatch','sourceUnchanged','closedPortal','restoredSessionsCleared','selectedAclChecks','oldSessionsDenied','reviewedCatalogsMatch'])assert.equal(restore[flag],true,flag);
 const dependencyAudit=await json('npm-audit-summary.json');
 const dependencyCandidate=await json('remediation-candidate-verification.json');
 assert.equal(dependencyAudit.releaseApproved,false);
@@ -84,7 +89,7 @@ if(dependencyCandidate.status==='passed'){
  assert.ok(dependencyCandidate.checks.every(c=>c.status==='passed'));
 }
 const files=[];
-for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json','npm-audit-summary.json','remediation-candidate-summary.json','remediation-candidate-verification.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
+for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json','fresh-restore-evidence.json','npm-audit-summary.json','remediation-candidate-summary.json','remediation-candidate-verification.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
  for(const name of names){const bytes=await readFile(join(folder,name));assert.ok(bytes.length>0);files.push({path:join(folder,name),bytes:bytes.length,sha256:hash(bytes)});}
 }
 const report={
@@ -100,6 +105,7 @@ const report={
  {id:'G6',status:'open',required:'explicitly approved legal texts and retention'},
  {id:'G7',status:'open',required:'authorized operational pilot, worker schedules and mail decision; explicit owner release'}
  ],
+ restoreReview:restore,
  dependencyReview:{baseline:dependencyAudit.reports,candidateStatus:dependencyCandidate.status,candidateCounts:dependencyCandidate.counts??null,remaining:dependencyCandidate.remaining,applied:false,releaseApproved:false},
  branchDeploymentDisabled:true,releaseApproved:false,decision:'NO-GO'
 };
