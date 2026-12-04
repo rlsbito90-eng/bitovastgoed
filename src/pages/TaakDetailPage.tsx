@@ -1,5 +1,5 @@
 // Rustige taakdetailpagina: de taak zelf centraal, gewone gegevens direct bewerkbaar.
-// Bij juridische of procesmatige acties (afronden, verwijderen) blijft bevestiging nodig.
+// Afronden kan direct; verwijderen vraagt bevestiging en contactregistratie is optioneel.
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {useLocation,useNavigate,useParams,Link} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -13,6 +13,7 @@ import {PrioriteitBadge,TaakStatusBadge} from '@/components/StatusBadges';
 import {useDataStore} from '@/hooks/useDataStore';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
+import { rondTaakDirectAf } from '@/lib/tasks/completeTask';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from '@/components/ui/alert-dialog';
 import {TAAK_TYPES} from '@/lib/taakHelpers';
 import {InlineDossierTekst,InlineDossierKeuze} from '@/components/ui/inline-dossier-waarde';
@@ -209,6 +210,7 @@ export default function TaakDetailPage(){
           <DropdownMenuItem onSelect={()=>setEditOpen(true)} className="min-h-10">
             Uitgebreid bewerken
           </DropdownMenuItem>
+          {!isAfgerond && <DropdownMenuItem onSelect={()=>setAfrondenOpen(true)} className="min-h-10">Afronden met contactmoment</DropdownMenuItem>}
           <DropdownMenuSeparator/>
           <DropdownMenuItem onSelect={()=>setVerwijderOpen(true)} className="min-h-10 text-destructive focus:text-destructive">
             <Trash2 className="mr-2 h-4 w-4"/>Taak verwijderen
@@ -249,7 +251,7 @@ export default function TaakDetailPage(){
       <div className="pt-1">
         {!isAfgerond?
           <Button type="button" className="min-h-11 w-full sm:w-auto sm:min-w-40"
-            onClick={()=>setAfrondenOpen(true)}>
+            onClick={()=>void rondTaakDirectAf(taak,updateTaak)}>
             <CheckCircle2 className="mr-2 h-4 w-4"/>Voltooien
           </Button>:
           <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto"
