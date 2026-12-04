@@ -20,7 +20,7 @@ jobs:
     # Pin the OS supported by the locked Playwright version; ubuntu-latest
     # moved to 26.04 and Chromium installation failed before the test ran.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -128,6 +128,10 @@ jobs:
             console.log('::warning::Dependency remediation candidate unavailable; manual review required');
           }finally{rmSync(temp,{recursive:true,force:true});}
           NODE
+
+      - name: Verify non-forced dependency candidate in disposable checkout
+        if: github.head_ref == 'feat/investeerdersportal-fundering'
+        run: node scripts/portal/test-dependency-remediation-ci.mjs
 
       - name: Assemble commit-bound V1 release evidence
         if: github.head_ref == 'feat/investeerdersportal-fundering'
