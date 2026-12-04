@@ -11,6 +11,8 @@ on:
       - 'portal-server/test-snapshot-gc.mjs'
       - 'portal-server/bounded-media-preparer.mjs'
       - 'portal-server/test-bounded-media-preparer.mjs'
+      - 'portal-server/ci-docker-media-runner.mjs'
+      - 'portal-server/test-ci-docker-media-runner.mjs'
       - 'portal-server/fresh-media-worker.mjs'
       - 'portal-server/ci-image-preparer.mjs'
       - 'portal-server/ci-media-preparer.mjs'
