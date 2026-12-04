@@ -14,7 +14,8 @@ create table bito_ci_media_registry.intake (
  bytes integer not null check(bytes between 1 and 20971520),
  digest text not null check(digest ~ '^[0-9a-f]{64}$'),
  active boolean not null default true,
- unique(object_id,source,source_id,source_version)
+ unique(object_id,source,source_id,source_version),
+ unique(path,source_version)
 );
 create table bito_ci_media_registry.snapshots (
  intake_id uuid primary key references bito_ci_media_registry.intake(intake_id),
