@@ -93,6 +93,26 @@ begin
   raise exception 'unexpected_success';
  exception when raise_exception then if sqlerrm<>'media_source_denied' then raise;end if;end;
 end $stale$;
+-- A text-only draft is an explicit reviewed choice, not a bypass of a
+-- stale or unprepared media selection. Rehearse without changing downstream fixtures.
+do $no_media$
+declare actor uuid:='00000000-0000-4000-8000-000000000001'; p uuid:=current_setting('bito.fresh_config_publication')::uuid; result jsonb;
+begin
+ begin
+  perform bito_portal_private.runtime_save_media(actor,p,6,'[]',false);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'invalid_media_selection' then raise;end if;end;
+ begin
+  perform bito_portal_private.runtime_save_media(actor,p,5,'[]',true);
+  raise exception 'unexpected_success';
+ exception when raise_exception then if sqlerrm<>'publication_revision_conflict' then raise;end if;end;
+ begin
+  result:=bito_portal_private.runtime_save_publication_bundle(actor,p,6,'besloten','{"titel":"Synthetic explicit text-only draft"}','{"rendementsbasisBevestigd":false}','{}','{}','[]',true);
+  if result->>'revision' is distinct from '9' or result->>'status' is distinct from 'concept' then raise exception 'Explicit empty media selection failed';end if;
+  -- Roll back the successful rehearsal to preserve the existing fixture.
+  raise exception 'rehearsal_rollback';
+ exception when raise_exception then if sqlerrm<>'rehearsal_rollback' then raise;end if;end;
+end $no_media$;
 reset role;
 do $audit$
 declare p uuid:=current_setting('bito.fresh_config_publication')::uuid; a uuid:=current_setting('bito.fresh_prepared_asset')::uuid;
