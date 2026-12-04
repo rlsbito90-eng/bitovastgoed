@@ -34,7 +34,7 @@ export function createCiSnapshotGc({storage,bucket,claim,complete}){
   for(const candidate of candidates){
    if(await claim(candidate)!==true){skipped.push(candidate.key);continue;}
    const response=await store.remove([candidate.key]);
-   if(response?.error||!Array.isArray(response?.data)||response.data.length!==1)throw Error('Snapshot deletion not confirmed; fence retained');
+   if(response?.error||!Array.isArray(response?.data)||response.data.length!==1||response.data[0]?.name!==candidate.key)throw Error('Snapshot deletion not confirmed; fence retained');
    await complete(candidate);
    deleted.push(candidate.key);
   }
