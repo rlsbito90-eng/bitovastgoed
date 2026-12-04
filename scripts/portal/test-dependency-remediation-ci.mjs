@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {copyFileSync,mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -31,11 +32,20 @@ try{
  // Copy tracked source without .git, local environment files or node_modules.
  // Never run the candidate against the actual hosted project.
  step('tracked source snapshot','bash',['-o','pipefail','-c','git archive --format=tar HEAD | tar -xf - -C "$1"','candidate',temp],30000,process.cwd());
- for(const file of ['package.json','package-lock.json'])copyFileSync(join(out,'remediation-candidate-'+file+'.txt'),join(temp,file));
+ report.manifestHashes={};
+ for(const file of ['package.json','package-lock.json']){
+  const candidate=join(out,'remediation-candidate-'+file+'.txt');
+  copyFileSync(candidate,join(temp,file));
+  report.manifestHashes[file]=createHash('sha256').update(readFileSync(candidate)).digest('hex');
+ }
+ const legacyPath=join(temp,'supabase/functions/mcp/index.ts');
+ const legacyDigest=createHash('sha256').update(readFileSync(legacyPath)).digest('hex');
  step('locked candidate installation','npm',['ci','--ignore-scripts','--no-audit','--no-fund'],180000);
  step('TypeScript','npm',['exec','--','tsc','--noEmit'],120000);
  step('portal and CRM component tests','npm',['exec','--','vitest','run','src/lib/portal','src/components/portal','portal'],180000);
  step('CRM build','npm',['run','build'],180000);
+ assert.equal(createHash('sha256').update(readFileSync(legacyPath)).digest('hex'),legacyDigest,'Normal CRM build rewrote legacy MCP Edge Function');
+ report.legacyMcpUnchanged=true;
  step('Connect build','npm',['run','build:portal'],120000);
  step('candidate Chromium setup','npm',['exec','--','playwright','install','chromium'],120000);
  step('compiled CRM browser regression','node',['connect-crm-hosting/test-full-crm-build.mjs'],180000);
