@@ -8,6 +8,7 @@ import type { TaskRowActions } from '@/components/tasks/TaskRow';
 import { maakCrmReturnState } from '@/lib/crmReturnContext';
 import { updateTaskPlanning, type TaskPlanningBucket, type TaskPlanningMeta } from '@/lib/tasks/planning';
 import { localDateKey } from '@/lib/tasks/workView';
+import { rondTaakDirectAf } from '@/lib/tasks/completeTask';
 
 interface Options {
   planningFor: (task: Taak) => TaskPlanningMeta;
@@ -18,7 +19,7 @@ interface Options {
 
 /**
  * Acties voor TaskRow buiten de Taken-pagina (Dashboard). Zelfde implementatie en meldingen
- * als in TakenPage: afronden via TaakAfrondenDialog, plannen via updateTaskPlanning.
+ * als in TakenPage: direct afronden, optioneel contact registreren, plannen via updateTaskPlanning.
  * Bewerken opent de taakdetailpagina; verwijderen wordt hier niet aangeboden.
  */
 export function useTaskRowActions({ planningFor, setPlanningRows, returnTo }: Options) {
@@ -36,7 +37,7 @@ export function useTaskRowActions({ planningFor, setPlanningRows, returnTo }: Op
       catch (error: any) { toast.error(`Bijwerken mislukt: ${error.message ?? 'onbekende fout'}`); }
       return;
     }
-    setAfrondenTaak(task);
+    await rondTaakDirectAf(task, updateTaak);
   };
 
   const updatePlanning = async (
@@ -77,6 +78,7 @@ export function useTaskRowActions({ planningFor, setPlanningRows, returnTo }: Op
   const actions: TaskRowActions = {
     openTask,
     toggleComplete,
+    completeWithContact: setAfrondenTaak,
     setWaiting,
     planAfterDays,
     updatePlanning,
