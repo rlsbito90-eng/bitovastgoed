@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve,extname,sep} from 'node:path';
+import {chromium} from '@playwright/test';
 import {build} from 'vite';
 import {makeFullCrmConfig} from './full-crm-config.mjs';
 import {makeFullCrmFetch,isolatedAuthOrigin} from './full-crm-transport.mjs';
@@ -55,4 +56,60 @@ try{
  assert.ok(js.includes(config.publishableKey)&&js.includes(closedCrmFixture.subject));
  assert.ok(!js.includes('BITO_CONNECT_PORT_PASSWORDS')&&!js.includes('BITO_CONNECT_EXTERNAL_SECRET'));
  console.log('PASS: isolated full CRM production-mode browser build, synthetic provider and no server module/credential bundle');
+ // Exercise the compiled application, not the Vite development route
+ // harness. The real locked Supabase JS client creates the requests.
+ // Every network request is intercepted; no hosted identity is contacted.
+ assert.equal(process.env.GITHUB_ACTIONS,'true');
+ assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  const page=await context.newPage();page.setDefaultTimeout(20000);
+  const errors=[],authRequests=[];
+  const email='connect-crm-test@example.invalid',password='synthetic-ci-not-a-hosted-password';
+  const user={id:closedCrmFixture.subject,aud:'authenticated',role:'authenticated',email,email_confirmed_at:'2026-01-01T00:00:00Z',confirmed_at:'2026-01-01T00:00:00Z',created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z',app_metadata:{provider:'email',providers:['email']},user_metadata:{full_name:'Fictieve CRM-gebruiker'},is_anonymous:false,identities:[]};
+  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+  const expires=Math.floor(Date.now()/1000)+3600;
+  const token=enc({alg:'HS256',typ:'JWT'})+'.'+enc({sub:user.id,iss:isolatedAuthOrigin+'/auth/v1',aud:'authenticated',role:'authenticated',exp:expires,session_id:'00000000-0000-4000-8000-000000000001'})+'.'+Buffer.from('synthetic-not-a-valid-signature').toString('base64url');
+  page.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
+  const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml'};
+  await context.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin===isolatedAuthOrigin){
+    const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'};
+    if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    authRequests.push(req.method()+' '+u.pathname+u.search);
+    if(u.pathname==='/auth/v1/token'&&u.search==='?grant_type=password'&&req.method()==='POST'){
+     const b=req.postDataJSON();
+     assert.equal(b.email,email);
+     if(b.password!==password){await route.fulfill({status:400,headers,body:JSON.stringify({code:'invalid_credentials',msg:'Invalid login credentials'})});return;}
+     await route.fulfill({status:200,headers,body:JSON.stringify({access_token:token,token_type:'bearer',expires_in:3600,expires_at:expires,refresh_token:'synthetic-refresh-only',user})});return;
+    }
+    if(u.pathname==='/auth/v1/user'&&req.method()==='GET'){await route.fulfill({status:200,headers,body:JSON.stringify(user)});return;}
+    if(u.pathname==='/auth/v1/logout'&&u.search==='?scope=local'&&req.method()==='POST'){await route.fulfill({status:204,headers});return;}
+    errors.push('Unexpected provider request '+req.method()+' '+u.pathname+u.search);await route.abort();return;
+   }
+   if(u.origin!==origin){await route.abort();return;}
+   if(u.pathname.startsWith('/api/')){await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
+   const name=u.pathname==='/'||['/auth','/admin','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
+   const full=resolve(outDir,name);
+   if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
+   try{await route.fulfill({status:200,contentType:mime[extname(full)]??'application/octet-stream',body:await readFile(full),headers:{'Referrer-Policy':'no-referrer','Cache-Control':'private, no-store'}});}
+   catch{await route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/admin');
+  await page.getByLabel('E-mailadres',{exact:true}).fill(email);
+  await page.getByLabel('Wachtwoord',{exact:true}).fill('deliberately-wrong-fixture');
+  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+  await page.getByText('Ongeldige inloggegevens',{exact:true}).waitFor();
+  await page.getByLabel('Wachtwoord',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+  await page.getByTestId('admin-section-connect-accounts').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/admin');
+  assert.equal(authRequests.filter(x=>x==='POST /auth/v1/token?grant_type=password').length,2);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: built mobile CRM login form, real SDK password request, rejected bad password and exact test identity reaches normal admin route');
+  await context.close();
+ }finally{await browser.close();}
+
 }finally{await rm(outDir,{recursive:true,force:true});}
