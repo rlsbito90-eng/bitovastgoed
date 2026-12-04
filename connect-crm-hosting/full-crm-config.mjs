@@ -28,7 +28,7 @@ export function makeFullCrmConfig(config,{outDir=resolve(here,'dist')}={}){
     }
    }
    if(!found)this.error('Isolated CRM provider missing from browser bundle');
-   this.emitFile({type:'asset',fileName:'logo-bito-vastgoed.png',source:await readFile(resolve(repository,'public/logo-bito-vastgoed.png'))});
+   for(const fileName of ['logo-bito-vastgoed.png','apple-touch-icon-v3.png'])this.emitFile({type:'asset',fileName,source:await readFile(resolve(repository,'public',fileName))});
   }},react()],
   css:{postcss:repository},build:{outDir,emptyOutDir:true,sourcemap:false}
  };
