@@ -3,6 +3,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import postgres from '../../portal-server/node_modules/postgres/src/index.js';
+import {createCiSnapshotGc} from '../../portal-server/snapshot-gc.mjs';
 import {createMediaSnapshotCapture} from '../../portal-server/media-snapshot-capture.mjs';
 import {createBoundMediaSnapshotReader} from '../../portal-server/bound-media-snapshot.mjs';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from '../../portal-server/fresh-media-worker.mjs';
@@ -190,7 +191,7 @@ try{
  // Durable registry rehearsal: separate owner-written intake and restricted capture identity.
  await db.unsafe(await readFile('docs/portal/tests/local-provider-media-registry.sql','utf8'));
  const registryPassword=randomBytes(32).toString('hex');
- await db.unsafe("create role bito_ci_media_capture login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+registryPassword+"'; grant usage on schema bito_ci_media_registry to bito_ci_media_capture; grant execute on all functions in schema bito_ci_media_registry to bito_ci_media_capture;");
+ await db.unsafe("create role bito_ci_media_capture login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+registryPassword+"'; grant usage on schema bito_ci_media_registry to bito_ci_media_capture; grant execute on function bito_ci_media_registry.resolve(uuid,text,uuid,text),bito_ci_media_registry.register(uuid,text,uuid,text,uuid,jsonb),bito_ci_media_registry.binding(jsonb) to bito_ci_media_capture;");
  const registry=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'bito_ci_media_capture',password:registryPassword,ssl:false,max:3,prepare:false,connect_timeout:5,debug:false});
  try {
   const registryBucket='bito-connect-ci-durable-registry',intakeId=randomUUID(),registrySourceId=randomUUID();
@@ -216,6 +217,43 @@ try{
   await assert.rejects(capture({...identity,objectId:randomUUID()}),/No trusted intake/);
   const key='snapshots/'+objectId+'/'+result[0].snapshotId+'/'+result[0].sha256;
   assert.ok((await user.storage.from(registryBucket).download(key)).error);
+  // GC rehearsal with synthetic aged inventory timestamps (no provider clock changes).
+  // Deliberately mislabel the registered key as unprotected: the SQL claim
+  // must still refuse it, rather than trusting the inventory flag.
+  const gcPassword=randomBytes(32).toString('hex');
+  await db.unsafe("create role bito_ci_media_gc login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+gcPassword+"'; grant usage on schema bito_ci_media_registry to bito_ci_media_gc; grant execute on function bito_ci_media_registry.gc_claim(uuid,uuid,text,timestamptz),bito_ci_media_registry.gc_complete(uuid,uuid,text) to bito_ci_media_gc;");
+  const gcDb=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'bito_ci_media_gc',password:gcPassword,ssl:false,max:1,prepare:false,connect_timeout:5,debug:false});
+  try {
+   const orphanId=randomUUID(),orphanKey='snapshots/'+objectId+'/'+orphanId+'/'+imageDigest;
+   const aged=new Date(Date.now()-48*60*60*1000).toISOString();
+   const fresh=new Date().toISOString();
+   const recentId=randomUUID(),recentKey='snapshots/'+objectId+'/'+recentId+'/'+imageDigest;
+   const localStore=admin.storage.from(registryBucket);
+   ok(await localStore.upload(orphanKey,original,{contentType:'application/octet-stream',upsert:false}));
+   ok(await localStore.upload(recentKey,original,{contentType:'application/octet-stream',upsert:false}));
+   for(const [id,createdAt] of [[result[0].snapshotId,aged],[orphanId,aged],[recentId,fresh]])await db`insert into bito_ci_media_registry.gc_inventory(snapshot_id,object_id,digest,created_at) values(${id}::uuid,${objectId}::uuid,${imageDigest},${createdAt}::timestamptz)`;
+   const claim=async x=>(await gcDb`select bito_ci_media_registry.gc_claim(${x.objectId}::uuid,${x.snapshotId}::uuid,${x.sha256},${x.createdAt}::timestamptz) as result`)[0].result;
+   const complete=async x=>assert.equal((await gcDb`select bito_ci_media_registry.gc_complete(${x.objectId}::uuid,${x.snapshotId}::uuid,${x.sha256}) as result`)[0].result,true);
+   const candidate={objectId,snapshotId:orphanId,sha256:imageDigest,createdAt:aged};
+   await assert.rejects(registry`select bito_ci_media_registry.gc_claim(${objectId}::uuid,${orphanId}::uuid,${imageDigest},${aged}::timestamptz)`,{code:'42501'});
+   await assert.rejects(gcDb.unsafe('select * from bito_ci_media_registry.intake'),{code:'42501'});
+   await assert.rejects(gcDb`select bito_ci_media_registry.resolve(${objectId}::uuid,'foto',${registrySourceId}::uuid,${identity.sourceVersion})`,{code:'42501'});
+   assert.equal(await claim({...candidate,objectId:randomUUID()}),false);
+   assert.equal(await claim({...candidate,snapshotId:recentId,createdAt:fresh}),false);
+   const gc=createCiSnapshotGc({storage:admin.storage,bucket:registryBucket,claim,complete});
+   const inventory=[{key,createdAt:aged,protected:false},{key:orphanKey,createdAt:aged,protected:false},{key:recentKey,createdAt:fresh,protected:false}];
+   assert.equal((await gc({inventory})).candidates.length,2);
+   assert.ok(!(await localStore.download(orphanKey)).error);
+   const cleaned=await gc({inventory,execute:true});
+   assert.deepEqual(cleaned.deleted,[orphanKey]);assert.deepEqual(cleaned.skipped,[key]);
+   assert.ok((await localStore.download(orphanKey)).error);
+   assert.ok(!(await localStore.download(key)).error);
+   assert.ok(!(await localStore.download(recentKey)).error);
+   assert.equal(await claim(candidate),false);
+   await assert.rejects(register({...identity,intakeId,binding:{...result[0],snapshotId:orphanId}}),{code:'42501',message:/snapshot fenced/});
+   assert.equal((await db`select deleted_at is not null as done from bito_ci_media_registry.gc_inventory where snapshot_id=${orphanId}::uuid`)[0].done,true);
+   console.log('PASS: actual local Storage orphan deletion, dry run, separate GC role, recent and registered object protection, permanent fence');
+  } finally {await gcDb.end({timeout:5});}
   // A withdrawal between read and registration must deny the final commit,
   // even when a previous snapshot exists for the same intake.
   const withdrawn=createMediaSnapshotCapture({storage:admin.storage,bucket:registryBucket,resolveIntake:resolve,readOriginal:async()=>{
@@ -228,7 +266,7 @@ try{
   console.log('PASS: durable private SQL registry with restricted capture login, actual Storage, atomic replay and withdrawal denial');
  } finally {await registry.end({timeout:5});}
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',pdfVisualDerivative:'passed in disposable provider with synthetic document; not a legal original, searchable PDF, scale-certified drawing or production scanner',durableRegistry:'private SQL fixture, real Storage, restricted login, concurrency and withdrawal; production intake not connected',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',pdfVisualDerivative:'passed in disposable provider with synthetic document; not a legal original, searchable PDF, scale-certified drawing or production scanner',durableRegistry:'private SQL fixture, real Storage, restricted login, concurrency and withdrawal; production intake not connected',snapshotGc:'CI-only dry run and explicit fenced orphan deletion with synthetic aged inventory; no production removal',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
