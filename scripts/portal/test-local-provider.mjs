@@ -5,6 +5,7 @@ import {createClient} from '@supabase/supabase-js';
 import postgres from '../../portal-server/node_modules/postgres/src/index.js';
 import {createBoundMediaSnapshotReader} from '../../portal-server/bound-media-snapshot.mjs';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from '../../portal-server/fresh-media-worker.mjs';
+import {createCiImagePreparer} from '../../portal-server/ci-image-preparer.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
@@ -129,8 +130,34 @@ try{
  ok(await snapshots.remove([snapshotPath]));await assert.rejects(reader(descriptor),/unavailable/);
  ok(await admin.storage.deleteBucket(snapshotBucket));
  console.log('PASS: actual private provider snapshot bound to prior descriptor and digest; overwrite, cross-source and deletion fail closed; no scanner certification');
+ // Second real Storage rehearsal: independently bound PNG with metadata,
+ // actual decoder/re-encoding instead of the earlier synthetic validator.
+ const original=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAAIXRFWHRDb21tZW50AFNZTlRIRVRJQyBNRVRBREFUQSBDQU5BUlnDH8M/AAAAF0lEQVR4nGOUC6hgIAUwkaR6VMMI0gAALBwA/msotgwAAAAASUVORK5CYII=','base64');
+ const imageBucket='bito-connect-ci-image-preparation',imageSnapshotId=randomUUID();
+ const imageDescriptor=Object.freeze({path:objectId+'/fotos/metadata-fixture.png',kind:'foto',bytes:original.length,sourceVersion:'2026-01-02T00:00:00.000Z'});
+ const imageDigest=createHash('sha256').update(original).digest('hex');
+ const imageBinding=Object.freeze({sourcePath:imageDescriptor.path,sourceKind:imageDescriptor.kind,sourceBytes:imageDescriptor.bytes,sourceVersion:imageDescriptor.sourceVersion,sha256:imageDigest,snapshotId:imageSnapshotId});
+ const imageKey='snapshots/'+objectId+'/'+imageSnapshotId+'/'+imageDigest;
+ ok(await admin.storage.createBucket(imageBucket,{public:false,fileSizeLimit:1024}));
+ const imageStore=admin.storage.from(imageBucket);
+ ok(await imageStore.upload(imageKey,original,{contentType:'image/png',upsert:false}));
+ const imageReader=createBoundMediaSnapshotReader({storage:admin.storage,bucket:imageBucket,resolveBinding:async()=>imageBinding});
+ const prepare=createCiImagePreparer();
+ let prepared;
+ const actualWorker=createFreshMediaWorker({db:{async query(sql,values){
+  if(sql===MEDIA_SOURCE_SQL)return {rows:[{result:imageDescriptor}]};
+  assert.equal(sql,MEDIA_STORE_SQL);assert.equal(values[6],'image/jpeg');assert.deepEqual(JSON.parse(values[5]),imageDescriptor);
+  prepared=Buffer.from(values[7]);return {rows:[{result:sourceId}]};
+ }},readImmutable:imageReader,validateAndPrepare:prepare});
+ assert.equal(await actualWorker(command),sourceId);
+ assert.ok(prepared.subarray(0,3).equals(Buffer.from('ffd8ff','hex')));
+ assert.ok(!prepared.includes(Buffer.from('SYNTHETIC METADATA CANARY'))&&!prepared.equals(original));
+ await assert.rejects(prepare({source:'document',kind:'document',bytes:original,sha256:imageDigest}),/rejected/);
+ await assert.rejects(prepare({source:'foto',kind:'foto',bytes:original,sha256:'0'.repeat(64)}),/rejected/);
+ ok(await imageStore.remove([imageKey]));ok(await admin.storage.deleteBucket(imageBucket));
+ console.log('PASS: actual private provider bytes through bounded image decoder and media worker; metadata discarded; PDF not approved');
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
