@@ -71,8 +71,20 @@ for(const a of f.artifacts){
 }
 const screenshots=(await readdir(visual)).filter(f=>/\.png$/.test(f)).sort();
 for(const prefix of ['01-','02-','03-','04-','05-','06-','07-','08-','09-','10-','11-','12-'])assert.ok(screenshots.some(f=>f.startsWith(prefix)),prefix);
+const dependencyAudit=await json('npm-audit-summary.json');
+const dependencyCandidate=await json('remediation-candidate-verification.json');
+assert.equal(dependencyAudit.releaseApproved,false);
+assert.equal(dependencyCandidate.releaseApproved,false);
+assert.equal(dependencyCandidate.applied,false);
+assert.ok(['passed','not-passed'].includes(dependencyCandidate.status));
+if(dependencyCandidate.commit!==null)assert.equal(dependencyCandidate.commit,checkout);
+if(dependencyCandidate.status==='passed'){
+ assert.equal(dependencyCandidate.commit,checkout);
+ assert.equal(dependencyCandidate.checks.length,7+1);
+ assert.ok(dependencyCandidate.checks.every(c=>c.status==='passed'));
+}
 const files=[];
-for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
+for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json','npm-audit-summary.json','remediation-candidate-summary.json','remediation-candidate-verification.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
  for(const name of names){const bytes=await readFile(join(folder,name));assert.ok(bytes.length>0);files.push({path:join(folder,name),bytes:bytes.length,sha256:hash(bytes)});}
 }
 const report={
@@ -88,6 +100,7 @@ const report={
  {id:'G6',status:'open',required:'explicitly approved legal texts and retention'},
  {id:'G7',status:'open',required:'authorized operational pilot, worker schedules and mail decision; explicit owner release'}
  ],
+ dependencyReview:{baseline:dependencyAudit.reports,candidateStatus:dependencyCandidate.status,candidateCounts:dependencyCandidate.counts??null,remaining:dependencyCandidate.remaining,applied:false,releaseApproved:false},
  branchDeploymentDisabled:true,releaseApproved:false,decision:'NO-GO'
 };
 await writeFile(join(dir,'release-evidence-index.json'),JSON.stringify(report,null,2)+'\n');
