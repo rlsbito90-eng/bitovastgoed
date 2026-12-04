@@ -114,28 +114,8 @@ bash scripts/portal/verify-fresh-restore.sh "$crm" "$auth"
 restore_catalogs=$(mktemp -d)
 PGDATABASE=portal_restore_ci catalog_review > "$restore_catalogs/crm.json"
 PGPORT="$FRESH_CI_AUTH_PORT" PGDATABASE=portal_auth_restore_ci catalog_review > "$restore_catalogs/auth.json"
-RESTORE_CATALOGS="$restore_catalogs" node --input-type=module <<'RESTORE'
-import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-const dir=process.env.RELEASE_REVIEW_DIR;
-const read=p=>JSON.parse(readFileSync(p,'utf8'));
-// PostgreSQL may reorder ACL entries and catalog OIDs during restore.
-const normalize=v=>Array.isArray(v)?v.map(normalize).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,normalize(v[k])])):v;
-for(const kind of ['crm','auth']){
- const source=read(join(dir,'fresh-'+kind+'-authorization-review.json'));
- const restored=read(join(process.env.RESTORE_CATALOGS,kind+'.json'));
- assert.equal(restored.database,kind==='crm'?'portal_restore_ci':'portal_auth_restore_ci');
- delete source.database;delete restored.database;
- // Avoid emitting a full fixture catalog if the comparison fails.
- assert.ok(JSON.stringify(normalize(source))===JSON.stringify(normalize(restored)),kind+' reviewed authorization catalog differs after restore');
-}
-const path=join(dir,'fresh-restore-evidence.json'),evidence=read(path);
-assert.equal(evidence.checkout,process.env.GITHUB_SHA);
-evidence.reviewedCatalogsMatch=true;
-writeFileSync(path,JSON.stringify(evidence,null,2)+'\n');
-console.log('PASS: restored reviewed CRM and Auth authorization catalogs match source');
-RESTORE
+node --test scripts/portal/test-compare-restore-catalogs.mjs
+RESTORE_CATALOGS="$restore_catalogs" node scripts/portal/compare-restore-catalogs.mjs
 rm -rf "$restore_catalogs"
 
 # Package the same 26 already rehearsed candidate fragments in dependency order.
