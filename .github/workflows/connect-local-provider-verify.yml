@@ -16,6 +16,7 @@ on:
       - 'scripts/portal/test-normalize-pdf-ci.py'
       - 'scripts/portal/normalize-image-ci.py'
       - 'scripts/portal/test-normalize-image-ci.py'
+      - 'scripts/portal/test-media-isolation-ci.py'
       - 'scripts/portal/verify-local-provider.sh'
       - 'docs/portal/tests/fresh-ci-auth-isolation.sql'
       - 'docs/portal/tests/local-provider-media-registry.sql'
@@ -29,7 +30,7 @@ jobs:
   local-provider:
     if: github.head_ref == 'feat/investeerdersportal-fundering'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,6 +53,8 @@ jobs:
           /usr/bin/python3 -I scripts/portal/test-normalize-pdf-ci.py
       - name: Verify independent intake and snapshot registry boundary
         run: node --test portal-server/test-media-snapshot-capture.mjs portal-server/test-snapshot-gc.mjs
+      - name: Rehearse offline non-root media decoder isolation
+        run: /usr/bin/python3 -I scripts/portal/test-media-isolation-ci.py
       - name: Verify actual isolated local Auth and Storage services
         run: bash scripts/portal/verify-local-provider.sh
       - uses: actions/upload-artifact@v4
