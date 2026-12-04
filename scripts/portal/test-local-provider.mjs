@@ -3,6 +3,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import postgres from '../../portal-server/node_modules/postgres/src/index.js';
+import {createMediaSnapshotCapture} from '../../portal-server/media-snapshot-capture.mjs';
 import {createBoundMediaSnapshotReader} from '../../portal-server/bound-media-snapshot.mjs';
 import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from '../../portal-server/fresh-media-worker.mjs';
 import {createCiImagePreparer} from '../../portal-server/ci-image-preparer.mjs';
@@ -186,8 +187,48 @@ try{
  ok(await pdfStore.remove([pdfKey]));pdfCalls.length=0;await assert.rejects(pdfWorker({...command,source:'document'}));assert.deepEqual(pdfCalls,[MEDIA_SOURCE_SQL]);
  ok(await admin.storage.deleteBucket(pdfBucket));
  console.log('PASS: actual private provider PDF bytes through visual derivative and media worker; original metadata omitted; deletion fails closed');
+ // Durable registry rehearsal: separate owner-written intake and restricted capture identity.
+ await db.unsafe(await readFile('docs/portal/tests/local-provider-media-registry.sql','utf8'));
+ const registryPassword=randomBytes(32).toString('hex');
+ await db.unsafe("create role bito_ci_media_capture login noinherit nobypassrls nosuperuser nocreatedb nocreaterole password '"+registryPassword+"'; grant usage on schema bito_ci_media_registry to bito_ci_media_capture; grant execute on all functions in schema bito_ci_media_registry to bito_ci_media_capture;");
+ const registry=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'bito_ci_media_capture',password:registryPassword,ssl:false,max:3,prepare:false,connect_timeout:5,debug:false});
+ try {
+  const registryBucket='bito-connect-ci-durable-registry',intakeId=randomUUID(),registrySourceId=randomUUID();
+  const identity={objectId,source:'foto',sourceId:registrySourceId,sourceVersion:imageDescriptor.sourceVersion};
+  const resolve=async x=>(await registry`select bito_ci_media_registry.resolve(${x.objectId}::uuid,${x.source},${x.sourceId}::uuid,${x.sourceVersion}) as result`)[0].result;
+  const register=async x=>(await registry`select bito_ci_media_registry.register(${x.objectId}::uuid,${x.source},${x.sourceId}::uuid,${x.sourceVersion},${x.intakeId}::uuid,${registry.json(x.binding)}::jsonb) as result`)[0].result;
+  const lookup=async x=>(await registry`select bito_ci_media_registry.binding(${registry.json(x)}::jsonb) as result`)[0].result;
+  await assert.rejects(registry.unsafe('select * from bito_ci_media_registry.intake'),{code:'42501'});
+  await assert.rejects(registry.unsafe('update bito_ci_media_registry.intake set active=true'),{code:'42501'});
+  await assert.rejects(registry.unsafe('set role postgres'),{code:'42501'});
+  const [rights]=await db`select has_schema_privilege('authenticated','bito_ci_media_registry','USAGE') as authenticated,has_schema_privilege('anon','bito_ci_media_registry','USAGE') as anon,has_schema_privilege('service_role','bito_ci_media_registry','USAGE') as service`;
+  assert.deepEqual({...rights},{authenticated:false,anon:false,service:false});
+  assert.equal(await resolve(identity),null);
+  await db`insert into bito_ci_media_registry.intake(intake_id,object_id,source,source_id,source_version,path,kind,bytes,digest) values(${intakeId}::uuid,${objectId}::uuid,'foto',${registrySourceId}::uuid,${imageDescriptor.sourceVersion},${imageDescriptor.path},'foto',${original.length},${imageDigest})`;
+  ok(await admin.storage.createBucket(registryBucket,{public:false,fileSizeLimit:8192}));
+  const capture=createMediaSnapshotCapture({storage:admin.storage,bucket:registryBucket,resolveIntake:resolve,readOriginal:async()=>Buffer.from(original),register});
+  const result=await Promise.all([capture(identity),capture(identity)]);
+  assert.deepEqual(result[0],result[1]);
+  assert.equal((await db`select count(*)::integer as n from bito_ci_media_registry.snapshots`)[0].n,1);
+  const durableReader=createBoundMediaSnapshotReader({storage:admin.storage,bucket:registryBucket,resolveBinding:lookup});
+  assert.deepEqual((await durableReader(imageDescriptor)).bytes,original);
+  await assert.rejects(register({...identity,intakeId,binding:{...result[0],sha256:'0'.repeat(64)}}),{code:'42501'});
+  await assert.rejects(capture({...identity,objectId:randomUUID()}),/No trusted intake/);
+  const key='snapshots/'+objectId+'/'+result[0].snapshotId+'/'+result[0].sha256;
+  assert.ok((await user.storage.from(registryBucket).download(key)).error);
+  // A withdrawal between read and registration must deny the final commit,
+  // even when a previous snapshot exists for the same intake.
+  const withdrawn=createMediaSnapshotCapture({storage:admin.storage,bucket:registryBucket,resolveIntake:resolve,readOriginal:async()=>{
+   await db`update bito_ci_media_registry.intake set active=false where intake_id=${intakeId}::uuid`;
+   return Buffer.from(original);
+  },register});
+  await assert.rejects(withdrawn(identity),{code:'42501'});
+  await assert.rejects(durableReader(imageDescriptor),/No matching trusted source binding/);
+  assert.equal(await resolve(identity),null);
+  console.log('PASS: durable private SQL registry with restricted capture login, actual Storage, atomic replay and withdrawal denial');
+ } finally {await registry.end({timeout:5});}
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',pdfVisualDerivative:'passed in disposable provider with synthetic document; not a legal original, searchable PDF, scale-certified drawing or production scanner',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',imageNormalization:'passed with actual decoder on synthetic private Storage fixture; no production scanner or sandbox approval',pdfVisualDerivative:'passed in disposable provider with synthetic document; not a legal original, searchable PDF, scale-certified drawing or production scanner',durableRegistry:'private SQL fixture, real Storage, restricted login, concurrency and withdrawal; production intake not connected',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
