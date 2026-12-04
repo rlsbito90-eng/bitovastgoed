@@ -75,7 +75,12 @@ const restore=await json('fresh-restore-evidence.json');
 assert.equal(restore.checkout,checkout);
 assert.equal(restore.releaseApproved,false);
 assert.deepEqual(restore.databases.map(d=>[d.source,d.restored]),[['portal_ci','portal_restore_ci'],['portal_auth_ci','portal_auth_restore_ci']]);
-for(const flag of ['rowDigestsMatch','sourceUnchanged','closedPortal','restoredSessionsCleared','selectedAclChecks','oldSessionsDenied','reviewedCatalogsMatch'])assert.equal(restore[flag],true,flag);
+for(const flag of ['rowDigestsMatch','sourceUnchanged','closedPortal','restoredSessionsCleared','selectedAclChecks','allTransportEffectiveRightsMatch','privateFunctionBodiesMatch','oldSessionsDenied','reviewedCatalogsMatch'])assert.equal(restore[flag],true,flag);
+const restoreCatalogDiagnostic=await json('fresh-restore-catalog-diagnostic.json');
+assert.equal(restoreCatalogDiagnostic.checkout,checkout);
+assert.equal(restoreCatalogDiagnostic.releaseApproved,false);
+assert.deepEqual(restoreCatalogDiagnostic.checks.map(c=>c.kind),['crm','auth']);
+assert.ok(restoreCatalogDiagnostic.checks.every(c=>c.match===true&&c.differenceCount===0&&c.differences.length===0));
 const dependencyAudit=await json('npm-audit-summary.json');
 const dependencyCandidate=await json('remediation-candidate-verification.json');
 assert.equal(dependencyAudit.releaseApproved,false);
@@ -89,7 +94,7 @@ if(dependencyCandidate.status==='passed'){
  assert.ok(dependencyCandidate.checks.every(c=>c.status==='passed'));
 }
 const files=[];
-for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json','fresh-restore-evidence.json','npm-audit-summary.json','remediation-candidate-summary.json','remediation-candidate-verification.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
+for(const [folder,names] of [[dir,['fresh-candidate-manifest.json','fresh-candidate-schema-review.sql','candidate-tables.json','catalog.json','migration-review.json','fresh-physical-evidence.json','fresh-restore-evidence.json','fresh-restore-catalog-diagnostic.json','npm-audit-summary.json','remediation-candidate-summary.json','remediation-candidate-verification.json',...packageNames]],[visual,[...screenshots,'browser-brochure.pdf']]]){
  for(const name of names){const bytes=await readFile(join(folder,name));assert.ok(bytes.length>0);files.push({path:join(folder,name),bytes:bytes.length,sha256:hash(bytes)});}
 }
 const report={
