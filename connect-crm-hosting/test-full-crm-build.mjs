@@ -65,7 +65,7 @@ try{
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   const page=await context.newPage();page.setDefaultTimeout(20000);
-  const errors=[],authRequests=[];
+  const errors=[],authRequests=[],crmRequests=[];
   const email='connect-crm-test@example.invalid',password='synthetic-ci-not-a-hosted-password';
   const user={id:closedCrmFixture.subject,aud:'authenticated',role:'authenticated',email,email_confirmed_at:'2026-01-01T00:00:00Z',confirmed_at:'2026-01-01T00:00:00Z',created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z',app_metadata:{provider:'email',providers:['email']},user_metadata:{full_name:'Fictieve CRM-gebruiker'},is_anonymous:false,identities:[]};
   const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
@@ -90,7 +90,7 @@ try{
     errors.push('Unexpected provider request '+req.method()+' '+u.pathname+u.search);await route.abort();return;
    }
    if(u.origin!==origin){await route.abort();return;}
-   if(u.pathname.startsWith('/api/')){await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
+   if(u.pathname.startsWith('/api/')){crmRequests.push({path:u.pathname,method:req.method(),body:req.postDataJSON()});await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
    const name=u.pathname==='/'||['/auth','/admin','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
    const full=resolve(outDir,name);
    if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
@@ -107,6 +107,27 @@ try{
   await page.getByTestId('admin-section-connect-accounts').waitFor();
   assert.equal(new URL(page.url()).pathname,'/admin');
   assert.equal(authRequests.filter(x=>x==='POST /auth/v1/token?grant_type=password').length,2);
+  // Exercise an unavailable real endpoint in the compiled application.
+  // Never confuse a closed or failed backend with an empty account inbox.
+  const accounts=page.getByRole('region',{name:'Portalaccounts',exact:true});
+  await accounts.getByRole('button',{name:'Portalaccounts laden',exact:true}).click();
+  await accounts.getByRole('alert').getByText('Accountbeheer is niet beschikbaar. Er zijn geen gegevens geladen.',{exact:true}).waitFor();
+  assert.equal(crmRequests.filter(x=>x.path==='/api/internal/connect/accounts').length,1);
+  assert.deepEqual(crmRequests.find(x=>x.path==='/api/internal/connect/accounts'),{path:'/api/internal/connect/accounts',method:'POST',body:{actie:'lezen',cursor:null}});
+  // Switch viewport to the ordinary desktop user menu without reloading.
+  await page.setViewportSize({width:1280,height:900});
+  const profile=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
+  await profile.click();
+  await page.getByRole('menuitem',{name:'Uitloggen',exact:true}).click();
+  await page.waitForURL(u=>u.pathname==='/auth');
+  assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
+  assert.equal(authRequests.filter(x=>x==='POST /auth/v1/logout?scope=local').length,1);
+  const priorReads=crmRequests.length;
+  await page.goto(origin+'/admin#connect-accounts');
+  await page.waitForURL(u=>u.pathname==='/auth');
+  assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
+  assert.equal(crmRequests.length,priorReads,'Signed-out deep link issued an internal request');
+  console.log('PASS: compiled CRM account backend failure, ordinary user-menu logout, no stale admin UI or protected request after logout');
   assert.deepEqual(errors,[]);
   console.log('PASS: built mobile CRM login form, real SDK password request, rejected bad password and exact test identity reaches normal admin route');
   await context.close();
