@@ -16,6 +16,7 @@ on:
       - 'scripts/portal/test-normalize-image-ci.py'
       - 'scripts/portal/verify-local-provider.sh'
       - 'docs/portal/tests/fresh-ci-auth-isolation.sql'
+      - 'docs/portal/tests/local-provider-media-registry.sql'
       - '.github/workflows/connect-local-provider-verify.yml'
 permissions:
   contents: read
