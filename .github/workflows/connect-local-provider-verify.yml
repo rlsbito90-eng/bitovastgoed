@@ -43,7 +43,7 @@ jobs:
           /usr/bin/python3 -I scripts/portal/test-normalize-image-ci.py
       - name: Verify bounded PDF derivative and visual fidelity
         run: |
-          command -v pdfinfo >/dev/null && command -v pdftoppm >/dev/null && command -v pdfdetach >/dev/null && command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils)
+          command -v qpdf >/dev/null && command -v pdfinfo >/dev/null && command -v pdftoppm >/dev/null && command -v pdfdetach >/dev/null && command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils qpdf)
           /usr/bin/python3 -I scripts/portal/test-normalize-pdf-ci.py
       - name: Verify actual isolated local Auth and Storage services
         run: bash scripts/portal/verify-local-provider.sh
