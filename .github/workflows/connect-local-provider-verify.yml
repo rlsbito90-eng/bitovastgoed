@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/portal/test-local-provider.mjs'
+      - 'portal-server/bound-media-snapshot.mjs'
+      - 'portal-server/fresh-media-worker.mjs'
       - 'scripts/portal/verify-local-provider.sh'
       - 'docs/portal/tests/fresh-ci-auth-isolation.sql'
       - '.github/workflows/connect-local-provider-verify.yml'
