@@ -7,10 +7,11 @@ command -v docker >/dev/null
 command -v psql >/dev/null
 unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS PGSSLROOTCERT PGSSLCERT PGSSLKEY
 export PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=disposable_ci_only PGSSLMODE=disable
-crm='' auth='' tmp='' harness=''
+crm='' auth='' tmp='' harness='' restore_catalogs=''
 cleanup() {
   [[ -z "$tmp" ]] || rm -f "$tmp"
   [[ -z "$harness" ]] || rm -f "$harness"
+  [[ -z "$restore_catalogs" ]] || rm -rf "$restore_catalogs"
   [[ -z "$crm" ]] || docker rm -f "$crm" >/dev/null 2>&1 || true
   [[ -z "$auth" ]] || docker rm -f "$auth" >/dev/null 2>&1 || true
 }
