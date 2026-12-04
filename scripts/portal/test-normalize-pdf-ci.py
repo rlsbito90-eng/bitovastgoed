@@ -50,10 +50,10 @@ print("PASS: actual multi-page PDF rendering, geometry, visual comparison, metad
 
 # Real parsed annotation and attachment fixture, not a string-prefix test.
 # Attachment bytes are inert text; URL is non-routable and never followed.
-def structured_pdf(javascript=False):
+def structured_pdf(javascript=False, extra_catalog=b'', extra_action=None):
     stream = b"0.1 0.3 0.7 rg 30 30 120 80 re f\n"
     attached = b"SYNTHETIC PRIVATE ATTACHMENT"
-    extra = b" /OpenAction 9 0 R" if javascript else b""
+    extra = (b" /OpenAction 9 0 R" if javascript else b"") + extra_catalog
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(fixture.txt) 7 0 R] >> >>" + extra + b" >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -63,7 +63,7 @@ def structured_pdf(javascript=False):
         b"<< /Type /EmbeddedFile /Length " + str(len(attached)).encode() + b" >>\nstream\n" + attached + b"\nendstream",
         b"<< /Type /Filespec /F (fixture.txt) /EF << /F 6 0 R >> >>",
         b"<< /Title (SYNTHETIC PRIVATE TITLE) >>",
-        b"<< /S /JavaScript /JS (1+1) >>"
+        extra_action or b"<< /S /JavaScript /JS (1+1) >>"
     ]
     if not javascript:
         objects.pop()
@@ -93,4 +93,22 @@ with tempfile.TemporaryDirectory() as d:
 r = run(structured_pdf(javascript=True))
 assert r.returncode != 0 and not r.stdout, "Reported JavaScript unexpectedly accepted"
 print("PASS: actual embedded attachment and link omitted from derivative; reported JavaScript denied")
+
+# Test the previous false-negative fixture unchanged and exercise an
+# additional-action path separately from a document OpenAction.
+r = run(structured_pdf(javascript=True, extra_action=b"<< /S /Java#53cript /J#53 (1+1) >>"))
+assert r.returncode != 0 and not r.stdout, "Escaped PDF action name unexpectedly accepted"
+r = run(structured_pdf(extra_catalog=b" /AA << /WC << /S /JavaScript /JS (1+1) >> >>"))
+assert r.returncode != 0 and not r.stdout, "Additional action unexpectedly accepted"
+r = run(structured_pdf(extra_catalog=b" /AcroForm << /Fields [] >>"))
+assert r.returncode != 0 and not r.stdout, "Interactive form unexpectedly accepted"
+with tempfile.TemporaryDirectory() as d:
+    p = pathlib.Path(d)
+    source_path, encrypted_path = p / "source.pdf", p / "encrypted.pdf"
+    source_path.write_bytes(source)
+    subprocess.run(["/usr/bin/qpdf","--encrypt","synthetic-user","synthetic-owner","256","--",str(source_path),str(encrypted_path)],check=True,env=env,capture_output=True)
+    r = run(encrypted_path.read_bytes())
+    assert r.returncode != 0 and not r.stdout, "Encrypted PDF unexpectedly accepted"
+print("PASS: structured PDF actions, form and encrypted input rejected before rendering")
+
 
