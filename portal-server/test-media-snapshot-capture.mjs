@@ -46,3 +46,22 @@ test('failed storage readback or withdrawn intake never returns a binding',async
  const corrupt=setup({corrupt:true});await assert.rejects(corrupt.capture(command),/digest mismatch/);assert.deepEqual(corrupt.calls,['upload','download']);
  const denied=setup({deny:true});await assert.rejects(denied.capture(command),/withdrawn/);assert.deepEqual(denied.calls,['upload','download','register']);
 });
+
+test('a mutable intake response cannot replace the previously resolved digest during the source read',async()=>{
+ const changed=Buffer.alloc(raw.length,42);
+ const record={...intake,descriptor:{...intake.descriptor}};
+ const s=setup({lookup:async()=>record,read:async()=>{
+  record.sha256=createHash('sha256').update(changed).digest('hex');
+  return changed;
+ }});
+ await assert.rejects(s.capture(command),/Original no longer matches trusted intake/);
+ assert.deepEqual(s.calls,[]);
+});
+test('simultaneous captures converge on one independently committed binding without overwrites',async()=>{
+ const s=setup();
+ const results=await Promise.all([s.capture(command),s.capture(command),s.capture(command)]);
+ assert.deepEqual(results[0],results[1]);assert.deepEqual(results[1],results[2]);
+ assert.equal(results[0].sha256,intake.sha256);
+ assert.equal(s.files.size,3,'Only one binding is returned; remaining snapshots are unreferenced');
+ assert.equal(s.calls.filter(x=>x==='register').length,3);
+});
