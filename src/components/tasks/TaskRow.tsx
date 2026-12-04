@@ -20,6 +20,7 @@ import { isTaskRolledOver, planDateLabel, taskSourceLabel } from '@/lib/tasks/wo
 export interface TaskRowActions {
   openTask: (task: Taak) => void;
   toggleComplete: (event: React.MouseEvent, task: Taak) => void;
+  completeWithContact?: (task: Taak) => void;
   setWaiting: (event: React.MouseEvent, task: Taak) => void;
   planAfterDays: (event: React.MouseEvent, task: Taak, days: number) => void;
   updatePlanning: (
@@ -112,6 +113,7 @@ export default function TaskRow({
               </>}
               {!completed && <>
                 <DropdownMenuItem onClick={event => actions.toggleComplete(event as any, task)}><CheckCircle2 className="h-4 w-4 mr-2" /> Afronden</DropdownMenuItem>
+                {actions.completeWithContact && <DropdownMenuItem onClick={event => { event.stopPropagation(); actions.completeWithContact?.(task); }}>Afronden met contactmoment</DropdownMenuItem>}
                 {!waiting && <DropdownMenuItem onClick={event => actions.setWaiting(event as any, task)}><Clock className="h-4 w-4 mr-2" /> Op wachten zetten</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-[10px] uppercase tracking-wider">Planning</DropdownMenuLabel>
