@@ -3,6 +3,8 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import postgres from '../../portal-server/node_modules/postgres/src/index.js';
+import {createBoundMediaSnapshotReader} from '../../portal-server/bound-media-snapshot.mjs';
+import {createFreshMediaWorker,MEDIA_SOURCE_SQL,MEDIA_STORE_SQL} from '../../portal-server/fresh-media-worker.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
@@ -98,8 +100,37 @@ try{
  assert.ok((await user.storage.from(bucket).upload('synthetic/unauthorized.txt',bytes)).error);
  assert.equal((await localFetch(store.getPublicUrl(path).data.publicUrl)).ok,false);
  console.log('PASS: real local private Storage, exact digest, no-overwrite upload and anonymous/authenticated denial');
+ // Actual provider bytes, pinned independent test manifest and real media
+ // orchestration. This manifest and validator are synthetic ONLY.
+ const snapshotBucket='bito-connect-ci-snapshots',objectId=randomUUID(),snapshotId=randomUUID(),sourceId=randomUUID(),publicationId=randomUUID();
+ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aY1sAAAAASUVORK5CYII=','base64');
+ const descriptor=Object.freeze({path:objectId+'/fotos/fixture.png',kind:'foto',bytes:image.length,sourceVersion:'2026-01-01T00:00:00.000Z'});
+ const sha256=createHash('sha256').update(image).digest('hex');
+ const binding=Object.freeze({sourcePath:descriptor.path,sourceKind:descriptor.kind,sourceBytes:descriptor.bytes,sourceVersion:descriptor.sourceVersion,sha256,snapshotId});
+ const snapshotPath='snapshots/'+objectId+'/'+snapshotId+'/'+sha256;
+ ok(await admin.storage.createBucket(snapshotBucket,{public:false,fileSizeLimit:1024}));
+ const snapshots=admin.storage.from(snapshotBucket);
+ ok(await snapshots.upload(snapshotPath,image,{contentType:'image/png',upsert:false}));
+ const reader=createBoundMediaSnapshotReader({storage:admin.storage,bucket:snapshotBucket,resolveBinding:async()=>binding});
+ assert.deepEqual((await reader(descriptor)).bytes,image);
+ const calls=[];
+ const worker=createFreshMediaWorker({db:{async query(sql,values){calls.push(sql);if(sql===MEDIA_SOURCE_SQL)return {rows:[{result:descriptor}]};assert.equal(sql,MEDIA_STORE_SQL);assert.deepEqual(values[7],image);return {rows:[{result:sourceId}]};}},readImmutable:reader,validateAndPrepare:async x=>{assert.equal(x.sha256,sha256);assert.deepEqual(x.bytes,image);return {validated:true,sourceSha256:sha256,mime:'image/png',bytes:x.bytes};}});
+ const command={actor:created.id,objectId,publicationId,revision:0,source:'foto',sourceId};
+ assert.equal(await worker(command),sourceId);assert.deepEqual(calls,[MEDIA_SOURCE_SQL,MEDIA_STORE_SQL]);
+ for(const patch of [{sourceVersion:'2026-01-02T00:00:00.000Z'},{path:randomUUID()+'/fotos/fixture.png'},{bytes:image.length+1},{kind:'document'}])await assert.rejects(reader({...descriptor,...patch}));
+ assert.ok((await anonymous.storage.from(snapshotBucket).download(snapshotPath)).error);
+ assert.ok((await user.storage.from(snapshotBucket).download(snapshotPath)).error);
+ assert.ok((await snapshots.upload(snapshotPath,image,{contentType:'image/png',upsert:false})).error);
+ // Even a privileged overwrite at the same path must not be accepted.
+ const tampered=Buffer.from(image);tampered[tampered.length-1]^=1;
+ ok(await snapshots.update(snapshotPath,tampered,{contentType:'image/png',upsert:true}));
+ await assert.rejects(reader(descriptor),/digest mismatch/);
+ calls.length=0;await assert.rejects(worker(command),/digest mismatch/);assert.deepEqual(calls,[MEDIA_SOURCE_SQL]);
+ ok(await snapshots.remove([snapshotPath]));await assert.rejects(reader(descriptor),/unavailable/);
+ ok(await admin.storage.deleteBucket(snapshotBucket));
+ console.log('PASS: actual private provider snapshot bound to prior descriptor and digest; overwrite, cross-source and deletion fail closed; no scanner certification');
  await mkdir('portal-ci-artifacts/provider',{recursive:true});
- await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
+ await writeFile('portal-ci-artifacts/provider/local-provider-evidence.json',JSON.stringify({scope:'disposable local Supabase CLI; not hosted acceptance',commit:process.env.GITHUB_SHA,auth:'passed',storage:'passed',sessionFunction:'same definition as synthetic fixture',provisioning:'ordinary provider postgres private definer; hosted deployment and owner review unproven',emailConfirmation:'admin-created confirmed test account; no mail flow tested',snapshotBinding:'passed against actual local Storage, synthetic trusted manifest and validator',productionImmutableBinding:false,productionApproved:false},null,2)+'\n');
 }finally{
  await Promise.allSettled([restricted?.end({timeout:5}),db.end({timeout:5})]);
 }
