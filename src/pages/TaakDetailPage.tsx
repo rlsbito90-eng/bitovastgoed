@@ -22,6 +22,7 @@ import {useOffMarketSignaal} from '@/hooks/useOffMarketSignalen';
 import {leesCrmReturnContext} from '@/lib/crmReturnContext';
 import {getTaskPlanning,type TaskPlanningMeta} from '@/lib/tasks/planning';
 import TaakPlanningDetail from '@/components/tasks/TaakPlanningDetail';
+import TaakContactmomenten from '@/components/tasks/TaakContactmomenten';
 import TaskLinksPickerDialog,{
   taskLinkSelectionFromLegacy,countTaskLinks,type TaskLinkSelection,
 } from '@/components/tasks/TaskLinksPickerDialog';
@@ -61,7 +62,7 @@ export default function TaakDetailPage(){
   const navigate=useNavigate();
   const location=useLocation();
   const {
-    taken,getRelatieById,getDealById,getObjectById,updateTaak,deleteTaak,contactpersonen,
+    taken,getRelatieById,getDealById,getObjectById,updateTaak,deleteTaak,contactpersonen,loading,
   }=useDataStore();
   const returnContext=leesCrmReturnContext(location.state);
   const returnPad=returnContext?.path??'/taken';
@@ -70,6 +71,7 @@ export default function TaakDetailPage(){
 
   const [editOpen,setEditOpen]=useState(false);
   const [afrondenOpen,setAfrondenOpen]=useState(false);
+  const [contactRefresh,setContactRefresh]=useState(0);
   const [verwijderOpen,setVerwijderOpen]=useState(false);
   const [planning,setPlanning]=useState<TaskPlanningMeta|null>(null);
   const [planningLoading,setPlanningLoading]=useState(true);
@@ -177,8 +179,8 @@ export default function TaakDetailPage(){
 
   const linksView:Record<LinkKind,{naam:string|null;href:string|null}>={
     relatie:{
-      naam:relatie?getRelatieNaamCompact(relatie,contactpersonen):relatieId?'Relatie laden…':null,
-      href:relatieId?`/relaties/${relatieId}`:null,
+      naam:relatie?getRelatieNaamCompact(relatie,contactpersonen):relatieId?(loading?'Relatie laden…':'Relatie niet beschikbaar — koppeling controleren'):null,
+      href:relatie?`/relaties/${relatie.id}`:null,
     },
     object:{
       naam:derivedObject?.titel||derivedObject?.adres||(objectId?'Object laden…':null),
@@ -320,6 +322,7 @@ export default function TaakDetailPage(){
           showPencil={false} multiline emptyLabel="Notitie toevoegen…"
           onSave={notities=>updateTaak(taak.id,{notities})}/>
       </div>
+      <TaakContactmomenten key={taak.id} taakId={taak.id} refreshKey={contactRefresh}/>
     </section>
 
     <TaakFormDialog open={editOpen} onOpenChange={open=>{
@@ -332,7 +335,10 @@ export default function TaakDetailPage(){
       onOpenChange={open=>{if(!savingLinks)setLinksOpen(open);}}
       value={linksDraft} onChange={setLinksDraft} onConfirm={next=>void saveLinks(next)}
       confirming={savingLinks} title="Koppelingen wijzigen"/>}
-    <TaakAfrondenDialog open={afrondenOpen} onOpenChange={setAfrondenOpen}
+    <TaakAfrondenDialog open={afrondenOpen} onOpenChange={open=>{
+      setAfrondenOpen(open);
+      if(!open)setContactRefresh(v=>v+1);
+    }}
       taak={afrondenOpen?taak:null}/>
     <AlertDialog open={verwijderOpen} onOpenChange={setVerwijderOpen}>
       <AlertDialogContent>
