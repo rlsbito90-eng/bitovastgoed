@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/empty-state';
 import type { TaakPrioriteit, TaakStatus, Taak } from '@/data/mock-data';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
+import { rondTaakDirectAf } from '@/lib/tasks/completeTask';
 import QuickTaskCapture from '@/components/tasks/QuickTaskCapture';
 import TaskRow, { type TaskRowActions } from '@/components/tasks/TaskRow';
 import PageHeader from '@/components/PageHeader';
@@ -309,7 +310,7 @@ export default function TakenPage() {
       catch (error: any) { toast.error(`Bijwerken mislukt: ${error.message ?? 'onbekende fout'}`); }
       return;
     }
-    setAfrondenTaak(task);
+    await rondTaakDirectAf(task, updateTaak);
   };
 
   const updatePlanning = async (
@@ -361,6 +362,7 @@ export default function TakenPage() {
   const taskRowActions: TaskRowActions = {
     openTask: (task) => navigate(`/taken/${task.id}`, { state: maakCrmReturnState('/taken', 'Taken', 'taken-lijst') }),
     toggleComplete,
+    completeWithContact: setAfrondenTaak,
     setWaiting,
     planAfterDays,
     updatePlanning,
