@@ -33,3 +33,11 @@ A production execution host must be explicitly selected and proven to support th
 - `portal-server/snapshot-gc.mjs`: dry-run planner and CI-only deletion candidate.
 
 No credentials, hosted project settings, live data or production release are part of this document.
+
+## Restricted pilot alternative — review only
+
+The existing publication command supports an explicitly reviewed empty media selection. No automatic parser, snapshot collection, or media worker needs to be activated for a text-only offer. The same seller permission, mandate, legal review, revision, recipient, account and session checks remain mandatory. Never introduce an original-file upload bypass or silently remove selected media. Keep all media-worker production grants and credentials disabled. Brochure generation is a distinct capability; only a separately verified server-generated brochure using approved publication fields is eligible, and never an automatically imported CRM original.
+
+This is an optional release scope for explicit owner approval, not a change to the agreed V1 scope. Full photo, floor plan, IM and document availability remains an open production acceptance item. Do not mark the media production gate passed merely because a text-only pilot works. No real data, real email, external rollout or production promotion authorized.
+
+Additional evidence: the fresh SQL tests exercise explicit empty reviewed selection, reject stale revision or missing review, and verify a release without media rows. These tests are isolated, not hosted acceptance.
