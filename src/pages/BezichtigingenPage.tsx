@@ -1,5 +1,7 @@
 import {useMemo,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useAuth} from '@/hooks/useAuth';
+import {Link} from 'react-router-dom';
 import {useDataStore} from '@/hooks/useDataStore';
 import {useSearchParams} from 'react-router-dom';
 import {getRelatieNaamCompact} from '@/lib/relatieNaam';
@@ -11,31 +13,39 @@ import BezichtigingenOverzicht from '@/components/bezichtigingen/BezichtigingenO
 /** Kept unregistered in routing until the draft DB contract passes isolated verification. */
 export default function BezichtigingenPage(){
  const store=useDataStore();
- const [openId,setOpenId]=useState<string|null>(null);
- const [params]=useSearchParams();
+ const [params,setParams]=useSearchParams();
+ const {user}=useAuth();
+ const openId=params.get('bezoek');
+ const setOpenId=(id:string|null)=>setParams(old=>{const next=new URLSearchParams(old);if(id)next.set('bezoek',id);else next.delete('bezoek');return next;});
  const qc=useQueryClient();
- const key=['bezichtigingen-v1'];
- const query=useQuery({queryKey:key,queryFn:leesBezichtigingen,retry:false,enabled:!store.loading});
+ const key=['bezichtigingen-v1',user?.id];
+ const query=useQuery({queryKey:key,queryFn:leesBezichtigingen,retry:false,enabled:!store.loading&&!!user});
  const kandidaten=useMemo<KandidaatOptie[]>(()=>{
    const objecten=new Map(store.objecten.map(o=>[o.id,o]));
    const relaties=new Map(store.relaties.map(r=>[r.id,r]));
    return store.pipelineKandidaten.flatMap(k=>{
      const o=objecten.get(k.objectId),r=relaties.get(k.relatieId);
      if(!o||!r)return [];
-     return [{id:k.id,objectId:k.objectId,objectNaam:o.titel||o.adres||'Object zonder naam',relatieNaam:getRelatieNaamCompact(r,store.contactpersonen),fase:k.pipelineFase,feeAkkoord:k.feeAkkoord,vraagprijs:o.vraagprijs,vervolgactie:k.volgendeActieOmschrijving??k.volgendeActie,vervolgdatum:k.volgendeActieDatum}];
+     return [{id:k.id,objectId:k.objectId,relatieId:k.relatieId,objectNaam:o.titel||o.adres||'Object zonder naam',relatieNaam:getRelatieNaamCompact(r,store.contactpersonen),fase:k.pipelineFase,feeAkkoord:k.feeAkkoord,vraagprijs:o.vraagprijs,vervolgactie:k.volgendeActieOmschrijving??k.volgendeActie,vervolgdatum:k.volgendeActieDatum}];
    });
  },[store.objecten,store.relaties,store.pipelineKandidaten,store.contactpersonen]);
+ const scoped=kandidaten.filter(k=>(!params.get('object')||k.objectId===params.get('object'))&&(!params.get('relatie')||k.relatieId===params.get('relatie'))&&(!params.get('kandidaat')||k.id===params.get('kandidaat')));
+ const scopedIds=new Set(scoped.map(k=>k.id));
+ const isScoped=!!(params.get('object')||params.get('relatie')||params.get('kandidaat'));
+ const zichtbaar=(query.data??[]).filter(v=>!isScoped||scopedIds.has(v.object_pipeline_id));
  const refresh=async()=>{await qc.invalidateQueries({queryKey:key});};
  if(store.loading||query.isPending)return <p role="status">Bezichtigingen laden…</p>;
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
- const openBezoek=query.data?.find(v=>v.id===openId);
+ const openBezoek=zichtbaar.find(v=>v.id===openId);
  if(openBezoek)return <BezichtigingRondgang key={openBezoek.id} bezoek={openBezoek} kandidaat={kandidaten.find(k=>k.id===openBezoek.object_pipeline_id)} onClose={()=>setOpenId(null)} onSave={async(id,revisie,payload)=>{
    try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();await store.refresh().catch(()=>undefined);return saved;}
    catch(e){await refresh();throw e;}
  }}/>;
  return <main className="space-y-4">
   <h1 className="text-xl font-semibold">Bezichtigingen</h1>
-  <BezichtigingPlanning kandidaten={kandidaten} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
-  <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={query.data??[]} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
+  {isScoped&&<Link className="text-sm underline" to="/bezichtigingen">Alle bezichtigingen bekijken</Link>}
+  {openId&&!openBezoek&&<p role="alert" className="text-sm">Bezichtiging niet beschikbaar binnen deze selectie.</p>}
+  <BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
+  <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={zichtbaar} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
  </main>;
 }
