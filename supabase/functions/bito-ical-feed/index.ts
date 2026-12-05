@@ -9,6 +9,7 @@
 //   nog geen canonieke source-bound taak bestaat;
 // - centrale taken zijn altijd user-scoped via feed_tokens.gebruiker_id.
 
+import {legacyCovered,type AgendaVisit} from './viewing-dedup.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -192,8 +193,7 @@ Deno.serve(async (req: Request) => {
 
     // Opt-in only after schema and feed authorization have been verified.
     const viewingEnabled = Deno.env.get('CRM_BEZICHTIGINGEN_V1') === 'true';
-    type Viewing = {id:string;object_pipeline_id:string;gepland_op:string;status:string};
-    const viewings: Viewing[] = [];
+    const viewings: AgendaVisit[] = [];
     if (viewingEnabled) {
       // Service-role client bypasses RLS: check the token owner's current internal role.
       const {data:allowed,error:roleError}=await supabase.rpc('is_intern_gebruiker',{_user_id:feedUserId});
@@ -201,13 +201,12 @@ Deno.serve(async (req: Request) => {
       for(let offset=0;;offset+=250){
         const {data,error}=await supabase.from('bezichtigingen').select('id,object_pipeline_id,gepland_op,status').order('id').range(offset,offset+249);
         if(error)return new Response('Bezichtigingsagenda tijdelijk niet beschikbaar',{status:503});
-        const rows=(data??[]) as Viewing[];
+        const rows=(data??[]) as AgendaVisit[];
         viewings.push(...rows);
         if(rows.length<250)break;
       }
     }
-    const viewingPipelineIds=new Set(viewings.map(v=>v.object_pipeline_id));
-    const viewingPairs=new Set(pipeline.filter(p=>viewingPipelineIds.has(p.id)).map(p=>p.object_id+'|'+p.relatie_id));
+
 
     const objectIds = new Set<string>();
     const relatieIds = new Set<string>();
@@ -281,7 +280,7 @@ Deno.serve(async (req: Request) => {
       const locatie = obj ? [obj.adres, obj.postcode, obj.plaats].filter(Boolean).join(', ') : undefined;
       const dealUrl = `${APP_BASE_URL}/deals/${d.id}`;
 
-      if (d.bezichtiging_gepland && !viewingPairs.has(d.object_id+'|'+d.relatie_id)) {
+      if (d.bezichtiging_gepland && !legacyCovered(viewings,pipeline,d.object_id,d.relatie_id,d.bezichtiging_gepland,d.bezichtiging_tijd)) {
         events.push(buildVEvent(timedOrAllDay({
           uid: makeUid('bezichtiging', d.id),
           summary: `🏠 ${buildAgendaTitle('Bezichtiging', relatie, titel)}`,
@@ -376,7 +375,7 @@ Deno.serve(async (req: Request) => {
         p.pipeline_fase ? `Fase: ${humanize(p.pipeline_fase)}` : null, extra, p.notities, url,
       ].filter(Boolean).join('\n');
 
-      if (p.bezichtiging_datum && !viewingPipelineIds.has(p.id)) {
+      if (p.bezichtiging_datum && !legacyCovered(viewings,[p],p.object_id,p.relatie_id,p.bezichtiging_datum)) {
         events.push(buildVEvent({
           uid: makeUid('pipeline-bezichtiging', p.id), summary: `🤝 ${buildAgendaTitle('Bezichtiging', relatie, titel)}`,
           description: baseDescription(), location: locatie, url,
@@ -404,8 +403,8 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // A viewing has a stable UID across rescheduling. Legacy viewing fields for its
-    // pair are superseded by canonical records (including cancelled history).
+    // Stable UID for canonical viewing events. Only matching legacy dates are
+    // suppressed; rescheduled legacy records require explicit reconciliation.
     const viewingPipeline=new Map(pipeline.map(p=>[p.id,p]));
     for(const v of viewings){
       const p=viewingPipeline.get(v.object_pipeline_id);
