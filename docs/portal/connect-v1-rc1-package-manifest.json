@@ -1,0 +1,39 @@
+{
+  "version": "connect-v1-rc1-20261205",
+  "reviewedHead": "df7cdb0ce7a9cf73dfb38c8f2f0bf9234eb48e94",
+  "sourceCiRun": "47451518058",
+  "packageFile": "bito-connect-v1-rc1-migratiepakket.zip",
+  "packageSha256": "0f0c43219ae1d1319ca9e18f12c5644044000a9398e46953cf92b4190e9b1857",
+  "manifestSha256": "57781ebc3a05990d9b6a088a1be4763e4f0d82ef4ba2160f4fbe852a7b72ba79",
+  "indexedFiles": 37,
+  "verifiedGitBlobs": 26,
+  "crmIngressRoles": 21,
+  "ingressGrants": 47,
+  "localRolesNoLogin": 61,
+  "authorizationFiles": [
+    {
+      "file": "F/01-autorisatie-en-interne-sessie.review.txt",
+      "sha256": "638dd3d63583b93d2feda900704c498d11ff28fb860fde46b8849968f5059e81"
+    },
+    {
+      "file": "F/02-zeven-rls-correcties.review.txt",
+      "sha256": "47a00b4ce57afab07ccc970d460aaf982b9cba1134596d8d0f9d3866d092c72e"
+    },
+    {
+      "file": "F/03-autorisatiematrix.review.txt",
+      "sha256": "d74a01123432061f066eb9f76c57c911c2cb332a0a7f06b015e8ee6516a9ce6f"
+    },
+    {
+      "file": "F/04-rollen-en-ingressmatrix.json",
+      "sha256": "8f52bc5433e46ce1f14cdf8b8d931fef3c32d23f16c1bf0c05ef9a344c178d05"
+    }
+  ],
+  "evidence": "docs/portal/crm-replica-herstelacceptatie.md",
+  "archiveLocation": "separately delivered local review ZIP; archive bytes not committed to repository",
+  "scope": "Versioned review candidate; no automatic migration or production execution. A-E exact reviewed fragments; F is an extracted local rehearsal authorization inventory, not approved production names. Separate F order not independently executed. Empty-session guard is rehearsal-only.",
+  "packageExecutionVerified": false,
+  "priorLocalRehearsalConfirmedByScreenshot": true,
+  "externalAuthVerified": false,
+  "providerStorageVerified": false,
+  "releaseApproved": false
+}
