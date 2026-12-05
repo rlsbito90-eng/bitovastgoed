@@ -75,7 +75,7 @@ const restore=await json('fresh-restore-evidence.json');
 assert.equal(restore.checkout,checkout);
 assert.equal(restore.releaseApproved,false);
 assert.deepEqual(restore.databases.map(d=>[d.source,d.restored]),[['portal_ci','portal_restore_ci'],['portal_auth_ci','portal_auth_restore_ci']]);
-for(const flag of ['rowDigestsMatch','sourceUnchanged','closedPortal','restoredSessionsCleared','selectedAclChecks','allTransportEffectiveRightsMatch','privateFunctionBodiesMatch','oldSessionsDenied','reviewedCatalogsMatch'])assert.equal(restore[flag],true,flag);
+for(const flag of ['rowDigestsMatch','sourceUnchanged','closedPortal','restoredSessionsCleared','selectedAclChecks','allTransportEffectiveRightsMatch','privateFunctionBodiesMatch','brochureConstraintBoundariesMatch','oldSessionsDenied','reviewedCatalogsMatch'])assert.equal(restore[flag],true,flag);
 const restoreCatalogDiagnostic=await json('fresh-restore-catalog-diagnostic.json');
 assert.equal(restoreCatalogDiagnostic.checkout,checkout);
 assert.equal(restoreCatalogDiagnostic.releaseApproved,false);
