@@ -112,3 +112,54 @@ begin
 end $$;
 reset role;
 select 'synthetic viewing proof passed' as result;
+
+-- Synthetic Storage catalog: validates SQL policy behavior only, not the Storage HTTP API.
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text not null,name text not null);
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated,anon;
+grant select,insert,update,delete on storage.objects to authenticated,anon;
+-- Adversarial broad permissive policy: bucket fences must still hold.
+create policy fixture_broad on storage.objects for all to authenticated,anon using(true) with check(true);
+\ir ../../supabase/migration-drafts/bezichtigingen_storage_v1.sql
+insert into storage.objects(bucket_id,name) values
+ ('bito-bezichtigingen','40000000-0000-0000-0000-000000000001/60000000-0000-0000-0000-000000000001.pdf'),
+ ('unrelated','existing.pdf');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $body$
+declare affected integer;
+begin
+ if (select count(*) from storage.objects where bucket_id='bito-bezichtigingen')<>1 then raise exception 'internal download denied';end if;
+ begin
+  insert into storage.objects(bucket_id,name) values ('bito-bezichtigingen','40000000-0000-0000-0000-000000000001/60000000-0000-0000-0000-000000000002.pdf');
+  raise exception 'historical upload allowed';
+ exception when insufficient_privilege then null;end;
+ delete from storage.objects where bucket_id='bito-bezichtigingen';
+ get diagnostics affected=row_count;
+ if affected<>0 then raise exception 'historical deletion allowed';end if;
+ update storage.objects set name='changed.pdf' where bucket_id='bito-bezichtigingen';
+ get diagnostics affected=row_count;
+ if affected<>0 then raise exception 'overwrite allowed';end if;
+ if not exists(select 1 from storage.objects where bucket_id='unrelated') then raise exception 'unrelated bucket blocked';end if;
+ insert into public.bezichtigingen(id,object_pipeline_id,gepland_op,vastgoedtype) values ('40000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000001',now(),'transformatie');
+ insert into storage.objects(bucket_id,name) values ('bito-bezichtigingen','40000000-0000-0000-0000-000000000004/60000000-0000-0000-0000-000000000003.jpg');
+ begin
+  insert into storage.objects(bucket_id,name) values ('bito-bezichtigingen','40000000-0000-0000-0000-000000000004/evil.html');
+  raise exception 'unsafe file path accepted';
+ exception when insufficient_privilege then null;end;
+end $body$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $body$
+begin
+ if exists(select 1 from storage.objects where bucket_id='bito-bezichtigingen') then raise exception 'external storage access';end if;
+end $body$;
+reset role;
+set role anon;
+do $body$
+begin
+ if exists(select 1 from storage.objects where bucket_id='bito-bezichtigingen') then raise exception 'anon storage access';end if;
+end $body$;
+reset role;
+select 'synthetic storage RLS proof passed' as result;
