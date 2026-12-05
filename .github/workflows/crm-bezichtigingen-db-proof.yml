@@ -1,0 +1,37 @@
+name: CRM bezichtigingen database proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migration-drafts/bezichtigingsbegeleiding_v1.sql'
+      - 'scripts/crm/test-bezichtigingen-v1.sql'
+      - '.github/workflows/crm-bezichtigingen-db-proof.yml'
+permissions:
+  contents: read
+concurrency:
+  group: crm-bezichtigingen-db-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  synthetic-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-only-test
+          POSTGRES_DB: viewing_proof
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d viewing_proof"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic proof only
+        env:
+          PGPASSWORD: local-only-test
+        run: psql -h 127.0.0.1 -p 5432 -U postgres -d viewing_proof -v ON_ERROR_STOP=1 -f scripts/crm/test-bezichtigingen-v1.sql

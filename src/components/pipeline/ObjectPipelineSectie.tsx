@@ -1,3 +1,4 @@
+import { BEZICHTIGINGEN_V1_ENABLED,bezichtigingenHref } from '@/lib/bezichtigingen/feature';
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -86,6 +87,7 @@ export default function ObjectPipelineSectie({ objectId }: Props) {
         />
       </div>
 
+      {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({object:objectId})}>Bezichtigingen van dit object</Link>}
       {marktsignaal.reacties>0&&<div className="border-t border-border/70 pt-3 text-xs text-muted-foreground space-y-1">
         <p>{marktsignaal.reacties} unieke beleggers met geregistreerde reactie
           {' · '}{marktsignaal.afwijzingen} afwijzingen

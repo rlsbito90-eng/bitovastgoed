@@ -1,5 +1,7 @@
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useState, useEffect, useMemo, useRef } from 'react';
+import {Link} from 'react-router-dom';
+import {BEZICHTIGINGEN_V1_ENABLED,bezichtigingenHref} from '@/lib/bezichtigingen/feature';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,6 +130,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
         <DialogHeader>
           <DialogTitle>Pipeline — {relatie ? getRelatieDropdownLabel(relatie, contactpersonen) : 'Kandidaat'}</DialogTitle>
         </DialogHeader>
+        {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({kandidaat:kandidaat.id})} onClick={()=>onOpenChange(false)}>Bezichtigingen van deze kandidaat</Link>}
 
         <Tabs defaultValue="status" className="w-full">
           <TabsList className="w-full">

@@ -36,6 +36,7 @@ import KopersprofielCheckPanel from '@/components/relatie/KopersprofielCheckPane
 import { controleerKopersprofiel } from '@/lib/matching/kopersprofielCheck';
 import RisicovoorkeurenPanel from '@/components/relatie/RisicovoorkeurenPanel';
 import {useRelatieRisicovoorkeuren} from '@/hooks/useRelatieRisicovoorkeuren';
+import { BEZICHTIGINGEN_V1_ENABLED,bezichtigingenHref } from '@/lib/bezichtigingen/feature';
 import ObjectvoorstellenPanel from '@/components/relatie/ObjectvoorstellenPanel';
 import { useRelatieMatchingData } from '@/hooks/useRelatieMatchingData';
 import RelatiePipelineSectie from '@/components/pipeline/RelatiePipelineSectie';
@@ -379,6 +380,7 @@ export default function RelatieDetailPage() {
 
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
+          {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({relatie:relatie.id})}>Bezichtigingen van deze relatie</Link>}
 
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />
