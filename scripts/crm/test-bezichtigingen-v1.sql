@@ -15,6 +15,7 @@ $$;
 create function public.update_updated_at_column() returns trigger language plpgsql as $$
 begin new.updated_at=now();return new;end $$;
 create table public.relaties(id uuid primary key);
+create table public.relatie_contactpersonen(id uuid primary key,relatie_id uuid not null references public.relaties(id));
 create table public.object_pipeline(id uuid primary key, object_id uuid not null, relatie_id uuid not null references public.relaties(id), pipeline_fase text not null,soft_deleted_at timestamptz);
 create table public.contact_moments(id uuid primary key default gen_random_uuid(),moment_date date not null,moment_time time,type text not null,direction text not null,title text not null,description text,outcome text,relatie_id uuid,object_id uuid,is_system boolean,system_key text,aangemaakt_door uuid);
 create unique index on public.contact_moments(system_key) where system_key is not null;
@@ -32,6 +33,7 @@ create policy fixture_pipeline_update on public.object_pipeline for update to au
 create policy fixture_contact_select on public.contact_moments for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy fixture_contact_insert on public.contact_moments for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
 insert into public.relaties values ('10000000-0000-0000-0000-000000000001'),('10000000-0000-0000-0000-000000000002');
+insert into public.relatie_contactpersonen values ('50000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
 insert into public.object_pipeline(id,object_id,relatie_id,pipeline_fase,soft_deleted_at) values ('20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','onderhandeling',null),('20000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','afgevallen',null);
 commit;
 \ir ../../supabase/migrations/20260821192500_pipeline_next_action_enum_comparison_fix.sql
@@ -44,6 +46,7 @@ insert into public.bezichtigingen(id,object_pipeline_id,gepland_op,vastgoedtype,
  ('40000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','2026-12-06 10:00+01','transformatie','[]'),
  ('40000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001','2026-12-07 10:00+01','transformatie','[]');
 insert into public.bezichtiging_aanwezigen values ('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002');
+insert into public.bezichtiging_contactpersonen values ('40000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001');
 update public.bezichtigingen set checklist_antwoorden='{"doel":"besproken"}',observaties='Synthetische test',vervolgactie='Koopvoorstel opvragen',vervolgdatum='2026-12-09' where id='40000000-0000-0000-0000-000000000001';
 do $$
 declare c1 uuid;c2 uuid; affected integer;
@@ -70,6 +73,10 @@ begin
   raise exception 'terminal update allowed';
  exception when check_violation then null;end;
  begin
+  delete from public.bezichtiging_contactpersonen where bezichtiging_id='40000000-0000-0000-0000-000000000001';
+  raise exception 'terminal contact edit allowed';
+ exception when check_violation then null;end;
+ begin
   delete from public.bezichtiging_aanwezigen where bezichtiging_id='40000000-0000-0000-0000-000000000001';
   raise exception 'terminal participant edit allowed';
  exception when check_violation then null;end;
@@ -88,7 +95,7 @@ end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$
 begin
- if exists(select 1 from public.bezichtigingen) or exists(select 1 from public.bezichtiging_aanwezigen) then raise exception 'external account saw data';end if;
+ if exists(select 1 from public.bezichtigingen) or exists(select 1 from public.bezichtiging_aanwezigen) or exists(select 1 from public.bezichtiging_contactpersonen) then raise exception 'external account saw data';end if;
  begin
   perform public.bezichtiging_afronden('40000000-0000-0000-0000-000000000001');
   raise exception 'external completion allowed';
