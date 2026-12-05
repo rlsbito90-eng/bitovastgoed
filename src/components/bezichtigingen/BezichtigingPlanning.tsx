@@ -1,10 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { CalendarPlus, Building2, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { checklistVoor, TYPES, type VastgoedType } from '@/lib/bezichtigingen/model';
 import { maakPlanning, TYPE_LABELS, type KandidaatOptie, type PlanInput } from '@/lib/bezichtigingen/planning';
 
 type Props={kandidaten:KandidaatOptie[]; initialKandidaatId?:string; onPlan:(input:PlanInput)=>Promise<void>};
-const inputClass='w-full rounded-md border border-input bg-background p-2 text-sm';
+const inputClass='w-full min-w-0 min-h-11 rounded-lg border border-input bg-background/70 px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 /** No production route until the new database contract is validated. */
 export default function BezichtigingPlanning({kandidaten,initialKandidaatId,onPlan}:Props){
   const [zoek,setZoek]=useState('');
@@ -35,42 +36,44 @@ export default function BezichtigingPlanning({kandidaten,initialKandidaatId,onPl
     finally{pending.current=false;setBusy(false);}
   }
   return <form className="section-card space-y-4 p-4 sm:p-6" onSubmit={submit}>
-    <h2 className="section-title">Bezichtiging plannen</h2>
-    <fieldset disabled={busy} className="space-y-3">
-      <label className="block space-y-1 text-sm">Zoek object of kandidaat
-        <input className={inputClass} value={zoek} onChange={e=>setZoek(e.target.value)}/>
+    <header className="flex items-start gap-3"><span className="shrink-0 rounded-xl bg-primary/10 p-3 text-primary"><CalendarPlus className="h-5 w-5" aria-hidden="true"/></span><div><h2 className="text-lg font-semibold">Bezichtiging plannen</h2><p className="text-sm text-muted-foreground">Koppel een kandidaat en bereid het gesprek voor.</p></div></header>
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <label className="block space-y-1.5 text-sm font-medium">Zoek object of kandidaat
+        <input className={inputClass} placeholder="Zoek op object of relatie" value={zoek} onChange={e=>setZoek(e.target.value)}/>
       </label>
-      <label className="block space-y-1 text-sm">Object en kandidaat
+      <label className="block min-w-0 space-y-1.5 text-sm font-medium">Object en kandidaat
         <select required className={inputClass} value={id} onChange={e=>setId(e.target.value)}>
           <option value="">Selecteer bestaande kandidaat</option>
           {zichtbaar.map(k=><option key={k.id} value={k.id}>{k.objectNaam} · {k.relatieNaam}</option>)}
         </select>
       </label>
-      {kandidaat&&<div className="rounded-md border p-3 text-sm space-y-1">
+      {kandidaat&&<div className="rounded-xl border bg-muted/40 p-4 text-sm space-y-2"><p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Building2 className="h-4 w-4" aria-hidden="true"/> Gekoppeld dossier</p>
         <p className="font-medium">{kandidaat.objectNaam}</p>
         <p>{kandidaat.relatieNaam}</p>
         {kandidaat.vraagprijs!=null&&<p>Vraagprijs: {new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(kandidaat.vraagprijs)}</p>}
         <p>Fee: {kandidaat.feeAkkoord?'Akkoord volgens pipeline':'Niet als akkoord geregistreerd'}</p>
       </div>}
-      <label className="block space-y-1 text-sm">Datum en tijd (Nederland)
+      <div className="grid gap-4 sm:grid-cols-2">
+      <label className="block min-w-0 space-y-1.5 text-sm font-medium">Datum en tijd (Nederland)
         <input required type="datetime-local" className={inputClass} value={tijd} onChange={e=>setTijd(e.target.value)}/>
       </label>
-      <label className="block space-y-1 text-sm">Vastgoedtype
+      <label className="block min-w-0 space-y-1.5 text-sm font-medium">Vastgoedtype
         <select required className={inputClass} value={type} onChange={e=>setType(e.target.value as VastgoedType|'')}>
           <option value="">Selecteer type</option>
           {TYPES.map(t=><option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
         </select>
       </label>
-      <label className="block space-y-1 text-sm">Doel van de bezichtiging (optioneel)
+      </div>
+      <label className="block min-w-0 space-y-1.5 text-sm font-medium">Doel van de bezichtiging (optioneel)
         <textarea className={inputClass} rows={2} value={doel} onChange={e=>setDoel(e.target.value)}/>
       </label>
-      {geldigType&&<details className="rounded-md border p-3">
+      {geldigType&&<details className="rounded-xl border bg-muted/25 p-4">
         <summary className="text-sm font-medium cursor-pointer">Voorbereiding · {checklistVoor(type as VastgoedType).length} aandachtspunten</summary>
         <ul className="list-disc pl-5 text-sm mt-2 space-y-1">{checklistVoor(type as VastgoedType).map(x=><li key={x.key}>{x.label}</li>)}</ul>
       </details>}
-      <Button type="submit" className="w-full sm:w-auto" disabled={!kandidaat||!tijd||!geldigType||busy}>{busy?'Opslaan…':'Bezichtiging plannen'}</Button>
+      <Button type="submit" className="w-full min-h-11 sm:w-auto" disabled={!kandidaat||!tijd||!geldigType||busy}>{busy?'Opslaan…':'Bezichtiging plannen'}</Button>
     </fieldset>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-    {melding&&<p role="status" className="text-sm">{melding}</p>}
+    {melding&&<p role="status" className="flex items-center gap-2 rounded-lg bg-muted p-3 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true"/>{melding}</p>}
   </form>;
 }
