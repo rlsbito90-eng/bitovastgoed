@@ -56,3 +56,19 @@ C: bestaande lokale registry, snapshot- en geïsoleerde decodeproeven zijn geen 
 
 Definitieve vrijgave: het bewijs bevat 26 synthetische migratiefragmenten, 22 fysieke transportrollen, 17 HTTP-poorten en negen geslaagde fysieke acceptatiescenario's. A–F zijn review-only. Werkelijke schema-only CRM-replica (door bevoegde operator op vertrouwde machine), formele migraties en hersteltest blijven open; geen echte CRM-data exporteren. Juridisch goedgekeurde NDA/fee/mandaat/privacy/bewaartermijnen en daadwerkelijk pilot-/releaseakkoord ontbreken. Zie v1-vrijgavebesluit.md en media-production-release-gate.md. Geen productie-GO, geen nieuwe betaalde diensten, geen automatische activering of verzending.
 
+
+## Aanvullende hosted eigenaaracceptatie — 5 december 2026
+
+Nieuwe afzonderlijke, read-only CRM-preview dpl_6HmzB9Ubq1Foa4ptXKkVQtbsASqq, exact eerder CI-geteste commit 8d6c28ea64276002e659466f73ff8bf67df87dd9; geen productiepromotie. De eigenaar heeft via de eigen beheeromgeving nieuwe tijdelijke rolcredentials voorbereid en uitsluitend het fictieve CRM-testaccount opnieuw van een wachtwoord voorzien. De eerdere lokale RC1-bewijzen blijven afzonderlijk.
+
+Eigenaar rapporteert vier van zes aanvullende controles geslaagd: investeerdersaccounts, verkopersmandaat, juridische historie, uitloggen/toegangsbeveiliging. Commerciële reacties niet gevonden; akkoordbewijs niet geaccepteerd. Samen met de twee eerder geaccepteerde controles: 6/8. Geen volledige B-acceptatie.
+
+Afsluiting op verzoek uitgevoerd: zeven exacte CRM-transportrollen NOLOGIN en geldigheid verlopen; vier aangetroffen transportsessies beëindigd. Onafhankelijke readback CRM 0 transportlogins, 0 transportsessies, 7/7 gesloten/verlopen rollen, 0 enabled settings; externe Auth 0 transportlogins en 0 transportsessies. Alle 11 CRM- en 5 externe Preview-projectflags false. Fictieve publicatie gepauzeerd rev4 (released rev3), account opgeschort rev2; drie akkoordbewijzen, drie commerciële events en één bod behouden volgens telling. Geen volledige rijhashvergelijking of globale Auth-logout geclaimd. Immutable deployment kan nog bestaan tot/na scopeverval; tijdelijke transporttoegang afgesloten.
+
+Diagnose:
+- Runtime-log dpl_6HmzB9Ubq1Foa4ptXKkVQtbsASqq, 21:24:57 UTC, POST objectvoorwaarden: PostgresError too many connections for role bito_portal_account_admin. Dit is een concrete capaciteitsfout; nog niet bewezen als oorzaak van alle ontbrekende reacties of PDF-problemen. De eerdere cap 2 niet blind verhogen. Onderzoek parallelle init/fixture checks, pooling, cleanup, gecontroleerde read-only retries en gerichte foutafhandeling.
+- ConnectPublicatieTab heeft een navigatieknop Commerciële reacties en ConnectInterestFollowup auto-loads de historie met filters. De eigenaar vond de reacties niet. Maak reacties, inclusief bod en koppeling naar native dossier, aantoonbaar vindbaar; onderscheid lege resultaten en laadfouten. Geen nieuwe feitelijke transacties toevoegen als workaround.
+- ConnectAgreementHistory in objectdossier biedt uitsluitend .txt registratiebewijs; afzonderlijke relatieakkoord-PDF-route bestaat. Niet vastgesteld welke knop de eigenaar gebruikte of waarom een PDF ontbrak. Harmoniseer gebruikersroute, bewijsformat en foutafhandeling, controleer beide paden. Geen juridische geldigheid suggereren.
+- De drie documenten in synthetic-legal-acceptance.mjs zijn expliciet fictief: testregistratieakkoord, aanvullende testclausule en testfee. Werkelijke NDA/fee/mandaat en juridische beoordeling blijven open.
+
+Volgende ronde: twee gerichte UX-/transportbevindingen oplossen en bewijzen in CI; alleen noodzakelijke hosted hertest plus relevante regressies. Geen nieuwe testtoegang geactiveerd, geen nieuwe betaalde resources, geen productievrijgave.
