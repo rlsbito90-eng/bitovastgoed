@@ -1,6 +1,6 @@
 // Real REST + Storage proof, exclusively on a NEW disposable local stack.
 // Never pass hosted credentials, --linked, production dump, or existing CRM lab.
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import {readFileSync,realpathSync,existsSync} from 'node:fs';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -99,4 +99,41 @@ assert.equal(sql("select count(*) from public.taken where source_id='"+pipeline+
 assert.ok(!(await upload(visit+'/'+randomUUID()+'.pdf')).ok,'Historical upload denied');
 await call('/storage/v1/object/bito-bezichtigingen',{token:internal.token,method:'DELETE',body:{prefixes:[name]}});
 assert.ok((await download(internal.token)).ok,'Historical deletion did not remove attachment');
+// An internal REST caller may not change generated viewing history.
+assert.ok(!(await call('/rest/v1/contact_moments?id=eq.'+finished.contactmoment_id,{token:internal.token,method:'PATCH',body:{description:'Tampered history'},prefer:'return=representation'})).ok,'Generated contact update denied');
+assert.ok(!(await call('/rest/v1/contact_moments?id=eq.'+finished.contactmoment_id,{token:internal.token,method:'DELETE',prefer:'return=representation'})).ok,'Generated contact delete denied');
+// Force overlap: an open transaction closes a second visit while Storage tries
+// to insert metadata. The metadata authorization must wait and deny after commit.
+const raceVisit=randomUUID();
+assert.ok((await call('/rest/v1/bezichtigingen',{token:internal.token,method:'POST',body:{...row,id:raceVisit},prefer:'return=representation'})).ok,'Race fixture insert');
+const raceName=raceVisit+'/'+randomUUID()+'.pdf';
+const locker=spawn('docker',['--context',context,'exec','-i',db,'psql','-X','-qAt','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1'],{env,stdio:['pipe','pipe','pipe']});
+let lockerOutput='',lockerError='';
+locker.stdout.on('data',chunk=>{lockerOutput+=chunk.toString()});
+locker.stderr.on('data',chunk=>{lockerError+=chunk.toString()});
+const lockExit=new Promise((resolve,reject)=>{locker.once('error',reject);locker.once('exit',code=>resolve(code))});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+let request;
+try{
+ locker.stdin.write("begin; set local role authenticated; select set_config('request.jwt.claim.sub','"+internal.id+"',true); update public.bezichtigingen set status='afgerond' where id='"+raceVisit+"'; select 'LOCKED:'||pg_backend_pid();\n");
+ for(let i=0;i<60&&!lockerOutput.includes('LOCKED:');i++)await pause(100);
+ const pid=lockerOutput.match(/LOCKED:(\d+)/)?.[1];assert.ok(pid,'Closing transaction obtained lock');
+ let done=false;
+ request=upload(raceName).finally(()=>{done=true});
+ let waiting=false;
+ for(let i=0;i<40&&!done;i++){
+  if(Number(sql("select count(*) from pg_stat_activity where "+pid+"=any(pg_blocking_pids(pid));"))>0){waiting=true;break;}
+  await pause(100);
+ }
+ assert.ok(waiting,'Storage metadata mutation must wait for closing row lock');
+ locker.stdin.end("commit;\n");
+ assert.equal(await lockExit,0,'Closing transaction committed');
+ assert.ok(!(await request).ok,'Concurrent upload denied after closure');
+ assert.equal(sql("select count(*) from storage.objects where bucket_id='bito-bezichtigingen' and name='"+raceName+"';"),'0','No historical attachment metadata created');
+}finally{
+ if(!locker.stdin.destroyed&&!locker.stdin.writableEnded)locker.stdin.end("rollback;\n");
+ if(locker.exitCode===null){await Promise.race([lockExit,pause(2000)]);if(locker.exitCode===null)locker.kill();}
+ if(request)await request.catch(()=>undefined);
+}
+console.log('PASS: generated contact immutability and concurrent Storage/closure metadata lock.');
 console.log('PASS: local real Auth, REST, Storage upload/download, authorization, file limits, completion and canonical task. Dispose of the dedicated lab; no production requests.');
