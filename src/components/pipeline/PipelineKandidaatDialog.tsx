@@ -1,5 +1,5 @@
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +26,9 @@ import { useBiedingen } from '@/hooks/useBiedingen';
 import { fmtEur } from '@/lib/biedingen/format';
 import { getNegotiationPositions } from '@/lib/biedingen/progression';
 import { nl } from 'date-fns/locale';
+
+const ConnectInterestFollowup=lazy(()=>import('@/components/portal/ConnectInterestFollowup'));
+const ConnectAgreementHistory=lazy(()=>import('@/components/portal/ConnectAgreementHistory'));
 
 interface Props {
   open: boolean;
@@ -217,6 +220,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
           </TabsContent>
 
           <TabsContent value="documenten" className="space-y-4 pt-4">
+            {open&&import.meta.env.VITE_CONNECT_PUBLICATIE_ENABLED==='true'&&<Suspense fallback={<p className="text-sm">Digitale bevestigingen laden…</p>}><ConnectAgreementHistory key={kandidaat.objectId+':'+kandidaat.relatieId} objectId={kandidaat.objectId} relatieId={kandidaat.relatieId}/></Suspense>}
             {([
               ['teaserVerstuurd', 'teaserVerstuurdOp', 'Teaser verstuurd'],
               ['ndaVerstuurd', 'ndaVerstuurdOp', 'NDA verstuurd'],
@@ -272,6 +276,7 @@ export default function PipelineKandidaatDialog({ open, onOpenChange, kandidaat:
           </TabsContent>
 
           <TabsContent value="opvolging" className="space-y-4 pt-4">
+            {open&&import.meta.env.VITE_CONNECT_PUBLICATIE_ENABLED==='true'&&<Suspense fallback={<p className="text-sm">Digitale opvolging laden…</p>}><ConnectInterestFollowup key={kandidaat.objectId+':'+kandidaat.relatieId} objectId={kandidaat.objectId} relatieId={kandidaat.relatieId}/></Suspense>}
             <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">

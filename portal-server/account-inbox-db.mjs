@@ -1,0 +1,7 @@
+import postgres from 'postgres';
+export function createInboxFixtureDb({host,port,database,user,password}){
+ if(host!=='127.0.0.1'||database!=='portal_ci'||user!=='portal_ci_inbox_worker'||password!=='fixture_inbox_only'||!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid disposable inbox fixture');
+ const sql=postgres({host,port,database,username:user,password,ssl:false,max:4,prepare:false,connect_timeout:8,idle_timeout:15,connection:{statement_timeout:5000,application_name:'bito-inbox-fixture'},debug:false});
+ async function query(statement,args){const conn=await sql.reserve();try{const role=await conn`select current_user::text as current_role,session_user::text as login_role`;if(role.length!==1||role[0].current_role!==user||role[0].login_role!==user)throw Error('Unexpected database role');const rows=await conn.unsafe(statement,args,{prepare:false});if(rows.length!==1||!rows[0].result)throw Error('Invalid inbox result');return rows[0].result;}finally{conn.release();}}
+ return {rows:(actor,cursor)=>query('select bito_portal_private.runtime_inbox_rows($1::uuid,$2::uuid) as result',[actor,cursor]),contacts:(actor,id,revision,email)=>query('select bito_portal_private.runtime_inbox_contacts($1::uuid,$2::uuid,$3::integer,$4::text) as result',[actor,id,revision,email]),transition:(actor,cmd)=>query('select bito_portal_private.runtime_inbox_transition($1::uuid,$2::uuid,$3::integer,$4::text) as result',[actor,cmd.accountId,cmd.expectedRevision,cmd.statusActie]),close:()=>sql.end({timeout:5})};
+}

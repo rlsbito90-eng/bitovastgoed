@@ -1,0 +1,13 @@
+\set ON_ERROR_STOP on
+do $$ begin if current_database()<>'portal_ci' then raise exception 'Not disposable';end if;end $$;
+alter role portal_ci_brochure_generator login password 'fixture_brochure_generator_only';
+insert into public.objecten(id,label,portal_ci_beschikbaar,portal_ci_toestemming) values('20000000-0000-4000-8000-000000000061','internal-only-canary',true,'00000000-0000-4000-8000-000000000088');
+insert into bito_portal_private.publications(id,object_id,revision) values('10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',1);
+insert into bito_portal_private.publication_versions(publication_id,revision,niveau,toestemming_versie,titel,regio,vastgoedtype,samenvatting,vraagprijs,jaarhuur,oppervlakte,released_by) values
+ ('10000000-0000-4000-8000-000000000061',1,'besloten','00000000-0000-4000-8000-000000000088','Testobject','Testregio','Bedrijfspand','Synthetische brochure uitsluitend voor de integratietest.',500000,35000,300,'00000000-0000-4000-8000-000000000001');
+-- A synthetic schematic illustration, explicitly not a real property image.
+insert into bito_portal_private.prepared_media(id,object_id,bron,bron_id,media_type,mime,data) values
+ ('30000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','foto','40000000-0000-4000-8000-000000000061','foto','image/png',decode('iVBORw0KGgoAAAANSUhEUgAAALQAAABkCAIAAACgkY1KAAACNElEQVR42u3dvUojURiA4US8Dq/AzlpELCws7LfQ2oVthK3VWrAR3HpTbL+FhYXIYrWFnTY2CwqC4EVYBCT4s4yZyZxzvvO8lWFAk5nHbyZwJhk+3t8OpPeaswsEh+AQHIJDcAgOwSE4BIfgkOAQHGrffLWvfGF1a/Lh3cWIhqpxTILYWF/7aBMo44bh13P8B8RHnZ6dgxIWxxQgQImMo0MQoETA0QOImqGUhyMhiNqglIEjQxA1QMkXR0EgokLJC0cAEJGgpMcRGETpUNLgqBBEiVD6wwFEcVBmiwOIoqF0jwOIMFC6wQFESCjT4wAiPJTP4QCiKiiNcDBRJ5SmK8Euf/8c/7C8uf1qEy65NXlE2qxw+/QywRclL+FSHJSGSjpYQ4pL/ieXcaOTw8FgsPX1+6wmBy5lUWhTT6vPccmfQjIcuHSrYRYUMsKBS/LBUBKOarlkQqEwHCG5ZEuheBwlcklyuQBHjlwKGgw14uiTSyQKleLoiktsCnC04hKbAhzTcFne3K6NxTgf+yQ45LSSpD9X1z3/xZWlRZNDISbHt/2jWT/X4/1dB8w1h+AQHPJuJVl7P361/yUHO19oMDkEh+AQHIJDcAgOwSE4BIcEh+AQHIJDcCiH5p8e/tkLtdXwoJscgkNwCA71ckFqF7Svn5sTTQ5FnBwJ71V0V4HJoVwnx9vPQKqq5t80EKnhzd8z/yJyWhEcgkNwCA7BITgEh+AQHBIcgkNwCA7BITgEh0ruGTyHI/NBcC5CAAAAAElFTkSuQmCC','base64'));
+insert into bito_portal_private.media_drafts(publication_id,asset_id,digest,position,media_type,titel,hoofdfoto)
+ select '10000000-0000-4000-8000-000000000061',id,digest,1,'foto','Synthetische illustratie - geen werkelijk object',true from bito_portal_private.prepared_media where id='30000000-0000-4000-8000-000000000061';
+update bito_portal_private.publications set status='gepubliceerd',released_revision=1 where id='10000000-0000-4000-8000-000000000061';

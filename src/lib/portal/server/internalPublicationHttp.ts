@@ -1,0 +1,119 @@
+import {publicatieRequestSchema,publicatieWorkspaceSchema,type PublicatieRequest} from '../connectPublicatieClient';
+import {historyRequest,historyPage,historyProof,type HistoryRequest} from '../agreementHistory';
+import {followupRequest,followupPage,type FollowupRequest} from '../interestFollowup';
+import {inviteRequest,inviteWorkspace,type InviteRequest} from '../mandateInvite';
+import {newMandateToken,hashMandateToken} from './mandateLinkHttp';
+import {templateCommandSchema,templateWorkspaceSchema,matchesTemplateCommand,type TemplateCommand,documentAdminCommandSchema,documentHistorySchema,documentReleaseSchema,type DocumentAdminCommand,platformActivationCommand,platformActivationStatus,platformActivationResult,type PlatformActivationCommand} from '../agreementTemplateClient';
+import {relationReceiptCommand,relationReceiptDownload,receiptRows,paginateReceipts} from '../../../../portal/receiptContract';
+import {agreementPdfResponse,renderAgreementReceipt,renderAgreementDocument} from './agreementPdf';
+import {z} from 'zod';
+import {objectConfigCommand,objectConfigWorkspace,matchesObjectConfig,type ObjectConfigCommand} from '../objectTermsConfigClient';
+import {onboardingReviewCommand,onboardingReviewWorkspace,onboardingApproval,onboardingCorrection,reactivationWorkspace,reactivationResult,type OnboardingReviewCommand} from '../onboardingReviewClient';
+import {inboxCommand,inboxPage,inboxTransition,transitionStatus,type InboxCommand} from '../accountInboxClient';
+import type {VerifiedPortalIdentity} from '../accountToegang';
+type Dependencies={accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedPortalIdentity|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
+const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+const fail=(status:number)=>response(status,{ok:false});
+async function readBody(request:Request){
+ if(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase()!=='application/json'||!request.body)throw Error('body');
+ const reader=request.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let count=0,text='';
+ try{while(true){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>65536){await reader.cancel();throw Error('size');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}finally{reader.releaseLock();}
+}
+export function maakInternalPublicationHttp(deps:Dependencies){
+ if(!issuer.test(deps.internalIssuer)||!issuer.test(deps.externalIssuer)||deps.internalIssuer===deps.externalIssuer||new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://'))throw Error('Invalid internal configuration');
+ return async(request:Request)=>{
+  try{
+   const url=new URL(request.url);
+   const accountInbox=url.pathname==='/api/internal/connect/accounts';
+   if(accountInbox&&url.origin!==deps.origin)return fail(404);
+   const onboardingReview=url.pathname==='/api/internal/connect/onboarding-review';
+   if(onboardingReview&&url.origin!==deps.origin)return fail(404);
+   const activation=url.pathname==='/api/internal/connect/platform-activering';
+   if(activation&&url.origin!==deps.origin)return fail(404);
+   const objectConfig=url.pathname==='/api/internal/connect/objectvoorwaarden';
+   if(objectConfig&&url.origin!==deps.origin)return fail(404);
+   const receiptPdf=url.pathname==='/api/internal/connect/relatieakkoord-pdf';
+   const documentPdf=url.pathname==='/api/internal/connect/document-pdf';
+   if((receiptPdf||documentPdf)&&url.origin!==deps.origin)return fail(404);
+   const receipts=url.pathname==='/api/internal/connect/relatieakkoorden';
+   if(receipts&&url.origin!==deps.origin)return fail(404);
+   const documents=url.pathname==='/api/internal/connect/documenten';
+   if(documents&&url.origin!==deps.origin)return fail(404);
+   const templates=url.pathname==='/api/internal/connect/templates';
+   if(templates&&url.origin!==deps.origin)return fail(404);
+   const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
+   const invite=url.pathname==='/api/internal/connect/mandaatlink';
+   const followup=url.pathname==='/api/internal/connect/interesse';
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation&&!onboardingReview&&!accountInbox)||url.search)return fail(404);
+   if(request.method!=='POST')return fail(405);
+   if(request.headers.get('Origin')!==deps.origin)return fail(403);
+   const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
+   if(!token)return fail(401);
+   if(!await deps.allowRequest(request))return fail(429);
+   const actor=await deps.verify(token);
+   if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(accountInbox){if(!deps.accountInbox)return fail(503);let cmd;try{cmd=inboxCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.accountInbox(actor.subject,cmd);if(cmd.actie==='lezen'){const w=inboxPage.parse(raw);return cmd.cursor&&w.items.some(x=>x.id<=cmd.cursor!)?fail(503):response(200,w);}const w=inboxTransition.parse(raw);return w.accountId===cmd.accountId&&w.revision===cmd.expectedRevision+1&&w.status===transitionStatus[cmd.statusActie]?response(200,w):fail(503);}
+   if(onboardingReview){if(!deps.onboardingReview)return fail(503);let cmd;try{cmd=onboardingReviewCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.onboardingReview(actor.subject,cmd);if(cmd.actie==='heractivatie_lezen'){const w=reactivationWorkspace.parse(raw);return w.accountId===cmd.accountId?response(200,w):fail(503);}if(cmd.actie==='heractiveren'){const w=reactivationResult.parse(raw);return w.accountId===cmd.accountId&&w.revision===cmd.expectedRevision+1&&w.registratiebewijs===cmd.registratiebewijs&&w.akkoordbewijs===cmd.akkoordbewijs?response(200,w):fail(503);}if(cmd.actie==='lezen'){const result=onboardingReviewWorkspace.parse(raw);return result.accountId===cmd.accountId?response(200,result):fail(503);}if(cmd.actie==='correctie'){const result=onboardingCorrection.parse(raw);return result.accountId===cmd.accountId&&result.revision===cmd.expectedRevision+1&&result.vervangenBewijs===cmd.bewijs?response(200,result):fail(503);}const result=onboardingApproval.parse(raw);return result.accountId===cmd.accountId&&result.revision===cmd.expectedRevision+1&&result.registratiebewijs===cmd.bewijs?response(200,result):fail(503);}
+   if(activation){if(!deps.platformActivation)return fail(503);let cmd;try{cmd=platformActivationCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.platformActivation(actor.subject,cmd);if(cmd.actie==='lezen')return response(200,platformActivationStatus.parse(raw));const result=platformActivationResult.parse(raw);return result.releaseId===cmd.releaseId&&result.hash===cmd.hash?response(200,result):fail(503);}
+   if(objectConfig){if(!deps.objectConfig)return fail(503);let cmd;try{cmd=objectConfigCommand.parse(await readBody(request));}catch{return fail(400);}const w=objectConfigWorkspace.parse(await deps.objectConfig(actor.subject,cmd));return matchesObjectConfig(cmd,w)?response(200,w):fail(503);}
+   if(receiptPdf){if(!deps.receipts)return fail(503);let cmd;try{cmd=relationReceiptDownload.parse(await readBody(request));}catch{return fail(400);}const rows=receiptRows.parse(await deps.receipts(actor.subject,cmd.relatieId,null,cmd.bewijs));if(rows.length!==1||rows[0].bewijs!==cmd.bewijs)return fail(404);return agreementPdfResponse(await renderAgreementReceipt(rows[0]),'akkoordbewijs-'+rows[0].bewijs+'.pdf');}
+   if(documentPdf){if(!deps.documents)return fail(503);let cmd;try{cmd=z.object({key:z.string().regex(/^[a-z][a-z0-9_]{0,79}$/),releaseId:z.string().uuid()}).strict().parse(await readBody(request));}catch{return fail(400);}const h=documentHistorySchema.parse(await deps.documents(actor.subject,{actie:'historie',key:cmd.key}));const item=h.key===cmd.key?h.items.find(i=>i.releaseId===cmd.releaseId):undefined;if(!item)return fail(404);return agreementPdfResponse(await renderAgreementDocument(item),'overeenkomst-'+cmd.releaseId+'.pdf');}
+   if(receipts){if(!deps.receipts)return fail(503);let cmd;try{cmd=relationReceiptCommand.parse(await readBody(request));}catch{return fail(400);}return response(200,{relatieId:cmd.relatieId,...paginateReceipts(await deps.receipts(actor.subject,cmd.relatieId,cmd.cursor))});}
+   if(documents){
+    if(!deps.documents)return fail(503);
+    let cmd:DocumentAdminCommand;try{cmd=documentAdminCommandSchema.parse(await readBody(request));}catch{return fail(400);}
+    const data=await deps.documents(actor.subject,cmd);
+    if(cmd.actie==='historie'){const result=documentHistorySchema.parse(data);return result.key===cmd.key?response(200,result):fail(503);}
+    const result=documentReleaseSchema.parse(data);return result.key===cmd.key&&result.snapshotId===cmd.snapshotId?response(200,result):fail(503);
+   }
+   if(templates){
+    if(!deps.templates)return fail(503);
+    let cmd:TemplateCommand;try{cmd=templateCommandSchema.parse(await readBody(request));}catch{return fail(400);}
+    const parsed=templateWorkspaceSchema.parse(await deps.templates(actor.subject,cmd));
+    if(!matchesTemplateCommand(cmd,parsed))return fail(503);
+    return response(200,parsed);
+   }
+   if(invite){
+    if(!deps.invite||!deps.sellerOrigin||new URL(deps.sellerOrigin).origin!==deps.sellerOrigin||!deps.sellerOrigin.startsWith('https://'))return fail(503);
+    let cmd:InviteRequest;try{cmd=inviteRequest.parse(await readBody(request));}catch{return fail(400);}
+    const secret=cmd.actie==='uitnodigen'?newMandateToken():null;
+    const result=inviteWorkspace.parse(await deps.invite(actor.subject,cmd,secret?await hashMandateToken(secret):null));
+    if(result.objectId!==cmd.objectId||result.link)return fail(503);
+    return response(200,{...result,link:secret?deps.sellerOrigin+'/#mandaat='+secret:null});
+   }
+   if(followup){
+    if(!deps.followup)return fail(503);
+    let cmd:FollowupRequest;try{cmd=followupRequest.parse(await readBody(request));}catch{return fail(400);}
+    const p=followupPage.parse(await deps.followup(actor.subject,cmd));
+    if(p.objectId!==cmd.objectId||p.relatieId!==cmd.relatieId||(cmd.relatieId&&p.items.some(i=>i.relatieId!==cmd.relatieId)))return fail(503);
+    return response(200,p);
+   }
+   if(history){
+    if(!deps.history)return fail(503);
+    let cmd:HistoryRequest;try{cmd=historyRequest.parse(await readBody(request));}catch{return fail(400);}
+    const data=await deps.history(actor.subject,cmd);
+    const parsed=cmd.actie==='historie'?historyPage.parse(data):historyProof.parse(data);
+    if(parsed.objectId!==cmd.objectId||parsed.relatieId!==cmd.relatieId)return fail(503);
+    if(cmd.actie==='bewijs'&&(!('item' in parsed)||parsed.item.bewijs!==cmd.bewijs||(cmd.relatieId&&parsed.item.relatieId!==cmd.relatieId)))return fail(503);
+    if('items' in parsed&&cmd.relatieId&&parsed.items.some(i=>i.relatieId!==cmd.relatieId))return fail(503);
+    return response(200,parsed);
+   }
+   let cmd:PublicatieRequest;
+   try{cmd=publicatieRequestSchema.parse(await readBody(request));}catch{return fail(400);}
+   if('wijzigingen' in cmd&&(cmd.wijzigingen.niveau==='openbaar'||cmd.wijzigingen.teaser!==null))return fail(422);
+   // Actor is derived exclusively from verified internal token; SQL verifies role.
+   const result=publicatieWorkspaceSchema.parse(await deps.execute(actor.subject,cmd));
+   if(result.objectId!==cmd.objectId||(result.concept&&result.concept.objectId!==cmd.objectId))return fail(503);
+   return response(200,result);
+  }catch(e){
+   const code=(e as {code?:string})?.code,message=(e as {message?:string})?.message;
+   if(code==='42501')return fail(403);
+   if(message==='publication_revision_conflict'||message==='mandate_revision_conflict'||message==='active_mandate_exists'||message==='template_revision_conflict'||message==='template_review_conflict'||message==='document_release_conflict'||message==='activation_version_conflict'||message==='onboarding_review_conflict'||message==='onboarding_party_conflict'||message==='onboarding_reactivation_unavailable'||message==='evidence_review_required'||message==='onboarding_party_change_review_required'||code==='23505')return fail(409);
+   if(message==='object_scope_denied')return fail(404);
+   if(code==='P0001'||code==='23514'||code==='23503')return fail(422);
+   return fail(503);
+  }
+ };
+}

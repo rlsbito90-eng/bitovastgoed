@@ -1,8 +1,10 @@
 import HandelsnamenPanel from '@/components/relatie/HandelsnamenPanel';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { leesKandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
 import { useDataStore } from '@/hooks/useDataStore';
+import { useAuth } from '@/hooks/useAuth';
+import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
 import PdokLocatieVerifier from '@/components/geo/PdokLocatieVerifier';
 import {
   formatCurrency,
@@ -55,6 +57,8 @@ import ListNavigator from '@/components/ListNavigator';
 import { getListNavigation } from '@/lib/listNavigation';
 import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
 import { getPreferredBidderStage, getTrajectoryStage, isConcreteTransactionPosition } from '@/lib/lifecycle/trajectory';
+
+const ConnectRelationAgreements=lazy(()=>import('@/components/portal/ConnectRelationAgreements'));
 
 const DEALSTRUCTUUR_LABELS: Record<string, string> = {
   direct: 'Direct eigendom',
@@ -167,6 +171,8 @@ export default function RelatieDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const store = useDataStore();
+  const auth = useAuth();
+  const showConnectHistory = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const matchObjectId=new URLSearchParams(location.search).get('matchObject');
   const matchObject=matchObjectId?store.getObjectById(matchObjectId):undefined;
   const relatie = store.getRelatieById(id!);
@@ -379,6 +385,7 @@ export default function RelatieDetailPage() {
 
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
+          {showConnectHistory&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>}
 
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />

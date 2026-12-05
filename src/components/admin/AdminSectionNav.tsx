@@ -16,9 +16,11 @@ const ITEMS: NavItem[] = [
 
 interface Props {
   onJump: (hash: string) => void;
+  showConnectTemplates?: boolean;
+  showConnectAccounts?: boolean;
 }
 
-export default function AdminSectionNav({ onJump }: Props) {
+export default function AdminSectionNav({ onJump, showConnectTemplates = false,showConnectAccounts = false }: Props) {
   return (
     <nav
       aria-label="Beheer-secties"
@@ -27,7 +29,7 @@ export default function AdminSectionNav({ onJump }: Props) {
     >
       <span className="text-xs text-muted-foreground shrink-0 pr-1">Spring naar:</span>
       <div className="flex flex-wrap gap-1.5">
-        {ITEMS.map(it => (
+        {[...ITEMS,...(showConnectTemplates?[{hash:'connect-templates',label:'Overeenkomsten & voorwaarden'}]:[]),...(showConnectAccounts?[{hash:'connect-accounts',label:'Bito Connect accounts'}]:[])].map(it => (
           <button
             key={it.hash}
             type="button"

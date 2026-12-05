@@ -1,0 +1,67 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "cd .. && npm ci && npm ci --prefix portal-server",
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/auth",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/objecten",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/objecten/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/relaties",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/relaties/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/taken",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/taken/:id",
+      "destination": "/index.html"
+    }
+  ]
+}

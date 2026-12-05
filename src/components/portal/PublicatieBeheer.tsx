@@ -1,0 +1,157 @@
+import { useState,useRef,useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import PropositiePresentatie from '../../../portal/PropositiePresentatie';
+import DossierVoorstelLijst from './DossierVoorstelLijst';
+import type {DossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
+import type {Presentatie} from '../../../portal/presentatie';
+import ConnectVersionedObjectSettings from './ConnectVersionedObjectSettings';
+import type {maakObjectConfigClient} from '@/lib/portal/objectTermsConfigClient';
+import ConnectAgreementSettings from './ConnectAgreementSettings';
+import {maakAgreementConcept,finaliseerAgreementConcept,type AgreementDraft} from '@/lib/portal/agreementPolicy';
+import ConnectCommercialFacts from './ConnectCommercialFacts';
+import ConnectMediaSelectie from './ConnectMediaSelectie';
+import {commercialFactsSchema,type CommercialFacts} from '@/lib/portal/commercialFacts';
+import {valideerMediaSelectie,type MediaSelectieItem,type DossierMediaOptie} from '@/lib/portal/mediaSelectie';
+import {projectPresentatie} from '../../../portal/presentatie';
+import ConnectDocumentDownload from './ConnectDocumentDownload';
+import type { PublicatieConcept, PublicatieInhoud, TeaserInhoud } from '@/lib/portal/publicatieSnapshot';
+import type { PublicatieNiveau } from '@/lib/portal/publicatieToegang';
+
+export interface MachtigingOptie { id:string; label:string }
+type Wijzigingen = Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
+interface Props {
+  concept: PublicatieConcept;
+  presentatie?:Presentatie;
+  voorstellen?:DossierVoorstellen;
+  kenmerken?:CommercialFacts;
+  voorwaarden?:AgreementDraft|null;
+  versionedClient?:ReturnType<typeof maakObjectConfigClient>;
+  mediaSelectie?:MediaSelectieItem[];
+  mediaVoorselectie?:MediaSelectieItem[];
+  mediaOpties?:DossierMediaOptie[];
+  parentBusy?:boolean;
+  mandaatGeldig?:boolean;
+  onToestemmingKoppelen?:()=>Promise<{ok:boolean}>;
+  onOpslaanGeheel?:(input:{id:string;expectedRevision:number;wijzigingen:Wijzigingen;kenmerken:CommercialFacts;voorwaarden?:AgreementDraft;media?:{selectie:MediaSelectieItem[];beoordeeld:true}})=>Promise<{ok:boolean}>;
+  relatieOpties: readonly MachtigingOptie[];
+  accountOpties: readonly MachtigingOptie[];
+  /** Server must check rights, recipient IDs, version and consent independently. */
+  onOpslaan: (input:{id:string;expectedRevision:number;wijzigingen:Wijzigingen})=>Promise<{ok:boolean}>;
+  onStatus: (input:{id:string;expectedRevision:number;expectedConfigRevision?:number;actie:'publiceren'|'pauzeren'|'archiveren'})=>Promise<{ok:boolean}>;
+}
+const niveaus:Record<PublicatieNiveau,string>={openbaar:'Openbare teaser',besloten:'Alle goedgekeurde investeerders',geselecteerd:'Geselecteerde relaties',vertrouwelijk:'Individuele accounts'};
+const blankTeaser:TeaserInhoud={titel:'',regio:'',vastgoedtype:'',samenvatting:''};
+
+/** Isolated editor: mount by object ID and revision. No direct CRM mutation.
+ * Parent refreshes the saved server record after every successful command. */
+export default function PublicatieBeheer(props:Props){
+  return <PublicatieEditor key={props.concept.id+':'+props.concept.revision} {...props}/>;
+}
+function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden,versionedClient,mediaSelectie,mediaVoorselectie,mediaOpties,parentBusy,mandaatGeldig,onToestemmingKoppelen,onOpslaanGeheel,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
+  const [draft,setDraft]=useState<Wijzigingen>({niveau:concept.niveau,inhoud:{...concept.inhoud},teaser:concept.teaser?{...concept.teaser}:null,relatieMachtigingen:[...concept.relatieMachtigingen],accountMachtigingen:[...concept.accountMachtigingen]});
+  const [coreDirty,setDirty]=useState(false);
+  const [facts,setFacts]=useState(kenmerken);
+  const [agreements,setAgreements]=useState(()=>maakAgreementConcept(voorwaarden));
+  const [media,setMedia]=useState(()=>mediaVoorselectie??mediaSelectie??[]);
+  const [mediaReviewed,setMediaReviewed]=useState(false);
+  const running=useRef(false);
+  const integrated=Boolean(onOpslaanGeheel&&kenmerken&&mediaSelectie!==undefined&&mediaOpties);
+  const factsDirty=integrated&&JSON.stringify(facts)!==JSON.stringify(kenmerken);
+  const pendingReview=integrated&&Boolean(mediaVoorselectie?.length);
+  const mediaDirty=integrated&&JSON.stringify(media)!==JSON.stringify(mediaVoorselectie??mediaSelectie);
+  const saveMedia=mediaDirty||(pendingReview&&mediaReviewed);
+  const [versionedReady,setVersionedReady]=useState<number|null>(null);
+  const agreementEnabled=!versionedClient&&integrated&&voorwaarden!==undefined;
+  const agreementDirty=agreementEnabled&&JSON.stringify(agreements)!==JSON.stringify(voorwaarden);
+  const agreementReady=versionedClient?versionedReady!==null:!agreementEnabled||(()=>{try{finaliseerAgreementConcept(agreements);return true;}catch{return false;}})();
+  const dirty=coreDirty||factsDirty||saveMedia||agreementDirty;
+  const currentPresentation=integrated?projectPresentatie(facts):presentatie;
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [preview,setPreview]=useState(false);
+  const [confirmed,setConfirmed]=useState(false);
+  const onVersionedReady=useCallback((revision:number|null)=>{setVersionedReady(revision);setConfirmed(false);},[]);
+  const editable=concept.status==='concept'||concept.status==='gepauzeerd';
+  const locked=busy||Boolean(parentBusy)||!editable;
+  const mediaValid=!integrated||(()=>{try{valideerMediaSelectie(media,mediaOpties??[]);return true;}catch{return false;}})();
+  const recipientsReady=draft.niveau==='geselecteerd'?draft.relatieMachtigingen.length>0&&draft.relatieMachtigingen.every(id=>relatieOpties.some(r=>r.id===id)):draft.niveau==='vertrouwelijk'?draft.accountMachtigingen.length>0&&draft.accountMachtigingen.every(id=>accountOpties.some(a=>a.id===id)):true;
+  const contentReady=[draft.inhoud.titel,draft.inhoud.regio,draft.inhoud.vastgoedtype,draft.inhoud.samenvatting].every(v=>v.trim().length>0);
+  const teaserReady=draft.niveau!=='openbaar'||Boolean(draft.teaser&&Object.values(draft.teaser).every(v=>v.trim()));
+  const checks=[
+   {label:'Mandaat',ok:mandaatGeldig!==false,detail:mandaatGeldig===undefined?'Servercontrole vereist':mandaatGeldig?'Geldig volgens geladen dossier':'Gecontroleerd mandaat vereist'},
+   {label:'Verkoperstoestemming',ok:Boolean(concept.verkoperToestemmingVersie),detail:concept.verkoperToestemmingVersie?'Gekoppeld; actuele servercontrole volgt':'Koppel de bestaande toestemming'},
+   {label:'Publicatie-inhoud',ok:contentReady&&teaserReady,detail:contentReady&&teaserReady?'Verplichte inhoud ingevuld':'Vul de ontbrekende object- of teasergegevens in'},
+   {label:'Ontvangers',ok:recipientsReady,detail:recipientsReady?'Doelgroep ingevuld':'Selecteer beschikbare ontvangers'},
+   {label:'Documentvrijgave',ok:mediaValid&&!pendingReview&&!mediaDirty,detail:!mediaValid?'Verwijder ongeldige of niet beschikbare bestanden':pendingReview||mediaDirty?'Beoordeel en sla de mediaselectie op':'Geen openstaande mediaselectie'},
+   {label:'Geheimhouding en koperfee',ok:agreementReady,detail:agreementReady?'Lokale voorwaardencontrole gereed':'Beoordeel de toepasselijke voorwaarden'},
+   {label:'Concept opslaan',ok:!dirty,detail:dirty?'Sla de wijzigingen op':'Geen onopgeslagen wijzigingen'}
+  ];
+  const publishReady=editable&&checks.every(c=>c.ok)&&!busy&&!parentBusy;
+  const saveBlocked=locked||!dirty||!mediaValid||(mediaDirty&&!mediaReviewed);
+  function change(patch:Partial<Wijzigingen>){
+    setDraft(d=>({...d,...patch}));setDirty(true);setConfirmed(false);setNotice('');
+  }
+  function inhoud<K extends keyof PublicatieInhoud>(key:K,value:PublicatieInhoud[K]){
+    setDraft(d=>({...d,inhoud:{...d.inhoud,[key]:value}}));setDirty(true);setConfirmed(false);
+    if(key==='vraagprijs'||key==='jaarhuur'||key==='oppervlakte')setFacts(f=>f?{...f,rendementsbasisBevestigd:false}:f);
+  }
+  function teaser(key:keyof TeaserInhoud,value:string){
+    setDraft(d=>({...d,teaser:{...(d.teaser??blankTeaser),[key]:value}}));setDirty(true);setConfirmed(false);
+  }
+  function toggle(id:string,key:'relatieMachtigingen'|'accountMachtigingen'){
+    change({[key]:draft[key].includes(id)?draft[key].filter(x=>x!==id):[...draft[key],id]});
+  }
+  async function run(action:'opslaan'|'publiceren'|'pauzeren'|'archiveren'){
+    if(busy||parentBusy||running.current||(action==='opslaan'&&saveBlocked)||(action==='publiceren'&&(!publishReady||!confirmed)))return;
+    running.current=true;setBusy(true);setNotice('');
+    try{
+      const wijzigingen:Wijzigingen={...draft,teaser:draft.niveau==='openbaar'?draft.teaser:null,
+        relatieMachtigingen:draft.niveau==='geselecteerd'?draft.relatieMachtigingen:[],
+        accountMachtigingen:draft.niveau==='vertrouwelijk'?draft.accountMachtigingen:[]};
+      const base={id:concept.id,expectedRevision:concept.revision,wijzigingen};
+      const result=action==='opslaan'?(integrated&&onOpslaanGeheel?
+        await onOpslaanGeheel({...base,kenmerken:commercialFactsSchema.parse(facts),...(agreementEnabled?{voorwaarden:agreements}:{}),...(saveMedia?{media:{selectie:valideerMediaSelectie(media,mediaOpties??[]),beoordeeld:true as const}}:{})}):
+        await onOpslaan(base)):await onStatus({id:concept.id,expectedRevision:concept.revision,actie:action,...(action==='publiceren'&&versionedClient&&versionedReady!==null?{expectedConfigRevision:versionedReady}:{})});
+      setNotice(result.ok?'Opdracht verwerkt. Vernieuw het dossier voor de actuele versie.':'Opdracht niet verwerkt. Controleer de actuele gegevens.');
+      if(result.ok)setConfirmed(false);
+      // Keep dirty until parent loads new server revision.
+    }catch{setNotice('Opdracht niet verwerkt. Probeer opnieuw.');}
+    finally{running.current=false;setBusy(false);}
+  }
+  const choices=draft.niveau==='geselecteerd'?relatieOpties:accountOpties;
+  const key=draft.niveau==='geselecteerd'?'relatieMachtigingen':'accountMachtigingen';
+  return <section className="space-y-4 min-w-0" aria-label="Publicatiebeheer">
+    <header><h2 className="text-lg font-semibold">Publicatiebeheer</h2><p className="text-sm text-muted-foreground">Status: {concept.status} · Versie {concept.revision}</p></header>
+    {editable&&<section aria-label="Publicatiecontrole" className="rounded-lg border p-3 space-y-2"><h3 className="font-medium text-sm">Voor publicatie</h3><div className="grid gap-2 sm:grid-cols-2">{checks.map(c=><div key={c.label} className="flex gap-2 text-sm"><span aria-hidden="true">{c.ok?'✓':'○'}</span><div><p className="font-medium">{c.label}</p><p className="text-xs text-muted-foreground">{c.detail}</p></div></div>)}</div><p className="text-xs text-muted-foreground">Dit is een lokale controle van het geladen concept. De server beslist over de actuele rechten, revisies en vrijgave.</p></section>}
+    <div className="flex flex-wrap gap-2"><Button variant={preview?'outline':'default'} onClick={()=>setPreview(false)}>Bewerken</Button><Button variant={preview?'default':'outline'} onClick={()=>setPreview(true)}>Externe preview</Button></div>
+    {preview?<div className="rounded-lg border p-4 space-y-3">
+      <PropositiePresentatie inhoud={draft.inhoud} presentatie={currentPresentation}/>
+      {draft.niveau==='openbaar'&&<div className="border-t pt-3"><p className="text-xs uppercase text-muted-foreground">Afzonderlijke openbare teaser</p><h3 className="font-semibold">{draft.teaser?.titel}</h3><p>{draft.teaser?.regio} · {draft.teaser?.vastgoedtype}</p><p className="text-sm whitespace-pre-wrap">{draft.teaser?.samenvatting}</p></div>}
+      <p className="text-xs text-muted-foreground">Preview van de geselecteerde inhoud; geen bewijs dat de propositie is gepubliceerd.</p>
+    </div>:<>
+      {voorstellen&&<><DossierVoorstelLijst items={voorstellen.kern} current={draft.inhoud} disabled={locked} onApply={item=>inhoud(item.veld,item.waarde)}/>{voorstellen.oppervlakten.length>0&&<div className="text-xs text-muted-foreground">Beschikbare oppervlaktes in dossier: {voorstellen.oppervlakten.map(x=>x.label+': '+new Intl.NumberFormat('nl-NL').format(x.waarde)+' m²').join(' · ')}. Kies eerst de juiste meetgrondslag bij kenmerken.</div>}</>}
+      <label className="block text-sm font-medium">Publicatieniveau<select className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.niveau} disabled={locked} onChange={e=>change({niveau:e.target.value as PublicatieNiveau})}>{Object.entries(niveaus).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+      <div className="grid sm:grid-cols-2 gap-3">{(['titel','regio','vastgoedtype','verhuursituatie','strategie'] as const).map(k=><label key={k} className="block text-sm capitalize">{k}<input className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.inhoud[k]??''} disabled={locked} onChange={e=>inhoud(k,e.target.value||((k==='strategie'||k==='verhuursituatie')?null:''))}/></label>)}
+      {(['vraagprijs','jaarhuur','oppervlakte'] as const).map(k=><label key={k} className="block text-sm capitalize">{k}<input type="number" min="0" className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.inhoud[k]??''} disabled={locked} onChange={e=>inhoud(k,e.target.value===''?null:Number(e.target.value))}/></label>)}</div>
+      <label className="block text-sm font-medium">Objectomschrijving (redactie via ChatGPT of Claude)<textarea rows={5} className="block w-full border rounded-md bg-background p-2 mt-1" disabled={locked} value={draft.inhoud.samenvatting} onChange={e=>inhoud('samenvatting',e.target.value)}/></label>
+      {draft.niveau==='openbaar'&&<fieldset className="border rounded-md p-3 space-y-2" disabled={locked}><legend>Openbare teaser (afzonderlijke vrijgave vereist)</legend>{(['titel','regio','vastgoedtype','samenvatting'] as const).map(k=><label key={k} className="block text-sm">Teaser {k}<textarea rows={k==='samenvatting'?3:1} className="block w-full border rounded-md bg-background p-2 mt-1" value={draft.teaser?.[k]??''} onChange={e=>teaser(k,e.target.value)}/></label>)}</fieldset>}
+      {(draft.niveau==='geselecteerd'||draft.niveau==='vertrouwelijk')&&<fieldset className="border rounded-md p-3 space-y-2" disabled={locked}><legend>Handmatige toegangsselectie ({draft[key].length})</legend>{choices.map(c=><label key={c.id} className="flex gap-2 items-center text-sm"><input type="checkbox" checked={draft[key].includes(c.id)} onChange={()=>toggle(c.id,key)}/>{c.label}</label>)}{!choices.length&&<p className="text-sm text-muted-foreground">Geen ontvangers beschikbaar.</p>}</fieldset>}
+    </>}
+    {integrated&&facts&&!preview&&<><ConnectCommercialFacts saved={kenmerken!} value={facts} onChange={next=>{setFacts(next);setConfirmed(false);}} inhoud={draft.inhoud} editable={!locked} voorstellen={voorstellen}/><ConnectMediaSelectie saved={mediaVoorselectie??mediaSelectie!} pendingReview={pendingReview} value={media} onChange={next=>{setMedia(next);setMediaReviewed(false);setConfirmed(false);}} reviewValue={mediaReviewed} onReview={setMediaReviewed} options={mediaOpties!} editable={!locked} voorselectie={mediaVoorselectie}/></>}
+    {agreementEnabled&&!preview&&<ConnectAgreementSettings value={agreements} disabled={locked} onChange={next=>{setAgreements(next);setConfirmed(false);}}/>}
+    {versionedClient&&<div hidden={preview}><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} disabled={locked||preview} onReady={onVersionedReady}/></div>}
+    {pendingReview&&<p className="text-sm font-medium">Voorselectie opgeslagen; beoordeel het beeldmateriaal voordat je publiceert.</p>}
+    {mediaDirty&&!mediaReviewed&&<p className="text-sm text-muted-foreground">Controleer de gewijzigde mediaselectie voordat je het gehele concept opslaat.</p>}
+    <p className="text-sm">Verkoperstoestemming: {concept.verkoperToestemmingVersie?'Vastgelegd; servercontrole vereist':'Ontbreekt'}</p>
+    {editable&&onToestemmingKoppelen&&<Button variant="outline" disabled={locked||dirty} onClick={()=>{if(window.confirm('Koppel de reeds vastgelegde verkoperstoestemming aan deze publicatie. Hiermee wordt geen nieuwe toestemming verleend.'))void onToestemmingKoppelen();}}>Bestaande toestemming koppelen</Button>}
+    <div className="flex flex-wrap gap-2">
+      {editable&&<Button disabled={saveBlocked} onClick={()=>void run('opslaan')}>Concept opslaan</Button>}
+      {editable&&<Button variant="outline" disabled={!publishReady} onClick={()=>{setPreview(true);setConfirmed(true);}}>Publicatie beoordelen</Button>}
+      {concept.status==='gepubliceerd'&&<Button variant="outline" disabled={busy||parentBusy} onClick={()=>void run('pauzeren')}>Pauzeren</Button>}
+      {concept.status==='gepauzeerd'&&<Button variant="outline" disabled={busy||parentBusy||dirty} onClick={()=>{if(window.confirm('Propositie definitief archiveren?'))void run('archiveren');}}>Archiveren</Button>}
+    </div>
+    {confirmed&&<div className="border rounded-md p-3 space-y-2"><p className="text-sm">Controleer de redactioneel goedgekeurde objectomschrijving, preview, toestemming en toegangsselectie. Publicatie wordt pas uitgevoerd na servercontrole.</p><Button disabled={!publishReady} onClick={()=>void run('publiceren')}>Publicatie bevestigen</Button><Button variant="outline" disabled={busy} onClick={()=>setConfirmed(false)}>Annuleren</Button></div>}
+    {!dirty&&!busy&&<ConnectDocumentDownload concept={concept} presentatie={presentatie}/>}
+    {notice&&<p role="status" className="text-sm">{notice}</p>}
+  </section>;
+}

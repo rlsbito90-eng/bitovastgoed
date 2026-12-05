@@ -1,0 +1,66 @@
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {supabase} from '@/integrations/supabase/client';
+import {useAuth} from '@/hooks/useAuth';
+import {maakTemplateClient,maakDocumentAdminClient,maakPlatformActivationClient,templateCatalog,type TemplateClient,type TemplateCommand,type TemplateWorkspace} from '@/lib/portal/agreementTemplateClient';
+import ConnectPlatformActivation from './ConnectPlatformActivation';
+import ConnectDocumentVersions from './ConnectDocumentVersions';
+export function TemplateEditor({client,documents,activation}:{client:TemplateClient;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>}){
+ const [key,setKey]=useState(templateCatalog[0].key);
+ const entry=templateCatalog.find(e=>e.key===key)!;
+ const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
+ const [title,setTitle]=useState(''),[text,setText]=useState('');
+ const [reviewer,setReviewer]=useState(''),[reviewReference,setReviewReference]=useState('');
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
+ const [preview,setPreview]=useState(false),[confirm,setConfirm]=useState(false),[reload,setReload]=useState(0);
+ const request=useRef<AbortController|null>(null),running=useRef(false);
+ const current=workspace?.key===key?workspace:null;
+ const dirty=!!current&&(title!==(current.concept?.title??entry.title)||text!==(current.concept?.text??''));
+ const approved=!!current?.concept&&current.laatsteVersie?.conceptRevisie===current.concept.revision;
+ function apply(w:TemplateWorkspace){setWorkspace(w);setTitle(w.concept?.title??entry.title);setText(w.concept?.text??'');setReviewer('');setReviewReference('');setConfirm(false);}
+ useEffect(()=>{
+  const ctrl=new AbortController();request.current=ctrl;setWorkspace(null);setBusy(true);setMessage('');setError('');setPreview(false);setConfirm(false);
+  void client.request({actie:'lezen',key},ctrl.signal).then(w=>{if(!ctrl.signal.aborted)apply(w);}).catch(()=>{if(!ctrl.signal.aborted)setError('Templatebeheer is niet beschikbaar.');}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
+  return()=>ctrl.abort();
+ },[client,key,reload]);
+ async function execute(cmd:TemplateCommand){
+  if(!current||busy||running.current)return;
+  running.current=true;setBusy(true);setError('');setMessage('');
+  const ctrl=new AbortController();request.current=ctrl;
+  try{const w=await client.request(cmd,ctrl.signal);if(!ctrl.signal.aborted){apply(w);setMessage(cmd.actie==='goedkeuren'?'Snapshot goedgekeurd. Niet vrijgegeven.':cmd.actie==='beoordeling_registreren'?'Beoordeling geregistreerd.':'Concept opgeslagen.');}}
+  catch(e){if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'Opdracht niet bevestigd.');}
+  finally{running.current=false;if(!ctrl.signal.aborted)setBusy(false);}
+ }
+ useEffect(()=>()=>request.current?.abort(),[]);
+ return <section className="min-w-0 space-y-4 pt-3" aria-label="Overeenkomsten en voorwaarden">
+  <p className="text-sm text-muted-foreground">Interne concepten en goedgekeurde snapshots. De eerste officiële vrijgave krijgt versie 1; geen document wordt hier geactiveerd.</p>
+  <label className="block text-sm font-medium">Document<select className="block w-full min-w-0 rounded-md border bg-background p-2 mt-1" value={key} disabled={busy||dirty} onChange={e=>setKey(e.target.value)}>{templateCatalog.map(c=><option key={c.key} value={c.key}>{c.kind==='object_nda_clause'?'Aanvullende NDA · ':''}{c.title}</option>)}</select></label>
+  {busy&&!current&&<p role="status">Document laden…</p>}
+  {error&&<p role="alert" className="text-sm text-destructive break-words">{error}</p>}
+  {message&&<p role="status" className="text-sm">{message}</p>}
+  {current&&<>
+   <div className="rounded-md border p-3 text-sm space-y-1"><p className="font-medium">{approved?'Goedgekeurde snapshot':current.beoordeeld?'Beoordeling geregistreerd':current.concept?'Concept':'Nog geen concept'}</p><p className="text-muted-foreground">Officiële eerste versie: 1 · Goedkeuring activeert geen voorwaarden.</p>{current.laatsteVersie&&<p className="text-xs text-muted-foreground">Laatste goedgekeurde snapshot: {new Date(current.laatsteVersie.goedgekeurdOp).toLocaleDateString('nl-NL')}</p>}</div>
+   <label className="block text-sm font-medium">Titel<Input value={title} maxLength={200} disabled={busy} onChange={e=>{setTitle(e.target.value);setConfirm(false);}}/></label>
+   <label className="block text-sm font-medium">Volledige overeenkomst<textarea className="block w-full min-w-0 rounded-md border bg-background p-3 text-sm mt-1" rows={12} maxLength={12000} value={text} disabled={busy} onChange={e=>{setText(e.target.value);setConfirm(false);}}/></label>
+   <div className="flex flex-wrap gap-2">
+    <Button disabled={busy||!title.trim()||(!dirty&&!!current.concept)} onClick={()=>void execute({actie:'opslaan',key,expectedRevision:current.concept?.revision??0,kind:entry.kind,language:entry.language,title:title.trim(),text})}>Concept opslaan</Button>
+    <Button variant="outline" disabled={busy} onClick={()=>setPreview(v=>!v)}>{preview?'Voorbeeld sluiten':'Voorbeeld bekijken'}</Button>
+    {dirty&&<Button variant="outline" disabled={busy} onClick={()=>apply(current)}>Wijzigingen verwerpen</Button>}
+   </div>
+   {preview&&<article className="rounded-md border p-4 space-y-3 min-w-0" aria-label="Documentvoorbeeld"><h3 className="font-semibold break-words">{title}</h3><p className="text-xs text-muted-foreground">Concept voor versie 1 of een volgende officiële vrijgave</p><div className="whitespace-pre-wrap break-words text-sm">{text||'Geen tekst ingevoerd.'}</div></article>}
+   {current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
+    {!current.beoordeeld?<><h3 className="font-medium text-sm">Beoordeling registreren</h3><p className="text-xs text-muted-foreground">Registreer uitsluitend een daadwerkelijk uitgevoerde beoordeling van deze tekst. Dit is geen automatische juridische toetsing.</p><label className="block text-sm">Beoordelaar<Input value={reviewer} maxLength={200} disabled={busy} onChange={e=>setReviewer(e.target.value)}/></label><label className="block text-sm">Referentie beoordeling<Input value={reviewReference} maxLength={500} disabled={busy} onChange={e=>setReviewReference(e.target.value)}/></label><Button variant="outline" disabled={busy||!reviewer.trim()||!reviewReference.trim()} onClick={()=>void execute({actie:'beoordeling_registreren',key,expectedRevision:current.concept!.revision,reviewer,reviewReference})}>Beoordeling registreren</Button></>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>Ik keur deze beoordeelde tekst goed als interne snapshot, zonder vrijgave.</label><Button variant="outline" disabled={busy||!confirm} onClick={()=>void execute({actie:'goedkeuren',key,expectedRevision:current.concept!.revision})}>Snapshot goedkeuren</Button></>}
+   </div>}
+  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty}/>}
+  {activation&&key==='platform_nda_nl'&&<ConnectPlatformActivation client={activation} disabled={busy||dirty}/>}
+  </>}
+  <Button variant="outline" size="sm" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}>Opnieuw laden</Button>
+ </section>;
+}
+export default function ConnectTemplateAdmin(){
+ const auth=useAuth();
+ const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakTemplateClient(token),documents:maakDocumentAdminClient(token),activation:maakPlatformActivationClient(token)};},[auth.user?.id]);
+ if(!auth.isAdmin||auth.loading||!auth.user)return null;
+ return <TemplateEditor key={auth.user.id} client={clients.client} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
+}

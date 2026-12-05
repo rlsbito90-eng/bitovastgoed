@@ -3,13 +3,16 @@ name: Verify
 on:
   pull_request:
     branches: [main]
+  # Automatically verify Connect development pushes only; never deploy.
+  push:
+    branches: [feat/investeerdersportal-fundering]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: verify-${{ github.event.pull_request.number || github.ref }}
+  group: verify-${{ (github.head_ref == 'feat/investeerdersportal-fundering' || github.ref_name == 'feat/investeerdersportal-fundering') && 'connect-development' || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -109,6 +112,15 @@ jobs:
         if: always()
         run: npm run build
 
+      - name: Portal typecheck and isolated build
+        if: always()
+        run: |
+          if [ -f tsconfig.portal.json ]; then
+            npx tsc -p tsconfig.portal.json --noEmit
+            npm run build:portal
+            bash scripts/portal/verify-connect-bundle.sh
+          fi
+
       - name: Export Fase 1.1 patch
         if: success()
         run: |
@@ -121,4 +133,52 @@ jobs:
         with:
           name: vastgoedrekenen-fase-1-1-patch
           path: Bito-Vastgoed-Vastgoedrekenen-Fase-1.1.patch
+          retention-days: 7
+
+  portal-database:
+    if: github.head_ref == 'feat/investeerdersportal-fundering' || github.ref_name == 'feat/investeerdersportal-fundering'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Ensure PDF text extraction is available
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Verify isolated database role boundaries and account transactions
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: bash scripts/portal/verify-database.sh
+
+      - name: Upload synthetic brochure for visual review
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-voorbeeld-brochure
+          path: portal-ci-artifacts/voorbeeld-brochure.pdf
+          if-no-files-found: error
           retention-days: 7

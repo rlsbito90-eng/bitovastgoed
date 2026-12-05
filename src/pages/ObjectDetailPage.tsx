@@ -3,6 +3,9 @@ import { lazy, Suspense, useEffect, useRef, useState, useMemo, ReactNode } from 
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { leesKandidaatTerugkeer, type KandidaatTerugkeer } from '@/lib/matching/kandidaatSelectieTerugkeer';
 import { useDataStore } from '@/hooks/useDataStore';
+import { useAuth } from '@/hooks/useAuth';
+import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
+const ConnectPublicatieTab = lazy(() => import('@/components/portal/ConnectPublicatieTab'));
 import PdokLocatieVerifier from '@/components/geo/PdokLocatieVerifier';
 import { getRelationDisplayName } from '@/lib/relatieNaam';
 import ObjectContactenSectie from '@/components/object/ObjectContactenSectie';
@@ -347,7 +350,7 @@ const MOBILE_ONLY_SECTIONS: SectionDef[] = [
 
 type WorkspaceTabId =
   | 'overzicht' | 'dealflow' | 'kandidaten' | 'vastgoedrekenen'
-  | 'financieel' | 'dossier' | 'pand' | 'meer' | 'cockpit';
+  | 'financieel' | 'dossier' | 'pand' | 'meer' | 'cockpit' | 'publicatie';
 
 const WORKSPACE_TABS: Array<{ id: WorkspaceTabId; label: string; icon: any; mobileOnly?: boolean }> = [
   { id: 'overzicht',       label: 'Overzicht',       icon: Info },
@@ -356,6 +359,7 @@ const WORKSPACE_TABS: Array<{ id: WorkspaceTabId; label: string; icon: any; mobi
   { id: 'vastgoedrekenen', label: 'Vastgoedrekenen', icon: Calculator },
   { id: 'financieel',      label: 'Financieel',      icon: LineChart },
   { id: 'dossier',         label: 'Dossier',         icon: ClipboardCheck },
+  { id: 'publicatie',      label: 'Publicatie',      icon: Send },
   { id: 'pand',            label: 'Pand & Techniek', icon: Building2 },
   { id: 'meer',            label: 'Meer',            icon: MoreHorizontal },
   { id: 'cockpit',         label: 'Cockpit',         icon: Target, mobileOnly: true },
@@ -369,6 +373,7 @@ export const ANCHOR_TO_TAB: Record<string, WorkspaceTabId> = {
   vastgoedrekenen: 'vastgoedrekenen',
   financieel: 'financieel', verhuur: 'financieel',
   dossier: 'dossier', aanbieding: 'dossier', documenten: 'dossier',
+  publicatie: 'publicatie',
   pand: 'pand', potentie: 'pand',
   juridisch: 'meer', verkoper: 'meer',
   'deal-cockpit': 'cockpit', 'next-action': 'cockpit', 'quick-actions': 'cockpit',
@@ -679,6 +684,8 @@ export default function ObjectDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const store = useDataStore();
+  const auth = useAuth();
+  const connectPublicatieEnabled = import.meta.env.VITE_CONNECT_PUBLICATIE_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && auth.heeftToegang && !auth.loading;
   const { labelFor } = useSubcategorieen();
   const { propertyTypeById, propertySubtypeById, dealTypeById } = usePropertyTaxonomie();
   const object = store.getObjectById(id!);
@@ -722,8 +729,8 @@ export default function ObjectDetailPage() {
       kadasterRecords,
       kadasterDocs,
     );
-    return WORKSPACE_TABS.filter(t => t.id !== 'meer' || hasMeer);
-  }, [object, store, kadasterRecords, kadasterDocs]);
+    return WORKSPACE_TABS.filter(t => (t.id !== 'meer' || hasMeer) && (t.id !== 'publicatie' || connectPublicatieEnabled));
+  }, [object, store, kadasterRecords, kadasterDocs, connectPublicatieEnabled]);
 
   // ── Tab-state: prioriteit URL (?tab=) → hash-shim → 'overzicht' ──
   // Bewust géén localStorage-fallback: bij normaal openen van een ander
@@ -788,6 +795,7 @@ export default function ObjectDetailPage() {
     vastgoedrekenen: 'vastgoedrekenen',
     financieel: 'financieel',
     dossier: 'dossier',
+    publicatie: 'publicatie',
     pand: 'pand',
     meer: 'juridisch',
     cockpit: 'deal-cockpit',
@@ -2195,6 +2203,15 @@ export default function ObjectDetailPage() {
           </SectionAnchor>
           )}
 
+
+          {/* ============ BITO CONNECT — INTERNAL ONLY ============ */}
+          {activeTab === 'publicatie' && connectPublicatieEnabled && (
+            <SectionAnchor id="publicatie" title="Bito Connect" eyebrow={eyebrowFor('publicatie', 'Publicatiebeheer')}>
+              <Suspense fallback={<p className="text-sm text-muted-foreground">Publicatie laden…</p>}>
+                <ConnectPublicatieTab key={object.id+':'+(auth.user?.id??'')} objectId={object.id} />
+              </Suspense>
+            </SectionAnchor>
+          )}
 
           {/* ============ VASTGOEDREKENEN ============ */}
           {activeTab === 'vastgoedrekenen' && (

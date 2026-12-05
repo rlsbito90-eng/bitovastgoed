@@ -1,0 +1,82 @@
+:root{font-family:Inter,system-ui,sans-serif;color:#072438;background:#f5f1ec;font-synthesis:none;line-height:1.55}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.6}button:focus-visible,input:focus-visible{outline:3px solid #b17a35;outline-offset:3px}.portal{min-height:100vh;display:flex;flex-direction:column}.brand{background:#072438;color:#fff;padding:1.35rem clamp(1.25rem,5vw,4rem);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem;font-size:.85rem}.wordmark{font-weight:700;letter-spacing:.12em}.shell{flex:1;max-width:1120px;width:100%;margin:0 auto;padding:clamp(2rem,6vw,6rem) 1.25rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);align-items:center;gap:clamp(2rem,6vw,5rem)}.eyebrow{font-size:.75rem;letter-spacing:.15em;font-weight:700;color:#74542e}h1{font-size:clamp(2.1rem,4vw,3.6rem);letter-spacing:-.04em;line-height:1.15;margin:.7rem 0 1.25rem}h2{font-size:1.35rem;line-height:1.35;margin:.5rem 0}.intro p:not(.eyebrow){max-width:34rem;color:#455462;font-size:1.05rem}.panel{border:1px solid #ded5c9;border-radius:14px;background:#fff;padding:clamp(1.25rem,4vw,2rem);box-shadow:0 12px 40px #0724380a;min-width:0}.panel p{font-size:.93rem;color:#455462}.tabs{display:flex;gap:.4rem;border-bottom:1px solid #ded5c9;margin-bottom:1.3rem}.tabs button{flex:1;background:transparent;border:0;border-bottom:2px solid transparent;color:#455462;padding:.65rem .3rem}.tabs button[aria-pressed=true]{border-color:#b17a35;color:#072438;font-weight:650}form{display:grid;gap:.65rem;margin-top:1.4rem}label{font-weight:600;font-size:.87rem}input{min-width:0;border:1px solid #b5b7b9;border-radius:7px;padding:.75rem;width:100%;color:#072438;background:#fff}.primary,.secondary{width:100%;border:1px solid #072438;border-radius:7px;padding:.75rem 1rem;margin-top:.5rem;font-weight:600}.primary{background:#072438;color:white}.secondary{background:white;color:#072438}footer{padding:1.5rem;text-align:center;font-size:.8rem;color:#455462;border-top:1px solid #ded5c9}@media(max-width:720px){.shell{grid-template-columns:1fr;align-content:start;gap:1.5rem}.brand{align-items:flex-start;flex-direction:column}.intro p:not(.eyebrow){font-size:.95rem}}
+
+.shell-aanbod{grid-template-columns:minmax(0,1fr) minmax(0,260px);align-items:start;gap:2rem}.aanbod{min-width:0;display:grid;gap:1rem}.aanbod h2,.aanbod h3,.aanbod p{overflow-wrap:anywhere}.aanbod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:1rem}.aanbod-grid .panel{padding:1.25rem}.aanbod-grid h3{margin:.4rem 0}.aanbod-grid .eyebrow{font-size:.7rem}.aanbod .secondary{margin-top:.8rem}@media(max-width:850px){.shell-aanbod{grid-template-columns:1fr}.shell-aanbod>section.panel{order:-1}}
+
+/* Connect V1 — responsive investment cards and filters */
+.aanbod-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
+.aanbod-filters>div{display:grid;gap:.3rem;min-width:0}
+.aanbod-filters select{font:inherit;width:100%;min-width:0;padding:.65rem .75rem;border:1px solid #b5b7b9;border-radius:7px;background:#fff;color:#072438}
+.aanbod-filters select:focus-visible{outline:3px solid #b17a35;outline-offset:3px}
+.aanbod-count{font-size:.82rem;color:#455462;margin:0}
+.aanbod-card{display:flex;flex-direction:column;gap:.4rem}
+.aanbod-card p{margin:0}
+.aanbod-card h3{line-height:1.35}
+.aanbod-price{font-size:1.35rem;font-variant-numeric:tabular-nums;margin:.3rem 0}
+.aanbod-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr));gap:.65rem;margin:.5rem 0;padding-top:.75rem;border-top:1px solid #e7e1d9}
+.aanbod-facts dt{font-size:.75rem;color:#52616c;overflow-wrap:anywhere}
+.aanbod-facts dd{margin:0;font-size:.95rem;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.aanbod-card .primary{margin-top:auto;min-height:44px;text-align:center;overflow-wrap:anywhere}
+.cp-detail{display:grid;gap:1rem;min-width:0}
+.cp-detail>button:first-child{width:auto;justify-self:start}
+@media(max-width:600px){.aanbod-filters{grid-template-columns:1fr}.aanbod-grid{grid-template-columns:1fr}.aanbod-filters select{min-height:44px}}
+
+/* Connect V1 — approved photography, focused navigation and actions */
+.offer-cover{aspect-ratio:16/9;background:#e8e1d7;border-radius:8px;overflow:hidden;display:grid;place-items:center;color:#455462;font-size:.8rem;text-align:center}
+.offer-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cp-actions{display:grid;gap:.8rem;border-top:4px solid #b17a35}
+.cp-actions>h3,.cp-actions>p{margin:0}
+.cp-gallery{background:#e8e1d7}
+.cp-gallery-image{aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden}
+.cp-gallery-image img{width:100%;height:100%;object-fit:contain;display:block}
+.cp-gallery-nav{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.7rem;background:#fff;color:#072438}
+.cp-gallery-nav span{font-size:.85rem;text-align:center;overflow-wrap:anywhere}
+.cp-gallery-nav button{background:#fff;color:#072438;border:1px solid #ded5c9;border-radius:7px;padding:.65rem;min-height:44px}
+.connect-welcome{margin:0 0 1.25rem}
+.connect-welcome h1{font-size:clamp(1.7rem,3vw,2.4rem);margin:.3rem 0}
+.connect-welcome p{color:#455462;margin:.25rem 0}
+@media(max-width:850px){.shell-aanbod>section.panel{order:initial}.shell-aanbod .tabs{flex-wrap:wrap}.shell-aanbod .tabs button{min-height:44px;flex:1 1 125px}}
+@media(max-width:600px){.cp-gallery-nav{gap:.35rem}.cp-gallery-nav button{padding:.5rem}.cp-actions{padding:1rem}.shell-aanbod{padding-top:1.5rem}}
+
+/* Connect V1 — account access and review, without changing authentication. */
+.connect-access-steps{list-style:none;padding:0;margin:1.75rem 0 0;display:grid;gap:1rem;counter-reset:connect-step}
+.connect-access-steps li{counter-increment:connect-step;display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.8rem;align-items:start}
+.connect-access-steps li::before{content:counter(connect-step);grid-row:span 2;display:grid;place-items:center;background:#e8e1d7;color:#072438;border-radius:50%;width:2rem;height:2rem;font-size:.85rem;font-weight:650}
+.connect-access-steps li strong{font-size:.95rem}
+.connect-access-steps li span{color:#455462;font-size:.87rem}
+.connect-notice{margin-top:1rem;padding:1rem;border:1px solid #ded5c9;border-left:3px solid #b17a35;border-radius:7px;background:#faf8f4;font-size:.9rem;overflow-wrap:anywhere}
+.connect-account-state{display:inline-flex;align-items:center;min-height:32px;border:1px solid #ded5c9;border-radius:6px;padding:.3rem .6rem;background:#f7f3ee;font-weight:650;margin:.35rem 0}
+.connect-account-state[data-state=approved]{border-color:#b4c8bd;background:#f1f6f2;color:#234d37}
+.shell-registration{grid-template-columns:minmax(0,1fr) minmax(0,320px);align-items:start;gap:1.5rem 2rem;padding-top:clamp(1.5rem,4vw,3rem)}
+.shell-registration .intro{grid-column:1/-1}
+.shell-registration>section[aria-label="Accounttoegang"]{grid-column:2;grid-row:2}
+.shell-registration>section[aria-label="Registratie en geheimhouding"]{grid-column:1;grid-row:2}
+.portal button.primary,.portal button.secondary,.portal .tabs button{min-height:44px}
+.portal input[type=checkbox]{width:1.15rem;height:1.15rem;flex:none;margin:.2rem .35rem .2rem 0;accent-color:#072438}
+.portal textarea,.portal select{max-width:100%;font:inherit}
+@media(max-width:850px){
+ .shell-registration{grid-template-columns:minmax(0,1fr)}
+ .shell-registration .intro,.shell-registration>section[aria-label="Accounttoegang"],.shell-registration>section[aria-label="Registratie en geheimhouding"]{grid-column:1;grid-row:auto}
+}
+
+.connect-profile-link{display:block;text-align:center;text-decoration:none;min-height:44px;overflow-wrap:anywhere}
+.connect-profile-link:focus-visible{outline:3px solid #b17a35;outline-offset:3px}
+.connect-workspace .tabs{flex-wrap:wrap}.connect-workspace .tabs button{flex:1 1 125px}
+
+.connect-preferences{margin-top:1.5rem;box-shadow:none;padding:1rem}
+.connect-preferences fieldset{border:0;padding:0;margin:1rem 0;min-width:0}
+.connect-preferences legend{font-weight:600;margin-bottom:.6rem}
+.connect-preference-option{display:flex;align-items:flex-start;gap:.65rem;min-height:44px;padding:.65rem 0;cursor:pointer}
+.connect-preference-option span{display:grid;gap:.25rem;min-width:0}
+.connect-preference-option small{font-weight:400;color:#455462;font-size:.85rem}
+
+
+/* Seller agreement is a single-column document, not the login split layout.
+   Long contractual terms and receipt references must wrap on small screens. */
+.shell-seller{grid-template-columns:minmax(0,1fr);max-width:780px;align-content:start;align-items:start;padding-block:clamp(1rem,4vw,3rem)}
+.shell-seller .panel{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.shell-seller h1{font-size:clamp(1.55rem,4.2vw,2.4rem);line-height:1.2;overflow-wrap:anywhere}
+.shell-seller .seller-name-label{display:block;margin-top:1.25rem;margin-bottom:.35rem}
+.shell-seller .seller-check{display:flex;align-items:flex-start;gap:.45rem;min-height:44px;padding:.65rem 0;overflow-wrap:anywhere}
+.shell-seller .seller-check input{flex:0 0 1.15rem;margin:.15rem .15rem 0 0}
+.shell-seller button{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:400px){.shell-seller{padding-inline:.75rem}.shell-seller .panel{padding:1rem}}

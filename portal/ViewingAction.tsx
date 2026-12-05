@@ -1,0 +1,15 @@
+import {useEffect,useRef,useState} from 'react';
+import type {AgreementClient,ViewingResponse} from './agreementContract';
+import ViewingCalendar from './ViewingCalendar';
+import {dateLabel,type ViewingMoment} from './viewingMoments';
+export default function ViewingAction({client,id,revision,feeRefresh}:{client:AgreementClient;id:string;revision:number;feeRefresh:number}){
+ const [result,setResult]=useState<ViewingResponse|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(false),[note,setNote]=useState(''),[open,setOpen]=useState(false),[moments,setMoments]=useState<ViewingMoment[]>([]);
+ const seq=useRef(0),running=useRef(false);
+ async function check(){const n=++seq.current;setResult(null);setBusy(true);setError(false);try{if(!client.viewingStatus)throw Error('Unavailable');const r=await client.viewingStatus(id,revision);if(n===seq.current){setResult(r);setMoments(old=>old.filter(m=>m.datum>=r.venster.vanaf&&m.datum<=r.venster.tot));}}catch{if(n===seq.current)setError(true);}finally{if(n===seq.current)setBusy(false);}}
+ useEffect(()=>{void check();return()=>{seq.current++;};},[client,id,revision,feeRefresh]);
+ async function submit(){if(busy||running.current||result?.status!=='toegestaan'||result.bewijs||!client.viewing||moments.length<1)return;running.current=true;const n=++seq.current;setBusy(true);setError(false);try{const r=await client.viewing(id,revision,moments,note);if(n===seq.current)setResult(r);}catch{if(n===seq.current){setResult(null);setError(true);}}finally{running.current=false;if(n===seq.current)setBusy(false);}}
+ return <section className="panel" aria-label="Bezichtiging aanvragen"><h3>Bezichtiging aanvragen</h3><p>Wij stemmen een afspraak met je af. Voorkeursmomenten zijn geen bevestigde afspraken of beschikbare reserveringen.</p>
+ {result?.bewijs?<div role="status"><p>Aanvraag ontvangen. Referentie: {result.bewijs}</p><ul>{result.momenten.map(m=><li key={m.datum+m.tijd}>{dateLabel(m.datum)} · {m.tijd} uur</li>)}</ul>{result.voorkeur&&<p>{result.voorkeur}</p>}</div>:result?.status==='fee_verplicht'?<p role="status">Bevestig eerst de feevoorwaarden bij deze propositie.</p>:result?.status==='toegestaan'?open?<><ViewingCalendar window={result.venster} value={moments} onChange={setMoments} disabled={busy}/><label htmlFor="viewing-preference">Aanvullende toelichting (optioneel)</label><textarea id="viewing-preference" rows={2} maxLength={300} value={note} disabled={busy} onChange={e=>setNote(e.target.value)} placeholder="Bijvoorbeeld: bij voorkeur na 15.00 uur"/><button className="primary" disabled={busy||moments.length===0} onClick={()=>void submit()}>{busy?'Verwerken…':'Aanvraag versturen'}</button><button className="secondary" disabled={busy} onClick={()=>setOpen(false)}>Sluiten</button></>:<button className="primary" disabled={busy} onClick={()=>setOpen(true)}>Bezichtiging aanvragen</button>:busy?<p role="status">Aanvraagmogelijkheden controleren…</p>:null}
+ {error&&<><p role="alert">De aanvraag kon niet worden gecontroleerd of bevestigd.</p><button className="secondary" disabled={busy} onClick={()=>void check()}>Opnieuw controleren</button></>}
+ </section>;
+}

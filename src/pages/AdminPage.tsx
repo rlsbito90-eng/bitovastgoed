@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
 import { useDataStore } from '@/hooks/useDataStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,9 @@ import AdminSectionCard from '@/components/admin/AdminSectionCard';
 import AdminSectionNav from '@/components/admin/AdminSectionNav';
 import { mapDbError } from '@/lib/errors';
 
+const ConnectAccountAdmin = lazy(() => import('@/components/portal/ConnectAccountAdmin'));
+const ConnectTemplateAdmin = lazy(() => import('@/components/portal/ConnectTemplateAdmin'));
+
 type Rol = 'admin' | 'medewerker';
 
 interface GebruikerRow {
@@ -54,10 +58,13 @@ const VALID_HASHES = new Set([
 
 export default function AdminPage() {
   const location = useLocation();
+  const auth = useAuth();
+  const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
+  const showConnectAccounts = import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const [openHash, setOpenHash] = useState<string | null>(null);
 
   const jumpNaar = useCallback((hash: string) => {
-    if (!VALID_HASHES.has(hash)) return;
+    if (!VALID_HASHES.has(hash) && !(showConnectTemplates && hash === 'connect-templates') && !(showConnectAccounts && hash === 'connect-accounts')) return;
     setOpenHash(hash);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${hash}`);
@@ -65,17 +72,17 @@ export default function AdminPage() {
         document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, []);
+  }, [showConnectTemplates,showConnectAccounts]);
 
   useEffect(() => {
     const raw = location.hash.replace(/^#/, '');
-    if (raw && VALID_HASHES.has(raw)) {
+    if (raw && (VALID_HASHES.has(raw) || (showConnectTemplates && raw === 'connect-templates') || (showConnectAccounts && raw === 'connect-accounts'))) {
       setOpenHash(raw);
       requestAnimationFrame(() => {
         document.getElementById(raw)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, [location.hash]);
+  }, [location.hash, showConnectTemplates,showConnectAccounts]);
 
   return (
     <div className="page-shell-narrow space-y-5">
@@ -86,7 +93,15 @@ export default function AdminPage() {
         </p>
       </div>
 
-      <AdminSectionNav onJump={jumpNaar} />
+      <AdminSectionNav onJump={jumpNaar} showConnectTemplates={showConnectTemplates} showConnectAccounts={showConnectAccounts} />
+
+      {showConnectAccounts && <AdminSectionCard id="connect-accounts" title="Bito Connect – investeerdersaccounts" subtitle="Beoordeel externe registraties en beheer toegang tot het besloten aanbod." icon={<UsersIcon className="h-4 w-4" />} defaultOpen={false} forceOpen={openHash === 'connect-accounts'}>
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Accountbeheer laden…</p>}><ConnectAccountAdmin /></Suspense>
+      </AdminSectionCard>}
+
+      {showConnectTemplates && <AdminSectionCard id="connect-templates" title="Overeenkomsten & voorwaarden" subtitle="Beheer juridische concepten en goedgekeurde snapshots voor Bito Connect." icon={<ShieldCheck className="h-4 w-4" />} defaultOpen={false} forceOpen={openHash === 'connect-templates'}>
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Templatebeheer laden…</p>}><ConnectTemplateAdmin /></Suspense>
+      </AdminSectionCard>}
 
       <AdminSectionCard
         id="off-market-bronnen"

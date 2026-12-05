@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {rootCertificates} from 'node:tls';
+import {mkdtemp,readdir,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {resolve,join} from 'node:path';
+import {build} from 'vite';
+import {HOSTED_HTTP_KINDS} from '../../portal-server/hosted-preview.mjs';
+const project='prj_c1Y9znOjf4LXIJlig25Kzpugs445',sha='a'.repeat(40);
+const raw={crmPublishableKey:'sb_publishable_crm_fixture',externalPublishableKey:'sb_publishable_external_fixture',externalSecret:'sb_secret_external_fixture',crmCA:rootCertificates[0],externalCA:rootCertificates[0],passwords:Object.fromEntries(HOSTED_HTTP_KINDS.map((k,i)=>[k,(i+1).toString(16).padStart(64,'0')]))};
+Object.assign(process.env,{VERCEL:'1',VERCEL_ENV:'preview',VERCEL_TARGET_ENV:'preview',VERCEL_PROJECT_ID:project,VERCEL_URL:'connect-fixture.vercel.app',VERCEL_PROJECT_PRODUCTION_URL:'connect-prod-fixture.vercel.app',VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:'feat/investeerdersportal-fundering',VERCEL_GIT_COMMIT_SHA:sha,BITO_CONNECT_EXPECTED_COMMIT:sha,BITO_CONNECT_VERCEL_PROJECT_ID:project,BITO_CONNECT_HOSTING_ENABLED:'true',BITO_CONNECT_INGRESS_HMAC_KEY:'c'.repeat(64),BITO_CONNECT_STAGING_CONFIG:JSON.stringify(raw),BITO_CONNECT_CRM_PREVIEW_ORIGIN:'https://crm-fixture.vercel.app',BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED:'true',BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000003',BITO_CONNECT_EXTERNAL_ACCEPTANCE_EXPIRES:new Date(Date.now()+3600000).toISOString()});
+const out=await mkdtemp(join(tmpdir(),'bito-external-build-'));
+try{
+ await build({configFile:resolve('connect-hosting/acceptance-vite.config.mjs'),build:{outDir:out,emptyOutDir:true}});
+ const html=await readFile(join(out,'index.html'),'utf8');
+ assert.match(html,/Investeerdersacceptatie/);assert.match(html,/connect-investor-test@example.invalid/);
+ const assets=await readdir(join(out,'assets'));
+ assert.ok(assets.some(f=>f.endsWith('.js')));
+ assert.ok(!assets.some(f=>f.endsWith('.map')));
+ const js=(await Promise.all(assets.filter(f=>f.endsWith('.js')).map(f=>readFile(join(out,'assets',f),'utf8')))).join('\n');
+ assert.ok(js.includes(raw.externalPublishableKey));
+ assert.ok(js.includes('qjidjzhqftohhfuqlsbj'));
+ for(const marker of [raw.crmPublishableKey,raw.externalSecret,'omdxaxicsolspjzbsjfb','/api/internal/connect/accounts'])assert.ok(!js.includes(marker),'unexpected browser configuration or route');
+ for(const marker of ['/api/portal/aanbod','/api/verkoper/mandaat','/api/portal/akkoorden/bewijs-pdf'])assert.ok(js.includes(marker));
+ assert.match(html,/Fictief verkopersakkoord/);assert.match(html,/Interesse, bezichtiging en testbod uitvoeren/);
+ console.log('PASS: isolated external chain bundle exposes only synthetic acceptance controls and external provider');
+ const crm='prj_yqF0AaRVQoEIFSI5ggpds58pEkyM';delete process.env.BITO_CONNECT_VERCEL_PROJECT_ID;
+ Object.assign(process.env,{VERCEL_PROJECT_ID:crm,VERCEL_URL:'crm-fixture.vercel.app',VERCEL_PROJECT_PRODUCTION_URL:'crm-prod-fixture.vercel.app',BITO_CONNECT_CRM_VERCEL_PROJECT_ID:crm,BITO_CONNECT_HOSTING_ENABLED:'false',BITO_CONNECT_BROWSER_AUTH_ENABLED:'false',BITO_CONNECT_CRM_HOSTING_ENABLED:'true',BITO_CONNECT_CRM_BROWSER_ENABLED:'true',BITO_CONNECT_PORTAL_PREVIEW_ORIGIN:'https://connect-fixture.vercel.app',BITO_CONNECT_CRM_ACCEPTANCE_ENABLED:'true',BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED:'true',BITO_CONNECT_CRM_ACCEPTANCE_CHAIN_ENABLED:'true',BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT:'b1700000-0000-4000-8000-000000000002',BITO_CONNECT_CRM_FIXTURE_OBJECT_ID:'b1700000-0000-4000-8000-000000000001',BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(Date.now()+3600000).toISOString()});
+ const crmOut=join(out,'crm');await build({configFile:resolve('connect-crm-hosting/vite.config.mjs'),build:{outDir:crmOut,emptyOutDir:true}});
+ const crmHtml=await readFile(join(crmOut,'index.html'),'utf8');assert.match(crmHtml,/Fictieve verkoperslink/);assert.match(crmHtml,/Testpublicatie pauzeren/);
+ const crmFiles=await readdir(join(crmOut,'assets'));const crmJs=(await Promise.all(crmFiles.filter(f=>f.endsWith('.js')).map(f=>readFile(join(crmOut,'assets',f),'utf8')))).join('\n');
+ assert.ok(crmJs.includes(raw.crmPublishableKey));for(const marker of [raw.externalPublishableKey,raw.externalSecret,'qjidjzhqftohhfuqlsbj','runtime_template_admin'])assert.ok(!crmJs.includes(marker),'unexpected CRM browser secret or server function');
+ console.log('PASS: enabled CRM chain bundle with isolated provider and synthetic fixtures');
+}finally{await rm(out,{recursive:true,force:true});}

@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,extname,sep} from 'node:path';
+import {chromium} from '@playwright/test';
+import {build} from 'vite';
+import {makeFullCrmConfig} from './full-crm-config.mjs';
+import {makeFullCrmFetch,isolatedAuthOrigin} from './full-crm-transport.mjs';
+import {closedCrmFixture} from '../portal-server/closed-crm-read-acceptance.mjs';
+
+const origin='https://bito-connect-crm-preview-fixture-bitovastgoed.vercel.app';
+const config={origin,url:isolatedAuthOrigin,subject:closedCrmFixture.subject,publishableKey:'sb_publishable_synthetic_browser_fixture_only'};
+const calls=[];
+const send=makeFullCrmFetch(origin,async r=>{calls.push(r);return new Response('{}');});
+const read={method:'POST',headers:{Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify({actie:'lezen',cursor:null}),credentials:'omit'};
+await send('/api/internal/connect/accounts',read);
+assert.equal(calls[0].credentials,'same-origin');assert.equal(calls[0].mode,'same-origin');assert.equal(calls[0].referrerPolicy,'strict-origin');assert.equal(calls[0].cache,'no-store');
+await send(isolatedAuthOrigin+'/auth/v1/token?grant_type=password',{method:'POST',body:'{}'});
+assert.equal(calls[1].credentials,'omit');assert.equal(calls[1].referrerPolicy,'no-referrer');
+await send(isolatedAuthOrigin+'/auth/v1/user',{method:'GET'});
+await send(isolatedAuthOrigin+'/auth/v1/logout?scope=local',{method:'POST'});
+for(const [path,init] of [
+ ['/api/internal/connect/accounts',{...read,body:JSON.stringify({actie:'status'})}],
+ ['/api/internal/connect/publicatie',{...read,body:JSON.stringify({actie:'publiceren'})}],
+ ['/api/internal/connect/mandaatlink',{...read,body:JSON.stringify({actie:'uitnodigen'})}],
+ ['/api/internal/connect/accounts',{...read,headers:{'Content-Type':'application/json'}}],
+ ['/api/internal/connect/accounts?other=true',read],
+ ['/api/internal/connect/onboarding-review',read],
+ ['/api/internal/connect/contacttoegang',read],
+ ['/api/portal/aanbod',read],
+ ['/rest/v1/objecten',{method:'GET'}],
+ [isolatedAuthOrigin+'/rest/v1/objecten',{method:'GET'}],
+ [isolatedAuthOrigin+'/auth/v1/signup',{method:'POST'}],
+ [isolatedAuthOrigin+'/auth/v1/token?grant_type=refresh_token',{method:'POST'}],
+ [isolatedAuthOrigin+'/auth/v1/logout?scope=global',{method:'POST'}],
+ ['https://bitovastgoed.vercel.app/api/internal/connect/accounts',read],
+ ['https://example.invalid/',read]
+])await assert.rejects(send(path,init));
+assert.equal(calls.length,4,'Disallowed request reached network');
+assert.throws(()=>makeFullCrmFetch('https://bitovastgoed.vercel.app',fetch));
+for(const patch of [{origin:'https://bitovastgoed.vercel.app'},{url:'https://example.invalid'},{subject:'other'},{publishableKey:'sb_secret_not_allowed'}])assert.throws(()=>makeFullCrmConfig({...config,...patch}));
+console.log('PASS: full CRM browser transport permits only read commands, isolated auth and same-origin hosting cookie');
+const outDir=await mkdtemp(join(tmpdir(),'bito-full-crm-build-'));
+try{
+ await build({configFile:false,...makeFullCrmConfig(config,{outDir}),logLevel:'error'});
+ const html=await readFile(join(outDir,'index.html'),'utf8');
+ assert.match(html,/Content-Security-Policy/);
+ assert.match(html,/uitsluitend raadplegen/);
+ assert.ok(html.includes(isolatedAuthOrigin));
+ assert.ok(!html.includes('main.js'),'Old test console used');
+ const assets=await readdir(join(outDir,'assets'));
+ assert.ok(assets.some(x=>x.endsWith('.js')));
+ assert.ok(!assets.some(x=>x.endsWith('.map')));
+ for(const asset of ['logo-bito-vastgoed.png','apple-touch-icon-v3.png'])assert.ok((await readdir(outDir)).includes(asset),'Missing CRM brand asset '+asset);
+ const js=(await Promise.all(assets.filter(x=>x.endsWith('.js')).map(x=>readFile(join(outDir,'assets',x),'utf8')))).join('\n');
+ assert.ok(js.includes(config.publishableKey)&&js.includes(closedCrmFixture.subject));
+ assert.ok(!js.includes('BITO_CONNECT_PORT_PASSWORDS')&&!js.includes('BITO_CONNECT_EXTERNAL_SECRET'));
+ console.log('PASS: isolated full CRM production-mode browser build, synthetic provider and no server module/credential bundle');
+ // Exercise the compiled application, not the Vite development route
+ // harness. The real locked Supabase JS client creates the requests.
+ // Every network request is intercepted; no hosted identity is contacted.
+ assert.equal(process.env.GITHUB_ACTIONS,'true');
+ assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  const page=await context.newPage();page.setDefaultTimeout(20000);
+  const errors=[],authRequests=[],crmRequests=[];
+  const email='connect-crm-test@example.invalid',password='synthetic-ci-not-a-hosted-password';
+  const user={id:closedCrmFixture.subject,aud:'authenticated',role:'authenticated',email,email_confirmed_at:'2026-01-01T00:00:00Z',confirmed_at:'2026-01-01T00:00:00Z',created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z',app_metadata:{provider:'email',providers:['email']},user_metadata:{full_name:'Fictieve CRM-gebruiker'},is_anonymous:false,identities:[]};
+  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+  const expires=Math.floor(Date.now()/1000)+3600;
+  const token=enc({alg:'HS256',typ:'JWT'})+'.'+enc({sub:user.id,iss:isolatedAuthOrigin+'/auth/v1',aud:'authenticated',role:'authenticated',exp:expires,session_id:'00000000-0000-4000-8000-000000000001'})+'.'+Buffer.from('synthetic-not-a-valid-signature').toString('base64url');
+  page.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
+  const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml'};
+  await context.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin===isolatedAuthOrigin){
+    const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS','content-type':'application/json'};
+    if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
+    authRequests.push(req.method()+' '+u.pathname+u.search);
+    if(u.pathname==='/auth/v1/token'&&u.search==='?grant_type=password'&&req.method()==='POST'){
+     const b=req.postDataJSON();
+     assert.equal(b.email,email);
+     if(b.password!==password){await route.fulfill({status:400,headers,body:JSON.stringify({code:'invalid_credentials',msg:'Invalid login credentials'})});return;}
+     await route.fulfill({status:200,headers,body:JSON.stringify({access_token:token,token_type:'bearer',expires_in:3600,expires_at:expires,refresh_token:'synthetic-refresh-only',user})});return;
+    }
+    if(u.pathname==='/auth/v1/user'&&req.method()==='GET'){await route.fulfill({status:200,headers,body:JSON.stringify(user)});return;}
+    if(u.pathname==='/auth/v1/logout'&&u.search==='?scope=local'&&req.method()==='POST'){await route.fulfill({status:204,headers});return;}
+    errors.push('Unexpected provider request '+req.method()+' '+u.pathname+u.search);await route.abort();return;
+   }
+   if(u.origin!==origin){await route.abort();return;}
+   if(u.pathname.startsWith('/api/')){crmRequests.push({path:u.pathname,method:req.method(),body:req.postDataJSON()});await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
+   const name=u.pathname==='/'||['/auth','/admin','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
+   const full=resolve(outDir,name);
+   if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
+   try{await route.fulfill({status:200,contentType:mime[extname(full)]??'application/octet-stream',body:await readFile(full),headers:{'Referrer-Policy':'no-referrer','Cache-Control':'private, no-store'}});}
+   catch{await route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/admin');
+  await page.getByLabel('E-mailadres',{exact:true}).fill(email);
+  await page.getByLabel('Wachtwoord',{exact:true}).fill('deliberately-wrong-fixture');
+  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+  await page.getByText('Ongeldige inloggegevens',{exact:true}).waitFor();
+  await page.getByLabel('Wachtwoord',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+  await page.getByTestId('admin-section-connect-accounts').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/admin');
+  assert.equal(authRequests.filter(x=>x==='POST /auth/v1/token?grant_type=password').length,2);
+  // Exercise an unavailable real endpoint in the compiled application.
+  // Never confuse a closed or failed backend with an empty account inbox.
+  const accountCard=page.getByTestId('admin-section-connect-accounts');
+  const accountHeader=accountCard.getByRole('button',{name:/Bito Connect – investeerdersaccounts/});
+  if(await accountHeader.getAttribute('aria-expanded')==='false')await accountHeader.click();
+  const accounts=accountCard.getByRole('region',{name:'Bito Connect accountbeheer',exact:true});
+  await accounts.getByRole('button',{name:'Portalaccounts laden',exact:true}).click();
+  const alert=accounts.getByRole('alert');
+  await alert.waitFor();
+  assert.equal(await alert.textContent(),'Accountbeheer is niet beschikbaar. Er zijn geen gegevens geladen.');
+  assert.equal(crmRequests.filter(x=>x.path==='/api/internal/connect/accounts').length,1);
+  assert.deepEqual(crmRequests.find(x=>x.path==='/api/internal/connect/accounts'),{path:'/api/internal/connect/accounts',method:'POST',body:{actie:'lezen',cursor:null}});
+  // Switch viewport to the ordinary desktop user menu without reloading.
+  await page.setViewportSize({width:1280,height:900});
+  const profile=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
+  await profile.click();
+  await page.getByRole('menuitem',{name:'Uitloggen',exact:true}).click();
+  await page.waitForURL(u=>u.pathname==='/auth');
+  assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
+  assert.equal(authRequests.filter(x=>x==='POST /auth/v1/logout?scope=local').length,1);
+  const priorReads=crmRequests.length;
+  await page.goto(origin+'/admin#connect-accounts');
+  await page.waitForURL(u=>u.pathname==='/auth');
+  assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
+  assert.equal(crmRequests.length,priorReads,'Signed-out deep link issued an internal request');
+  console.log('PASS: compiled CRM account backend failure, ordinary user-menu logout, no stale admin UI or protected request after logout');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: built mobile CRM login form, real SDK password request, rejected bad password and exact test identity reaches normal admin route');
+  await context.close();
+ }finally{await browser.close();}
+
+}finally{await rm(outDir,{recursive:true,force:true});}
