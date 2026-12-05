@@ -26,8 +26,16 @@ export async function planBezichtiging(input:PlanInput):Promise<void>{
   }
   throw new Error(error.message);
 }
-export async function herplanBezichtiging(id:string,geplandOp:string,updatedAt:string):Promise<void>{
-  const {data,error}=await bezoeken().update({gepland_op:geplandOp} as any).eq('id',id).eq('status','gepland').eq('updated_at',updatedAt).select('id').maybeSingle();
+export async function herplanBezichtiging(id:string,geplandOp:string,revisie:number):Promise<void>{
+  const {data,error}=await bezoeken().update({gepland_op:geplandOp} as any).eq('id',id).eq('status','gepland').eq('revisie',revisie).select('id').maybeSingle();
   if(error)throw new Error(error.message);
   if(!data)throw new Error('De bezichtiging is intussen gewijzigd. Vernieuw het overzicht.');
+}
+
+/** One update, including completion; trigger creates the canonical timeline entry atomically. */
+export async function schrijfBezoek(id:string,revisie:number,payload:import('./rondgang').BezoekWijziging):Promise<Bezoek>{
+  const {data,error}=await bezoeken().update(payload as any).eq('id',id).eq('revisie',revisie).in('status',['gepland','in_uitvoering']).select('*').maybeSingle();
+  if(error)throw new Error(error.message);
+  if(!data)throw new Error('De registratie is intussen gewijzigd of afgerond. Sluit de bezichtiging en open de actuele versie opnieuw.');
+  return data as unknown as Bezoek;
 }
