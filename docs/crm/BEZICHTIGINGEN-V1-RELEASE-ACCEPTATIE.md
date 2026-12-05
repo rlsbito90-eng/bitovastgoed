@@ -27,3 +27,22 @@ Status: ontwikkelbranch, niet actief in productie. Geen nieuwe betaalde dienst. 
 
 ## Releasebesluit
 Geen productie-uitrol tot de noodzakelijke technische en functionele poorten zijn gehaald. Eerst lokale/afgeschermde acceptatie. Indien dat niet kan zonder extra kosten, niet automatisch betaalde infrastructuur provisioneren. Documenteer blokkades en behoud flags uit. Bij rollback eerst flags uit; verwijder nooit historische registraties of uploads.
+
+
+## Acceptatiebesluit 5 december 2026 — UX V3
+
+- Gebruiker: functionele workflow, historie, intern verslag en verkopersconcept goedgekeurd; UX V3 positief bevestigd na verwerking van feedback.
+- UX V3 web Verify: run 47491378128 geslaagd; kandidatenregressie 47491378160 geslaagd; databaseproef 47491378117 geslaagd.
+- UX V3 browseracceptatie: run 47491435895, 3/3 tests; fictieve gegevens, gesimuleerde opslag en deelnemers/bijlagen niet aangesloten.
+- Werkelijke lokale Auth/REST/Storage: run 47457090939 geslaagd op oudere, ongewijzigde kerncontractversie; na release-hardening opnieuw uitvoeren.
+- Agenda-handler: run 47458099613 geslaagd met gesimuleerde databaseverbinding; werkelijk live agenda-abonnement en cache nog niet gevalideerd.
+- Alleen-lezen inspectie productie: interne RLS voor kern-CRM-tabellen; vereiste privileges aanwezig; contactpersonen worden fysiek verwijderd, relaties via soft-delete. Historische FK's blijven restrictief. Systeemcontactmomenten zijn in de bestaande UI niet wijzigbaar, maar algemene API-policies lieten wijzigingen toe: conceptmigratie beschermt nu specifiek bezichtigingscontacten. Gewone contactmomenten moeten wijzigbaar/verwijderbaar blijven. Bij gekoppelde contactpersoon wordt fysieke verwijdering geweigerd met een begrijpelijke melding. Dit is een bewuste bewaarkeuze, geen algemene blokkade voor contactpersonen.
+- Agenda service-role krijgt expliciete leesrechten op de nieuwe bezichtigingstabel. Geen reliance op default grants.
+- Nieuwe release-hardening commits vereisen nieuwe CI en lokale API-proef. Productieconfiguratie, risico op races rond Storage-afronding, merge/verwijdergedrag en uitvoering van definitieve migratie zijn nog open. Geen productie-activatie.
+
+### Volgorde livegang
+1. Verifieer nieuwe CI, API-proef en doelconfiguratie; reconcileer open historische relaties en legacy agenda-items.
+2. Stel versiegebonden actieve migratie op uit geteste concepten; controleer backup/herstel, migratiehistorie en target. Houd feature flags uit.
+3. Pas uitsluitend additieve migratie toe in expliciet geverifieerd CRM-project; controleer catalogus, grants, RLS en smoke test zonder echte commerciële dossiers te wijzigen.
+4. Bouw/deploy code met module uit; verifieer bestaand CRM, schakel webflag gecontroleerd in; agenda-flag pas na geverifieerde edge-functie.
+5. Bij incident: flags uit en vorige frontendversie herstellen; nieuwe records behouden. Geen destructieve rollback.
