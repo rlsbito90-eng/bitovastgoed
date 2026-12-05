@@ -17,9 +17,10 @@ import BezichtigingenOverzicht from '@/components/bezichtigingen/BezichtigingenO
 /** Route is registered only when the release flag is enabled. */
 export default function BezichtigingenPage(){
  const store=useDataStore();
- const [planningOpen,setPlanningOpen]=useState(false);
+ const [planningOverride,setPlanningOverride]=useState<boolean|null>(null);
  const biedingen=useBiedingen({all:true});
  const [params,setParams]=useSearchParams();
+ const planningOpen=planningOverride??!!params.get('kandidaat');
  const {user}=useAuth();
  const openId=params.get('bezoek');
  const setOpenId=(id:string|null)=>setParams(old=>{const next=new URLSearchParams(old);if(id)next.set('bezoek',id);else next.delete('bezoek');return next;});
@@ -49,7 +50,7 @@ export default function BezichtigingenPage(){
    catch(e){await refresh();throw e;}
  }}/>;
  return <main className="mx-auto max-w-6xl min-w-0 space-y-5">
-  <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Commerciële opvolging</p><h1 className="text-2xl font-semibold">Bezichtigingen</h1><p className="mt-1 text-sm text-muted-foreground">Beheer afspraken, bereid gesprekken voor en leg het vervolg vast.</p></div><Button className="min-h-11" aria-expanded={planningOpen||!!params.get('kandidaat')} onClick={()=>setPlanningOpen(v=>!v)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true"/>Nieuwe bezichtiging</Button></header>
+  <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Commerciële opvolging</p><h1 className="text-2xl font-semibold">Bezichtigingen</h1><p className="mt-1 text-sm text-muted-foreground">Beheer afspraken, bereid gesprekken voor en leg het vervolg vast.</p></div><Button className="min-h-11" aria-expanded={planningOpen} onClick={()=>setPlanningOverride(!planningOpen)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true"/>{planningOpen?'Planning sluiten':'Nieuwe bezichtiging'}</Button></header>
   {isScoped&&<Link className="text-sm underline" to="/bezichtigingen">Alle bezichtigingen bekijken</Link>}
   {openId&&!openBezoek&&<p role="alert" className="text-sm">Bezichtiging niet beschikbaar binnen deze selectie.</p>}
   <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer text-sm font-medium">Commerciële resultaten</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -65,7 +66,7 @@ export default function BezichtigingenPage(){
   </section>}
   {!biedingen.loading&&!biedingen.error&&biedingen.items.length>=1000&&<p className="text-sm text-muted-foreground">Conversie niet beschikbaar: biedingenbereik mogelijk onvolledig.</p>}
   </div></details>
-  {(planningOpen||!!params.get('kandidaat'))&&<BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>}
+  {planningOpen&&<BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>}
   <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={zichtbaar} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
  </main>;
 }
