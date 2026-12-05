@@ -36,7 +36,7 @@ export default function BezichtigingenPage(){
  const scopedIds=new Set(scoped.map(k=>k.id));
  const isScoped=!!(params.get('object')||params.get('relatie')||params.get('kandidaat'));
  const zichtbaar=(query.data??[]).filter(v=>!isScoped||scopedIds.has(v.object_pipeline_id));
- const conversie=meetConversie(zichtbaar,kandidaten,biedingen.items);
+ const conversie=meetConversie(zichtbaar,kandidaten,biedingen.items,store.deals);
  const refresh=async()=>{await qc.invalidateQueries({queryKey:key});};
  if(store.loading||query.isPending)return <p role="status">Bezichtigingen laden…</p>;
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
@@ -53,6 +53,11 @@ export default function BezichtigingenPage(){
     <p className="font-medium">Kandidaattrajecten met bod na bezichtiging</p>
     <p>{conversie.metBod} van {conversie.meetbaar} meetbare trajecten {conversie.percentage!=null&&'· '+Math.round(conversie.percentage)+'%'}</p>
     <p className="text-xs text-muted-foreground">Unieke object-kopercombinaties, met geregistreerd kopersbod op een latere kalenderdag. Indicatie op basis van opgehaalde biedingen; geen bewijs van causaliteit. Biedingen op dezelfde dag tellen niet mee. {conversie.afgerondeKandidaten-conversie.meetbaar} niet meetbaar.</p>
+  </section>}
+  {store.deals.length<1000&&<section className="section-card p-3 text-sm space-y-1">
+    <p className="font-medium">Kandidaattrajecten met later afgeronde deal</p>
+    <p>{conversie.metAfgerondeDeal} van {conversie.meetbaar} meetbare trajecten {conversie.dealPercentage!=null&&'· '+Math.round(conversie.dealPercentage)+'%'}</p>
+    <p className="text-xs text-muted-foreground">Afgeronde CRM-deals met daadwerkelijke sluitdatum op een latere kalenderdag. Geen zelfstandig bewijs van notarieel transport of causaliteit. Primaire object-koperkoppeling; portefeuille-nevenobjecten niet meegerekend.</p>
   </section>}
   {!biedingen.loading&&!biedingen.error&&biedingen.items.length>=1000&&<p className="text-sm text-muted-foreground">Conversie niet beschikbaar: biedingenbereik mogelijk onvolledig.</p>}
   <BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
