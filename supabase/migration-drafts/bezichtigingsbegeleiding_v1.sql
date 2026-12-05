@@ -146,6 +146,19 @@ begin
 end $body$;
 revoke all on function public.bezichtiging_afronden(uuid) from public,anon,authenticated;
 grant execute on function public.bezichtiging_afronden(uuid) to authenticated;
+-- Individual contacts have a separate, deduplicated association.
+create table public.bezichtiging_contactpersonen (
+ bezichtiging_id uuid not null references public.bezichtigingen(id) on delete restrict,
+ contactpersoon_id uuid not null references public.relatie_contactpersonen(id) on delete restrict,
+ primary key(bezichtiging_id,contactpersoon_id)
+);
+alter table public.bezichtiging_contactpersonen enable row level security;
+revoke all on public.bezichtiging_contactpersonen from public,anon,authenticated;
+grant select,insert,delete on public.bezichtiging_contactpersonen to authenticated;
+create policy bezichtiging_cp_lezen on public.bezichtiging_contactpersonen for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
+create policy bezichtiging_cp_toevoegen on public.bezichtiging_contactpersonen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
+create policy bezichtiging_cp_verwijderen on public.bezichtiging_contactpersonen for delete to authenticated using (public.is_intern_gebruiker(auth.uid()));
+create trigger bezichtiging_cp_guard before insert or delete on public.bezichtiging_contactpersonen for each row execute function public.bezichtiging_bewaak_aanwezigen();
 -- Still a draft: check live schema parity, contact history editing semantics,
 -- contact-person links, agenda and task integration, isolated DB proof.
 commit;
