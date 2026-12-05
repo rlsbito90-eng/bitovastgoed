@@ -7,6 +7,10 @@ const readActions={accounts:['lezen'],publicatie:['lezen'],mandaatlink:['lezen']
 export function makeFullCrmFetch(origin,send){
  const base=new URL(origin);
  if(base.protocol!=='https:'||base.origin!==origin||!/^bito-connect-crm-preview-[a-z0-9-]+-bitovastgoed\.vercel\.app$/.test(base.hostname)||typeof send!=='function')throw Error('Invalid full CRM rehearsal origin');
+ // This scoped rehearsal runs several independent components on mount.
+ // Serialize only its read-only Connect fetches, including body consumption.
+ // Auth calls stay outside this queue. Never replay a command.
+ let pending=Promise.resolve();
  return async(input,init)=>{
   const req=input instanceof Request?new Request(input,init):new Request(new URL(String(input),origin),init);
   const u=new URL(req.url);
@@ -22,6 +26,17 @@ export function makeFullCrmFetch(origin,send){
   if(new TextEncoder().encode(body).length>1024)throw Error('Oversized rehearsal request');
   const cmd=JSON.parse(body),name=u.pathname.split('/').at(-1);
   if(!cmd||typeof cmd!=='object'||Array.isArray(cmd)||!readActions[name].includes(cmd.actie??null))throw Error('Read-only CRM rehearsal');
-  return send(new Request(req,{credentials:'same-origin',mode:'same-origin',referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'}));
+  const next=pending.then(async()=>{
+   if(req.signal.aborted)throw new DOMException('Aborted','AbortError');
+   const r=await send(new Request(req,{credentials:'same-origin',mode:'same-origin',referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'}));
+   if(req.signal.aborted){await r.body?.cancel();throw new DOMException('Aborted','AbortError');}
+   // Consume before releasing the slot: server receipt generation can still
+   // be running after headers arrive. Bounded by the server's response cap.
+   const bytes=await r.arrayBuffer();
+   if(req.signal.aborted)throw new DOMException('Aborted','AbortError');
+   return new Response([204,205,304].includes(r.status)?null:bytes,{status:r.status,statusText:r.statusText,headers:r.headers});
+  });
+  pending=next.then(()=>undefined,()=>undefined);
+  return next;
  };
 }
