@@ -5,6 +5,7 @@ test.beforeEach(async({page})=>{
  await expect(page.getByRole('heading',{name:'Bezichtigingen — fictieve acceptatie'})).toBeVisible();
 });
 async function plan(page:import('@playwright/test').Page,date='2026-12-07T10:00'){
+ await page.getByRole('button',{name:'Nieuwe bezichtiging',exact:true}).click();
  await page.getByLabel('Datum en tijd (Nederland)',{exact:true}).fill(date);
  await page.getByRole('combobox',{name:/^Vastgoedtype/}).selectOption('transformatie');
  await page.getByRole('button',{name:'Bezichtiging plannen',exact:true}).click();
