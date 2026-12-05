@@ -1264,6 +1264,9 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteContactpersoon = useCallback(async (id: string) => {
     const { error } = await supabase.from('relatie_contactpersonen' as any).delete().eq('id', id);
+    if (error?.code === '23503' && [error.message, error.details].some(value => value?.includes('bezichtiging_contactpersonen'))) {
+      throw new Error('Deze contactpersoon is gekoppeld aan een bezichtiging. De registratie blijft behouden om de bezichtigingshistorie te beschermen.');
+    }
     throwIfError(error);
     setContactpersonen(prev => prev.filter(x => x.id !== id));
   }, []);
