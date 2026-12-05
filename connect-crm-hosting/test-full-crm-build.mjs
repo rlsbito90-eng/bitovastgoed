@@ -108,6 +108,8 @@ try{
  const html=await readFile(join(outDir,'index.html'),'utf8');
  assert.match(html,/Content-Security-Policy/);
  assert.match(html,/uitsluitend raadplegen/);
+ assert.match(html,/CRM-basisgegevens en biedingen: lokale fictieve momentopname/);
+ assert.match(html,/Connect-reacties en akkoordbewijzen: testdatabase/);
  assert.ok(html.includes(isolatedAuthOrigin));
  assert.ok(!html.includes('main.js'),'Old test console used');
  const assets=await readdir(join(outDir,'assets'));
@@ -122,7 +124,7 @@ try{
  // harness. The real locked Supabase JS client creates the requests.
  // Every network request is intercepted; no hosted identity is contacted.
  assert.equal(process.env.GITHUB_ACTIONS,'true');
- assert.equal(process.env.GITHUB_HEAD_REF,'feat/investeerdersportal-fundering');
+ assert.ok(process.env.GITHUB_HEAD_REF==='feat/investeerdersportal-fundering'||(process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF_NAME==='feat/investeerdersportal-fundering'),'Isolated CI branch only');
  const browser=await chromium.launch({headless:true});
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -181,6 +183,15 @@ try{
   assert.equal(await alert.textContent(),'Accountbeheer is niet beschikbaar. Er zijn geen gegevens geladen.');
   assert.equal(crmRequests.filter(x=>x.path==='/api/internal/connect/accounts').length,1);
   assert.deepEqual(crmRequests.find(x=>x.path==='/api/internal/connect/accounts'),{path:'/api/internal/connect/accounts',method:'POST',body:{actie:'lezen',cursor:null}});
+  // Navigate without reloading the isolated in-memory provider session.
+  // Native CRM data here is a labelled synthetic snapshot, not an API read.
+  await page.setViewportSize({width:1280,height:900});
+  await page.evaluate(id=>{window.history.pushState(null,'','/objecten/'+id+'?tab=dealflow#biedingen');window.dispatchEvent(new PopStateEvent('popstate'));},closedCrmFixture.objectId);
+  await page.getByText(/€\s*475\.000/).filter({visible:true}).first().waitFor();
+  assert.ok(await page.getByText(/CRM-basisgegevens en biedingen: lokale fictieve momentopname/).isVisible());
+  console.log('PASS: compiled CRM displays labelled synthetic EUR 475000 native bid snapshot');
+  await page.evaluate(()=>{window.history.pushState(null,'','/admin');window.dispatchEvent(new PopStateEvent('popstate'));});
+  await page.getByTestId('admin-section-connect-accounts').waitFor();
   // Switch viewport to the ordinary desktop user menu without reloading.
   await page.setViewportSize({width:1280,height:900});
   const profile=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
