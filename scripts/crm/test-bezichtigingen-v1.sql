@@ -25,13 +25,15 @@ create unique index on public.taken(owner_user_id,source_kind,source_id,source_s
 grant select on public.taken to authenticated;
 grant select,update on public.object_pipeline to authenticated;
 
-grant select,insert on public.contact_moments to authenticated;
+grant select,insert,update,delete on public.contact_moments to authenticated;
 alter table public.object_pipeline enable row level security;
 alter table public.contact_moments enable row level security;
 create policy fixture_pipeline on public.object_pipeline for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy fixture_pipeline_update on public.object_pipeline for update to authenticated using (public.is_intern_gebruiker(auth.uid())) with check (public.is_intern_gebruiker(auth.uid()));
 create policy fixture_contact_select on public.contact_moments for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy fixture_contact_insert on public.contact_moments for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
+create policy fixture_contact_update on public.contact_moments for update to authenticated using (public.is_intern_gebruiker(auth.uid())) with check (public.is_intern_gebruiker(auth.uid()));
+create policy fixture_contact_delete on public.contact_moments for delete to authenticated using (public.is_intern_gebruiker(auth.uid()));
 insert into public.relaties values ('10000000-0000-0000-0000-000000000001'),('10000000-0000-0000-0000-000000000002');
 insert into public.relatie_contactpersonen values ('50000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
 insert into public.object_pipeline(id,object_id,relatie_id,pipeline_fase,soft_deleted_at) values ('20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','onderhandeling',null),('20000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','afgevallen',null);
@@ -58,6 +60,20 @@ begin
  c1=public.bezichtiging_afronden('40000000-0000-0000-0000-000000000001');
  c2=public.bezichtiging_afronden('40000000-0000-0000-0000-000000000001');
  if c1 is null or c1 is distinct from c2 then raise exception 'retry returned different contact';end if;
+ begin
+  update public.contact_moments set description='Tampered history' where id=c1;
+  raise exception 'generated contact history was editable';
+ exception when check_violation then null;end;
+ begin
+  delete from public.contact_moments where id=c1;
+  raise exception 'generated contact history was deletable';
+ exception when check_violation then null;end;
+ -- The new trigger must not prevent ordinary contact edits or removals.
+ insert into public.contact_moments(moment_date,type,direction,title,is_system) values (current_date,'notitie','n_v_t','Ordinary fixture',false) returning id into c2;
+ update public.contact_moments set title='Ordinary edited' where id=c2;
+ if not exists(select 1 from public.contact_moments where id=c2 and title='Ordinary edited') then raise exception 'ordinary contact edit blocked';end if;
+ delete from public.contact_moments where id=c2;
+ if exists(select 1 from public.contact_moments where id=c2) then raise exception 'ordinary contact deletion blocked';end if;
  if (select count(*) from public.contact_moments where type='bezichtiging')<>1 then raise exception 'duplicate contact';end if;
  if (select count(*) from public.taken where source_kind='object_pipeline' and status='open' and titel='Koopvoorstel opvragen' and deadline='2026-12-09')<>1 then raise exception 'canonical task missing or duplicated';end if;
  begin
