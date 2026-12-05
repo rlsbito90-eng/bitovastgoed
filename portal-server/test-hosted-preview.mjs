@@ -403,8 +403,8 @@ test('closed CRM rehearsal admits only fixed fixture reads, with no writes or le
  assert.equal(scope.chain,undefined);assert.equal(scope.legal,undefined);
  assert.ok(closedCrmReadPaths.every(x=>HOSTED_INTERNAL_PATHS.includes(x)));
  for(const patch of [{BITO_CONNECT_CRM_ACCEPTANCE_ENABLED:'false'},{BITO_CONNECT_CRM_ACCEPTANCE_CHAIN_ENABLED:'true'},{BITO_CONNECT_CRM_ACCEPTANCE_LEGAL_ENABLED:'true'},{BITO_CONNECT_CRM_ACCEPTANCE_SUBJECT:f.externalSubject},{BITO_CONNECT_EXTERNAL_ACCEPTANCE_SUBJECT:f.subject},{BITO_CONNECT_CRM_FIXTURE_OBJECT_ID:f.accountId},{VERCEL_PROJECT_ID:'prj_otherProject12345'},{BITO_CONNECT_CRM_ACCEPTANCE_EXPIRES:new Date(now-1).toISOString()}])assert.throws(()=>readCrmAcceptanceScope({...admin,...patch},now));
- let opened=0,dispatched=0;
- const deps={env:admin,inventory,now:()=>now,createDbs:()=>{opened++;return {dbs:{}};},createAcceptanceVerifier:(_c,_d,s)=>async t=>s.readonly&&t==='a.b.c',compose:()=>async r=>{dispatched++;return new Response(JSON.stringify(await r.json()));}};
+ let opened=0,closed=0,dispatched=0;
+ const deps={env:admin,inventory,now:()=>now,createDbs:()=>{opened++;return {dbs:{},async close(){closed++;}};},createAcceptanceVerifier:(_c,_d,s)=>async t=>s.readonly&&t==='a.b.c',compose:()=>async r=>{dispatched++;return new Response(JSON.stringify(await r.json()));}};
  const handler=makeHostedCrmFetch(deps);
  const request=(path,body,token='a.b.c')=>new Request(crm+prefix+path,{method:'POST',headers:{Origin:crm,'x-vercel-deployment-url':'crm-fixture.vercel.app','x-vercel-forwarded-for':'192.0.2.1',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
  for(const [path,body] of [...reads.map(([path,body])=>[path,{...body,extra:true}]),['publicatie',{actie:'aanmaken',...obj}],['publicatie',{actie:'publiceren',...obj,id:f.publicationId,expectedRevision:4}],['accounts',{actie:'status',accountId:f.accountId,expectedRevision:2,statusActie:'heractiveren'}],['onboarding-review',{actie:'lezen',accountId:f.accountId}],['mandaatlink',{actie:'uitnodigen',...obj}],['templates',{actie:'opslaan',key:'platform_nda_nl'}],['documenten',{actie:'vrijgeven',key:'platform_nda_nl'}],['platform-activering',{actie:'activeren'}],['objectvoorwaarden',{actie:'opslaan',...obj,publicationId:f.publicationId}],['interesse',{actie:'interesse_historie',...obj,relatieId:f.accountId,cursor:null}],['relatieakkoorden',{relatieId:f.accountId,cursor:null}],['relatieakkoord-pdf',{...rel,bewijs:'bad'}],['document-pdf',{key:'unreviewed',releaseId:proof}],['contacttoegang',{actie:'lezen',...rel}]]){
@@ -413,7 +413,13 @@ test('closed CRM rehearsal admits only fixed fixture reads, with no writes or le
  assert.equal(opened,0);assert.equal(dispatched,0);
  assert.equal((await handler(request('accounts',reads[0][1],'x.y.z'))).status,401);
  for(const [path,body] of reads){assert.equal(allowClosedCrmRead(prefix+path,body),true);assert.equal((await handler(request(path,body))).status,200);}
- assert.equal(opened,1);assert.equal(dispatched,reads.length);
+ assert.equal(opened,reads.length+1);assert.equal(closed,opened);assert.equal(dispatched,reads.length);
+ const failed=makeHostedCrmFetch({...deps,compose:()=>async()=>{throw Error('offline');}});
+ assert.equal((await failed(request('accounts',reads[0][1]))).status,503);
+ assert.equal(closed,opened,'Failed read must close clients');
+ const rejected=makeHostedCrmFetch({...deps,createAcceptanceVerifier:()=>{throw Error('initialization failed');}});
+ assert.equal((await rejected(request('accounts',reads[0][1]))).status,503);
+ assert.equal(closed,opened,'Failed initialization must close clients');
  const account={id:f.accountId,issuer,subject:f.externalSubject,status:'opgeschort',revision:2,relatieId:f.relationId,contactpersoonId:fixtureChain.investorContact};
  const concept={id:f.publicationId,status:'gepauzeerd',revision:4,niveau:'geselecteerd',inhoud:fixtureChain.content,relatieMachtigingen:[f.relationId],accountMachtigingen:[]};
  const port=x=>({query:async()=>({rows:[{result:x}]})});
