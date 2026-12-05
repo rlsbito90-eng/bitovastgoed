@@ -68,7 +68,8 @@ create table bito_portal_private.media_releases(
 
 create table bito_portal_private.released_brochures(
  publication_id uuid not null,revision integer not null,
- data bytea not null check(octet_length(data) between 5 and 20971520 and substring(data from 1 for 5)=convert_to('%PDF-','UTF8')),
+ -- Explicit flat conjunction: pg_dump deparses BETWEEN into two comparisons.
+ data bytea not null check(octet_length(data)>=5 and octet_length(data)<=20971520 and substring(data from 1 for 5)=convert_to('%PDF-','UTF8')),
  active boolean not null default true,
  primary key(publication_id,revision),
  foreign key(publication_id,revision) references bito_portal_private.publication_versions(publication_id,revision)
