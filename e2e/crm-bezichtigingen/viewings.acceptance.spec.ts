@@ -16,7 +16,8 @@ test('desktop: plan, reschedule, finish directly and inspect history',async({pag
  await page.getByRole('button',{name:'Herplannen',exact:true}).click();
  await page.getByLabel('Nieuwe datum en tijd (Nederland)').fill('2026-12-08T14:30');
  await page.getByRole('button',{name:'Wijziging opslaan'}).click();
- await expect(page.getByText(/8 dec.*14:30/)).toBeVisible();
+ await expect(page.getByRole('heading',{name:/8 december 2026/i})).toBeVisible();
+ await expect(page.getByText('14:30',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Open bezichtiging'}).click();
  await page.getByRole('button',{name:'Bezichtiging afronden'}).click();
  await expect(page.getByText('Bezichtiging afgerond.',{exact:true})).toBeVisible();
@@ -43,4 +44,15 @@ test('mobile: optional follow-up validation, internal notes separate from seller
  await expect(page.getByText(/Hierbij een korte terugkoppeling/)).toContainText('Kandidaat onderzoekt de haalbaarheid.');
  await expect(page.getByText(/Hierbij een korte terugkoppeling/)).not.toContainText('Intern vertrouwelijke notitie');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(2);
+});
+
+test('populated overview: groups by date, filters and displays structured history',async({page})=>{
+ await page.getByRole('button',{name:'Voorbeeldafspraken laden'}).click();
+ await expect(page.getByRole('heading',{name:/7 december 2026/i})).toBeVisible();
+ await expect(page.getByRole('heading',{name:/9 december 2026/i})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Aankomend (3)',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Historie (1)',exact:true}).click();
+ await page.getByRole('button',{name:'Bekijk verslag'}).click();
+ await expect(page.getByText('Intern dossier',{exact:true})).toBeVisible();
+ await expect(page.getByText('Koopvoorstel opvragen',{exact:true})).toBeVisible();
 });
