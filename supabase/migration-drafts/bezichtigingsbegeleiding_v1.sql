@@ -20,7 +20,7 @@ create table public.bezichtigingen (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check ((status='afgerond') = (afgerond_op is not null)),
-  check (status<>'afgerond' or contactmoment_id is not null)
+  check ((status='afgerond') = (contactmoment_id is not null))
 );
 create index bezichtigingen_pipeline_idx on public.bezichtigingen(object_pipeline_id,gepland_op desc);
 create index bezichtigingen_planning_idx on public.bezichtigingen(status,gepland_op);
@@ -32,17 +32,97 @@ create table public.bezichtiging_aanwezigen (
 alter table public.bezichtigingen enable row level security;
 alter table public.bezichtiging_aanwezigen enable row level security;
 revoke all on public.bezichtigingen,public.bezichtiging_aanwezigen from public,anon,authenticated;
-grant select,insert,update on public.bezichtigingen to authenticated;
+grant select on public.bezichtigingen to authenticated;
+grant insert (id,object_pipeline_id,gepland_op,vastgoedtype,doel,checklist_snapshot) on public.bezichtigingen to authenticated;
+grant update (gepland_op,status,doel,checklist_antwoorden,observaties,interesse,prijsverwachting_eur,bezwaren,aankoopvoorwaarden) on public.bezichtigingen to authenticated;
 grant select,insert,delete on public.bezichtiging_aanwezigen to authenticated;
 create policy bezichtiging_lezen on public.bezichtigingen for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
-create policy bezichtiging_toevoegen on public.bezichtigingen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()) and status='gepland' and exists(select 1 from public.object_pipeline p where p.id=object_pipeline_id and p.soft_deleted_at is null));
+create policy bezichtiging_toevoegen on public.bezichtigingen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()) and status='gepland' and exists(select 1 from public.object_pipeline p where p.id=object_pipeline_id and p.soft_deleted_at is null and p.pipeline_fase not in ('afgevallen','afgerond')));
 create policy bezichtiging_bewerken on public.bezichtigingen for update to authenticated using (public.is_intern_gebruiker(auth.uid())) with check (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_aanwezigen_lezen on public.bezichtiging_aanwezigen for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_aanwezigen_toevoegen on public.bezichtiging_aanwezigen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_aanwezigen_verwijderen on public.bezichtiging_aanwezigen for delete to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create trigger bezichtigingen_updated_at before update on public.bezichtigingen for each row execute function public.update_updated_at_column();
--- Release blockers: enforce state transitions and immutable pipeline binding server-side;
--- enforce contactmoment identity/type/pipeline consistency and atomic idempotent finish;
--- restrict historical writes and attendee changes; add contact-person links, grants tests;
--- establish agenda and task source integration. DO NOT apply this draft to production.
+-- State and contact creation are enforced inside the same database transaction.
+create function public.bezichtiging_bewaak_update() returns trigger
+language plpgsql security invoker set search_path = '' as $
+declare
+  p public.object_pipeline%rowtype;
+  contact_id uuid;
+begin
+  if not coalesce(public.is_intern_gebruiker(auth.uid()),false) then
+    raise exception 'Geen interne CRM-toegang' using errcode='42501';
+  end if;
+  if old.status in ('afgerond','geannuleerd','niet_verschenen') then
+    raise exception 'Historische bezichtiging is gesloten' using errcode='23514';
+  end if;
+  if new.id is distinct from old.id or new.object_pipeline_id is distinct from old.object_pipeline_id
+     or new.vastgoedtype is distinct from old.vastgoedtype or new.checklist_snapshot is distinct from old.checklist_snapshot
+     or new.contactmoment_id is distinct from old.contactmoment_id or new.afgerond_op is distinct from old.afgerond_op then
+    raise exception 'Onveranderlijke bezichtigingsgegevens' using errcode='23514';
+  end if;
+  if new.gepland_op is distinct from old.gepland_op and (old.status <> 'gepland' or new.status <> 'gepland') then
+    raise exception 'Herplannen kan alleen bij gepland bezoek' using errcode='23514';
+  end if;
+  if new.status <> old.status and not (
+    (old.status='gepland' and new.status in ('in_uitvoering','afgerond','geannuleerd','niet_verschenen'))
+    or (old.status='in_uitvoering' and new.status in ('afgerond','geannuleerd'))
+  ) then raise exception 'Ongeldige statusovergang' using errcode='23514'; end if;
+  if exists (
+    select 1 from jsonb_each(new.checklist_antwoorden) a
+    where a.value not in ('"open"'::jsonb,'"besproken"'::jsonb,'"niet_van_toepassing"'::jsonb)
+      or not exists(select 1 from jsonb_array_elements(new.checklist_snapshot) i where i->>'key'=a.key)
+  ) then raise exception 'Ongeldig checklistantwoord' using errcode='23514'; end if;
+  if new.status='afgerond' then
+    select * into strict p from public.object_pipeline where id=old.object_pipeline_id;
+    -- Record actual completion date/time, not the scheduled time. No pipeline mutation.
+    insert into public.contact_moments (moment_date,moment_time,type,direction,title,description,outcome,relatie_id,object_id,is_system,system_key,aangemaakt_door)
+    values ((now() at time zone 'Europe/Amsterdam')::date,(now() at time zone 'Europe/Amsterdam')::time,
+      'bezichtiging','n_v_t','Bezichtiging afgerond',nullif(btrim(new.observaties),''),
+      new.interesse,p.relatie_id,p.object_id,true,'bezichtiging:'||old.id::text,auth.uid())
+    returning id into contact_id;
+    new.contactmoment_id=contact_id;
+    new.afgerond_op=now();
+  end if;
+  return new;
+end $;
+revoke all on function public.bezichtiging_bewaak_update() from public,anon,authenticated;
+create trigger bezichtiging_status_guard before update on public.bezichtigingen for each row execute function public.bezichtiging_bewaak_update();
+
+-- Serialise participant edits against completion.
+create function public.bezichtiging_bewaak_aanwezigen() returns trigger
+language plpgsql security invoker set search_path = '' as $
+declare v_status text;
+begin
+  if not coalesce(public.is_intern_gebruiker(auth.uid()),false) then
+    raise exception 'Geen interne CRM-toegang' using errcode='42501';
+  end if;
+  select status into strict v_status from public.bezichtigingen
+    where id=case when tg_op='DELETE' then old.bezichtiging_id else new.bezichtiging_id end for update;
+  if v_status not in ('gepland','in_uitvoering') then
+    raise exception 'Historische aanwezigheidslijst is gesloten' using errcode='23514';
+  end if;
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end $;
+revoke all on function public.bezichtiging_bewaak_aanwezigen() from public,anon,authenticated;
+create trigger bezichtiging_aanwezigen_guard before insert or delete on public.bezichtiging_aanwezigen for each row execute function public.bezichtiging_bewaak_aanwezigen();
+
+-- Idempotent completion with a row lock; caller saves draft observations first.
+create function public.bezichtiging_afronden(p_id uuid) returns uuid
+language plpgsql security invoker set search_path='' as $
+declare v public.bezichtigingen%rowtype;
+begin
+  if not coalesce(public.is_intern_gebruiker(auth.uid()),false) then
+    raise exception 'Geen interne CRM-toegang' using errcode='42501';
+  end if;
+  select * into strict v from public.bezichtigingen where id=p_id for update;
+  if v.status='afgerond' then return v.contactmoment_id; end if;
+  update public.bezichtigingen set status='afgerond' where id=p_id returning contactmoment_id into v.contactmoment_id;
+  return v.contactmoment_id;
+end $;
+revoke all on function public.bezichtiging_afronden(uuid) from public,anon,authenticated;
+grant execute on function public.bezichtiging_afronden(uuid) to authenticated;
+-- Still a draft: check live schema parity, contact history editing semantics,
+-- contact-person links, agenda and task integration, isolated DB proof.
 commit;
