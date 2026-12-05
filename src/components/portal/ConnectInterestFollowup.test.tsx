@@ -19,6 +19,7 @@ describe('Connect commercial follow-up filters',()=>{
   expect(request).toHaveBeenCalledTimes(1);
   fireEvent.click(bids);
   expect(screen.getByText('Relatie B · Contact A')).toBeTruthy();
+  expect(screen.getByRole('link',{name:'Open biedingen'}).getAttribute('href')).toBe('/objecten/o?tab=dealflow#biedingen');
   expect(screen.queryByText('Relatie A · Contact A')).toBeNull();
   fireEvent.click(screen.getByLabelText('Zonder gekoppelde opvolgtaak'));
   expect(screen.getByText('Geen reacties in deze selectie.')).toBeTruthy();
@@ -26,5 +27,15 @@ describe('Connect commercial follow-up filters',()=>{
   expect(screen.getByText(/2 van 3 geladen reacties/)).toBeTruthy();
   expect(screen.queryByText('Relatie B · Contact A')).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
+ });
+ it('reports an unavailable response without claiming zero reactions and permits explicit reload',async()=>{
+  request.mockReset();request.mockRejectedValueOnce(Error('unavailable')).mockResolvedValueOnce(page);
+  render(<MemoryRouter><ConnectInterestFollowup objectId="o"/></MemoryRouter>);
+  expect((await screen.findByRole('alert')).textContent).toContain('aantal reacties is onbekend');
+  expect(screen.queryByText('Nog geen reacties via Bito Connect.')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Opnieuw proberen'}));
+  await screen.findByRole('button',{name:'Biedingen (1)'});
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).toBeNull();
  });
 });
