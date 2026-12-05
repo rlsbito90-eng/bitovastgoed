@@ -28,7 +28,43 @@ update public.object_fotos set object_id=coalesce(object_id,'00000000-0000-4000-
 update public.object_documenten set object_id=coalesce(object_id,'00000000-0000-4000-8000-000000000014'::uuid),storage_path=coalesce(storage_path,'unpublishable-placeholder.invalid'),documenttype=coalesce(documenttype,'anders'),vertrouwelijk=coalesce(vertrouwelijk,true),created_at=coalesce(created_at,now()),bestandsnaam=coalesce(bestandsnaam,'unpublishable-placeholder.invalid') where object_id is null or storage_path is null or documenttype is null or vertrouwelijk is null or created_at is null or bestandsnaam is null;
 update public.object_pipeline set object_id=coalesce(object_id,'00000000-0000-4000-8000-000000000014'::uuid),relatie_id=coalesce(relatie_id,'00000000-0000-4000-8000-000000000011'::uuid) where object_id is null or relatie_id is null;
 
-alter table public.user_roles alter column role type public.app_role using role::public.app_role;
+-- The old fixture's single column-dependent SELECT policy blocks ALTER TYPE.
+-- Assert its exact identity and predicate, then rebind to the native enum
+-- inside this rollback-only transaction. No broad policy removal or CASCADE.
+do $rebind$
+declare
+ before_roles text[]; after_roles text[]; dependent_policies integer;
+begin
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles'
+  and policyname='fresh_followup_role_read' and permissive='PERMISSIVE' and cmd='SELECT'
+  and roles=array['portal_ci_fresh_followup_executor'::name] and with_check is null
+  and qual=$old$(role = ANY (ARRAY['admin'::text, 'medewerker'::text]))$old$) then
+  raise exception 'Unexpected synthetic role policy; refuse enum conversion';
+ end if;
+ select count(distinct p.oid) into dependent_policies
+ from pg_policy p join pg_depend d on d.classid='pg_policy'::regclass and d.objid=p.oid
+ join pg_attribute a on a.attrelid=d.refobjid and a.attnum=d.refobjsubid
+ where d.refclassid='pg_class'::regclass and d.refobjid='public.user_roles'::regclass and a.attname='role';
+ if dependent_policies<>1 then raise exception 'Unexpected dependent role policy count';end if;
+ execute 'set local role portal_ci_fresh_followup_executor';
+ select array_agg(user_id::text||':'||role::text order by user_id,role::text) into before_roles from public.user_roles;
+ execute 'reset role';
+ if coalesce(cardinality(before_roles),0)<2 then raise exception 'Synthetic policy positive control failed';end if;
+ execute 'drop policy fresh_followup_role_read on public.user_roles';
+ execute 'alter table public.user_roles alter column role type public.app_role using role::public.app_role';
+ execute $ddl$create policy fresh_followup_role_read on public.user_roles for select to portal_ci_fresh_followup_executor using(role in ('admin'::public.app_role,'medewerker'::public.app_role))$ddl$;
+ if not exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles'
+  and policyname='fresh_followup_role_read' and permissive='PERMISSIVE' and cmd='SELECT'
+  and roles=array['portal_ci_fresh_followup_executor'::name] and with_check is null)
+ or not exists(select 1 from pg_class where oid='public.user_roles'::regclass and relrowsecurity) then
+  raise exception 'Role policy or RLS not retained';
+ end if;
+ execute 'set local role portal_ci_fresh_followup_executor';
+ select array_agg(user_id::text||':'||role::text order by user_id,role::text) into after_roles from public.user_roles;
+ execute 'reset role';
+ if before_roles is distinct from after_roles then raise exception 'Effective role visibility changed';end if;
+end $rebind$;
+select 'PASS: known synthetic role policy rebound to native enum, identical visible roles and RLS retained' as result;
 alter table public.objecten alter column status type public.object_status using status::public.object_status,alter column status set not null;
 alter table public.object_documenten alter column documenttype type public.document_type using documenttype::public.document_type,
  alter column documenttype set not null,alter column object_id set not null,alter column storage_path set not null,
