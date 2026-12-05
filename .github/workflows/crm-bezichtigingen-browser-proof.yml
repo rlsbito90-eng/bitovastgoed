@@ -1,0 +1,27 @@
+name: CRM bezichtigingen browser proof
+on:
+  push:
+    branches: ['test/crm-bezichtigingen-local-api-v1']
+    paths:
+      - '.github/workflows/crm-bezichtigingen-browser-proof.yml'
+      - 'crm-bezichtigingen-acceptance/**'
+      - 'e2e/crm-bezichtigingen/**'
+      - 'vite.crm-bezichtigingen.acceptance.config.ts'
+      - 'playwright.crm-bezichtigingen.config.ts'
+permissions:
+  contents: read
+jobs:
+  browser-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.crm-bezichtigingen.config.ts
