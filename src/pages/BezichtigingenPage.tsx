@@ -1,15 +1,17 @@
-import {useMemo} from 'react';
+import {useMemo,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useDataStore} from '@/hooks/useDataStore';
 import {useSearchParams} from 'react-router-dom';
 import {getRelatieNaamCompact} from '@/lib/relatieNaam';
-import {leesBezichtigingen,planBezichtiging,herplanBezichtiging} from '@/lib/bezichtigingen/db';
+import {leesBezichtigingen,planBezichtiging,herplanBezichtiging,schrijfBezoek} from '@/lib/bezichtigingen/db';
 import type {KandidaatOptie} from '@/lib/bezichtigingen/planning';
 import BezichtigingPlanning from '@/components/bezichtigingen/BezichtigingPlanning';
+import BezichtigingRondgang from '@/components/bezichtigingen/BezichtigingRondgang';
 import BezichtigingenOverzicht from '@/components/bezichtigingen/BezichtigingenOverzicht';
 /** Kept unregistered in routing until the draft DB contract passes isolated verification. */
 export default function BezichtigingenPage(){
  const store=useDataStore();
+ const [openId,setOpenId]=useState<string|null>(null);
  const [params]=useSearchParams();
  const qc=useQueryClient();
  const key=['bezichtigingen-v1'];
@@ -26,9 +28,14 @@ export default function BezichtigingenPage(){
  const refresh=async()=>{await qc.invalidateQueries({queryKey:key});};
  if(store.loading||query.isPending)return <p role="status">Bezichtigingen laden…</p>;
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
+ const openBezoek=query.data?.find(v=>v.id===openId);
+ if(openBezoek)return <BezichtigingRondgang key={openBezoek.id} bezoek={openBezoek} kandidaat={kandidaten.find(k=>k.id===openBezoek.object_pipeline_id)} onClose={()=>setOpenId(null)} onSave={async(id,revisie,payload)=>{
+   try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();return saved;}
+   catch(e){await refresh();throw e;}
+ }}/>;
  return <main className="space-y-4">
   <h1 className="text-xl font-semibold">Bezichtigingen</h1>
   <BezichtigingPlanning kandidaten={kandidaten} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
-  <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={query.data??[]} onHerplan={async(id,tijd,updatedAt)=>{await herplanBezichtiging(id,tijd,updatedAt);await refresh();}}/>
+  <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={query.data??[]} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
  </main>;
 }
