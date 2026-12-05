@@ -37,6 +37,9 @@ alter table public.bezichtigingen enable row level security;
 alter table public.bezichtiging_aanwezigen enable row level security;
 revoke all on public.bezichtigingen,public.bezichtiging_aanwezigen from public,anon,authenticated;
 grant select on public.bezichtigingen to authenticated;
+-- The calendar edge uses a service-role read client; do not rely on project default grants.
+-- Synthetic plain-Postgres fixture may not define service_role.
+do $ begin if exists(select 1 from pg_roles where rolname='service_role') then grant select on public.bezichtigingen to service_role; end if; end $;
 grant insert (id,object_pipeline_id,gepland_op,vastgoedtype,doel,checklist_snapshot) on public.bezichtigingen to authenticated;
 grant update (gepland_op,status,doel,checklist_antwoorden,observaties,interesse,prijsverwachting_eur,bezwaren,aankoopvoorwaarden,vervolgactie,vervolgdatum) on public.bezichtigingen to authenticated;
 grant select,insert,delete on public.bezichtiging_aanwezigen to authenticated;
@@ -159,6 +162,21 @@ create policy bezichtiging_cp_lezen on public.bezichtiging_contactpersonen for s
 create policy bezichtiging_cp_toevoegen on public.bezichtiging_contactpersonen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_cp_verwijderen on public.bezichtiging_contactpersonen for delete to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create trigger bezichtiging_cp_guard before insert or delete on public.bezichtiging_contactpersonen for each row execute function public.bezichtiging_bewaak_aanwezigen();
+-- Preserve the generated contact history even if another internal API caller
+-- bypasses the CRM's existing is_system UI guard. Scope only the viewing records.
+create function public.bezichtiging_bewaak_contactmoment() returns trigger
+language plpgsql security invoker set search_path='' as $body$
+begin
+  if old.system_key like 'bezichtiging:%' and old.is_system is true then
+    raise exception 'Dit systeemcontactmoment hoort bij een afgeronde bezichtiging en kan niet worden gewijzigd of verwijderd.' using errcode='23514';
+  end if;
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end $body$;
+revoke all on function public.bezichtiging_bewaak_contactmoment() from public,anon,authenticated;
+create trigger bezichtiging_contactmoment_guard before update or delete on public.contact_moments
+for each row execute function public.bezichtiging_bewaak_contactmoment();
+
 -- Still a draft: check live schema parity, contact history editing semantics,
 -- contact-person links, agenda and task integration, isolated DB proof.
 commit;
