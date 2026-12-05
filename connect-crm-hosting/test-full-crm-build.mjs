@@ -80,6 +80,28 @@ console.log('PASS: full CRM browser transport permits only read commands, isolat
  assert.equal(attempts,2);
  console.log('PASS: bounded serial CRM reads, response completion, binary body, aborted queue entry and no replay');
 
+ let releaseOld,oldStarted;
+ const entered=new Promise(resolve=>{oldStarted=resolve;});
+ const callsAfterLogout=[];
+ const generationFetch=makeFullCrmFetch(origin,async r=>{
+  const u=new URL(r.url);callsAfterLogout.push(u.pathname);
+  if(u.origin===isolatedAuthOrigin)return new Response(null,{status:204});
+  return new Response(new ReadableStream({start(controller){
+   oldStarted();releaseOld=()=>{controller.enqueue(new TextEncoder().encode('{}'));controller.close();};
+  }}));
+ });
+ const oldRead=generationFetch('/api/internal/connect/accounts',read);
+ const oldRejected=assert.rejects(oldRead,e=>e?.name==='AbortError');
+ await entered;
+ const queuedRead=generationFetch('/api/internal/connect/accounts',read);
+ const queuedRejected=assert.rejects(queuedRead,e=>e?.name==='AbortError');
+ await generationFetch(isolatedAuthOrigin+'/auth/v1/logout?scope=local',{method:'POST'});
+ releaseOld();
+ await Promise.all([oldRejected,queuedRejected]);
+ assert.deepEqual(callsAfterLogout,['/api/internal/connect/accounts','/auth/v1/logout']);
+ console.log('PASS: logout invalidates unfinished and queued prior-generation reads');
+
+
 const outDir=await mkdtemp(join(tmpdir(),'bito-full-crm-build-'));
 try{
  await build({configFile:false,...makeFullCrmConfig(config,{outDir}),logLevel:'error'});
