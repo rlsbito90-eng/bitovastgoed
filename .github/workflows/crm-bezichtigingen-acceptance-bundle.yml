@@ -4,6 +4,8 @@ on:
     branches: ['test/crm-bezichtigingen-local-api-v1']
     paths:
       - '.github/workflows/crm-bezichtigingen-acceptance-bundle.yml'
+      - 'crm-bezichtigingen-acceptance/**'
+      - 'src/components/bezichtigingen/**'
 permissions:
   contents: read
 jobs:
@@ -43,7 +45,7 @@ jobs:
           EOF
       - uses: actions/upload-artifact@v4
         with:
-          name: bezichtigingen-offline-acceptatie
+          name: bezichtigingen-offline-acceptatie-ux-v2
           path: ${{ runner.temp }}/bezichtigingen-offline/
           retention-days: 7
           if-no-files-found: error
