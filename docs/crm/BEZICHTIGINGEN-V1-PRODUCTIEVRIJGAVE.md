@@ -32,3 +32,17 @@ Productie-inspectie 5 december: target ACTIVE_HEALTHY, PostgreSQL 17.6, bestaand
 - Werkelijk frontend target en bruikbaar bestaand herstelpunt moeten onafhankelijk bevestigd zijn.
 - Live agenda-abonnement/refresh en mogelijke bestaande mergepaden niet volledig bewezen. Agenda-flag gescheiden houden tot gecontroleerde proef.
 - Geen productie-uitrol of migratie uitgevoerd.
+
+
+## Uitvoering productie 5 december 2026
+
+Gebruiker heeft bestaande dagelijkse herstelpunten getoond en bevestigt de frontendverbinding met het beoogde Supabase-project. Laatste herstelpunt 05:37:37 UTC; Storage-bytes vallen buiten deze backup. De afgeschermde Vercel-URL en publishable key zijn niet gewijzigd.
+
+Laatste volledige Verify 47492926937 geslaagd. Preflight: nieuwe tabellen, functies en bucket afwezig; kern-RLS, contact-insert en pipeline-update aanwezig; taaktrigger aanwezig.
+
+Via expliciet project-ID beide exacte geteste SQL-blobs toegepast, met succes bevestigd:
+- 20261205073551 crm_bezichtigingsbegeleiding_v1
+- 20261205073602 crm_bezichtigingen_storage_v1
+
+De overeenkomstige actieve migratiebestanden zijn opgenomen met de door Supabase geregistreerde versies. Niet opnieuw uitvoeren.
+Cataloguscontrole: drie nieuwe tabellen met RLS aan, authenticated leesgrant en geen anon leesgrant; 8 Storage-policies; private bucket 10 MiB met geteste MIME-lijst; vier nieuwe guard-triggers en bestaande taaktrigger actief; service_role leesgrant; nul bezichtigingsrecords. Geen commerciële data aangepast, geen bestaande Storage-objecten verwijderd. Frontend en agenda-flag nog niet geactiveerd. Geen productie-CRUD-test uitgevoerd.
