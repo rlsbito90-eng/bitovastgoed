@@ -33,7 +33,7 @@ update public.object_pipeline set object_id=coalesce(object_id,'00000000-0000-40
 -- inside this rollback-only transaction. No broad policy removal or CASCADE.
 do $rebind$
 declare
- before_roles text[]; after_roles text[]; dependent_policies integer;
+ before_roles text[]; after_roles text[]; dependent_policies integer; baseline_rls boolean;
 begin
  if not exists(select 1 from pg_policies where schemaname='public' and tablename='user_roles'
   and policyname='fresh_followup_role_read' and permissive='PERMISSIVE' and cmd='SELECT'
@@ -46,6 +46,11 @@ begin
  join pg_attribute a on a.attrelid=d.refobjid and a.attnum=d.refobjsubid
  where d.refclassid='pg_class'::regclass and d.refobjid='public.user_roles'::regclass and a.attname='role';
  if dependent_policies<>1 then raise exception 'Unexpected dependent role policy count';end if;
+ -- The older fixture did not enable RLS on user_roles. Test this policy with
+ -- RLS actually active on both sides, then restore the original fixture state.
+ -- Full native CRM RLS/owner-policy integration remains a separate release gate.
+ select relrowsecurity into strict baseline_rls from pg_class where oid='public.user_roles'::regclass;
+ if not baseline_rls then execute 'alter table public.user_roles enable row level security';end if;
  execute 'set local role portal_ci_fresh_followup_executor';
  select array_agg(user_id::text||':'||role::text order by user_id,role::text) into before_roles from public.user_roles;
  execute 'reset role';
@@ -63,8 +68,10 @@ begin
  select array_agg(user_id::text||':'||role::text order by user_id,role::text) into after_roles from public.user_roles;
  execute 'reset role';
  if before_roles is distinct from after_roles then raise exception 'Effective role visibility changed';end if;
+ if not baseline_rls then execute 'alter table public.user_roles disable row level security';end if;
+ if (select relrowsecurity from pg_class where oid='public.user_roles'::regclass) is distinct from baseline_rls then raise exception 'Original fixture RLS state not restored';end if;
 end $rebind$;
-select 'PASS: known synthetic role policy rebound to native enum, identical visible roles and RLS retained' as result;
+select 'PASS: known synthetic role policy rebound to native enum, identical visible roles with RLS enforced, original fixture state restored' as result;
 alter table public.objecten alter column status type public.object_status using status::public.object_status,alter column status set not null;
 alter table public.object_documenten alter column documenttype type public.document_type using documenttype::public.document_type,
  alter column documenttype set not null,alter column object_id set not null,alter column storage_path set not null,
