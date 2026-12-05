@@ -1,6 +1,6 @@
 import BezichtigingBijlagen from './BezichtigingBijlagen';
 import BezichtigingAanwezigen from './BezichtigingAanwezigen';
-import {ArrowLeft, CalendarDays, ClipboardCheck, MessageSquare, TrendingUp, CalendarCheck, CheckCircle2} from 'lucide-react';
+import {ArrowLeft, CalendarDays, ClipboardCheck, MessageSquare, TrendingUp, CalendarCheck, CheckCircle2, MoreHorizontal, Save, Play} from 'lucide-react';
 import {useRef,useState} from 'react';
 import BezichtigingVerslag from './BezichtigingVerslag';
 import {Link} from 'react-router-dom';
@@ -44,6 +44,7 @@ export default function BezichtigingRondgang({bezoek,kandidaat,relaties,contactp
     {kandidaat?.vraagprijs!=null&&<p className="rounded-xl bg-muted/50 p-3 text-sm">Vraagprijs: {new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(kandidaat.vraagprijs)}</p>}
     </div>{kandidaat&&<Link className="inline-block text-sm underline underline-offset-4" to={'/objecten/'+kandidaat.objectId} onClick={e=>{if(gewijzigd&&!window.confirm('Niet-opgeslagen wijzigingen verlaten?'))e.preventDefault();}}>Objectdossier bekijken</Link>}
     {versie.doel&&<p className="text-sm">Doel: {versie.doel}</p>}
+    {actief&&versie.status==='gepland'&&<div className="border-t pt-3"><Button className="min-h-11 w-full sm:w-auto" disabled={busy||verouderd} onClick={()=>save('in_uitvoering')}><Play className="mr-2 h-4 w-4" aria-hidden="true"/>Start bezichtiging</Button></div>}
   </header>
   {verouderd&&<div role="alert" className="space-y-2 text-sm"><p>Er is een nieuwere registratie. Je wijzigingen worden niet overschreven.</p><Button variant="outline" onClick={()=>{if(!gewijzigd||window.confirm('Lokale wijzigingen vervangen door de actuele versie?')){setVersie(bezoek);setInput(rondgangVan(bezoek));setBevestig(null);setError('');}}}>Actuele versie laden</Button></div>}
   <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-medium">Aanwezigen, contactpersonen en bijlagen</summary><div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -51,6 +52,7 @@ export default function BezichtigingRondgang({bezoek,kandidaat,relaties,contactp
   <BezichtigingAanwezigen bezoek={versie} relaties={contactpersonen} contactpersonen disabled={busy||verouderd}/>
   <BezichtigingBijlagen bezoek={versie} disabled={busy||verouderd}/>
   </div></details>
+  {!actief&&<BezichtigingVerslag bezoek={versie} kandidaat={kandidaat}/>}
   <fieldset disabled={!actief||busy||verouderd} className="min-w-0 space-y-5">
     <section className="rounded-2xl border bg-card p-4 sm:p-5 space-y-3">
     <div className="flex items-start gap-3"><ClipboardCheck className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true"/><div><h3 className="font-semibold">Gespreksleidraad · {voortgang.verwerkt}/{voortgang.totaal}</h3><p className="text-xs text-muted-foreground">Afvinken is optioneel. Je kunt altijd direct afronden.</p></div></div><div className="h-1.5 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label="Gespreksleidraad" aria-valuenow={voortgang.verwerkt} aria-valuemax={voortgang.totaal||1}><div className="h-full rounded-full bg-primary transition-all" style={{width:voortgang.totaal?100*voortgang.verwerkt/voortgang.totaal+'%':'0%'}}/></div><div className="space-y-2">
@@ -76,15 +78,13 @@ export default function BezichtigingRondgang({bezoek,kandidaat,relaties,contactp
   </section></fieldset>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {melding&&<p role="status" className="flex gap-2 items-center rounded-xl border bg-card p-3 text-sm"><CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true"/>{melding}</p>}
-  {!actief&&<BezichtigingVerslag bezoek={versie} kandidaat={kandidaat}/>}
   {versie.status==='afgerond'&&kandidaat&&<Link className="inline-block text-sm underline" to={'/objecten/'+kandidaat.objectId+'?tab=dealflow#biedingen'}>Naar bestaande biedingenmodule</Link>}
-  {actief&&<div className="sticky bottom-2 z-10 rounded-2xl border bg-card p-3 shadow-lg space-y-2">
-    <p className="text-xs text-muted-foreground">{gewijzigd?'Niet-opgeslagen wijzigingen':'Registratie opgeslagen'}</p><div className="flex flex-wrap gap-2">
-      <Button className="min-h-11 flex-1" disabled={busy||verouderd||!gewijzigd} variant="outline" onClick={()=>save(versie.status)}>Opslaan</Button>
-      {versie.status==='gepland'&&<Button className="min-h-11 flex-1" disabled={busy||verouderd} variant="outline" onClick={()=>save('in_uitvoering')}>Start bezichtiging</Button>}
-      <Button className="min-h-11 w-full sm:w-auto sm:flex-1" disabled={busy||verouderd} onClick={()=>save('afgerond')}>Bezichtiging afronden</Button>
+  {actief&&<div className="sticky bottom-2 z-10 rounded-xl border bg-card p-3 shadow-lg space-y-2" role="region" aria-label="Bezichtigingsacties">
+    <div className="flex items-center justify-between gap-2"><p className="text-xs text-muted-foreground">{busy?'Bezig met opslaan…':gewijzigd?'Niet-opgeslagen wijzigingen':'Registratie opgeslagen'}</p><details className="relative"><summary className="flex cursor-pointer items-center gap-1 text-xs font-medium"><MoreHorizontal className="h-5 w-5" aria-hidden="true"/>Meer</summary><div className="absolute right-0 bottom-full z-20 mb-2 min-w-[164px] rounded-lg border bg-card p-2 shadow-lg">{(['geannuleerd','niet_verschenen'] as const).filter(s=>magOvergaan(versie.status,s)).map(s=><Button key={s} size="sm" className="w-full justify-start" variant="ghost" disabled={busy||verouderd} onClick={()=>setBevestig(s)}>{STATUS_LABELS[s]}</Button>)}</div></details></div><div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:justify-end">
+      <Button className="min-h-11" disabled={busy||verouderd||!gewijzigd} variant="outline" onClick={()=>save(versie.status)}><Save className="mr-2 h-4 w-4" aria-hidden="true"/>Opslaan</Button>
+      <Button className="min-h-11 min-w-0 px-3 whitespace-normal sm:w-auto" disabled={busy||verouderd} onClick={()=>save('afgerond')}>Bezichtiging afronden</Button>
     </div>
-    <div className="flex flex-wrap gap-2">{(['geannuleerd','niet_verschenen'] as const).filter(s=>magOvergaan(versie.status,s)).map(s=><Button key={s} size="sm" variant="ghost" disabled={busy||verouderd} onClick={()=>setBevestig(s)}>{STATUS_LABELS[s]}</Button>)}</div>
+    
     {bevestig&&<div className="border rounded-md p-3 space-y-2"><p className="text-sm">Registratie sluiten als {STATUS_LABELS[bevestig].toLowerCase()}?</p><Button disabled={busy||verouderd} onClick={()=>save(bevestig)}>Bevestigen</Button> <Button variant="outline" disabled={busy} onClick={()=>setBevestig(null)}>Terug</Button></div>}
   </div>}
  </section>;
