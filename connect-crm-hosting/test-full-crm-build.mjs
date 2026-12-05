@@ -40,6 +40,46 @@ assert.equal(calls.length,4,'Disallowed request reached network');
 assert.throws(()=>makeFullCrmFetch('https://bitovastgoed.vercel.app',fetch));
 for(const patch of [{origin:'https://bitovastgoed.vercel.app'},{url:'https://example.invalid'},{subject:'other'},{publishableKey:'sb_secret_not_allowed'}])assert.throws(()=>makeFullCrmConfig({...config,...patch}));
 console.log('PASS: full CRM browser transport permits only read commands, isolated auth and same-origin hosting cookie');
+
+ // Exercise overlapping component requests and aborted queued requests.
+ // A response stream must finish before the next request can use the slot.
+ const stages=[];
+ let firstStarted,finishFirst;
+ const started=new Promise(resolve=>{firstStarted=resolve;});
+ const queueFetch=makeFullCrmFetch(origin,async r=>{
+  const name=new URL(r.url).pathname.split('/').at(-1);
+  stages.push(name);
+  if(name==='accounts')return new Response(new ReadableStream({start(controller){
+   firstStarted();
+   finishFirst=()=>{controller.enqueue(new TextEncoder().encode('{}'));controller.close();};
+  }}),{headers:{'Content-Type':'application/json'}});
+  if(name==='publicatie')return new Response('%PDF-test',{headers:{'Content-Type':'application/pdf'}});
+  throw Error('Cancelled or unexpected request reached network');
+ });
+ const first=queueFetch('/api/internal/connect/accounts',read);
+ await started;
+ const cancelled=new AbortController();
+ const second=queueFetch('/api/internal/connect/accounts',{...read,signal:cancelled.signal});
+ const rejected=assert.rejects(second,e=>e?.name==='AbortError');
+ cancelled.abort();
+ const third=queueFetch('/api/internal/connect/publicatie',read);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(stages,['accounts'],'Second request started before first response finished');
+ finishFirst();
+ assert.deepEqual(await (await first).json(),{});
+ await rejected;
+ const binary=await third;
+ assert.equal(binary.headers.get('Content-Type'),'application/pdf');
+ assert.equal(await binary.text(),'%PDF-test');
+ assert.deepEqual(stages,['accounts','publicatie'],'Aborted request must never reach network');
+ // A failure cannot permanently poison the queue, and is never replayed.
+ let attempts=0;
+ const failing=makeFullCrmFetch(origin,async()=>{if(++attempts===1)throw Error('offline');return new Response('{}');});
+ await assert.rejects(failing('/api/internal/connect/accounts',read),/offline/);
+ await failing('/api/internal/connect/accounts',read);
+ assert.equal(attempts,2);
+ console.log('PASS: bounded serial CRM reads, response completion, binary body, aborted queue entry and no replay');
+
 const outDir=await mkdtemp(join(tmpdir(),'bito-full-crm-build-'));
 try{
  await build({configFile:false,...makeFullCrmConfig(config,{outDir}),logLevel:'error'});
