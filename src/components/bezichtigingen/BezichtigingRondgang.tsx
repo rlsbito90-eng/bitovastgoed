@@ -10,8 +10,8 @@ import {maakRondgangWijziging,rondgangVan,type BezoekWijziging} from '@/lib/bezi
 const labels:Record<Interesse,string>={onbekend:'Onbekend',geen:'Geen interesse',twijfel:'Twijfel',serieus:'Serieuze interesse',koopvoorstel:'Bereid tot koopvoorstel'};
 const antwoorden:{value:ChecklistAntwoord;label:string}[]=[{value:'open',label:'Open'},{value:'besproken',label:'Besproken'},{value:'niet_van_toepassing',label:'N.v.t.'}];
 const inputClass='w-full rounded-md border border-input bg-background p-3 text-sm';
-type Props={bezoek:Bezoek;kandidaat?:KandidaatOptie;relaties:{id:string;naam:string}[];onSave:(id:string,revisie:number,payload:BezoekWijziging)=>Promise<Bezoek>;onClose:()=>void};
-export default function BezichtigingRondgang({bezoek,kandidaat,relaties,onSave,onClose}:Props){
+type Props={bezoek:Bezoek;kandidaat?:KandidaatOptie;relaties:{id:string;naam:string}[];contactpersonen:{id:string;naam:string}[];onSave:(id:string,revisie:number,payload:BezoekWijziging)=>Promise<Bezoek>;onClose:()=>void};
+export default function BezichtigingRondgang({bezoek,kandidaat,relaties,contactpersonen,onSave,onClose}:Props){
  const [versie,setVersie]=useState(bezoek);
  const [input,setInput]=useState(()=>rondgangVan(bezoek));
  const [busy,setBusy]=useState(false);
@@ -46,6 +46,7 @@ export default function BezichtigingRondgang({bezoek,kandidaat,relaties,onSave,o
   </div>
   {verouderd&&<div role="alert" className="space-y-2 text-sm"><p>Er is een nieuwere registratie. Je wijzigingen worden niet overschreven.</p><Button variant="outline" onClick={()=>{if(!gewijzigd||window.confirm('Lokale wijzigingen vervangen door de actuele versie?')){setVersie(bezoek);setInput(rondgangVan(bezoek));setBevestig(null);setError('');}}}>Actuele versie laden</Button></div>}
   <BezichtigingAanwezigen bezoek={versie} relaties={relaties} primaryId={kandidaat?.relatieId} disabled={busy||verouderd}/>
+  <BezichtigingAanwezigen bezoek={versie} relaties={contactpersonen} contactpersonen disabled={busy||verouderd}/>
   <BezichtigingBijlagen bezoek={versie} disabled={busy||verouderd}/>
   <fieldset disabled={!actief||busy||verouderd} className="space-y-4">
     <div><h3 className="font-medium">Gespreksleidraad · {voortgang.verwerkt}/{voortgang.totaal}</h3>
