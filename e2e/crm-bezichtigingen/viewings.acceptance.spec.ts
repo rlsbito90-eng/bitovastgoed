@@ -6,7 +6,7 @@ test.beforeEach(async({page})=>{
 });
 async function plan(page:import('@playwright/test').Page,date='2026-12-07T10:00'){
  await page.getByLabel('Datum en tijd (Nederland)',{exact:true}).fill(date);
- await page.getByLabel('Vastgoedtype',{exact:true}).selectOption('transformatie');
+ await page.getByRole('combobox',{name:/^Vastgoedtype/}).selectOption('transformatie');
  await page.getByRole('button',{name:'Bezichtiging plannen',exact:true}).click();
  await expect(page.getByText('Bezichtiging gepland.',{exact:true})).toBeVisible();
 }
