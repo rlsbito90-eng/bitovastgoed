@@ -14,7 +14,28 @@ Geen productie-exportbestanden, bedrijfsrijen, sessietokens, wachtwoorden of bac
 - Autorisatierepetitie V3 geslaagd: 21 CRM-transportrollen, exact 47 ingress-functierechten, geen directe tabelrechten/login; interne sessie positief/verlopen/verkeerde gebruiker/onbekend/ingetrokken; zeven gereproduceerde RLS-gaten gericht gecorrigeerd; bestaande policies behouden.
 - Synthetische keten op echte gereconstrueerde CRM-structuur geslaagd: publicatie, registratie, goedkeuring, NDA/fee, interesse, bezichtiging, bod, opvolging, bewijs, stop/pauze/opschorting, native triggers, deduplicatie en biedingsaudit; geen bezorgrecords.
 - Afzonderlijke netwerkloze herstelcluster: testketen vastgelegd, databasearchief hersteld naar nieuwe database binnen die cluster; alle gecontroleerde catalogusgroepen, ACL (inclusief schema/kolom/default ACL), records en sequences gelijk; herstelde transportmatrix opnieuw geslaagd; oude interne sessies ingetrokken; gesloten platform; oorspronkelijke kandidaat en basisreplica ongewijzigd; herstelcontainer verwijderd.
-- De scripts genereren lokale JSON-bewijzen; deze zijn nog niet ontvangen of onafhankelijk geverifieerd. De bevestiging hierboven is gebaseerd op door de gebruiker getoonde uitvoer, niet een server-side herhaling.
+- De gebruiker heeft ook de uitvoer van candidate-recovery-evidence.json getoond. De onderstaande velden zijn getranscribeerd uit de screenshot en stemmen overeen met de eerder getoonde hersteluitvoer. Het oorspronkelijke JSON-bestand is niet ontvangen of cryptografisch geverifieerd; geen onafhankelijke server-side herhaling.
+
+| Herstelbewijs (getoonde JSON) | Waarde |
+|---|---|
+| reviewedHead | df7cdb0ce7a9cf73dfb38c8f2f0bf9234eb48e94 |
+| sourceCiRun | 47451518058 |
+| syntheticChainCommittedInSeparateLocalCluster | true |
+| backupRestorePassed | true |
+| catalogAndAclMatch | true |
+| rowAndSequenceMatch | true |
+| checkedGroups | 39 |
+| checkedRelationsAndSequences | 203 |
+| crmIngressRoles | 21 |
+| internalSessionsInvalidated | true |
+| closedAfterRestore | true |
+| sourceUnchanged | true |
+| clusterGlobalsRestoreNotTested | true |
+| externalAuthNotTested | true |
+| providerStorageNotTested | true |
+| releaseApproved | false |
+
+Lokale herstelacceptatie is hiermee gedocumenteerd binnen deze afgebakende scope. Formele migraties en het productie-autorisatiepakket blijven afzonderlijke vrijgavevoorwaarden.
 
 ## Exacte beproefde correcties voor het latere autorisatiepakket F
 
