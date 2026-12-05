@@ -1,5 +1,7 @@
 import {useMemo} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useBiedingen} from '@/hooks/useBiedingen';
+import {meetConversie} from '@/lib/bezichtigingen/conversie';
 import {useAuth} from '@/hooks/useAuth';
 import {Link} from 'react-router-dom';
 import {useDataStore} from '@/hooks/useDataStore';
@@ -13,6 +15,7 @@ import BezichtigingenOverzicht from '@/components/bezichtigingen/BezichtigingenO
 /** Kept unregistered in routing until the draft DB contract passes isolated verification. */
 export default function BezichtigingenPage(){
  const store=useDataStore();
+ const biedingen=useBiedingen({all:true});
  const [params,setParams]=useSearchParams();
  const {user}=useAuth();
  const openId=params.get('bezoek');
@@ -33,6 +36,7 @@ export default function BezichtigingenPage(){
  const scopedIds=new Set(scoped.map(k=>k.id));
  const isScoped=!!(params.get('object')||params.get('relatie')||params.get('kandidaat'));
  const zichtbaar=(query.data??[]).filter(v=>!isScoped||scopedIds.has(v.object_pipeline_id));
+ const conversie=meetConversie(zichtbaar,kandidaten,biedingen.items);
  const refresh=async()=>{await qc.invalidateQueries({queryKey:key});};
  if(store.loading||query.isPending)return <p role="status">Bezichtigingen laden…</p>;
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
@@ -45,6 +49,11 @@ export default function BezichtigingenPage(){
   <h1 className="text-xl font-semibold">Bezichtigingen</h1>
   {isScoped&&<Link className="text-sm underline" to="/bezichtigingen">Alle bezichtigingen bekijken</Link>}
   {openId&&!openBezoek&&<p role="alert" className="text-sm">Bezichtiging niet beschikbaar binnen deze selectie.</p>}
+  {!biedingen.loading&&!biedingen.error&&<section className="section-card p-3 text-sm space-y-1">
+    <p className="font-medium">Kandidaattrajecten met bod na bezichtiging</p>
+    <p>{conversie.metBod} van {conversie.meetbaar} meetbare trajecten {conversie.percentage!=null&&'· '+Math.round(conversie.percentage)+'%'}</p>
+    <p className="text-xs text-muted-foreground">Unieke object-kopercombinaties, met geregistreerd kopersbod op een latere kalenderdag. Geen bewijs van causaliteit; biedingen op dezelfde dag tellen niet mee. {conversie.afgerondeKandidaten-conversie.meetbaar} niet meetbaar.</p>
+  </section>}
   <BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
   <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={zichtbaar} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
  </main>;
