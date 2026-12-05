@@ -1,8 +1,10 @@
-import {useMemo} from 'react';
+import {useMemo,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useBiedingen} from '@/hooks/useBiedingen';
 import {meetConversie} from '@/lib/bezichtigingen/conversie';
 import {useAuth} from '@/hooks/useAuth';
+import {CalendarPlus} from 'lucide-react';
+import {Button} from '@/components/ui/button';
 import {Link} from 'react-router-dom';
 import {useDataStore} from '@/hooks/useDataStore';
 import {useSearchParams} from 'react-router-dom';
@@ -15,6 +17,7 @@ import BezichtigingenOverzicht from '@/components/bezichtigingen/BezichtigingenO
 /** Route is registered only when the release flag is enabled. */
 export default function BezichtigingenPage(){
  const store=useDataStore();
+ const [planningOpen,setPlanningOpen]=useState(false);
  const biedingen=useBiedingen({all:true});
  const [params,setParams]=useSearchParams();
  const {user}=useAuth();
@@ -45,10 +48,11 @@ export default function BezichtigingenPage(){
    try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();await store.refresh().catch(()=>undefined);return saved;}
    catch(e){await refresh();throw e;}
  }}/>;
- return <main className="space-y-4">
-  <h1 className="text-xl font-semibold">Bezichtigingen</h1>
+ return <main className="mx-auto max-w-6xl min-w-0 space-y-5">
+  <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Commerciële opvolging</p><h1 className="text-2xl font-semibold">Bezichtigingen</h1><p className="mt-1 text-sm text-muted-foreground">Beheer afspraken, bereid gesprekken voor en leg het vervolg vast.</p></div><Button className="min-h-11" aria-expanded={planningOpen||!!params.get('kandidaat')} onClick={()=>setPlanningOpen(v=>!v)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true"/>Nieuwe bezichtiging</Button></header>
   {isScoped&&<Link className="text-sm underline" to="/bezichtigingen">Alle bezichtigingen bekijken</Link>}
   {openId&&!openBezoek&&<p role="alert" className="text-sm">Bezichtiging niet beschikbaar binnen deze selectie.</p>}
+  <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer text-sm font-medium">Commerciële resultaten</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
   {!biedingen.loading&&!biedingen.error&&biedingen.items.length<1000&&<section className="section-card p-3 text-sm space-y-1">
     <p className="font-medium">Kandidaattrajecten met bod na bezichtiging</p>
     <p>{conversie.metBod} van {conversie.meetbaar} meetbare trajecten {conversie.percentage!=null&&'· '+Math.round(conversie.percentage)+'%'}</p>
@@ -60,7 +64,8 @@ export default function BezichtigingenPage(){
     <p className="text-xs text-muted-foreground">Afgeronde CRM-deals met daadwerkelijke sluitdatum op een latere kalenderdag. Geen zelfstandig bewijs van notarieel transport of causaliteit. Primaire object-koperkoppeling; portefeuille-nevenobjecten niet meegerekend.</p>
   </section>}
   {!biedingen.loading&&!biedingen.error&&biedingen.items.length>=1000&&<p className="text-sm text-muted-foreground">Conversie niet beschikbaar: biedingenbereik mogelijk onvolledig.</p>}
-  <BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>
+  </div></details>
+  {(planningOpen||!!params.get('kandidaat'))&&<BezichtigingPlanning key={params.toString()} kandidaten={scoped} initialKandidaatId={params.get('kandidaat')??undefined} onPlan={async input=>{await planBezichtiging(input);await refresh();}}/>}
   <BezichtigingenOverzicht kandidaten={kandidaten} bezoeken={zichtbaar} onOpen={setOpenId} onHerplan={async(id,tijd,revisie)=>{await herplanBezichtiging(id,tijd,revisie);await refresh();}}/>
  </main>;
 }
