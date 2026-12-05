@@ -55,6 +55,46 @@ select 'function_body|'||n.nspname||'.'||p.proname||'('||pg_catalog.pg_get_funct
  order by n.nspname,p.proname,pg_catalog.pg_get_function_identity_arguments(p.oid);
 SQL
 }
+# Exercise the exact copied CHECK from the real fixture table, in a rollback
+# transaction. LIKE copies CHECK/NOT NULL constraints but not foreign keys.
+# No source or restored business records are modified by these probes.
+brochure_constraint() {
+  sql "$1" "$2" <<'SQL'
+begin;
+create temporary table restore_brochure_check
+ (like bito_portal_private.released_brochures including constraints);
+do $check$
+declare
+  payload bytea;
+  rejected_constraint text;
+begin
+  insert into restore_brochure_check(publication_id,revision,data,active)
+  values ('00000000-0000-4000-8000-000000000001',1,convert_to('%PDF-','UTF8'),true),
+         ('00000000-0000-4000-8000-000000000001',2,convert_to('%PDF-'||repeat('x',20971515),'UTF8'),true);
+  if (select count(*) from restore_brochure_check)<>2 then
+    raise exception 'Valid size boundaries rejected';
+  end if;
+  foreach payload in array array[
+    convert_to('%PDF','UTF8'),
+    convert_to('NOTPDF','UTF8'),
+    convert_to('%PDF-'||repeat('x',20971516),'UTF8')
+  ] loop
+    begin
+      insert into restore_brochure_check(publication_id,revision,data,active)
+      values ('00000000-0000-4000-8000-000000000001',3,payload,true);
+      raise exception 'Invalid brochure passed copied CHECK';
+    exception when check_violation then
+      get stacked diagnostics rejected_constraint=constraint_name;
+      if rejected_constraint<>'released_brochures_data_check' then raise;end if;
+    end;
+  end loop;
+  if (select count(*) from restore_brochure_check)<>2 then
+    raise exception 'Invalid brochure left persisted test rows';
+  end if;
+end $check$;
+rollback;
+SQL
+}
 restore() {
   local container=$1 source=$2 target=$3 kind=$4
   [[ "$(docker inspect -f '{{.Config.Image}} {{.HostConfig.AutoRemove}}' "$container")" == 'postgres:17 true' ]]
@@ -79,6 +119,11 @@ restore() {
   fingerprint "$container" "$target" > "$tmp/$kind.after"
   cmp -s "$tmp/$kind.before" "$tmp/$kind.after" || { echo "Restored $kind table data differs" >&2; exit 1; }
   wc -l < "$tmp/$kind.after" | tr -d '[:space:]' > "$tmp/$kind.count"
+  if [[ "$kind" == crm ]]; then
+    brochure_constraint "$container" "$source"
+    brochure_constraint "$container" "$target"
+    echo 'PASS: original and restored brochure CHECK accept both size boundaries and reject invalid size/header'
+  fi
   # Prove a safe recovery state. Purge only synthetic sessions in the restored
   # copy, never the source; do not activate any worker or restore login secrets.
   sql "$container" "$target" <<'SQL'
@@ -110,7 +155,7 @@ assert.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
 writeFileSync('portal-ci-artifacts/v1-release/fresh-restore-evidence.json',JSON.stringify({
  scope:'synthetic database-only backup/restore; same disposable clusters, no cluster globals, provider storage or production data',
  checkout:process.env.GITHUB_SHA,databases:[{source:'portal_ci',restored:'portal_restore_ci',tables:crm},{source:'portal_auth_ci',restored:'portal_auth_restore_ci',tables:auth}],
- rowDigestsMatch:true,sourceUnchanged:true,closedPortal:true,restoredSessionsCleared:true,selectedAclChecks:true,allTransportEffectiveRightsMatch:true,privateFunctionBodiesMatch:true,oldSessionsDenied:true,releaseApproved:false
+ rowDigestsMatch:true,sourceUnchanged:true,closedPortal:true,restoredSessionsCleared:true,selectedAclChecks:true,allTransportEffectiveRightsMatch:true,privateFunctionBodiesMatch:true,brochureConstraintBoundariesMatch:true,oldSessionsDenied:true,releaseApproved:false
 },null,2)+'\n');
 NODE
 echo 'PASS: both disposable database backups restored, table fingerprints equal, source unchanged, recovery access closed'
