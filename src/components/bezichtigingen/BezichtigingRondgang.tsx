@@ -1,3 +1,4 @@
+import BezichtigingBijlagen from './BezichtigingBijlagen';
 import BezichtigingAanwezigen from './BezichtigingAanwezigen';
 import {useRef,useState} from 'react';
 import BezichtigingVerslag from './BezichtigingVerslag';
@@ -45,6 +46,7 @@ export default function BezichtigingRondgang({bezoek,kandidaat,relaties,onSave,o
   </div>
   {verouderd&&<div role="alert" className="space-y-2 text-sm"><p>Er is een nieuwere registratie. Je wijzigingen worden niet overschreven.</p><Button variant="outline" onClick={()=>{if(!gewijzigd||window.confirm('Lokale wijzigingen vervangen door de actuele versie?')){setVersie(bezoek);setInput(rondgangVan(bezoek));setBevestig(null);setError('');}}}>Actuele versie laden</Button></div>}
   <BezichtigingAanwezigen bezoek={versie} relaties={relaties} primaryId={kandidaat?.relatieId} disabled={busy||verouderd}/>
+  <BezichtigingBijlagen bezoek={versie} disabled={busy||verouderd}/>
   <fieldset disabled={!actief||busy||verouderd} className="space-y-4">
     <div><h3 className="font-medium">Gespreksleidraad · {voortgang.verwerkt}/{voortgang.totaal}</h3>
       <p className="text-xs text-muted-foreground">Afvinken is optioneel.</p>
