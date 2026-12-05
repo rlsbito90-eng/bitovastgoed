@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import BezichtigingVerslag from './BezichtigingVerslag';
 import {Link} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
 import {INTERESSE,voorbereidingVoortgang,magOvergaan,type Status,type Interesse,type ChecklistAntwoord} from '@/lib/bezichtigingen/model';
@@ -67,6 +68,8 @@ export default function BezichtigingRondgang({bezoek,kandidaat,onSave,onClose}:P
   </fieldset>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {melding&&<p role="status" className="text-sm">{melding}</p>}
+  {!actief&&<BezichtigingVerslag bezoek={versie} kandidaat={kandidaat}/>}
+  {versie.status==='afgerond'&&kandidaat&&<Link className="inline-block text-sm underline" to={'/objecten/'+kandidaat.objectId+'?tab=dealflow#biedingen'}>Naar bestaande biedingenmodule</Link>}
   {actief&&<div className="space-y-2">
     <div className="flex flex-wrap gap-2">
       <Button disabled={busy||verouderd||!gewijzigd} variant="outline" onClick={()=>save(versie.status)}>Opslaan</Button>
