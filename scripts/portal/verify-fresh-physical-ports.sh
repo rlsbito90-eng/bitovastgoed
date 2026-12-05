@@ -119,6 +119,22 @@ node --test scripts/portal/test-compare-restore-catalogs.mjs
 RESTORE_CATALOGS="$restore_catalogs" node scripts/portal/compare-restore-catalogs.mjs
 rm -rf "$restore_catalogs"
 
+# Exercise the verified source metadata differences on the restored clone,
+# AFTER exact restore parity. The SQL rolls back all stricter fixture DDL
+# and business writes. The original CRM/Auth fixtures remain untouched.
+PGDATABASE=portal_restore_ci pg -f docs/portal/tests/assert-restored-crm-source-parity.sql
+[[ "$(PGDATABASE=portal_restore_ci pg -Atc "select to_regtype('public.app_role') is null and not exists(select 1 from bito_portal_private.settings where enabled) and not exists(select 1 from public.biedingen where bedrag=532345)")" == t ]]
+node --input-type=module <<'PARITY'
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+assert.match(process.env.GITHUB_SHA,/^[a-f0-9]{40}$/);
+writeFileSync('portal-ci-artifacts/v1-release/crm-source-parity-evidence.json',JSON.stringify({
+ checkout:process.env.GITHUB_SHA,scope:'partial source-schema parity on restored synthetic CRM, not a full provider replica',
+ database:'portal_restore_ci',nativeEnums:3,requiredFields:15,removedFixtureLabels:6,
+ additionalWriteDefaults:true,typedMediaAndConfidentiality:true,scopedActor:true,bidReplayAndFollowup:true,noDelivery:true,rollbackVerified:true,releaseApproved:false
+},null,2)+'\n');
+PARITY
+
 # Package the same 26 already rehearsed candidate fragments in dependency order.
 # Text review files have no automatic migration location. F is the reviewed
 # authorization inventory, not generated CREATE ROLE/GRANT SQL.
