@@ -41,7 +41,7 @@ export default function BezichtigingenPage(){
  if(store.loading||query.isPending)return <p role="status">Bezichtigingen laden…</p>;
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
  const openBezoek=zichtbaar.find(v=>v.id===openId);
- if(openBezoek)return <BezichtigingRondgang key={openBezoek.id} bezoek={openBezoek} relaties={store.relaties.map(r=>({id:r.id,naam:getRelatieNaamCompact(r,store.contactpersonen)}))} kandidaat={kandidaten.find(k=>k.id===openBezoek.object_pipeline_id)} onClose={()=>setOpenId(null)} onSave={async(id,revisie,payload)=>{
+ if(openBezoek)return <BezichtigingRondgang key={openBezoek.id} bezoek={openBezoek} contactpersonen={store.contactpersonen.map(c=>({id:c.id,naam:c.naam}))} relaties={store.relaties.map(r=>({id:r.id,naam:getRelatieNaamCompact(r,store.contactpersonen)}))} kandidaat={kandidaten.find(k=>k.id===openBezoek.object_pipeline_id)} onClose={()=>setOpenId(null)} onSave={async(id,revisie,payload)=>{
    try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();await store.refresh().catch(()=>undefined);return saved;}
    catch(e){await refresh();throw e;}
  }}/>;
