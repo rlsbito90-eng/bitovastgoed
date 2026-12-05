@@ -55,6 +55,15 @@ export default function BezichtigingRondgang({bezoek,kandidaat,onSave,onClose}:P
     <label className="block space-y-1 text-sm">Prijsverwachting koper (€; geen bod)<input inputMode="decimal" className={inputClass} value={input.prijs} onChange={e=>setInput(x=>({...x,prijs:e.target.value}))}/></label>
     <label className="block space-y-1 text-sm">Bezwaren<textarea className={inputClass} rows={2} value={input.bezwaren} onChange={e=>setInput(x=>({...x,bezwaren:e.target.value}))}/></label>
     <label className="block space-y-1 text-sm">Aankoopvoorwaarden<textarea className={inputClass} rows={2} value={input.voorwaarden} onChange={e=>setInput(x=>({...x,voorwaarden:e.target.value}))}/></label>
+      <h3 className="font-medium">Vervolgafspraak (optioneel)</h3>
+    {kandidaat?.vervolgactie&&<div className="rounded-md border p-3 text-sm space-y-1">
+      <p className="font-medium">Bestaande volgende actie</p>
+      <p>{kandidaat.vervolgactie} {kandidaat.vervolgdatum&&' · '+kandidaat.vervolgdatum}</p>
+      <p className="text-muted-foreground">Laat de nieuwe vervolgvelden leeg om deze actie te behouden. Wijzig een bestaande actie bewust in het kandidaatdossier.</p>
+    </div>}
+    <label className="block space-y-1 text-sm">Afgesproken vervolg<input className={inputClass} maxLength={300} value={input.vervolgactie} onChange={e=>setInput(x=>({...x,vervolgactie:e.target.value}))} placeholder="Bijv. Schriftelijk koopvoorstel opvragen"/></label>
+    <label className="block space-y-1 text-sm">Uiterlijk op<input className={inputClass} type="date" value={input.vervolgdatum} onChange={e=>setInput(x=>({...x,vervolgdatum:e.target.value}))}/></label>
+    <p className="text-xs text-muted-foreground">Bij afronding wordt de afgesproken actie aan de bestaande kandidaatopvolging gekoppeld. Geen automatische e-mail of bieding.</p>
   </fieldset>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {melding&&<p role="status" className="text-sm">{melding}</p>}
