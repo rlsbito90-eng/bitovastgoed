@@ -1,0 +1,73 @@
+name: CRM bezichtigingen real local API proof
+on:
+  push:
+    branches: ['test/crm-bezichtigingen-local-api-v1']
+    paths:
+      - '.github/workflows/crm-bezichtigingen-local-api-proof.yml'
+      - 'scripts/crm/prove-bezichtigingen-local-api.mjs'
+      - 'scripts/crm/test-bezichtigingen-v1.sql'
+      - 'supabase/migration-drafts/bezichtigingen_storage_v1.sql'
+      - 'supabase/migration-drafts/bezichtigingsbegeleiding_v1.sql'
+permissions:
+  contents: read
+concurrency:
+  group: crm-viewing-local-api-proof
+  cancel-in-progress: true
+jobs:
+  local-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Prepare new isolated lab (never link)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$RUNNER_TEMP/bito-viewing-disposable"
+          mkdir "$LAB"
+          cd "$LAB"
+          supabase init
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, tomllib
+          path = Path("supabase/config.toml")
+          raw = path.read_text()
+          raw, n = re.subn(r'^project_id\s*=.*$', 'project_id = "bito-viewing-disposable"', raw, count=1, flags=re.M)
+          assert n == 1
+          section = ""
+          lines = []
+          for line in raw.splitlines():
+              if line.startswith("[") and line.endswith("]"):
+                  section = line
+              if section == "[api]" and re.match(r'^port\s*=', line):
+                  line = "port = 55421"
+              elif section == "[db]" and re.match(r'^port\s*=', line):
+                  line = "port = 55422"
+              lines.append(line)
+          updated = "\n".join(lines) + "\n"
+          parsed = tomllib.loads(updated)
+          assert parsed["project_id"] == "bito-viewing-disposable"
+          assert parsed["api"]["port"] == 55421 and parsed["db"]["port"] == 55422
+          path.write_text(updated)
+          PY
+          test ! -e supabase/.temp/project-ref
+          supabase start
+      - name: Real isolated Auth REST and Storage proof
+        run: node scripts/crm/prove-bezichtigingen-local-api.mjs "$RUNNER_TEMP/bito-viewing-disposable"
+      - name: Dispose isolated lab
+        if: always()
+        shell: bash
+        run: |
+          LAB="$RUNNER_TEMP/bito-viewing-disposable"
+          if [ -f "$LAB/supabase/config.toml" ] && grep -q '^project_id = "bito-viewing-disposable"$' "$LAB/supabase/config.toml"; then
+            cd "$LAB"
+            supabase stop --no-backup
+          fi
