@@ -17,6 +17,10 @@ describe('Rondgang',()=>{
   for(const prijs of ['-1','1e9','1.000,00'])expect(()=>maakRondgangWijziging(bezoek,{...rondgangVan(bezoek),prijs},'afgerond')).toThrow();
   expect(()=>maakRondgangWijziging(bezoek,{...rondgangVan(bezoek),antwoorden:{fake:'besproken'}},'afgerond')).toThrow();
  });
+ it('valideert de optionele vervolgafspraak',()=>{
+  expect(()=>maakRondgangWijziging(bezoek,{...rondgangVan(bezoek),vervolgactie:'Bellen'},'afgerond')).toThrow();
+  expect(maakRondgangWijziging(bezoek,{...rondgangVan(bezoek),vervolgactie:' Bellen ',vervolgdatum:'2026-12-07'},'afgerond')).toMatchObject({vervolgactie:'Bellen',vervolgdatum:'2026-12-07'});
+ });
  it('weigert wijzigingen aan afgeronde registraties',()=>{
   expect(()=>maakRondgangWijziging({...bezoek,status:'afgerond'},rondgangVan(bezoek),'gepland')).toThrow();
  });
