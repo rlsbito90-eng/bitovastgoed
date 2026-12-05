@@ -15,6 +15,9 @@ create table public.bezichtigingen (
   prijsverwachting_eur numeric(14,2) check (prijsverwachting_eur>=0),
   bezwaren text,
   aankoopvoorwaarden text,
+  vervolgactie text,
+  vervolgdatum date,
+  check ((vervolgactie is null and vervolgdatum is null) or (vervolgactie is not null and length(btrim(vervolgactie)) between 1 and 300 and vervolgdatum is not null)),
   contactmoment_id uuid unique references public.contact_moments(id) on delete restrict,
   afgerond_op timestamptz,
   created_at timestamptz not null default now(),
@@ -35,7 +38,7 @@ alter table public.bezichtiging_aanwezigen enable row level security;
 revoke all on public.bezichtigingen,public.bezichtiging_aanwezigen from public,anon,authenticated;
 grant select on public.bezichtigingen to authenticated;
 grant insert (id,object_pipeline_id,gepland_op,vastgoedtype,doel,checklist_snapshot) on public.bezichtigingen to authenticated;
-grant update (gepland_op,status,doel,checklist_antwoorden,observaties,interesse,prijsverwachting_eur,bezwaren,aankoopvoorwaarden) on public.bezichtigingen to authenticated;
+grant update (gepland_op,status,doel,checklist_antwoorden,observaties,interesse,prijsverwachting_eur,bezwaren,aankoopvoorwaarden,vervolgactie,vervolgdatum) on public.bezichtigingen to authenticated;
 grant select,insert,delete on public.bezichtiging_aanwezigen to authenticated;
 create policy bezichtiging_lezen on public.bezichtigingen for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_toevoegen on public.bezichtigingen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()) and status='gepland' and exists(select 1 from public.object_pipeline p where p.id=object_pipeline_id and p.soft_deleted_at is null and p.pipeline_fase not in ('afgevallen','afgerond')));
@@ -74,11 +77,29 @@ begin
       or not exists(select 1 from jsonb_array_elements(new.checklist_snapshot) i where i->>'key'=a.key)
   ) then raise exception 'Ongeldig checklistantwoord' using errcode='23514'; end if;
   if new.status='afgerond' then
-    select * into strict p from public.object_pipeline where id=old.object_pipeline_id;
-    -- Record actual completion date/time, not the scheduled time. No pipeline mutation.
+    select * into strict p from public.object_pipeline where id=old.object_pipeline_id for update;
+    if new.vervolgdatum is not null then
+      if p.soft_deleted_at is not null or p.pipeline_fase::text in ('afgerond','afgevallen','afgehaakt','afgewezen_door_ons','gewonnen') then
+        raise exception 'Kandidaat is afgesloten; verwijder de vervolgactie of heropen het traject bewust' using errcode='23514';
+      end if;
+      -- Preserve any current action. Exact same action/date is reused, not re-triggered.
+      if p.volgende_actie_datum is not null or p.volgende_actie is not null or nullif(btrim(p.volgende_actie_omschrijving),'') is not null then
+        if p.volgende_actie_datum is distinct from new.vervolgdatum or btrim(coalesce(p.volgende_actie_omschrijving,'')) is distinct from btrim(new.vervolgactie) then
+          raise exception 'Er bestaat al een andere vervolgactie. Behoud die of pas deze bewust aan in het kandidaatdossier.' using errcode='23514';
+        end if;
+      else
+        -- Existing CRM trigger sync_pipeline_next_action_task creates the canonical task.
+        update public.object_pipeline set volgende_actie='overig',volgende_actie_omschrijving=btrim(new.vervolgactie),volgende_actie_datum=new.vervolgdatum where id=p.id;
+      end if;
+    end if;
+    -- Record actual completion date/time, not the scheduled time. Never mutate pipeline stage or offer.
     insert into public.contact_moments (moment_date,moment_time,type,direction,title,description,outcome,relatie_id,object_id,is_system,system_key,aangemaakt_door)
     values ((now() at time zone 'Europe/Amsterdam')::date,(now() at time zone 'Europe/Amsterdam')::time,
-      'bezichtiging','n_v_t','Bezichtiging afgerond',nullif(btrim(new.observaties),''),
+      'bezichtiging','n_v_t','Bezichtiging afgerond',nullif(concat_ws(E'\n\n',nullif(btrim(new.observaties),''),
+       case when nullif(btrim(new.bezwaren),'') is not null then 'Bezwaren: '||new.bezwaren end,
+       case when nullif(btrim(new.aankoopvoorwaarden),'') is not null then 'Aankoopvoorwaarden: '||new.aankoopvoorwaarden end,
+       case when new.prijsverwachting_eur is not null then 'Prijsverwachting (geen bod): EUR '||new.prijsverwachting_eur::text end,
+       case when new.vervolgdatum is not null then 'Afgesproken vervolg: '||new.vervolgactie||' ('||new.vervolgdatum::text||')' end),''),
       new.interesse,p.relatie_id,p.object_id,true,'bezichtiging:'||old.id::text,auth.uid())
     returning id into contact_id;
     new.contactmoment_id=contact_id;
