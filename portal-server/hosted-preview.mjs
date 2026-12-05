@@ -368,6 +368,7 @@ export function readHostedCrmBrowserConfig(env,inventory){
 export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAcceptanceVerifier,now=Date.now}){
  let runtime,verifyAcceptance;
  return async request=>{
+  let requestDb;
   try{
    if(env.BITO_CONNECT_CRM_HOSTING_ENABLED!=='true')return deny();
    const origin=assertHostedCrmPreviewIdentity(env),url=new URL(request.url);
@@ -380,21 +381,34 @@ export function makeHostedCrmFetch({env,inventory,createDbs,compose,createAccept
       (request.headers.get('Authorization')??'').length>8199)return acceptanceDeny(env,'crm','identity',401);
    const scope=readCrmAcceptanceScope(env,now());
    if(scope&&(!createAcceptanceVerifier||!await allowAcceptanceCommand(request,scope)))return acceptanceDeny(env,'crm','command-scope',403);
-   if(!runtime){
+   let activeRuntime=runtime,activeVerifier=verifyAcceptance;
+   // The read-only review hits separate Vercel functions. Do not retain
+   // their role pools across requests; the response is fully buffered below.
+   // Preserve the established write-enabled acceptance path unchanged.
+   if(scope?.readonly){
+    const {config,configs,ingressKey}=readHostedCrmEnv(env,inventory);
+    requestDb=await createDbs(configs);
+    activeVerifier=createAcceptanceVerifier(config,requestDb.dbs,scope);
+    activeRuntime=compose(config,requestDb.dbs,makeHostedClientKey(origin,ingressKey));
+   }else if(!runtime){
     const {config,configs,ingressKey}=readHostedCrmEnv(env,inventory);
     const db=await createDbs(configs);
     try{
      if(scope)verifyAcceptance=createAcceptanceVerifier(config,db.dbs,scope);
      runtime=compose(config,db.dbs,makeHostedClientKey(origin,ingressKey));
+     activeRuntime=runtime;activeVerifier=verifyAcceptance;
     }catch(e){await db.close?.();throw e;}
    }
-   if(scope&&await verifyAcceptance(request.headers.get('Authorization').slice(7),request)!==true)return acceptanceDeny(env,'crm','identity',401);
+   if(scope&&await activeVerifier(request.headers.get('Authorization').slice(7),request)!==true)return acceptanceDeny(env,'crm','identity',401);
    // Auth and connection setup can cross the deadline. Reject before dispatch,
    // and reserve 30 seconds for an in-flight command; never replay a write.
    if(scope&&now()>=scope.expires-30000)return deny(503);
-   const response=await boundedResponse(await runtime(request));
+   const response=await boundedResponse(await activeRuntime(request));
    if(!response.ok)acceptanceDiagnostic(env,'crm','runtime',response.status);
    return response;
   }catch{return deny();}
+  finally{
+   if(requestDb)try{await requestDb.close?.();}catch{acceptanceDiagnostic(env,'crm','connection-cleanup',503);}
+  }
  };
 }
