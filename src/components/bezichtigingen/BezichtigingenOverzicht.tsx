@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { filterBezoeken,STATUS_LABELS,toonBezoektijd,amsterdamInvoer,amsterdamNaarIso,type Bezoek,type BezoekFilter,type KandidaatOptie } from '@/lib/bezichtigingen/planning';
 const filters:{key:BezoekFilter;label:string}[]=[{key:'aankomend',label:'Aankomend'},{key:'aandacht',label:'Aandacht nodig'},{key:'historie',label:'Historie'},{key:'alles',label:'Alles'}];
-type Props={bezoeken:Bezoek[];kandidaten:KandidaatOptie[];onHerplan:(id:string,tijd:string,updatedAt:string)=>Promise<void>;nu?:string};
-export default function BezichtigingenOverzicht({bezoeken,kandidaten,onHerplan,nu=new Date().toISOString()}:Props){
+type Props={bezoeken:Bezoek[];kandidaten:KandidaatOptie[];onHerplan:(id:string,tijd:string,revisie:number)=>Promise<void>;onOpen:(id:string)=>void;nu?:string};
+export default function BezichtigingenOverzicht({bezoeken,kandidaten,onHerplan,onOpen,nu=new Date().toISOString()}:Props){
  const [filter,setFilter]=useState<BezoekFilter>('aankomend');
  const [zoek,setZoek]=useState('');
  const [bewerken,setBewerken]=useState<Bezoek|null>(null);
@@ -18,7 +18,7 @@ export default function BezichtigingenOverzicht({bezoeken,kandidaten,onHerplan,n
  async function opslaan(){
    if(!bewerken||busy)return;
    setBusy(true);setError('');
-   try{await onHerplan(bewerken.id,amsterdamNaarIso(tijd),bewerken.updated_at);setBewerken(null);}
+   try{await onHerplan(bewerken.id,amsterdamNaarIso(tijd),bewerken.revisie);setBewerken(null);}
    catch(e){setError(e instanceof Error?e.message:'Herplannen mislukt.');}
    finally{setBusy(false);}
  }
@@ -37,6 +37,7 @@ export default function BezichtigingenOverzicht({bezoeken,kandidaten,onHerplan,n
        <p className="text-sm">{toonBezoektijd(v.gepland_op)}</p>
        {v.doel&&<p className="text-sm text-muted-foreground">{v.doel}</p>}
        <details><summary className="cursor-pointer text-sm">Voorbereiding</summary><ul className="list-disc pl-5 text-sm">{v.checklist_snapshot.map(i=><li key={i.key}>{i.label}</li>)}</ul></details>
+       <Button size="sm" variant="default" onClick={()=>onOpen(v.id)}>{v.status==='gepland'||v.status==='in_uitvoering'?'Open bezichtiging':'Bekijk verslag'}</Button>
        {v.status==='gepland'&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>{setBewerken(v);setTijd(amsterdamInvoer(v.gepland_op));setError('');}}>Herplannen</Button>}
      </article>;
    })}
