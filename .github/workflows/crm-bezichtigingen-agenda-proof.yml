@@ -1,0 +1,24 @@
+name: CRM bezichtigingen agenda proof
+on:
+  push:
+    branches: ['test/crm-bezichtigingen-local-api-v1']
+    paths:
+      - '.github/workflows/crm-bezichtigingen-agenda-proof.yml'
+      - 'scripts/crm/prove-bezichtigingen-agenda.mjs'
+      - 'supabase/functions/bito-ical-feed/**'
+permissions:
+  contents: read
+jobs:
+  agenda:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/crm/prove-bezichtigingen-agenda.mjs
