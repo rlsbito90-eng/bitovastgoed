@@ -22,7 +22,7 @@ export default function BezichtigingenPage(){
    return store.pipelineKandidaten.flatMap(k=>{
      const o=objecten.get(k.objectId),r=relaties.get(k.relatieId);
      if(!o||!r)return [];
-     return [{id:k.id,objectId:k.objectId,objectNaam:o.titel||o.adres||'Object zonder naam',relatieNaam:getRelatieNaamCompact(r,store.contactpersonen),fase:k.pipelineFase,feeAkkoord:k.feeAkkoord,vraagprijs:o.vraagprijs}];
+     return [{id:k.id,objectId:k.objectId,objectNaam:o.titel||o.adres||'Object zonder naam',relatieNaam:getRelatieNaamCompact(r,store.contactpersonen),fase:k.pipelineFase,feeAkkoord:k.feeAkkoord,vraagprijs:o.vraagprijs,vervolgactie:k.volgendeActieOmschrijving??k.volgendeActie,vervolgdatum:k.volgendeActieDatum}];
    });
  },[store.objecten,store.relaties,store.pipelineKandidaten,store.contactpersonen]);
  const refresh=async()=>{await qc.invalidateQueries({queryKey:key});};
@@ -30,7 +30,7 @@ export default function BezichtigingenPage(){
  if(query.isError)return <div role="alert" className="space-y-2"><p>Bezichtigingen konden niet worden geladen.</p><button className="underline" onClick={()=>query.refetch()}>Opnieuw proberen</button></div>;
  const openBezoek=query.data?.find(v=>v.id===openId);
  if(openBezoek)return <BezichtigingRondgang key={openBezoek.id} bezoek={openBezoek} kandidaat={kandidaten.find(k=>k.id===openBezoek.object_pipeline_id)} onClose={()=>setOpenId(null)} onSave={async(id,revisie,payload)=>{
-   try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();return saved;}
+   try {const saved=await schrijfBezoek(id,revisie,payload);await refresh();await store.refresh().catch(()=>undefined);return saved;}
    catch(e){await refresh();throw e;}
  }}/>;
  return <main className="space-y-4">
