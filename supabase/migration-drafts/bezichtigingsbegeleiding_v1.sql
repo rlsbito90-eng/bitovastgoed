@@ -18,7 +18,8 @@ create table public.bezichtigingen (
   contactmoment_id uuid unique references public.contact_moments(id) on delete restrict,
   afgerond_op timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
+  updated_at timestamptz not null default clock_timestamp(),
+  revisie bigint not null default 0,
   check ((status='afgerond') = (afgerond_op is not null)),
   check ((status='afgerond') = (contactmoment_id is not null))
 );
@@ -42,10 +43,9 @@ create policy bezichtiging_bewerken on public.bezichtigingen for update to authe
 create policy bezichtiging_aanwezigen_lezen on public.bezichtiging_aanwezigen for select to authenticated using (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_aanwezigen_toevoegen on public.bezichtiging_aanwezigen for insert to authenticated with check (public.is_intern_gebruiker(auth.uid()));
 create policy bezichtiging_aanwezigen_verwijderen on public.bezichtiging_aanwezigen for delete to authenticated using (public.is_intern_gebruiker(auth.uid()));
-create trigger bezichtigingen_updated_at before update on public.bezichtigingen for each row execute function public.update_updated_at_column();
 -- State and contact creation are enforced inside the same database transaction.
 create function public.bezichtiging_bewaak_update() returns trigger
-language plpgsql security invoker set search_path = '' as $
+language plpgsql security invoker set search_path = '' as $body$
 declare
   p public.object_pipeline%rowtype;
   contact_id uuid;
@@ -84,14 +84,16 @@ begin
     new.contactmoment_id=contact_id;
     new.afgerond_op=now();
   end if;
+  new.revisie=old.revisie+1;
+  new.updated_at=clock_timestamp();
   return new;
-end $;
+end $body$;
 revoke all on function public.bezichtiging_bewaak_update() from public,anon,authenticated;
 create trigger bezichtiging_status_guard before update on public.bezichtigingen for each row execute function public.bezichtiging_bewaak_update();
 
 -- Serialise participant edits against completion.
 create function public.bezichtiging_bewaak_aanwezigen() returns trigger
-language plpgsql security invoker set search_path = '' as $
+language plpgsql security invoker set search_path = '' as $body$
 declare v_status text;
 begin
   if not coalesce(public.is_intern_gebruiker(auth.uid()),false) then
@@ -104,13 +106,13 @@ begin
   end if;
   if tg_op='DELETE' then return old; end if;
   return new;
-end $;
+end $body$;
 revoke all on function public.bezichtiging_bewaak_aanwezigen() from public,anon,authenticated;
 create trigger bezichtiging_aanwezigen_guard before insert or delete on public.bezichtiging_aanwezigen for each row execute function public.bezichtiging_bewaak_aanwezigen();
 
 -- Idempotent completion with a row lock; caller saves draft observations first.
 create function public.bezichtiging_afronden(p_id uuid) returns uuid
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $body$
 declare v public.bezichtigingen%rowtype;
 begin
   if not coalesce(public.is_intern_gebruiker(auth.uid()),false) then
@@ -120,7 +122,7 @@ begin
   if v.status='afgerond' then return v.contactmoment_id; end if;
   update public.bezichtigingen set status='afgerond' where id=p_id returning contactmoment_id into v.contactmoment_id;
   return v.contactmoment_id;
-end $;
+end $body$;
 revoke all on function public.bezichtiging_afronden(uuid) from public,anon,authenticated;
 grant execute on function public.bezichtiging_afronden(uuid) to authenticated;
 -- Still a draft: check live schema parity, contact history editing semantics,
