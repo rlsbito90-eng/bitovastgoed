@@ -38,8 +38,12 @@ insert into public.bezichtigingen(id,object_pipeline_id,gepland_op,vastgoedtype,
 insert into public.bezichtiging_aanwezigen values ('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002');
 update public.bezichtigingen set checklist_antwoorden='{"doel":"besproken"}',observaties='Synthetische test' where id='40000000-0000-0000-0000-000000000001';
 do $$
-declare c1 uuid;c2 uuid;
+declare c1 uuid;c2 uuid; affected integer;
 begin
+ if (select revisie from public.bezichtigingen where id='40000000-0000-0000-0000-000000000001')<>1 then raise exception 'revision not incremented';end if;
+ update public.bezichtigingen set observaties='stale writer' where id='40000000-0000-0000-0000-000000000001' and revisie=0;
+ get diagnostics affected=row_count;
+ if affected<>0 then raise exception 'stale write accepted';end if;
  c1=public.bezichtiging_afronden('40000000-0000-0000-0000-000000000001');
  c2=public.bezichtiging_afronden('40000000-0000-0000-0000-000000000001');
  if c1 is null or c1 is distinct from c2 then raise exception 'retry returned different contact';end if;
