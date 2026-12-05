@@ -1,0 +1,49 @@
+name: CRM bezichtigingen offline acceptance bundle
+on:
+  push:
+    branches: ['test/crm-bezichtigingen-local-api-v1']
+    paths:
+      - '.github/workflows/crm-bezichtigingen-acceptance-bundle.yml'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Build synthetic acceptance interface only
+        run: npx vite build crm-bezichtigingen-acceptance --config vite.crm-bezichtigingen.acceptance.config.ts --base ./ --outDir "$RUNNER_TEMP/bezichtigingen-offline"
+      - name: Check bundle and document local launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/bezichtigingen-offline"
+          test -f "$DIR/index.html"
+          if grep -R -F -q 'vyjocdlwfxrblusfngfq.supabase.co' "$DIR"; then
+            echo "Production endpoint present; refusing artifact"
+            exit 1
+          fi
+          cat > "$DIR/LEESMIJ.txt" <<'EOF'
+          Bito CRM - Bezichtigingen, lokale acceptatie met fictieve gegevens
+          Pak de ZIP uit. Open Terminal in de uitgepakte map.
+          Start: python3 -m http.server 4186 --bind 127.0.0.1
+          Open in de browser: http://127.0.0.1:4186/
+          Geen CRM-aanmelding, echte records of blijvende opslag.
+          Stop de lokale server met Ctrl-C.
+          Test planning, herplanning, rondgang, historie en verkopersconcept.
+          Aanwezigen en bijlagen zijn niet verbonden in deze demonstratie.
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bezichtigingen-offline-acceptatie
+          path: ${{ runner.temp }}/bezichtigingen-offline/
+          retention-days: 7
+          if-no-files-found: error
