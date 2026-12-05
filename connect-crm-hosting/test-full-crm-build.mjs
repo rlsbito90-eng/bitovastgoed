@@ -86,15 +86,19 @@ console.log('PASS: full CRM browser transport permits only read commands, isolat
  const generationFetch=makeFullCrmFetch(origin,async r=>{
   const u=new URL(r.url);callsAfterLogout.push(u.pathname);
   if(u.origin===isolatedAuthOrigin)return new Response(null,{status:204});
-  return new Response(new ReadableStream({start(controller){
-   oldStarted();releaseOld=()=>{controller.enqueue(new TextEncoder().encode('{}'));controller.close();};
-  }}));
+  // No prefetch: resolve entered only when the transport is actually
+  // consuming the old response, not while send() is still settling.
+  return new Response(new ReadableStream({pull(controller){
+   releaseOld=()=>{controller.enqueue(new TextEncoder().encode('{}'));controller.close();};
+   oldStarted();
+  }},{highWaterMark:0}));
  });
  const oldRead=generationFetch('/api/internal/connect/accounts',read);
  const oldRejected=assert.rejects(oldRead,e=>e?.name==='AbortError');
  await entered;
  const queuedRead=generationFetch('/api/internal/connect/accounts',read);
  const queuedRejected=assert.rejects(queuedRead,e=>e?.name==='AbortError');
+ await new Promise(resolve=>setImmediate(resolve));
  await generationFetch(isolatedAuthOrigin+'/auth/v1/logout?scope=local',{method:'POST'});
  releaseOld();
  await Promise.all([oldRejected,queuedRejected]);
