@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && github.ref_name == 'feat/investeerdersportal-fundering' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -120,6 +120,12 @@ jobs:
             npm run build:portal
             bash scripts/portal/verify-connect-bundle.sh
           fi
+
+      - name: Connect compiled browser and transport regression
+        if: github.event_name == 'push' && github.ref_name == 'feat/investeerdersportal-fundering'
+        run: |
+          npm exec -- playwright install --with-deps chromium
+          node connect-crm-hosting/test-full-crm-build.mjs
 
       - name: Export Fase 1.1 patch
         if: success()
