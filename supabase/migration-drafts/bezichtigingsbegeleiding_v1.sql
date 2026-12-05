@@ -39,7 +39,7 @@ revoke all on public.bezichtigingen,public.bezichtiging_aanwezigen from public,a
 grant select on public.bezichtigingen to authenticated;
 -- The calendar edge uses a service-role read client; do not rely on project default grants.
 -- Synthetic plain-Postgres fixture may not define service_role.
-do $ begin if exists(select 1 from pg_roles where rolname='service_role') then grant select on public.bezichtigingen to service_role; end if; end $;
+do $grant$ begin if exists(select 1 from pg_roles where rolname='service_role') then grant select on public.bezichtigingen to service_role; end if; end $grant$;
 grant insert (id,object_pipeline_id,gepland_op,vastgoedtype,doel,checklist_snapshot) on public.bezichtigingen to authenticated;
 grant update (gepland_op,status,doel,checklist_antwoorden,observaties,interesse,prijsverwachting_eur,bezwaren,aankoopvoorwaarden,vervolgactie,vervolgdatum) on public.bezichtigingen to authenticated;
 grant select,insert,delete on public.bezichtiging_aanwezigen to authenticated;
