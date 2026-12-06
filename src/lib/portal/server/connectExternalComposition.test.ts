@@ -2,6 +2,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {EXTERNAL_HTTP_PORTS,assertExternalHttpPorts,maakCompleteFreshExternalComposition,type ExternalHttpDbs} from './connectExternalComposition';
 import {makeProductionExternalServer} from '../../../../connect-hosting/production-server';
+import {maakProductionActivationCheck,PRODUCTION_ACTIVATION_SQL} from './productionActivation';
 const origin='https://connect.example.invalid';
 const config={crmProjectRef:'abcdefghijklmnopqrst',externalProjectRef:'zyxwvutsrqponmlkjihg',crmOrigin:'https://crm.example.invalid',portalOrigin:origin,externalPublishableKey:'sb_publishable_synthetic_test',externalSecret:'sb_secret_synthetic_test'};
 const ports=()=>Object.fromEntries(EXTERNAL_HTTP_PORTS.map(k=>[k,{query:vi.fn(async()=>{throw Error('No database should be called')})}])) as ExternalHttpDbs;
@@ -26,11 +27,22 @@ describe('external-only Connect assembly',()=>{
   for(const db of Object.values(dbs))expect(db.query).not.toHaveBeenCalled();
  });
  it('production entry never creates a connection or consults the gate before approval',async()=>{
-  const readActivation=vi.fn(async()=>true),createDbs=vi.fn(ports),trustedClientKey=vi.fn(async()=>null);
-  const server=makeProductionExternalServer({env:{BITO_CONNECT_PRODUCTION_ENABLED:'true'},readActivation,createDbs,trustedClientKey});
+  const createActivationDb=vi.fn(()=>({query:vi.fn(async()=>({rows:[{allowed:true}]}))})),createDbs=vi.fn(ports),trustedClientKey=vi.fn(async()=>null);
+  const server=makeProductionExternalServer({env:{BITO_CONNECT_PRODUCTION_ENABLED:'true'},createActivationDb,createDbs,trustedClientKey});
   const response=await server(req('/api/portal/account/status'));
   expect(response.status).toBe(503);
   expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-  expect(readActivation).not.toHaveBeenCalled();expect(createDbs).not.toHaveBeenCalled();expect(trustedClientKey).not.toHaveBeenCalled();
+  expect(createActivationDb).not.toHaveBeenCalled();expect(createDbs).not.toHaveBeenCalled();expect(trustedClientKey).not.toHaveBeenCalled();
+ });
+});
+
+describe('authoritative production activation',()=>{
+ it('queries the exact issuer every time and never caches approval',async()=>{
+  const query=vi.fn().mockResolvedValueOnce({rows:[{allowed:true}]}).mockResolvedValueOnce({rows:[{allowed:false}]}).mockRejectedValueOnce(Error('unavailable')).mockResolvedValueOnce({rows:[{allowed:'true'}]}).mockResolvedValueOnce({rows:[{allowed:true,extra:true}]}).mockResolvedValueOnce({rows:[]});
+  const gate=maakProductionActivationCheck({query},config.externalProjectRef);
+  expect(await gate()).toBe(true);
+  for(let i=0;i<5;i++)expect(await gate()).toBe(false);
+  expect(query).toHaveBeenCalledTimes(6);
+  for(const args of query.mock.calls)expect(args).toEqual([PRODUCTION_ACTIVATION_SQL,['https://'+config.externalProjectRef+'.supabase.co/auth/v1']]);
  });
 });
