@@ -226,7 +226,7 @@ try{
   assert.equal(beforeBid,1);
   await reactionSection.getByRole('link',{name:'Open biedingen',exact:true}).click();
   await page.waitForURL(u=>u.searchParams.get('tab')==='dealflow'&&u.hash==='#biedingen');
-  await page.getByText(/€\\s*475\\.000/).filter({visible:true}).first().waitFor();
+  await page.getByText(/€\s*475\.000/).filter({visible:true}).first().waitFor();
   await page.getByRole('button',{name:'Terug naar commerciële reacties',exact:true}).click();
   await page.waitForURL(u=>u.searchParams.get('tab')==='dealflow'&&u.hash==='#connect-reacties');
   assert.equal(await filterBids.getAttribute('aria-pressed'),'true');
