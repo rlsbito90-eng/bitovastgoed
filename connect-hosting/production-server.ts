@@ -7,7 +7,7 @@ import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/
 
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
 
-type Release={commit:string;crmOrigin:string;crmProjectRef:string;externalProjectRef:string;portalOrigin:string;projectId:string};
+type Release={commit:string;crmOrigin:string;crmProjectRef:string;crmPoolerHost:string;externalProjectRef:string;externalPoolerHost:string;portalOrigin:string;projectId:string};
 type Deps={
  env:Record<string,string|undefined>;
  // Must read authoritative closed/open state from a separately verified CRM
