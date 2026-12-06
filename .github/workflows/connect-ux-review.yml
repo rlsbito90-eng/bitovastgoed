@@ -24,6 +24,31 @@ jobs:
       - run: bash scripts/portal/verify-connect-bundle.sh
       - run: npx tsc -p connect-ux-review/tsconfig.json --noEmit
       - run: node connect-ux-review/build.mjs
+      - run: node --test connect-ux-review/visual-hosting.test.mjs
+      - name: Verify the closed hosted review build and disabled API
+        env:
+          VERCEL: '1'
+          VERCEL_ENV: preview
+          VERCEL_TARGET_ENV: preview
+          VERCEL_PROJECT_ID: prj_c1Y9znOjf4LXIJlig25Kzpugs445
+          BITO_CONNECT_VERCEL_PROJECT_ID: prj_c1Y9znOjf4LXIJlig25Kzpugs445
+          VERCEL_GIT_PROVIDER: github
+          VERCEL_GIT_REPO_OWNER: rlsbito90-eng
+          VERCEL_GIT_REPO_SLUG: bitovastgoed
+          VERCEL_GIT_COMMIT_REF: feat/connect-investor-ux-v1
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          BITO_CONNECT_UX_REVIEW_COMMIT: ${{ github.sha }}
+          VERCEL_URL: synthetic-review.vercel.app
+          VERCEL_PROJECT_PRODUCTION_URL: different-project.vercel.app
+          BITO_CONNECT_HOSTING_ENABLED: 'false'
+          BITO_CONNECT_BROWSER_AUTH_ENABLED: 'false'
+          BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED: 'false'
+          BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED: 'false'
+          BITO_CONNECT_CONNECTION_PROBE_ENABLED: 'false'
+        run: |
+          node connect-hosting/build.mjs
+          cmp connect-hosting/dist/index.html review-artifacts/Bito-Connect-UX-review.html
+          node --input-type=module -e 'import assert from "node:assert/strict";import {fetchConnectPreview} from "./connect-hosting/generated/server.mjs";const r=await fetchConnectPreview(new Request("https://synthetic-review.vercel.app/api/portal/account/status",{method:"POST"}));assert.equal(r.status,503);assert.equal(r.headers.get("cache-control"),"private, no-store");console.log("PASS: hosted review API denied without credentials");'
       - run: npm exec -- playwright install --with-deps chromium
       - run: node connect-ux-review/smoke.mjs
       - uses: actions/upload-artifact@v4
