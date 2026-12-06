@@ -81,7 +81,11 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
   const [notice,setNotice]=useState('');
   const [preview,setPreview]=useState(false);
   const [section,setSection]=useState<EditorSection|null>(null);
-  const panel=(id:EditorSection)=>({open:section===id,onToggle:()=>setSection(previous=>previous===id?null:id)});
+  const [termsOpened,setTermsOpened]=useState(false);
+  const panel=(id:EditorSection)=>({open:section===id,onToggle:()=>{
+    if(id==='voorwaarden')setTermsOpened(true);
+    setSection(previous=>previous===id?null:id);
+  }});
   const [confirmed,setConfirmed]=useState(false);
   const onVersionedReady=useCallback((revision:number|null)=>{setVersionedReady(revision);setConfirmed(false);},[]);
   const editable=concept.status==='concept'||concept.status==='gepauzeerd';
@@ -96,7 +100,7 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
    {label:'Publicatie-inhoud',ok:contentReady&&teaserReady,detail:contentReady&&teaserReady?'Verplichte inhoud ingevuld':'Vul de ontbrekende object- of teasergegevens in'},
    {label:'Ontvangers',ok:recipientsReady,detail:recipientsReady?'Doelgroep ingevuld':'Selecteer beschikbare ontvangers'},
    {label:'Documentvrijgave',ok:mediaValid&&!pendingReview&&!mediaDirty,detail:!mediaValid?'Verwijder ongeldige of niet beschikbare bestanden':pendingReview||mediaDirty?'Beoordeel en sla de mediaselectie op':'Geen openstaande mediaselectie'},
-   {label:'Geheimhouding en koperfee',ok:agreementReady,detail:agreementReady?'Lokale voorwaardencontrole gereed':'Beoordeel de toepasselijke voorwaarden'},
+   {label:'Geheimhouding en koperfee',ok:agreementReady,detail:agreementReady?'Lokale voorwaardencontrole gereed':'Open Commerciële voorwaarden en beoordeel de toepasselijke voorwaarden'},
    {label:'Concept opslaan',ok:!dirty,detail:dirty?'Sla de wijzigingen op':'Geen onopgeslagen wijzigingen'}
   ];
   const publishReady=editable&&checks.every(c=>c.ok)&&!busy&&!parentBusy;
@@ -161,9 +165,9 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
         {!dirty&&!busy&&<ConnectDocumentDownload concept={concept} presentatie={presentatie}/>}
         {dirty&&<p className="text-xs text-muted-foreground">Sla het concept op om documenten van de actuele versie te genereren.</p>}
       </EditorPanel>
-      <EditorPanel title="Commerciële voorwaarden" summary={agreementReady?'Lokale voorwaardencontrole gereed':'Voorwaarden controleren'} {...panel('voorwaarden')}>
+      <EditorPanel title="Commerciële voorwaarden" summary={versionedClient&&!termsOpened?'Open om voorwaarden te laden':agreementReady?'Lokale voorwaardencontrole gereed':'Voorwaarden controleren'} {...panel('voorwaarden')}>
         {agreementEnabled&&<ConnectAgreementSettings value={agreements} disabled={locked} onChange={next=>{setAgreements(next);setConfirmed(false);}}/>}
-        {versionedClient&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} disabled={locked||preview} onReady={onVersionedReady}/></div>}
+        {versionedClient&&termsOpened&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} disabled={locked||preview} onReady={onVersionedReady}/></div>}
         {!agreementEnabled&&!versionedClient&&<p className="text-sm text-muted-foreground">Geen afzonderlijke voorwaardeneditor beschikbaar.</p>}
       </EditorPanel>
       <EditorPanel title="Publicatiecontrole" summary={checks.filter(c=>c.ok).length+' van '+checks.length+' controles gereed'} {...panel('controle')}>
