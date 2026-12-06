@@ -31,7 +31,9 @@ export async function renderAgreementReceipt(raw:ReceiptRow){
   'Bevoegdheid verklaard: ja','Akkoord op: '+new Date(e.datum).toISOString(),
   'Voorwaardenversie: '+e.versie,'Bewijsnummer: '+e.bewijs,
   ...(e.bewijsrevisie?['Persoonlijke bewijsrevisie: '+e.bewijsrevisie,...(e.vervangt?['Vervangt bewijs: '+e.vervangt]:[]),...(e.vervangenDoor?['Vervangen door bewijs: '+e.vervangenDoor]:[])]:[]),'Voorwaarden-ID: '+e.voorwaardenId,
-  ...(e.objectId?['Objectreferentie: '+e.objectId]:[]),'Status bewijs: '+(e.vervangenDoor?'technisch vervangen (historisch akkoord blijft bewaard)':e.ingetrokken?'ingetrokken':'geregistreerd (historisch bewijs, geen toegangsrecht)'),
+  ...(e.objectId?['Objectreferentie: '+e.objectId]:[]),
+  ...(e.propositie?['Propositie bij akkoord: '+e.propositie.titel,'Regio bij akkoord: '+e.propositie.regio,'Publicatie-ID: '+e.propositie.publicatieId,'Publicatieversie bij akkoord: '+e.propositie.revision]:[]),
+  ...(e.percentageBp!==undefined?['Koperfee bij akkoord: '+(e.percentageBp/100).toLocaleString('nl-NL',{maximumFractionDigits:2})+'% excl. btw (grondslag conform overeenkomst)']:[]),'Status bewijs: '+(e.vervangenDoor?'technisch vervangen (historisch akkoord blijft bewaard)':e.ingetrokken?'ingetrokken':'geregistreerd (historisch bewijs, geen toegangsrecht)'),
   'SHA-256 tekst: '+e.hash
  ]}/>);
 }
