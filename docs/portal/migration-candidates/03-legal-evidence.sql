@@ -53,6 +53,18 @@ create table bito_portal_private.terms_evidence(
  contact_snapshot text,
  evidence_revision integer not null default 1 check(evidence_revision>0),
  replaces_evidence_id uuid unique references bito_portal_private.terms_evidence(id),
+ receipt_publication_id uuid,
+ receipt_publication_revision integer,
+ receipt_title text,
+ receipt_region text,
+ receipt_fee_bp integer,
+ constraint receipt_proposition_context_check check(
+  (receipt_publication_id is null and receipt_publication_revision is null and receipt_title is null and receipt_region is null and receipt_fee_bp is null)
+  or (receipt_publication_id is not null and receipt_publication_revision is not null and receipt_publication_revision>0
+   and receipt_title is not null and length(trim(receipt_title)) between 1 and 160
+   and receipt_region is not null and length(trim(receipt_region)) between 1 and 120
+   and (receipt_fee_bp is null or receipt_fee_bp between 1 and 10000))
+ ),
  constraint terms_evidence_scope_revision_unique unique(version_id,account_id,relation_id,contact_id,evidence_revision),
  constraint terms_evidence_revision_predecessor check((evidence_revision=1)=(replaces_evidence_id is null))
 );
