@@ -73,7 +73,7 @@ export function maakFreshAdminPorts(deps:{externalIssuer:string;accountDb:FreshA
   objectConfig:(actor:string,cmd:ObjectConfigCommand)=>{actorId(actor);return call(legalDb,ADMIN_SQL.objectConfig,[actor,payload(cmd,8192)]);}
  };
  const invite=(actor:string,cmd:InviteRequest,tokenHash:string|null)=>{actorId(actor);if(cmd.actie==='uitnodigen'?typeof tokenHash!=='string'||!hash.test(tokenHash):tokenHash!==null)throw Error('Invalid invitation token');return call(mandateDb,ADMIN_SQL.invite,[actor,payload(cmd,16384),tokenHash]);};
- const seller=(tokenHash:string,cmd:SellerCommand)=>{if(!hash.test(tokenHash))throw Error('Invalid seller token');return call(sellerDb,ADMIN_SQL.seller,[tokenHash,payload(cmd,4096)]);};
+ const seller=maakFreshSellerPort(sellerDb);
  return {inbox,review,legal,invite,seller};
 }
 
@@ -87,4 +87,10 @@ export const FRESH_FOLLOWUP_SQL='select bito_portal_private.runtime_interest_fol
 export function maakFreshFollowupPort(db:FreshAdminDb){
  if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing followup port');
  return async(actor:string,cmd:FollowupRequest)=>{actorId(actor);if(!uuid.test(cmd.objectId))throw Error('Invalid followup scope');return call(db,FRESH_FOLLOWUP_SQL,[actor,payload(cmd,4096)]);};
+}
+
+/** Seller entry has its own transport; never expose internal admin ports. */
+export function maakFreshSellerPort(db:FreshAdminDb){
+ if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing seller port');
+ return async(tokenHash:string,cmd:SellerCommand)=>{if(!hash.test(tokenHash))throw Error('Invalid seller token');return call(db,ADMIN_SQL.seller,[tokenHash,payload(cmd,4096)]);};
 }
