@@ -1,0 +1,24 @@
+name: Connect UX review
+on:
+  push:
+    branches: [feat/connect-investor-ux-v1]
+permissions:
+  contents: read
+concurrency:
+  group: connect-ux-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p tsconfig.portal.json --noEmit
+      - run: npx vitest run src/lib/portal/receiptPresentation.test.ts
+      - run: npm run build:portal
+      - run: bash scripts/portal/verify-connect-bundle.sh
