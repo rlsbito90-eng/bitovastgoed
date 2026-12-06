@@ -32,6 +32,7 @@ for(const f of manifest.files){
 // No \\quit is removed from either review artifact: the same pinned source
 // fragments are assembled independently in memory for this CI-only transaction.
 const aclCheck=await readFile(resolve(root,'docs/portal/closed-crm-acl-preflight.sql'),'utf8');
+const activationReview=await readFile(resolve(base,'production-activation.review.sql'),'utf8');
 const sql=[
 String.raw`\set ON_ERROR_STOP on
 begin;
@@ -91,6 +92,7 @@ begin
  if pg_temp.crm_data_digest() is distinct from (select data_hash from closed_install_baseline) then raise exception 'Installation changed CRM records';end if;
 end $closed$;
 select 'PASS: combined fresh closed schema and ACL install, no seeded accounts/publications/evidence or CRM changes' as result;
+`,activationReview,String.raw`
 rollback to savepoint before_connect_install;
 do $restored$
 begin
