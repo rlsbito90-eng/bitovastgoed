@@ -119,6 +119,7 @@ export default function CrmProtectedApp() {
                     <Route path="/rapportage" element={<RapportagePage />} />
                     <Route path="/rapportage/kadasterkosten" element={<KadasterKostenPage />} />
                     <Route path="/admin" element={<ProtectedRoute vereistAdmin><AdminPage /></ProtectedRoute>} />
+                    <Route path="/admin/gebruikersbeheer" element={<ProtectedRoute vereistAdmin><AdminPage /></ProtectedRoute>} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                   <QuickTaskCaptureDock />
