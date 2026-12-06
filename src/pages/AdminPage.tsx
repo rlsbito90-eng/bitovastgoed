@@ -100,10 +100,11 @@ export default function AdminPage() {
   }, [location.hash, showConnectTemplates,showConnectAccounts]);
 
   // A direct link to user management is a focused workspace, not a scroll
-  // target below unrelated administration modules.
+  // target below unrelated administration modules. Separate keyed roots prevent
+  // React from reusing a collapsed AdminSectionCard from the overview.
   if (gebruikersPagina) {
     return (
-      <div className="page-shell-narrow space-y-5" data-testid="admin-gebruikersbeheer-workspace">
+      <div key="gebruikersbeheer-workspace" className="page-shell-narrow space-y-5" data-testid="admin-gebruikersbeheer-workspace">
         <Button type="button" variant="ghost" size="sm" onClick={() => navigate({ pathname: '/admin', search: location.search, hash: '' })}>
           ← Terug naar beheer
         </Button>
@@ -125,7 +126,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="page-shell-narrow space-y-5">
+    <div key="beheer-overzicht" className="page-shell-narrow space-y-5">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Beheer</h1>
         <p className="text-sm text-muted-foreground mt-1">
