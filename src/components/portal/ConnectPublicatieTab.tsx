@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
@@ -18,6 +18,15 @@ import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieComm
 /** Mounted only within the internal object detail. Feature disabled by default. */
 export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{objectId:string;onderdeel?:'publicatie'|'mandaat'}){
  const auth=useAuth();
+ const route=useLocation();
+ function dossierHref(tab:'publicatie'|'dealflow'|'dossier',anchor=''){
+  const source=new URLSearchParams(route.search);
+  const target=new URLSearchParams({tab});
+  for(const key of ['connectReactie','connectZonderTaak']){
+   const value=source.get(key);if(value!==null)target.set(key,value);
+  }
+  return '/objecten/'+objectId+'?'+target.toString()+anchor;
+ }
  const isPublicatie=onderdeel==='publicatie';
  const store=useDataStore();
  const [workspace,setWorkspace]=useState<PublicatieWorkspace|null>(null);
@@ -68,7 +77,7 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
   {isPublicatie&&!busy&&!error&&workspace&&!workspace.concept&&<div className="space-y-2"><p className="text-sm">Voor dit object is nog geen publicatie aangemaakt.</p>{standaard&&<><label className="block text-sm">Locatieweergave<select className="block w-full border rounded-md bg-background p-2" value={locatie??(object?.anoniem?'regio':'plaats')} onChange={e=>setLocatie(e.target.value as Locatieweergave)}><option value="adres">Volledig adres</option><option value="plaats">Plaats</option><option value="regio">Regio</option><option value="verborgen">Locatie op aanvraag</option></select></label><p className="text-sm font-medium">{standaard.inhoud.titel}</p><p className="text-xs text-muted-foreground">Standaardconcept uit het dossier. Geen publicatie of toestemming wordt automatisch verleend.</p><Button onClick={()=>void (async()=>{const result=await command({actie:'aanmaken_standaard',inhoud:standaard.inhoud,kenmerken:standaard.kenmerken,mediaVoorselectie:standaard.mediaVoorselectie});if(result.ok&&result.conceptId)setNieuwConcept({id:result.conceptId,standaard});})()}>Standaardconcept aanmaken</Button></>}</div>}
   {isPublicatie&&workspace?.concept&&nieuwConcept?.id===workspace.concept.id&&!error&&<div className="border rounded-md p-3 space-y-1 text-sm"><strong>Controleer het standaardconcept</strong>{nieuwConcept.standaard.waarschuwingen.map(w=><p key={w}>{w}</p>)}</div>}
   {isPublicatie&&workspace?.concept?.status==='gepubliceerd'&&workspace.brochureStatus&&!error&&<div className="border rounded-md p-3 flex flex-wrap gap-2 items-center justify-between"><p className="text-sm">Brochure: {({wachtrij:'In wachtrij',bezig:'Wordt gegenereerd',gereed:'Gegenereerd — actuele downloadrechten worden afzonderlijk gecontroleerd',mislukt:'Generatie mislukt — interne opvolging nodig',vervallen:'Niet meer actueel'})[workspace.brochureStatus]}</p><Button size="sm" variant="outline" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Status vernieuwen</Button></div>}
-  {workspace&&!error&&<div className="rounded-lg border p-3 space-y-3"><div className="flex flex-wrap gap-3 justify-between"><div><p className="text-xs text-muted-foreground">Bito Connect · publicatiestatus</p><p className="font-semibold">{workspace.concept?({concept:'Concept',gepubliceerd:'Gepubliceerd',gepauzeerd:'Gepauzeerd',gearchiveerd:'Gearchiveerd'})[workspace.concept.status]:'Nog geen concept'}</p></div><div><p className="text-xs text-muted-foreground">Mandaat</p><p className="text-sm font-medium">{workspace.mandaat?({ontbreekt:'Ontbreekt',akkoord:'Akkoord geregistreerd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'})[workspace.mandaat.status]:'Niet geladen'}</p></div></div>{isPublicatie?<nav aria-label="Gerelateerde dossieronderdelen" className="flex flex-wrap gap-3 text-sm"><Link className="text-primary underline" to={'/objecten/'+objectId+'?tab=dossier#connect-mandaat'}>Verkopersmandaat</Link><Link className="text-primary underline" to={'/objecten/'+objectId+'?tab=dealflow#connect-reacties'}>Commerciële reacties</Link><Link className="text-primary underline" to={'/objecten/'+objectId+'?tab=dossier#connect-akkoorden'}>Akkoordhistorie</Link></nav>:<Link className="text-primary underline text-sm" to={'/objecten/'+objectId+'?tab=publicatie'}>Naar publicatie</Link>}</div>}
+  {workspace&&!error&&<div className="rounded-lg border p-3 space-y-3"><div className="flex flex-wrap gap-3 justify-between"><div><p className="text-xs text-muted-foreground">Bito Connect · publicatiestatus</p><p className="font-semibold">{workspace.concept?({concept:'Concept',gepubliceerd:'Gepubliceerd',gepauzeerd:'Gepauzeerd',gearchiveerd:'Gearchiveerd'})[workspace.concept.status]:'Nog geen concept'}</p></div><div><p className="text-xs text-muted-foreground">Mandaat</p><p className="text-sm font-medium">{workspace.mandaat?({ontbreekt:'Ontbreekt',akkoord:'Akkoord geregistreerd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'})[workspace.mandaat.status]:'Niet geladen'}</p></div></div>{isPublicatie?<nav aria-label="Gerelateerde dossieronderdelen" className="flex flex-wrap gap-3 text-sm"><Link className="text-primary underline" to={dossierHref('dossier','#connect-mandaat')}>Verkopersmandaat</Link><Link className="text-primary underline" to={dossierHref('dealflow','#connect-reacties')}>Commerciële reacties</Link><Link className="text-primary underline" to={dossierHref('dossier','#connect-akkoorden')}>Akkoordhistorie</Link></nav>:<Link className="text-primary underline text-sm" to={dossierHref('publicatie')}>Naar publicatie</Link>}</div>}
 
   {!isPublicatie&&workspace&&!error&&<section aria-label="Verkopersmandaat" className="space-y-3"><ConnectMandaat key={objectId+':'+(workspace.mandaat&&workspace.mandaat.status!=='ontbreekt'?workspace.mandaat.id+':'+workspace.mandaat.status:'none')} workspace={workspace} busy={busy} onCommand={command}/>
   <ConnectMandaatVerlenging key={objectId} workspace={workspace} busy={busy} onCommand={command}/>
