@@ -14,7 +14,7 @@ const pem=v=>typeof v==='string'&&v.length<=65536&&/^-----BEGIN CERTIFICATE-----
 const password=v=>typeof v==='string'&&v.length>=32&&v.length<=256&&!/\s/.test(v);
 // Pure review helper. Runtime factories below require the source-approved targets.
 export function validateProductionDbConfigs(release,configs){
- if(!release||!/^\w{20}$/.test(release.crmProjectRef)||!/^[a-z0-9]{20}$/.test(release.externalProjectRef)||release.crmProjectRef===release.externalProjectRef||!exactKeys(configs,PRODUCTION_DB_PORTS))deny();
+ if(!release||!/^[a-z0-9]{20}$/.test(release.crmProjectRef)||!/^[a-z0-9]{20}$/.test(release.externalProjectRef)||release.crmProjectRef===release.externalProjectRef||!exactKeys(configs,PRODUCTION_DB_PORTS))deny();
  const result={};
  for(const k of PRODUCTION_DB_PORTS){
   const c=configs[k],ref=k==='session'?release.externalProjectRef:release.crmProjectRef;
