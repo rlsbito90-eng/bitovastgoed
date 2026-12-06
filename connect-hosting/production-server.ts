@@ -1,0 +1,37 @@
+// External production composition, separate from the protected preview build.
+// Not deployed. The reviewed production target record is deliberately empty.
+import {makeProductionBoundary} from '../portal-server/production-boundary.mjs';
+import {maakCompleteFreshExternalComposition,assertExternalHttpPorts,type ExternalHttpDbs} from '../src/lib/portal/server/connectExternalComposition';
+
+type Release={commit:string;crmOrigin:string;crmProjectRef:string;externalProjectRef:string;portalOrigin:string;projectId:string};
+type Deps={
+ env:Record<string,string|undefined>;
+ // Must read authoritative closed/open state from a separately verified CRM
+ // port. Never substitute environment flags or a cached positive decision.
+ readActivation:(release:Release)=>Promise<boolean>;
+ // Caller must supply the independently verified, allowlisted SQL transports.
+ // No production connection factory or credentials are provisioned here.
+ createDbs:(release:Release)=>ExternalHttpDbs;
+ trustedClientKey:(r:Request)=>Promise<string|null>;
+};
+export function makeProductionExternalServer(deps:Deps){
+ let cached:{identity:string;handler:(r:Request)=>Promise<Response>}|undefined;
+ return makeProductionBoundary({
+  env:deps.env,readActivation:deps.readActivation,
+  async handle(request:Request,release:Release){
+   const identity=JSON.stringify(release);
+   if(cached&&cached.identity!==identity)throw Error('Production identity changed; restart required');
+   if(!cached){
+    const dbs=deps.createDbs(release);assertExternalHttpPorts(dbs);
+    const handler=maakCompleteFreshExternalComposition({
+     crmOrigin:release.crmOrigin,crmProjectRef:release.crmProjectRef,
+     portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
+     externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
+     externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
+    },dbs,deps.trustedClientKey);
+    cached={identity,handler};
+   }
+   return cached.handler(request);
+  }
+ });
+}
