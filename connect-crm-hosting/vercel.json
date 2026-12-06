@@ -40,6 +40,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/admin/gebruikersbeheer",
+      "destination": "/index.html"
+    },
+    {
       "source": "/objecten",
       "destination": "/index.html"
     },
