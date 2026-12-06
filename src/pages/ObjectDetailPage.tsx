@@ -741,24 +741,21 @@ export default function ObjectDetailPage() {
   // object (vanuit lijst/search/matching) start je altijd op Overzicht.
   // Tab-persistentie tussen prev/next gebeurt expliciet via ?tab= in de URL
   // (zie ListNavigator hieronder).
-  const readInitialTab = (): WorkspaceTabId => {
-    if (typeof window === 'undefined') return 'overzicht';
-    const url = new URL(window.location.href);
-    const fromQuery = url.searchParams.get('tab');
-    if (fromQuery && WORKSPACE_TABS.some(t => t.id === fromQuery)) return fromQuery as WorkspaceTabId;
-    const hash = window.location.hash.replace(/^#/, '');
-    if (hash && ANCHOR_TO_TAB[hash]) return ANCHOR_TO_TAB[hash];
-    return 'overzicht';
-  };
-
-  const [activeTab, setActiveTabState] = useState<WorkspaceTabId>(readInitialTab);
+  // React Router is the single source of truth. No optimistic local tab state
+  // that can race with the previous URL and remount a lazy Connect section.
+  const activeTab = useMemo<WorkspaceTabId>(() => {
+    const fromQuery = new URLSearchParams(location.search).get('tab');
+    const fromHash = ANCHOR_TO_TAB[location.hash.replace(/^#/, '')];
+    const requested = (fromQuery && WORKSPACE_TABS.some(tab => tab.id === fromQuery)
+      ? fromQuery : fromHash);
+    return visibleTabs.some(tab => tab.id === requested) ? requested as WorkspaceTabId : 'overzicht';
+  }, [location.search, location.hash, visibleTabs]);
   const requestedCalculationId = useMemo(
     () => new URLSearchParams(location.search).get('calculation'),
     [location.search],
   );
 
   const setActiveTab = (id: WorkspaceTabId) => {
-    setActiveTabState(id);
     try { window.localStorage.setItem(WORKSPACE_TAB_STORAGE_KEY, id); } catch { /* ignore */ }
     const params = new URLSearchParams(location.search);
     params.set('tab', id);
@@ -770,25 +767,6 @@ export default function ObjectDetailPage() {
       hash: '',
     }, { replace: true });
   };
-
-  // Zorg dat actieve tab geldig blijft als visibleTabs verandert (bv. 'meer' verdwijnt)
-  useEffect(() => {
-    if (!visibleTabs.some(t => t.id === activeTab)) {
-      setActiveTabState('overzicht');
-    }
-  }, [visibleTabs, activeTab]);
-
-  // Browser back/forward en externe deep-links blijven in sync met de zichtbare tab.
-  useEffect(() => {
-    const fromQuery = new URLSearchParams(location.search).get('tab');
-    const fromHash = ANCHOR_TO_TAB[location.hash.replace(/^#/, '')];
-    const requested = (fromQuery && WORKSPACE_TABS.some((tab) => tab.id === fromQuery)
-      ? fromQuery
-      : fromHash) as WorkspaceTabId | undefined;
-    if (requested && requested !== activeTab && visibleTabs.some((tab) => tab.id === requested)) {
-      setActiveTabState(requested);
-    }
-  }, [activeTab, location.hash, location.search, visibleTabs]);
 
   // Nummering alleen op hoofdworkspace-niveau: één NN per tab op de primaire sectie.
   // Sub-secties binnen dezelfde tab tonen alleen de suffix-label (geen herhaald nummer).
@@ -880,7 +858,6 @@ export default function ObjectDetailPage() {
   const goToAnchor = (anchorId: string) => {
     const tab = ANCHOR_TO_TAB[anchorId];
     if (tab && tab !== activeTab) {
-      setActiveTabState(tab);
       try { window.localStorage.setItem(WORKSPACE_TAB_STORAGE_KEY, tab); } catch { /* ignore */ }
     }
 
@@ -905,21 +882,6 @@ export default function ObjectDetailPage() {
     setDossierOpenRequest({ tab, token: Date.now() });
     goToAnchor('documenten');
   };
-
-  // Reageer op externe hash-wijzigingen (bv. browser back/forward met #anchor)
-  useEffect(() => {
-    const onHashChange = () => {
-      const hash = window.location.hash.replace(/^#/, '');
-      if (hash && ANCHOR_TO_TAB[hash]) {
-        const tab = ANCHOR_TO_TAB[hash];
-        if (tab !== activeTab) setActiveTabState(tab);
-        requestAnimationFrame(() => performScroll(hash));
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
 
   // Deep-links worden pas definitief uitgelijnd nadat hero, navigatie en lazy tabinhoud
   // hun uiteindelijke hoogte hebben. Korte hercontroles voorkomen dat een laat geladen
