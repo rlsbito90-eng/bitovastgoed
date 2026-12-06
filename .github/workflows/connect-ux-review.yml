@@ -54,6 +54,15 @@ jobs:
             node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.error||!r.metadata?.vulnerabilities||!r.vulnerabilities)throw Error("Audit unavailable");console.log(process.argv[1],JSON.stringify(r.metadata.vulnerabilities));for(const [name,v] of Object.entries(r.vulnerabilities))console.log(name,v.severity,v.range);' "audit-artifacts/$scope.json"
             if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
           done
+      - name: Audit separate Connect server dependencies
+        run: |
+          rc=0
+          npm audit --prefix portal-server --omit=dev --json > audit-artifacts/portal-server.json || rc=$?
+          node -e 'const r=require("./audit-artifacts/portal-server.json");if(r.error||!r.metadata?.vulnerabilities||!r.vulnerabilities)throw Error("Server audit unavailable");console.log("Connect server",JSON.stringify(r.metadata.vulnerabilities));'
+          if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+      - run: npm ci
+      - run: npm ci --prefix portal-server
+      - run: node connect-ux-review/dependency-scope.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
