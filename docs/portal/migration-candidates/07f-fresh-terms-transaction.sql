@@ -14,7 +14,7 @@ create or replace function bito_portal_private.runtime_object_terms(p_issuer tex
 returns jsonb language plpgsql set search_path='' as $object_terms$
 declare action text:=p_command->>'actie'; k text:=p_command->>'soort'; p uuid; rev integer; obj uuid;
  pin bito_portal_private.terms_release_pins%rowtype; a bito_portal_private.accounts%rowtype;
- v bito_portal_private.terms_versions%rowtype; platform jsonb; target uuid; proof uuid; existing uuid; proof_at timestamptz; fee_bps integer;
+ v bito_portal_private.terms_versions%rowtype; platform jsonb; target uuid; proof uuid; existing uuid; proof_at timestamptz; fee_bps integer; snapshot_titel text; snapshot_regio text;
 begin
  if p_command is null or jsonb_typeof(p_command)<>'object' or octet_length(p_command::text)>2048 or action is null or k is null or k not in ('object_nda','buyer_fee') then raise exception 'invalid_command';end if;
  if action='lezen' then
@@ -30,7 +30,8 @@ begin
  end if;
  perform pg_advisory_xact_lock(739128,1);
  if obj is not null then perform pg_advisory_xact_lock(hashtextextended(obj::text,739127));end if;
- if not exists(select 1 from bito_portal_private.eligible_offers_internal(p_issuer,p_subject,null,p,1) x where x.id=p and x.revision=rev) then raise exception 'terms_not_available' using errcode='42501';end if;
+ select x.titel,x.regio into snapshot_titel,snapshot_regio from bito_portal_private.eligible_offers_internal(p_issuer,p_subject,null,p,1) x where x.id=p and x.revision=rev;
+ if not found then raise exception 'terms_not_available' using errcode='42501';end if;
  platform:=bito_portal_private.runtime_platform_nda(p_issuer,p_subject,'{"actie":"lezen"}');
  if platform->>'status' is distinct from 'geaccepteerd' then raise exception 'platform_nda_required';end if;
  select * into strict a from bito_portal_private.accounts where identity_issuer=p_issuer and identity_subject=p_subject;
@@ -44,18 +45,19 @@ begin
  end if;
  select * into v from bito_portal_private.terms_versions where id=target and kind=k and valid_from<=now();
  if not found or (v.valid_until is not null and v.valid_until<=now()) or exists(select 1 from bito_portal_private.terms_version_withdrawals w where w.version_id=v.id) then raise exception 'terms_not_available';end if;
+ if k='buyer_fee' then select basis_points into fee_bps from bito_portal_private.object_fee_metadata where terms_id=v.id;end if;
  proof:=bito_portal_private.current_object_terms(v.id,a.id,a.relatie_id,a.contactpersoon_id);
  if action='bevestigen' then
   if p_command->>'versie' is distinct from v.id::text or p_command->>'hash' is distinct from v.terms_hash then raise exception 'terms_revision_conflict';end if;
   if proof is null then
    select id into existing from bito_portal_private.terms_evidence where version_id=v.id and account_id=a.id and relation_id=a.relatie_id and contact_id=a.contactpersoon_id;
    if existing is not null then raise exception 'evidence_review_required';end if;
-   insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,valid_until)
-   values(v.id,v.terms_hash,a.id,a.relatie_id,a.contactpersoon_id,true,v.valid_until) returning id into proof;
+   if obj is distinct from v.object_id or snapshot_titel is null or snapshot_regio is null then raise exception 'receipt_context_not_available';end if;
+   insert into bito_portal_private.terms_evidence(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,valid_until,receipt_publication_id,receipt_publication_revision,receipt_title,receipt_region,receipt_fee_bp)
+   values(v.id,v.terms_hash,a.id,a.relatie_id,a.contactpersoon_id,true,v.valid_until,p,rev,snapshot_titel,snapshot_regio,fee_bps) returning id into proof;
   end if;
  end if;
  select accepted_at into proof_at from bito_portal_private.terms_evidence where id=proof;
- if k='buyer_fee' then select basis_points into fee_bps from bito_portal_private.object_fee_metadata where terms_id=v.id;end if;
  return jsonb_build_object('id',p,'revision',rev,'soort',k,'nummer',v.version_no,'status',case when proof is null then 'akkoord_verplicht' else 'geaccepteerd' end,'versie',v.id,'hash',v.terms_hash,'tekst',v.terms,'bewijs',proof,'datum',proof_at)||case when fee_bps is null then '{}'::jsonb else jsonb_build_object('percentageBp',fee_bps) end;
 end $object_terms$;
 revoke all on function bito_portal_private.runtime_object_terms(text,text,jsonb) from public,anon,authenticated,service_role;
