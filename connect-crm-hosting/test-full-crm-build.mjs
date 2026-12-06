@@ -106,6 +106,12 @@ console.log('PASS: full CRM browser transport permits only read commands, isolat
  console.log('PASS: logout invalidates unfinished and queued prior-generation reads');
 
 
+// Use the checked-in hosted rewrite rules, not a separate list that could
+// pass local browser tests while the actual preview returns 404 on reload.
+const hosting=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url),'utf8'));
+const exactPageRewrites=new Set(hosting.rewrites.filter(r=>r.destination==='/index.html'&&/^\/[a-z0-9/-]+$/.test(r.source)).map(r=>r.source));
+for(const path of ['/auth','/admin','/admin/gebruikersbeheer','/objecten','/relaties','/taken'])assert.ok(exactPageRewrites.has(path),'Missing hosted page rewrite: '+path);
+console.log('PASS: dedicated user-management path included in exact hosted rewrites');
 const outDir=await mkdtemp(join(tmpdir(),'bito-full-crm-build-'));
 try{
  await build({configFile:false,...makeFullCrmConfig(config,{outDir}),logLevel:'error'});
@@ -159,7 +165,7 @@ try{
    }
    if(u.origin!==origin){await route.abort();return;}
    if(u.pathname.startsWith('/api/')){crmRequests.push({path:u.pathname,method:req.method(),body:req.postDataJSON()});await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
-   const name=u.pathname==='/'||['/auth','/admin','/admin/gebruikersbeheer','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
+   const name=u.pathname==='/'||exactPageRewrites.has(u.pathname)?'index.html':u.pathname.slice(1);
    const full=resolve(outDir,name);
    if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
    try{await route.fulfill({status:200,contentType:mime[extname(full)]??'application/octet-stream',body:await readFile(full),headers:{'Referrer-Policy':'no-referrer','Cache-Control':'private, no-store'}});}
