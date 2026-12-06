@@ -7,6 +7,7 @@ import {build} from 'vite';
 import {makeFullCrmConfig} from './full-crm-config.mjs';
 import {makeFullCrmFetch,isolatedAuthOrigin} from './full-crm-transport.mjs';
 import {closedCrmFixture} from '../portal-server/closed-crm-read-acceptance.mjs';
+import {fixtureChain} from '../portal-server/synthetic-chain-acceptance.mjs';
 
 const origin='https://bito-connect-crm-preview-fixture-bitovastgoed.vercel.app';
 const config={origin,url:isolatedAuthOrigin,subject:closedCrmFixture.subject,publishableKey:'sb_publishable_synthetic_browser_fixture_only'};
@@ -164,7 +165,21 @@ try{
     errors.push('Unexpected provider request '+req.method()+' '+u.pathname+u.search);await route.abort();return;
    }
    if(u.origin!==origin){await route.abort();return;}
-   if(u.pathname.startsWith('/api/')){crmRequests.push({path:u.pathname,method:req.method(),body:req.postDataJSON()});await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
+   if(u.pathname.startsWith('/api/')){
+    const body=req.postDataJSON();
+    crmRequests.push({path:u.pathname,method:req.method(),body});
+    const scope={objectId:closedCrmFixture.objectId,relatieId:null};
+    const base={eventId:'b1700000-0000-4000-8000-000000000091',relatieId:fixtureChain.investorId,candidateId:'b1700000-0000-4000-8000-000000000092',relatie:'SYNTHETISCH - testinvesteerder',contact:'Fictieve contactpersoon',revision:3,datum:'2026-12-03T22:57:40Z',uitkomst:'bestaand',type:'bod',voorkeur:null,momenten:[],taakId:'b1700000-0000-4000-8000-000000000093',taakStatus:'open'};
+    let response=null;
+    if(u.pathname==='/api/internal/connect/interesse'&&body?.actie==='interesse_historie'&&body.objectId===scope.objectId&&body.relatieId===null){
+     response={ok:true,...scope,items:[base,{...base,eventId:'b1700000-0000-4000-8000-000000000094',type:'interesse'},{...base,eventId:'b1700000-0000-4000-8000-000000000095',type:'bezichtiging'}],nextCursor:null};
+    }
+    if(u.pathname==='/api/internal/connect/publicatie'&&body?.actie==='lezen'&&body.objectId===scope.objectId){
+     response={ok:true,objectId:scope.objectId,concept:{id:fixtureChain.publicationId,objectId:scope.objectId,revision:4,status:'gepauzeerd',niveau:'geselecteerd',inhoud:fixtureChain.content,teaser:null,relatieMachtigingen:[fixtureChain.investorId],accountMachtigingen:[],verkoperToestemmingVersie:null},relatieOpties:[{id:fixtureChain.investorId,label:'Fictieve investeerder'}],accountOpties:[],mandaat:{status:'ontbreekt'}};
+    }
+    if(u.pathname==='/api/internal/connect/voorwaardenhistorie'&&body?.actie==='historie'&&body.objectId===scope.objectId&&body.relatieId===null)response={ok:true,...scope,items:[],nextCursor:null};
+    await route.fulfill({status:response?200:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:JSON.stringify(response??{ok:false})});return;
+   }
    const name=u.pathname==='/'||exactPageRewrites.has(u.pathname)?'index.html':u.pathname.slice(1);
    const full=resolve(outDir,name);
    if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
@@ -200,6 +215,52 @@ try{
   await page.getByText(/€\s*475\.000/).filter({visible:true}).first().waitFor();
   assert.ok(await page.getByText(/CRM-basisgegevens en biedingen: lokale fictieve momentopname/).isVisible());
   console.log('PASS: compiled CRM displays labelled synthetic EUR 475000 native bid snapshot');
+  // Move between Connect reactions and native bids without leaving Dealflow.
+  // The actual hosted routes are intercepted with synthetic, read-only DTOs.
+  const reactionSection=page.locator('#connect-reacties');
+  const filterBids=reactionSection.getByRole('button',{name:'Biedingen (1)',exact:true});
+  await filterBids.waitFor();
+  await filterBids.click();
+  const reactionReads=()=>crmRequests.filter(x=>x.path==='/api/internal/connect/interesse').length;
+  const beforeBid=reactionReads();
+  assert.equal(beforeBid,1);
+  await reactionSection.getByRole('link',{name:'Open biedingen',exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('tab')==='dealflow'&&u.hash==='#biedingen');
+  await page.getByText(/€\\s*475\\.000/).filter({visible:true}).first().waitFor();
+  await page.getByRole('button',{name:'Terug naar commerciële reacties',exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('tab')==='dealflow'&&u.hash==='#connect-reacties');
+  assert.equal(await filterBids.getAttribute('aria-pressed'),'true');
+  assert.equal(reactionReads(),beforeBid,'Bid roundtrip remounted or reloaded commercial reactions');
+  console.log('PASS: Dealflow reaction-to-bid roundtrip preserves selected filter with zero repeat Connect reads');
+
+  const nav=page.locator('[data-object-section-nav="true"]');
+  const newPaths=from=>crmRequests.slice(from).map(x=>x.path.split('/').at(-1)).sort();
+  let before=crmRequests.length;
+  await nav.getByRole('button',{name:'Publicatie',exact:true}).click();
+  await page.getByRole('region',{name:'Publicatiebeheer',exact:true}).waitFor();
+  await page.getByText('Objectvoorwaarden niet beschikbaar.',{exact:true}).waitFor();
+  assert.deepEqual(newPaths(before),['objectvoorwaarden','publicatie']);
+  assert.equal(await reactionSection.count(),0);
+  assert.equal(await page.getByRole('region',{name:'Digitale bevestigingen',exact:true}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'Digitaal verkopersakkoord',exact:true}).count(),0);
+  console.log('PASS: publication view does not load reactions, mandate links or agreement history');
+
+  before=crmRequests.length;
+  await nav.getByRole('button',{name:'Dossier',exact:true}).click();
+  const legalSection=page.locator('#connect-juridisch');
+  await legalSection.waitFor();
+  assert.deepEqual(newPaths(before),[]);
+  await legalSection.getByRole('button',{name:'Akkoordhistorie',exact:true}).click();
+  await legalSection.getByText('Geen digitale bevestigingen geregistreerd.',{exact:true}).waitFor();
+  assert.deepEqual(newPaths(before),['voorwaardenhistorie']);
+  before=crmRequests.length;
+  await legalSection.getByRole('button',{name:'Verkopersmandaat',exact:true}).click();
+  await legalSection.getByRole('heading',{name:'Digitaal verkopersakkoord',exact:true}).waitFor();
+  await legalSection.getByText('Mandaatlink niet beschikbaar of opdracht niet bevestigd.',{exact:true}).waitFor();
+  assert.deepEqual(newPaths(before),['mandaatlink','publicatie']);
+  assert.equal(await legalSection.getByRole('region',{name:'Digitale bevestigingen',exact:true}).count(),0);
+  console.log('PASS: Dossier loads no Connect read until selected agreement panel, only requested legal section');
+
   await page.evaluate(()=>{window.history.pushState(null,'','/admin');window.dispatchEvent(new PopStateEvent('popstate'));});
   await page.getByTestId('admin-section-connect-accounts').waitFor();
   // User management is its own workspace at the top, rather than a scroll
