@@ -25,6 +25,10 @@ pg -f "$tmp"
 mkdir -p portal-ci-artifacts/v1-release
 node scripts/portal/consolidate-fresh-candidates.mjs
 pg -f docs/portal/tests/assert-migration-candidates.sql
+# Closed installation and rollback run independently against the synthetic CRM.
+if [[ "${BITO_CONNECT_CLOSED_INSTALL_REVIEW:-}" == 1 ]]; then
+  node scripts/portal/rehearse-closed-install.mjs
+fi
 pg -f docs/portal/databasefundering.concept.sql
 pg -f docs/portal/tests/assert-security.sql
 pg -f docs/portal/accounttransacties.concept.sql
