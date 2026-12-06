@@ -9,6 +9,7 @@ const BLOCKED_REFS=new Set([CRM,'omdxaxicsolspjzbsjfb','qjidjzhqftohhfuqlsbj','x
 const BLOCKED_PROJECTS=new Set(['prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh','prj_c1Y9znOjf4LXIJlig25Kzpugs445','prj_yqF0AaRVQoEIFSI5ggpds58pEkyM']);
 const REF=/^[a-z0-9]{20}$/;
 const SHA=/^[a-f0-9]{40}$/;
+const POOLER=/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
 const PROJECT=/^prj_[A-Za-z0-9]{10,80}$/;
 const validOrigin=s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.origin===s&&!u.port&&!u.hostname.endsWith('.vercel.app')&&u.hostname!=='localhost'&&u.hostname.includes('.');}catch{return false;}};
 const paths=new Map([
@@ -25,10 +26,10 @@ const fail=()=>{throw Error('Connect production release boundary rejected');};
 // Explicit reviewed record is passed to the pure validator for testing only.
 // The runtime factory below always uses the source-controlled approval record.
 export function validateProductionRelease(env,record){
- if(!record||typeof record!=='object'||Object.keys(record).sort().join(',')!=='crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId')fail();
- const {crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId}=record;
+ if(!record||typeof record!=='object'||Object.keys(record).sort().join(',')!=='crmOrigin,crmPoolerHost,crmProjectRef,externalPoolerHost,externalProjectRef,portalOrigin,projectId')fail();
+ const {crmOrigin,crmPoolerHost,crmProjectRef,externalPoolerHost,externalProjectRef,portalOrigin,projectId}=record;
  const commit=env.BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT;
- if(!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
+ if(!POOLER.test(crmPoolerHost)||!POOLER.test(externalPoolerHost)||!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
  !PROJECT.test(projectId)||BLOCKED_PROJECTS.has(projectId)||!validOrigin(portalOrigin)||!validOrigin(crmOrigin)||
  !['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(crmOrigin)||
  portalOrigin===crmOrigin||['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(portalOrigin))fail();
@@ -38,6 +39,7 @@ export function validateProductionRelease(env,record){
  env.VERCEL_GIT_COMMIT_REF!=='main'||env.VERCEL_GIT_COMMIT_SHA!==commit||
  env.BITO_CONNECT_PRODUCTION_ENABLED!=='true'||env.BITO_CONNECT_PRODUCTION_CRM_REF!==crmProjectRef||
  env.BITO_CONNECT_PRODUCTION_EXTERNAL_REF!==externalProjectRef||env.BITO_CONNECT_PRODUCTION_ORIGIN!==portalOrigin||
+ env.BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST!==crmPoolerHost||env.BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST!==externalPoolerHost||
  Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW/.test(k))&&env[k]!==undefined))fail();
  return Object.freeze({...record,commit});
 }
