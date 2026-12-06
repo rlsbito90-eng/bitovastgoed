@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
@@ -58,6 +58,8 @@ const VALID_HASHES = new Set([
 
 export default function AdminPage() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const gebruikersPagina = location.hash === '#gebruikersbeheer';
   const auth = useAuth();
   const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const showConnectAccounts = import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
@@ -65,6 +67,10 @@ export default function AdminPage() {
 
   const jumpNaar = useCallback((hash: string) => {
     if (!VALID_HASHES.has(hash) && !(showConnectTemplates && hash === 'connect-templates') && !(showConnectAccounts && hash === 'connect-accounts')) return;
+    if (hash === 'gebruikersbeheer') {
+      navigate({ pathname: '/admin', search: location.search, hash: '#gebruikersbeheer' });
+      return;
+    }
     setOpenHash(hash);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${hash}`);
@@ -72,17 +78,51 @@ export default function AdminPage() {
         document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
-  }, [showConnectTemplates,showConnectAccounts]);
+  }, [showConnectTemplates,showConnectAccounts,navigate,location.search]);
 
   useEffect(() => {
     const raw = location.hash.replace(/^#/, '');
-    if (raw && (VALID_HASHES.has(raw) || (showConnectTemplates && raw === 'connect-templates') || (showConnectAccounts && raw === 'connect-accounts'))) {
+    if (raw === 'gebruikersbeheer' || !raw) {
+      setOpenHash(null);
+      const frame = requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    if (VALID_HASHES.has(raw) || (showConnectTemplates && raw === 'connect-templates') || (showConnectAccounts && raw === 'connect-accounts')) {
       setOpenHash(raw);
-      requestAnimationFrame(() => {
+      const frame = requestAnimationFrame(() => {
         document.getElementById(raw)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
+      return () => cancelAnimationFrame(frame);
     }
   }, [location.hash, showConnectTemplates,showConnectAccounts]);
+
+  // A direct link to user management is a focused workspace, not a scroll
+  // target below unrelated administration modules.
+  if (gebruikersPagina) {
+    return (
+      <div className="page-shell-narrow space-y-5" data-testid="admin-gebruikersbeheer-workspace">
+        <Button type="button" variant="ghost" size="sm" onClick={() => navigate({ pathname: '/admin', search: location.search, hash: '' })}>
+          ← Terug naar beheer
+        </Button>
+        <div>
+          <h1 className="text-2xl font-semibold text-foreground">Gebruikersbeheer</h1>
+          <p className="text-sm text-muted-foreground mt-1">Beheer interne CRM-gebruikers en hun toegangsrechten.</p>
+        </div>
+        <AdminSectionCard
+          id="gebruikersbeheer"
+          title="Gebruikers en rollen"
+          subtitle="Ken rollen toe aan medewerkers en beheer toegang tot de werkomgeving."
+          icon={<UsersIcon className="h-4 w-4" />}
+          defaultOpen
+        >
+          <GebruikersBeheerSectie />
+        </AdminSectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="page-shell-narrow space-y-5">
@@ -184,15 +224,13 @@ export default function AdminPage() {
         <FeedTokensSectie />
       </AdminSectionCard>
 
-      <AdminSectionCard
-        id="gebruikersbeheer"
-        title="Gebruikersbeheer"
-        subtitle="Ken rollen toe aan medewerkers en beheer toegang tot de werkomgeving."
-        icon={<UsersIcon className="h-4 w-4" />}
-        forceOpen={openHash === 'gebruikersbeheer'}
-      >
-        <GebruikersBeheerSectie />
-      </AdminSectionCard>
+      <section className="section-card bg-card border border-border rounded-lg p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3" aria-label="Gebruikersbeheer openen">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Gebruikersbeheer</h2>
+          <p className="text-sm text-muted-foreground">Ken rollen toe aan medewerkers en beheer toegang tot de werkomgeving.</p>
+        </div>
+        <Button type="button" variant="outline" onClick={() => jumpNaar('gebruikersbeheer')}>Open gebruikersbeheer</Button>
+      </section>
     </div>
   );
 }
