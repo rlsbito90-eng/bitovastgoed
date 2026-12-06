@@ -106,3 +106,7 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: bash scripts/portal/verify-database.sh
+      - name: Validate historical proposition evidence with rollback
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/receipt-proposition-context.sql
