@@ -127,6 +127,7 @@ function VastgoedrekenenSubmenu({
 
 function GebruikerMenu({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { user, isAdmin, signOut } = useAuth();
+  const navigatingToUsers = useRef(false);
   if (IS_OFFLINE_PREVIEW) {
     return <div className="px-2 py-2 text-xs text-sidebar-foreground/65">Demo · geen login</div>;
   }
@@ -157,7 +158,13 @@ function GebruikerMenu({ collapsed = false, onNavigate }: { collapsed?: boolean;
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={event => {
+        if (navigatingToUsers.current) {
+          navigatingToUsers.current = false;
+          event.preventDefault();
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="admin-gebruikersbeheer-workspace"] h1')?.focus({ preventScroll: true }));
+        }
+      }}>
         <DropdownMenuLabel className="font-normal">
           <p className="text-xs text-muted-foreground">Ingelogd als</p>
           <p className="truncate text-sm">{user.email}</p>
@@ -165,7 +172,7 @@ function GebruikerMenu({ collapsed = false, onNavigate }: { collapsed?: boolean;
         <DropdownMenuSeparator />
         {isAdmin && (
           <DropdownMenuItem asChild>
-            <Link to="/admin#gebruikersbeheer" onClick={() => onNavigate?.()} data-testid="menu-gebruikersbeheer">
+            <Link to="/admin/gebruikersbeheer" onClick={() => { navigatingToUsers.current = true; onNavigate?.(); }} data-testid="menu-gebruikersbeheer">
               <Shield className="mr-2 h-4 w-4" /> Gebruikersbeheer
             </Link>
           </DropdownMenuItem>
