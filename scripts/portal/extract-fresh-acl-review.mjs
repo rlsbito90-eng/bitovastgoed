@@ -173,3 +173,6 @@ await mkdir(out,{recursive:true});
 await writeFile(resolve(out,'fresh-acl-review.sql'),review);
 await writeFile(resolve(out,'fresh-acl-manifest.json'),JSON.stringify({format:1,releaseApproved:false,kind:'review-only',sourceFiles:entries,transportSha256:sha(transport),reviewSha256:sha(review),limitations:['Fixture names retained','No production execution','Requires independent clean-install and owner/policy review']},null,2)+'\n');
 console.log('PASS: explicit ACL-only source extraction, '+entries.length+' pinned files; no production install authorization');
+
+// Internal input to the disposable rollback rehearsal, never a production runner.
+export {parts,transport};
