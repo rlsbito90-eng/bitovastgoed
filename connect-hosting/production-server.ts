@@ -5,6 +5,8 @@ import {maakCompleteFreshExternalComposition,assertExternalHttpPorts,type Extern
 
 import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/lib/portal/server/productionActivation';
 
+import {createProductionDbFactories} from '../portal-server/production-db.mjs';
+
 type Release={commit:string;crmOrigin:string;crmProjectRef:string;externalProjectRef:string;portalOrigin:string;projectId:string};
 type Deps={
  env:Record<string,string|undefined>;
@@ -47,4 +49,11 @@ export function makeProductionExternalServer(deps:Deps){
    return cached.handler(request);
   }
  });
+}
+
+/** Closed, source-approved entry for the future production host. No provider
+ * calls or clients are created by construction; runtime approval remains null. */
+export function makeProductionExternalEntry(env:Deps['env'],trustedClientKey:Deps['trustedClientKey']){
+ const factories=createProductionDbFactories(env);
+ return makeProductionExternalServer({env,trustedClientKey,createActivationDb:factories.createActivationDb,createDbs:factories.createDbs});
 }
