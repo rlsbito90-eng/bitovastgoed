@@ -72,3 +72,29 @@ Diagnose:
 - De drie documenten in synthetic-legal-acceptance.mjs zijn expliciet fictief: testregistratieakkoord, aanvullende testclausule en testfee. Werkelijke NDA/fee/mandaat en juridische beoordeling blijven open.
 
 Volgende ronde: twee gerichte UX-/transportbevindingen oplossen en bewijzen in CI; alleen noodzakelijke hosted hertest plus relevante regressies. Geen nieuwe testtoegang geactiveerd, geen nieuwe betaalde resources, geen productievrijgave.
+
+
+## Gecombineerde functionele eigenaaracceptatie — 6 december 2026
+
+Exacte geteste bron 9a0fd0fea48b42c483dd47116728b6dfc94e0715; Verify 47649180890, beide jobs geslaagd. 5412 tests geslaagd, 24 overgeslagen (984 testbestanden geslaagd, 22 overgeslagen); compiled browsercontrole voor aparte gebruikersbeheerroute, profielmenu, legacy redirect, scrollreset, terugnavigatie, synthetische biedingmomentopname en afmelden geslaagd. Afgeschermde preview dpl_3nzbvZ3xzqWidMjbgCBUf4XeSpSa, geen productiedoel.
+
+Eigenaar rapporteert 9/9 geslaagd: gebruikersbeheer, terugnavigatie, interesse, bezichtiging, bieding, akkoordbewijs object, akkoordbewijs relatie, stabiliteit en uitloggen. Samen met de eerdere geslaagde investeerdersaccount-, mandaat- en historiecontroles sluit dit de functionele synthetische B-praktijkhertest af. Geen echte CRM-write-, productie- of juridische acceptatie. Native biedingsoverzicht is een expliciet gelabelde lokale testmomentopname.
+
+Afsluiting: op 6 december 15:01 UTC zeven exacte tijdelijke CRM-transportrollen NOLOGIN en geldigheidsdatum in het verleden gezet; drie van drie resterende transportsessies beëindigd. Onafhankelijke readback 15:01:56 UTC: 0 LOGIN-rollen, 0 transportsessies, 7/7 gesloten/verlopen rollen, 0 enabled settings, één gepauzeerde publicatie rev4/released rev3, één opgeschort account rev2, drie akkoordbewijzen, drie interesse-events en één bieding. Externe Auth-database 0 LOGIN-rollen en 0 transportsessies. Alle 11 CRM- en 5 externe Preview-activeringsflags false. Geen volledige rijhashvergelijking of globale Auth-logout geclaimd. Runtime-logopvraging 14:02:15–15:02:15 UTC voor uitsluitend deze deployment: geen fout- of waarschuwingsrecords teruggegeven; ook geen requestPath- of level-groepen. Geen gemeten responstijden of bewijs van afwezigheid van alle runtimeproblemen.
+
+### B-UX vervolg — open vóór definitieve vrijgave
+
+Eigenaar meldt ondanks 9/9 functionele acceptatie: terug naar Publicatie na bieding of andere handeling voelt omslachtig, terugkeer laadt traag, teveel informatie staat in Publicatie terwijl aanvullende informatie in andere tabs staat. Functionele acceptatie is geen UX-eindacceptatie.
+
+Bronbevindingen op exacte geteste commit: ObjectDetailPage mount ConnectPublicatieTab uitsluitend bij activeTab publicatie en demount bij verlaten; de workspace-effect reset state naar null en leest opnieuw bij mount. Na workspace-load worden reacties, mandaat/link/verlenging, publicatie-editor en akkoordhistorie in één lange sectie gemount. ConnectInterestFollowup en ConnectAgreementHistory starten eigen reads bij mount; andere subcomponenten kunnen extra requests doen. Full CRM preview serialiseert read-only transport bewust om rolcapaciteit te beschermen. Dit verklaart een plausibele keten van herlaadwerk, niet gemeten latency of bewezen enige oorzaak.
+
+Voorgesteld ontwerp (nog niet geïmplementeerd of goedgekeurd):
+- Publicatie: alleen externe publicatiestatus, zichtbaarheid, presentatie, mediaselectie, vrijgave en voor publicatie relevante voorwaarden. Compacte mandaat-/commerciële samenvatting met relevante verwijzingen, geen volledige herhaling.
+- Dealflow: één werkplek voor commerciële reacties, bezichtigingsaanvragen, gekoppelde opvolging en bestaande native biedingen; duidelijke herkomst, selectie/behoud context, geen tweede bodrecord of parallel beheer.
+- Juridisch / dossier: mandaat en objectgebonden digitale akkoordhistorie bij bestaande passende dossieronderdelen; relatiegebonden bevestigingen blijven in relatiedossier. Behoud onderscheid tussen bewijs, toegang, mandaatstatus en contractvoorwaarden. Exacte mapping afstemmen op bestaande tabs en zichtbaarheid; voorkom een verborgen juridische tab als er Connect-inhoud bestaat.
+- Overzicht: beknopte status en actiepunten, geen extra volledige schermen. Directe details/terugkeer met context, zonder telkens terug naar Publicatie.
+- Performance: meet koude/warme tabwissels en aantal reads per onderdeel met synthetische data; activeer uitsluitend benodigde onderdelen, hergebruik bevestigde read-state binnen de actieve object-/gebruikerssessie en invalideer na mutaties, identiteits-/objectwissel en logout; geen langdurige vertrouwelijke cache in browseropslag, geen stale autorisatieclaims, geen automatische replay van mutaties of verhoging van rolcapaciteit. Houd fouten expliciet en verifieer versies server-side.
+
+Acceptatie van UX-vervolg: minder navigatiestappen; terugkeer naar relevante lijst/selectie; geen nieuwe onnodige reeks requests op tabwissel; duidelijke loading/empty/error states; geen ongeautoriseerde gegevens bij route- of accountwisseling; bestaande biedingen/mandaat/versies/PDF en 9 functionele controles blijven intact. Meet resultaten voordat verbetering wordt geclaimd. Scope beperkt tot bestaande CRM en bestaande rechten; geen productieactivering, betaalde resources of nieuwe juridische afspraken.
+
+Definitieve productievrijgave blijft NO-GO: UX-review, echte CRM-bronnen en schema-/release-integratie, resterende dependencybevindingen, juridische goedkeuring, productiegeschikte media en worker/GC blijven afzonderlijke gates. Geen heropening van acceptatievenster door deze documentatie.
