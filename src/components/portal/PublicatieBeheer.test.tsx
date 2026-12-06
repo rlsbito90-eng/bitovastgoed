@@ -91,8 +91,14 @@ describe('publicatiebeheer',()=>{
   const client=vi.fn(async()=>({publicationId,objectId,publicationRevision:3,available:[{key:'buyer_fee_nl',version:1}],config:{revision:7,selection:{clauses:[],fee:{vereist:true as const,percentageBp:200,voor:['bod' as const]}},sources:[{key:'buyer_fee_nl',releaseId:'20000000-0000-4000-8000-000000000003',version:1}],nda:null,fee:'Synthetic fee',reviewed:true}}));
   render(<PublicatieBeheer concept={{...concept,id:publicationId,objectId}} versionedClient={client} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onStatus={onStatus}/>);
   const review=screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement;
-  await waitFor(()=>expect(review.disabled).toBe(false));
+  expect(review).toBeDisabled();
+  expect(client).not.toHaveBeenCalled();
   openPanel(/^Commerciële voorwaarden/);
+  await waitFor(()=>expect(review.disabled).toBe(false));
+  expect(client).toHaveBeenCalledTimes(1);
+  openPanel(/^Objectpresentatie/);
+  openPanel(/^Commerciële voorwaarden/);
+  expect(client).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button',{name:'1,5%'}));
   await waitFor(()=>expect(review.disabled).toBe(true));
   fireEvent.click(screen.getByRole('button',{name:'Wijzigingen verwerpen'}));
