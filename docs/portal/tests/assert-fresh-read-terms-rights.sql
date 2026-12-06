@@ -15,7 +15,7 @@ grant select on bito_portal_private.media_releases,bito_portal_private.prepared_
 grant select(id,object_id,storage_path,is_plattegrond,bestandsgrootte_bytes,updated_at) on public.object_fotos to portal_ci_fresh_read_executor;
 grant select(id,object_id,storage_path,documenttype,bestandsgrootte_bytes,created_at,vertrouwelijk,mime_type,bestandsnaam) on public.object_documenten to portal_ci_fresh_read_executor;
 grant select on bito_portal_private.object_fee_metadata to portal_ci_fresh_terms_executor;
-grant insert(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,valid_until) on bito_portal_private.terms_evidence to portal_ci_fresh_terms_executor;
+grant insert(version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,valid_until,receipt_publication_id,receipt_publication_revision,receipt_title,receipt_region,receipt_fee_bp) on bito_portal_private.terms_evidence to portal_ci_fresh_terms_executor;
 do $policies$
 declare t text;
 begin
