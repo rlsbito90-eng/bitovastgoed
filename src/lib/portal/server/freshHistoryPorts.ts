@@ -20,13 +20,7 @@ function result(rows:readonly unknown[],array:boolean){
 export function maakFreshHistoryPorts(deps:{externalIssuer:string;receiptDb:FreshHistoryDb;historyDb:FreshHistoryDb;lookup:(issuer:string,subject:string)=>Promise<InboxIdentity|null>}){
  if(typeof window!=='undefined'||deps.receiptDb===deps.historyDb||typeof deps.receiptDb?.query!=='function'||typeof deps.historyDb?.query!=='function'||typeof deps.lookup!=='function')throw Error('Missing isolated history ports');
  return {
-  async own(identity:VerifiedPortalIdentity,cursor:string|null,proof:string|null=null){
-   if(identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject||identity.subject.length>255||!validId(cursor)||!validId(proof))throw Object.assign(Error('account_not_available'),{code:'42501'});
-   const current=await deps.lookup(identity.issuer,identity.subject);
-   const email=current?.issuer===identity.issuer&&current.subject===identity.subject&&current.emailVerified===true?normalizedEmail(current.email):null;
-   if(!email)throw Object.assign(Error('account_not_available'),{code:'42501'});
-   return result((await deps.receiptDb.query(FRESH_OWN_RECEIPTS_SQL,[identity.issuer,identity.subject,email,cursor,proof])).rows,true);
-  },
+  own:maakFreshOwnReceiptPort(deps),
   async relation(actor:string,relation:string,cursor:string|null,proof:string|null=null){
    if(!uuid.test(actor)||!uuid.test(relation)||!validId(cursor)||!validId(proof))throw Error('Invalid receipt scope');
    return result((await deps.historyDb.query(FRESH_RELATION_RECEIPTS_SQL,[actor,relation,cursor,proof])).rows,true);
@@ -38,4 +32,16 @@ export function maakFreshHistoryPorts(deps:{externalIssuer:string;receiptDb:Fres
    return result((await deps.historyDb.query(FRESH_OBJECT_HISTORY_SQL,[actor,json])).rows,false);
   }
  };
+}
+
+/** External-only receipt port; no internal history connection required. */
+export function maakFreshOwnReceiptPort(deps:{externalIssuer:string;receiptDb:FreshHistoryDb;lookup:(issuer:string,subject:string)=>Promise<InboxIdentity|null>}){
+ if(typeof window!=='undefined'||typeof deps.receiptDb?.query!=='function'||typeof deps.lookup!=='function')throw Error('Missing isolated receipt port');
+ return async function own(identity:VerifiedPortalIdentity,cursor:string|null,proof:string|null=null){
+   if(identity.issuer!==deps.externalIssuer||identity.emailVerified!==true||!identity.subject||identity.subject.length>255||!validId(cursor)||!validId(proof))throw Object.assign(Error('account_not_available'),{code:'42501'});
+   const current=await deps.lookup(identity.issuer,identity.subject);
+   const email=current?.issuer===identity.issuer&&current.subject===identity.subject&&current.emailVerified===true?normalizedEmail(current.email):null;
+   if(!email)throw Object.assign(Error('account_not_available'),{code:'42501'});
+   return result((await deps.receiptDb.query(FRESH_OWN_RECEIPTS_SQL,[identity.issuer,identity.subject,email,cursor,proof])).rows,true);
+  };
 }
