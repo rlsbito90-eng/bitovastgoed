@@ -211,9 +211,15 @@ try{
   await page.getByTestId('admin-section-connect-accounts').waitFor();
   assert.equal(new URL(page.url()).hash,'');
   assert.equal(await usersWorkspace.count(),0);
-  // Exercise an existing external-menu hash URL without reloading Auth.
-  await page.evaluate(()=>{window.history.pushState(null,'','/admin#gebruikersbeheer');window.dispatchEvent(new PopStateEvent('popstate'));});
+  // Exercise the real user menu from the ordinary CRM, not a simulated click.
+  const userMenu=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
+  await userMenu.click();
+  const managementLink=page.getByTestId('menu-gebruikersbeheer');
+  assert.equal(await managementLink.getAttribute('href'),'/admin#gebruikersbeheer');
+  await managementLink.click();
   await usersWorkspace.getByRole('heading',{name:'Gebruikersbeheer',exact:true}).waitFor();
+  assert.equal(await usersWorkspace.getByRole('button',{name:/Gebruikers en rollen/}).getAttribute('aria-expanded'),'true');
+  await usersWorkspace.getByRole('heading',{name:/Alle gebruikers/}).waitFor();
   await page.waitForFunction(()=>window.scrollY<=2&&(document.querySelector('main')?.scrollTop??0)<=2);
   await usersWorkspace.getByRole('button',{name:/Terug naar beheer/}).click();
   await page.getByTestId('admin-section-connect-accounts').waitFor();
