@@ -80,3 +80,101 @@
 .shell-seller .seller-check input{flex:0 0 1.15rem;margin:.15rem .15rem 0 0}
 .shell-seller button{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:400px){.shell-seller{padding-inline:.75rem}.shell-seller .panel{padding:1rem}}
+
+
+/* Investor workspace review: preserve all existing auth, request and consent
+   contracts. Give the released catalogue the workspace rather than the
+   account-status panel. Unauthenticated and seller screens remain unchanged. */
+.shell-aanbod {
+  max-width: 1440px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 3.5vw, 3rem) clamp(1rem, 4vw, 3.5rem);
+}
+.shell-aanbod > * { min-width: 0; }
+.shell-aanbod .connect-workspace { min-width: 0; }
+.shell-aanbod .connect-welcome {
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  margin: 0 0 1.25rem;
+  border-radius: 12px;
+  background: #072438;
+  color: #fff;
+}
+.shell-aanbod .connect-welcome h1 { margin: .35rem 0 .45rem; color: #fff; }
+.shell-aanbod .connect-welcome .eyebrow { color: #e4c69f; }
+.shell-aanbod .connect-welcome p:not(.eyebrow) { color: #e3eaf0; max-width: 44rem; }
+.shell-aanbod .connect-workspace > .tabs {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: .4rem;
+  padding: .35rem;
+  margin-bottom: 1.65rem;
+  border: 1px solid #ded5c9;
+  border-radius: 10px;
+  background: #fff;
+}
+.shell-aanbod .connect-workspace > .tabs button {
+  flex: 0 1 auto;
+  padding: .7rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  text-align: center;
+}
+.shell-aanbod .connect-workspace > .tabs button[aria-pressed=true] {
+  background: #072438;
+  color: #fff;
+  border-color: #072438;
+}
+.shell-aanbod .connect-workspace > .tabs button[aria-pressed=false]:hover {
+  background: #f5f1ec;
+}
+.shell-aanbod .aanbod { gap: .9rem; }
+.shell-aanbod .aanbod > header { margin: 0 0 .4rem; }
+.shell-aanbod .aanbod > header p { margin: .35rem 0; }
+.shell-aanbod .aanbod > header h2 { font-size: clamp(1.35rem, 2vw, 1.8rem); margin: .3rem 0; }
+.shell-aanbod .aanbod > input { max-width: 42rem; min-height: 46px; }
+.shell-aanbod .aanbod-filters { max-width: 56rem; }
+.shell-aanbod .aanbod-filters select { min-height: 44px; }
+.shell-aanbod .aanbod-grid {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr));
+  gap: 1.15rem;
+}
+.shell-aanbod .aanbod-grid .aanbod-card {
+  padding: 1rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #07243808;
+}
+.shell-aanbod .aanbod-card .offer-cover { border-radius: 8px; margin-bottom: .35rem; }
+.shell-aanbod .aanbod-card h3 { font-size: 1.12rem; margin: .25rem 0; }
+.shell-aanbod .aanbod-card .aanbod-price { margin: .55rem 0 .15rem; }
+.shell-aanbod .aanbod-card .primary { white-space: normal; }
+.shell-aanbod .aanbod > .secondary { width: auto; justify-self: start; }
+.shell-aanbod > section[aria-label="Accounttoegang"] {
+  order: initial;
+  box-shadow: none;
+  padding: 1rem 1.25rem;
+  background: #faf8f4;
+}
+.shell-aanbod > section[aria-label="Accounttoegang"] > .eyebrow { margin: 0 0 .25rem; }
+.shell-aanbod > section[aria-label="Accounttoegang"] > h2 { font-size: 1rem; }
+.shell-aanbod > section[aria-label="Accounttoegang"] > .secondary {
+  width: auto;
+  max-width: 100%;
+  margin: .25rem .5rem .25rem 0;
+}
+@media(min-width: 900px) {
+  .shell-aanbod .aanbod-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media(min-width: 700px) and (max-width: 899px) {
+  .shell-aanbod .aanbod-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 699px) {
+  .shell-aanbod { padding-inline: .85rem; gap: 1.15rem; }
+  .shell-aanbod .connect-welcome { margin-bottom: .9rem; }
+  .shell-aanbod .connect-workspace > .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem; margin-bottom: 1.2rem; }
+  .shell-aanbod .connect-workspace > .tabs button { font-size: .86rem; padding: .55rem .35rem; overflow-wrap: anywhere; min-height: 48px; }
+  .shell-aanbod .aanbod-grid { grid-template-columns: minmax(0,1fr); gap: .85rem; }
+  .shell-aanbod .aanbod > .secondary { max-width: 100%; }
+  .shell-aanbod > section[aria-label="Accounttoegang"] { padding: .9rem; }
+}
