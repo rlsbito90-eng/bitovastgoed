@@ -159,7 +159,7 @@ try{
    }
    if(u.origin!==origin){await route.abort();return;}
    if(u.pathname.startsWith('/api/')){crmRequests.push({path:u.pathname,method:req.method(),body:req.postDataJSON()});await route.fulfill({status:503,contentType:'application/json',headers:{'Cache-Control':'private, no-store'},body:'{"ok":false}'});return;}
-   const name=u.pathname==='/'||['/auth','/admin','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
+   const name=u.pathname==='/'||['/auth','/admin','/admin/gebruikersbeheer','/objecten','/relaties','/taken'].includes(u.pathname)?'index.html':u.pathname.slice(1);
    const full=resolve(outDir,name);
    if(!full.startsWith(resolve(outDir)+sep)){await route.abort();return;}
    try{await route.fulfill({status:200,contentType:mime[extname(full)]??'application/octet-stream',body:await readFile(full),headers:{'Referrer-Policy':'no-referrer','Cache-Control':'private, no-store'}});}
@@ -202,11 +202,15 @@ try{
   await adminNav.getByRole('button',{name:'Gebruikersbeheer',exact:true}).click();
   const usersWorkspace=page.getByTestId('admin-gebruikersbeheer-workspace');
   await usersWorkspace.getByRole('heading',{name:'Gebruikersbeheer',exact:true}).waitFor();
-  assert.equal(new URL(page.url()).hash,'#gebruikersbeheer');
+  assert.equal(new URL(page.url()).pathname,'/admin/gebruikersbeheer');
+  assert.equal(new URL(page.url()).hash,'');
   assert.equal(await page.getByTestId('admin-section-agenda-feed').count(),0);
   assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
   assert.equal(await usersWorkspace.getByRole('button',{name:/Gebruikers en rollen/}).getAttribute('aria-expanded'),'true');
-  await page.waitForFunction(()=>window.scrollY<=2&&(document.querySelector('main')?.scrollTop??0)<=2);
+  try{await page.waitForFunction(()=>window.scrollY<=2&&(document.querySelector('main')?.scrollTop??0)<=2);}catch(e){
+   const scroll=await page.evaluate(()=>({windowY:window.scrollY,mainY:document.querySelector('main')?.scrollTop,headingTop:document.querySelector('[data-testid="admin-gebruikersbeheer-workspace"] h1')?.getBoundingClientRect().top,mainTop:document.querySelector('main')?.getBoundingClientRect().top,active:document.activeElement?.tagName}));
+   throw Error('User management scroll position: '+JSON.stringify(scroll),{cause:e});
+  }
   await usersWorkspace.getByRole('button',{name:/Terug naar beheer/}).click();
   await page.getByTestId('admin-section-connect-accounts').waitFor();
   assert.equal(new URL(page.url()).hash,'');
@@ -215,15 +219,24 @@ try{
   const userMenu=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
   await userMenu.click();
   const managementLink=page.getByTestId('menu-gebruikersbeheer');
-  assert.equal(await managementLink.getAttribute('href'),'/admin#gebruikersbeheer');
+  assert.equal(await managementLink.getAttribute('href'),'/admin/gebruikersbeheer');
   await managementLink.click();
   await usersWorkspace.getByRole('heading',{name:'Gebruikersbeheer',exact:true}).waitFor();
   assert.equal(await usersWorkspace.getByRole('button',{name:/Gebruikers en rollen/}).getAttribute('aria-expanded'),'true');
   await usersWorkspace.getByRole('heading',{name:/Alle gebruikers/}).waitFor();
-  await page.waitForFunction(()=>window.scrollY<=2&&(document.querySelector('main')?.scrollTop??0)<=2);
+  try{await page.waitForFunction(()=>window.scrollY<=2&&(document.querySelector('main')?.scrollTop??0)<=2);}catch(e){
+   const scroll=await page.evaluate(()=>({windowY:window.scrollY,mainY:document.querySelector('main')?.scrollTop,headingTop:document.querySelector('[data-testid="admin-gebruikersbeheer-workspace"] h1')?.getBoundingClientRect().top,mainTop:document.querySelector('main')?.getBoundingClientRect().top,active:document.activeElement?.tagName}));
+   throw Error('User management scroll position: '+JSON.stringify(scroll),{cause:e});
+  }
   await usersWorkspace.getByRole('button',{name:/Terug naar beheer/}).click();
   await page.getByTestId('admin-section-connect-accounts').waitFor();
-  console.log('PASS: focused user management workspace, deep link, scroll reset and return to admin overview');
+  await page.evaluate(()=>{window.history.pushState(null,'','/admin#gebruikersbeheer');window.dispatchEvent(new PopStateEvent('popstate'));});
+  await page.waitForURL(u=>u.pathname==='/admin/gebruikersbeheer'&&!u.hash);
+  await usersWorkspace.getByRole('heading',{name:'Gebruikersbeheer',exact:true}).waitFor();
+  await usersWorkspace.getByRole('heading',{name:/Alle gebruikers/}).waitFor();
+  await usersWorkspace.getByRole('button',{name:/Terug naar beheer/}).click();
+  await page.getByTestId('admin-section-connect-accounts').waitFor();
+  console.log('PASS: focused user management workspace, profile menu, legacy redirect, scroll reset and return to admin overview');
   // Switch viewport to the ordinary desktop user menu without reloading.
   await page.setViewportSize({width:1280,height:900});
   const profile=page.getByRole('button',{name:new RegExp(email.replaceAll('.','[.]'))}).filter({visible:true}).first();
@@ -237,6 +250,10 @@ try{
   await page.waitForURL(u=>u.pathname==='/auth');
   assert.equal(await page.getByTestId('admin-section-connect-accounts').count(),0);
   assert.equal(crmRequests.length,priorReads,'Signed-out deep link issued an internal request');
+  await page.goto(origin+'/admin/gebruikersbeheer');
+  await page.waitForURL(u=>u.pathname==='/auth');
+  assert.equal(await usersWorkspace.count(),0);
+  assert.equal(crmRequests.length,priorReads,'Signed-out user management route issued an internal request');
   console.log('PASS: compiled CRM account backend failure, ordinary user-menu logout, no stale admin UI or protected request after logout');
   assert.deepEqual(errors,[]);
   console.log('PASS: built mobile CRM login form, real SDK password request, rejected bad password and exact test identity reaches normal admin route');
