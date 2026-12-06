@@ -105,8 +105,31 @@ jobs:
       - name: Verify existing Connect database and API contracts on disposable data
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
+          BITO_CONNECT_RECEIPT_REVIEW: '1'
         run: bash scripts/portal/verify-database.sh
-      - name: Validate historical proposition evidence with rollback
-        env:
-          PGPORT: ${{ job.services.postgres.ports[5432] }}
-        run: psql -X -v ON_ERROR_STOP=1 -f docs/portal/tests/receipt-proposition-context.sql
+      - name: Summarize migration differences and review reasons
+        if: always()
+        run: |
+          node --input-type=module -e '
+            import {existsSync,readFileSync} from "node:fs";
+            const path="portal-ci-artifacts/v1-release/migration-review.json";
+            if(!existsSync(path)){console.log("Migration review not generated");process.exit(0);}
+            const r=JSON.parse(readFileSync(path,"utf8"));
+            console.log("CONNECT_MIGRATION_DIFFERENCES",JSON.stringify(r.differences));
+            const counts={};
+            for(const f of r.runtimeFunctions)for(const reason of f.reviewReasons)counts[reason]=(counts[reason]??0)+1;
+            console.log("CONNECT_RUNTIME_REVIEW",JSON.stringify({inventory:r.runtimeFunctionCount,flagged:r.runtimeFunctions.filter(f=>f.reviewReasons.length).length,reasonCounts:counts,releaseApproved:false}));
+          '
+      - name: Upload metadata-only release review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-release-review
+          path: |
+            portal-ci-artifacts/v1-release/migration-review.json
+            portal-ci-artifacts/v1-release/runtime-candidate-review.json
+            portal-ci-artifacts/v1-release/runtime-dependencies.json
+            portal-ci-artifacts/v1-release/catalog.json
+            portal-ci-artifacts/v1-release/fresh-candidate-manifest.json
+          retention-days: 7
+          if-no-files-found: warn
