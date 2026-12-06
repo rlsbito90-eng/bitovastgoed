@@ -25,6 +25,7 @@ jobs:
       - run: npx tsc -p connect-ux-review/tsconfig.json --noEmit
       - run: node connect-ux-review/build.mjs
       - run: node --test connect-ux-review/visual-hosting.test.mjs
+      - run: node --test portal-server/test-production-boundary.mjs
       - name: Verify the closed hosted review build and disabled API
         env:
           VERCEL: '1'
