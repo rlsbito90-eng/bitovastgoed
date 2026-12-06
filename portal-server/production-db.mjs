@@ -7,6 +7,7 @@ const catalog=freshStagingPortInventory();
 export const PRODUCTION_EXTERNAL_PORTS=Object.freeze(['status','live','session','budget','offer','action','terms','onboarding','receipt','seller','preferences']);
 export const PRODUCTION_DB_PORTS=Object.freeze(['activation',...PRODUCTION_EXTERNAL_PORTS]);
 export const ACTIVATION_SQL='select bito_portal_private.runtime_production_activation($1::text) as allowed';
+const pooler=/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
 const roleOf=k=>k==='activation'?'bito_portal_production_gate':catalog[k]?.role;
 const deny=()=>{throw Error('Invalid production transport configuration');};
 const exactKeys=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...ks].sort().join(',');
@@ -14,11 +15,11 @@ const pem=v=>typeof v==='string'&&v.length<=65536&&/^-----BEGIN CERTIFICATE-----
 const password=v=>typeof v==='string'&&v.length>=32&&v.length<=256&&!/\s/.test(v);
 // Pure review helper. Runtime factories below require the source-approved targets.
 export function validateProductionDbConfigs(release,configs){
- if(!release||!/^[a-z0-9]{20}$/.test(release.crmProjectRef)||!/^[a-z0-9]{20}$/.test(release.externalProjectRef)||release.crmProjectRef===release.externalProjectRef||!exactKeys(configs,PRODUCTION_DB_PORTS))deny();
+ if(!release||!/^[a-z0-9]{20}$/.test(release.crmProjectRef)||!/^[a-z0-9]{20}$/.test(release.externalProjectRef)||release.crmProjectRef===release.externalProjectRef||!pooler.test(release.crmPoolerHost)||!pooler.test(release.externalPoolerHost)||!exactKeys(configs,PRODUCTION_DB_PORTS))deny();
  const result={};
  for(const k of PRODUCTION_DB_PORTS){
   const c=configs[k],ref=k==='session'?release.externalProjectRef:release.crmProjectRef;
-  if(!exactKeys(c,['host','port','database','user','password','ca'])||c.host!=='db.'+ref+'.supabase.co'||c.port!==5432||c.database!=='postgres'||c.user!==roleOf(k)||!password(c.password)||!pem(c.ca))deny();
+  if(!exactKeys(c,['host','port','database','user','password','ca'])||c.host!==(k==='session'?release.externalPoolerHost:release.crmPoolerHost)||c.port!==6543||c.database!=='postgres'||c.user!==roleOf(k)+'.'+ref||!password(c.password)||!pem(c.ca))deny();
   result[k]=Object.freeze({...c});
  }
  if(new Set(PRODUCTION_DB_PORTS.map(k=>result[k].password)).size!==PRODUCTION_DB_PORTS.length)deny();
@@ -45,8 +46,8 @@ function createDb(kind,cfg,release){
  return Object.freeze({query:(statement,values)=>runProductionCommand({kind,externalProjectRef:release.externalProjectRef,statement,values,begin:fn=>sql.begin(fn)}),close:()=>sql.end({timeout:5})});
 }
 // All twelve credentials validated before creating even the activation client.
-// Direct TLS only: confirm hosting IPv6 connectivity before approval; there is
-// deliberately no arbitrary pooler hostname, DSN or connection override.
+// Transaction pooler over TLS. Exact pooler addresses are source-reviewed and
+// pinned independently in the environment. No arbitrary host or DSN override.
 export function createProductionDbFactories(env){
  let batch;
  function verified(release){
@@ -57,7 +58,7 @@ export function createProductionDbFactories(env){
   let passwords;
   try{passwords=JSON.parse(env.BITO_CONNECT_PRODUCTION_PORT_PASSWORDS??'');}catch{deny();}
   if(!exactKeys(passwords,PRODUCTION_DB_PORTS))deny();
-  const configs=Object.fromEntries(PRODUCTION_DB_PORTS.map(k=>[k,{host:'db.'+(k==='session'?approved.externalProjectRef:approved.crmProjectRef)+'.supabase.co',port:5432,database:'postgres',user:roleOf(k),password:passwords[k],ca:k==='session'?env.BITO_CONNECT_PRODUCTION_EXTERNAL_CA:env.BITO_CONNECT_PRODUCTION_CRM_CA}]));
+  const configs=Object.fromEntries(PRODUCTION_DB_PORTS.map(k=>[k,{host:k==='session'?approved.externalPoolerHost:approved.crmPoolerHost,port:6543,database:'postgres',user:roleOf(k)+'.'+(k==='session'?approved.externalProjectRef:approved.crmProjectRef),password:passwords[k],ca:k==='session'?env.BITO_CONNECT_PRODUCTION_EXTERNAL_CA:env.BITO_CONNECT_PRODUCTION_CRM_CA}]));
   batch={identity,approved,configs:validateProductionDbConfigs(approved,configs)};
   return batch;
  }
