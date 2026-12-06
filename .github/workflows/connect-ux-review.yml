@@ -32,3 +32,32 @@ jobs:
           path: review-artifacts/
           retention-days: 7
           if-no-files-found: error
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Collect dependency advisories without upgrading packages
+        shell: bash
+        run: |
+          mkdir -p audit-artifacts
+          for scope in all production; do
+            args=()
+            if [[ "$scope" == production ]]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit "${args[@]}" --json > "audit-artifacts/$scope.json" || rc=$?
+            node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.error||!r.metadata?.vulnerabilities||!r.vulnerabilities)throw Error("Audit unavailable");console.log(process.argv[1],JSON.stringify(r.metadata.vulnerabilities));for(const [name,v] of Object.entries(r.vulnerabilities))console.log(name,v.severity,v.range);' "audit-artifacts/$scope.json"
+            if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit-review
+          path: audit-artifacts/
+          retention-days: 7
+          if-no-files-found: error
