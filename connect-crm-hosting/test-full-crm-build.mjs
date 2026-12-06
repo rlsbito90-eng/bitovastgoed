@@ -236,16 +236,21 @@ try{
   const nav=page.locator('[data-object-section-nav="true"]');
   const newPaths=from=>crmRequests.slice(from).map(x=>x.path.split('/').at(-1)).sort();
   let before=crmRequests.length;
+  const publicationStarted=performance.now();
   await nav.getByRole('button',{name:'Publicatie',exact:true}).click();
   const publication=page.getByRole('region',{name:'Publicatiebeheer',exact:true});
   await publication.waitFor();
+  console.log('METRIC: synthetic publication editor visible after '+Math.round(performance.now()-publicationStarted)+' ms');
+  assert.deepEqual(newPaths(before),['publicatie'],'Opening publication should load only the publication workspace');
   const contentPanel=publication.getByRole('button',{name:/^Objectpresentatie/});
   const termsPanel=publication.getByRole('button',{name:/^Commerciële voorwaarden/});
   const audiencePanel=publication.getByRole('button',{name:/^Zichtbaarheid en doelgroep/});
   assert.equal(await contentPanel.getAttribute('aria-expanded'),'false');
   assert.equal(await termsPanel.getAttribute('aria-expanded'),'false');
+  const termsStarted=performance.now();
   await termsPanel.click();
   await page.getByText('Objectvoorwaarden niet beschikbaar.',{exact:true}).waitFor();
+  console.log('METRIC: synthetic terms request settled after '+Math.round(performance.now()-termsStarted)+' ms (fixture deliberately unavailable)');
   assert.deepEqual(newPaths(before),['objectvoorwaarden','publicatie']);
   const beforePanels=crmRequests.length;
   await contentPanel.click();
@@ -261,6 +266,19 @@ try{
   assert.equal(await page.getByRole('region',{name:'Digitale bevestigingen',exact:true}).count(),0);
   assert.equal(await page.getByRole('heading',{name:'Digitaal verkopersakkoord',exact:true}).count(),0);
   console.log('PASS: publication view does not load reactions, mandate links or agreement history');
+  // Return from publication using its direct link, preserving the object-specific filter.
+  before=crmRequests.length;
+  await page.getByRole('link',{name:'Commerciële reacties',exact:true}).click();
+  await page.waitForURL(u=>u.searchParams.get('tab')==='dealflow'&&u.hash==='#connect-reacties'&&u.searchParams.get('connectReactie')==='bod');
+  await filterBids.waitFor();
+  assert.equal(await filterBids.getAttribute('aria-pressed'),'true');
+  assert.deepEqual(newPaths(before),['interesse']);
+  console.log('PASS: publication-to-reactions link restores selected filter with one fresh authorized read');
+  before=crmRequests.length;
+  await nav.getByRole('button',{name:'Publicatie',exact:true}).click();
+  await publication.waitFor();
+  assert.deepEqual(newPaths(before),['publicatie']);
+  console.log('PASS: reopening publication uses one fresh authorized read and defers terms');
 
   before=crmRequests.length;
   await nav.getByRole('button',{name:'Dossier',exact:true}).click();
