@@ -133,6 +133,7 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
           BITO_CONNECT_RECEIPT_REVIEW: '1'
+          BITO_CONNECT_CLOSED_INSTALL_REVIEW: '1'
         run: bash scripts/portal/verify-database.sh
       - name: Summarize migration differences and review reasons
         if: always()
@@ -160,5 +161,6 @@ jobs:
             portal-ci-artifacts/v1-release/fresh-candidate-manifest.json
             portal-ci-artifacts/v1-release/fresh-acl-manifest.json
             portal-ci-artifacts/v1-release/fresh-acl-review.sql
+            portal-ci-artifacts/v1-release/closed-install-rehearsal.json
           retention-days: 7
           if-no-files-found: warn
