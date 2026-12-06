@@ -2267,7 +2267,7 @@ export default function ObjectDetailPage() {
           {activeTab === 'dealflow' && connectPublicatieEnabled && (
             <SectionAnchor id="connect-reacties" eyebrow={eyebrowFor('connect-reacties', 'Commercieel')} title="Commerciële reacties">
               <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Reacties laden…</p>}>
-                <ConnectInterestFollowup key={object.id+':'+(auth.user?.id??'')} objectId={object.id} />
+                <ConnectInterestFollowup key={object.id+':'+(auth.user?.id??'')} objectId={object.id} routeFilters />
               </Suspense>
             </SectionAnchor>
           )}
