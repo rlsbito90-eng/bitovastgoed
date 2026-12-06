@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
 import {EXTERNAL_HTTP_PORTS,assertExternalHttpPorts,maakCompleteFreshExternalComposition,type ExternalHttpDbs} from './connectExternalComposition';
 import {makeProductionExternalServer} from '../../../../connect-hosting/production-server';
