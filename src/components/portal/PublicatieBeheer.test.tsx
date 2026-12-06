@@ -8,7 +8,34 @@ function setup(patch:Partial<PublicatieConcept>={}){
  render(<PublicatieBeheer concept={{...concept,...patch}} relatieOpties={[{id:'r',label:'Test relatie'}]} accountOpties={[{id:'a',label:'Test account'}]} onOpslaan={onOpslaan} onStatus={onStatus}/>);
  return {onOpslaan,onStatus};
 }
+const openPanel=(name:RegExp)=>fireEvent.click(screen.getByRole('button',{name}));
 describe('publicatiebeheer',()=>{
+ it('starts with collapsed panels, preserves edits across panels and preview, and saves once',async()=>{
+  const {onOpslaan,onStatus}=setup();
+  const content=screen.getByRole('button',{name:/^Objectpresentatie/});
+  const audience=screen.getByRole('button',{name:/^Zichtbaarheid en doelgroep/});
+  expect(content).toHaveAttribute('aria-expanded','false');
+  expect(audience).toHaveAttribute('aria-expanded','false');
+  expect(screen.getByLabelText('titel')).not.toBeVisible();
+  fireEvent.click(content);
+  fireEvent.change(screen.getByLabelText('titel'),{target:{value:'Gewijzigde titel'}});
+  fireEvent.click(audience);
+  expect(content).toHaveAttribute('aria-expanded','false');
+  expect(audience).toHaveAttribute('aria-expanded','true');
+  fireEvent.change(screen.getByLabelText('Publicatieniveau'),{target:{value:'geselecteerd'}});
+  fireEvent.click(screen.getByLabelText('Test relatie'));
+  fireEvent.click(screen.getByRole('button',{name:'Externe preview'}));
+  expect(screen.getByText('Gewijzigde titel')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Bewerken'}));
+  expect(audience).toHaveAttribute('aria-expanded','true');
+  expect(screen.getByLabelText('Test relatie')).toBeChecked();
+  fireEvent.click(content);
+  expect(screen.getByLabelText('titel')).toHaveValue('Gewijzigde titel');
+  fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
+  await waitFor(()=>expect(onOpslaan).toHaveBeenCalledTimes(1));
+  expect(onOpslaan).toHaveBeenCalledWith(expect.objectContaining({wijzigingen:expect.objectContaining({niveau:'geselecteerd',relatieMachtigingen:['r'],inhoud:expect.objectContaining({titel:'Gewijzigde titel'})})}));
+  expect(onStatus).not.toHaveBeenCalled();
+ });
  it('requires explicit preview confirmation before sending publication command',async()=>{
   const {onStatus}=setup();fireEvent.click(screen.getByRole('button',{name:'Publicatie beoordelen'}));
   expect(onStatus).not.toHaveBeenCalled();
@@ -17,7 +44,7 @@ describe('publicatiebeheer',()=>{
   await waitFor(()=>expect(onStatus).toHaveBeenCalledWith({id:'p',expectedRevision:3,actie:'publiceren'}));
  });
  it('allows manual relation selection, saves concept without publishing',async()=>{
-  const {onOpslaan,onStatus}=setup();fireEvent.change(screen.getByLabelText('Publicatieniveau'),{target:{value:'geselecteerd'}});
+  const {onOpslaan,onStatus}=setup();openPanel(/^Zichtbaarheid en doelgroep/);fireEvent.change(screen.getByLabelText('Publicatieniveau'),{target:{value:'geselecteerd'}});
   fireEvent.click(screen.getByLabelText('Test relatie'));
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
@@ -28,6 +55,7 @@ describe('publicatiebeheer',()=>{
   const onOpslaanGeheel=vi.fn(async()=>({ok:true}));const onOpslaan=vi.fn(async()=>({ok:true}));const onStatus=vi.fn(async()=>({ok:true}));
   const kenmerken={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,bestemming:null,vergunningstatus:null,transactievoorwaarden:null,rendementsbasisBevestigd:false};
   render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} mediaSelectie={[]} mediaOpties={[]} relatieOpties={[]} accountOpties={[]} onOpslaan={onOpslaan} onOpslaanGeheel={onOpslaanGeheel} onStatus={onStatus}/>);
+  openPanel(/^Objectpresentatie/);
   fireEvent.change(screen.getByLabelText('titel'),{target:{value:'Nieuwe titel'}});
   fireEvent.change(screen.getByLabelText('vergunningstatus'),{target:{value:'Niet vergund'}});
   expect(screen.queryByRole('button',{name:'Kenmerken opslaan'})).toBeNull();
@@ -41,6 +69,7 @@ describe('publicatiebeheer',()=>{
   const selected={bron:'foto' as const,bronId:'00000000-0000-4000-8000-000000000001',type:'foto' as const,titel:'Objectfoto 1',hoofdfoto:true};
   render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} mediaSelectie={[]} mediaVoorselectie={[selected]} mediaOpties={[{bron:'foto',bronId:selected.bronId,type:'foto',label:'Foto',vertrouwelijk:false}]} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onOpslaanGeheel={onOpslaanGeheel} onStatus={vi.fn()}/>);
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
+  openPanel(/^Beeldmateriaal en documenten/);
   fireEvent.click(screen.getByLabelText('Ik heb de geselecteerde bestanden en externe titels inhoudelijk gecontroleerd.'));
   fireEvent.click(screen.getByRole('button',{name:'Concept opslaan'}));
   await waitFor(()=>expect(onOpslaanGeheel).toHaveBeenCalledWith(expect.objectContaining({media:{selectie:[selected],beoordeeld:true}})));
@@ -49,6 +78,7 @@ describe('publicatiebeheer',()=>{
   const onOpslaanGeheel=vi.fn(async()=>({ok:true}));
   const kenmerken={oppervlakteType:null,huurgrondslag:null,prijsconditie:null,peildatum:null,adres:null,bouwjaar:null,energielabel:null,aantalEenheden:null,bestemming:null,vergunningstatus:null,transactievoorwaarden:null,rendementsbasisBevestigd:false};
   render(<PublicatieBeheer concept={concept} kenmerken={kenmerken} voorwaarden={{nda:{vereist:false,tekst:''},koperfee:{vereist:true,tekst:'',voor:['bod']}}} mediaSelectie={[]} mediaOpties={[]} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onOpslaanGeheel={onOpslaanGeheel} onStatus={vi.fn()}/>);
+  openPanel(/^Commerciële voorwaarden/);
   expect(screen.getByRole('switch',{name:'NDA vereist'}).getAttribute('aria-checked')).toBe('false');
   expect((screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('switch',{name:'Feebevestiging koper vereist'}));
@@ -62,6 +92,7 @@ describe('publicatiebeheer',()=>{
   render(<PublicatieBeheer concept={{...concept,id:publicationId,objectId}} versionedClient={client} relatieOpties={[]} accountOpties={[]} onOpslaan={vi.fn()} onStatus={onStatus}/>);
   const review=screen.getByRole('button',{name:'Publicatie beoordelen'}) as HTMLButtonElement;
   await waitFor(()=>expect(review.disabled).toBe(false));
+  openPanel(/^Commerciële voorwaarden/);
   fireEvent.click(screen.getByRole('button',{name:'1,5%'}));
   await waitFor(()=>expect(review.disabled).toBe(true));
   fireEvent.click(screen.getByRole('button',{name:'Wijzigingen verwerpen'}));
@@ -76,7 +107,8 @@ describe('publicatiebeheer',()=>{
  });
  it('blocks reviewed publication without selected recipients and explains the blocker',()=>{
   const {onStatus}=setup({niveau:'geselecteerd',relatieMachtigingen:[]});
-  expect(screen.getByText('Selecteer beschikbare ontvangers')).toBeTruthy();
+  openPanel(/^Publicatiecontrole/);
+  expect(screen.getByText('Selecteer beschikbare ontvangers')).toBeVisible();
   expect(screen.getByRole('button',{name:'Publicatie beoordelen'})).toBeDisabled();
   expect(onStatus).not.toHaveBeenCalled();
  });
