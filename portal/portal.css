@@ -266,3 +266,69 @@
   .shell-aanbod .cp-gallery-image { max-height: 260px; }
   .shell-aanbod .connect-activity-toolbar > .secondary { flex: 1 1 auto; }
 }
+
+
+/* External account and legal document review. No alteration to the
+   actual contract text, consent controls or account status transitions. */
+.shell-aanbod .connect-agreements, .shell-aanbod .connect-profile { max-width: 900px; box-shadow: none; }
+.connect-agreement-list { display: grid; gap: .55rem; margin-block: 1.2rem; }
+.connect-agreement-list .connect-agreement-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  text-align: left; gap: .75rem; margin: 0; border-color: #ded5c9;
+  min-height: 64px; overflow-wrap: anywhere;
+}
+.connect-agreement-row > span:first-child { flex: 1 1 180px; min-width: 0; }
+.connect-agreement-row strong, .connect-agreement-row small { display: block; }
+.connect-agreement-row small { font-weight: 400; color: #52616c; }
+.connect-agreement-row[aria-pressed=true] { border-color: #072438; background: #f5f1ec; }
+.connect-agreement-state { font-size: .75rem; font-weight: 600; color: #455462; }
+.connect-agreement-proof { border: 1px solid #ded5c9; border-radius: 10px; padding: clamp(1rem,3vw,1.5rem); background: #faf8f4; }
+.connect-agreement-proof h3 { margin-top: 0; }
+.connect-agreement-proof .secondary { width: auto; max-width: 100%; }
+.connect-agreement-text { margin-top: 1.15rem; padding-top: 1.15rem; border-top: 1px solid #ded5c9; line-height: 1.75; }
+.connect-profile > .connect-profile-link { width: fit-content; max-width: 100%; }
+.connect-profile .connect-preferences { margin-top: 1.7rem; border-radius: 10px; padding: clamp(1rem,2.5vw,1.5rem); }
+.connect-preferences .connect-preference-option { border-bottom: 1px solid #e7e1d9; padding: .85rem 0; }
+.connect-preferences .connect-preference-option:last-child { border-bottom: 0; }
+.connect-preferences .primary { width: auto; max-width: 100%; }
+.connect-preferences .cp-muted { border-left: 3px solid #b17a35; padding: .65rem .85rem; background: #faf8f4; }
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) > section[aria-label="Accounttoegang"] {
+  padding: clamp(1.25rem,3.5vw,2.2rem);
+}
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs {
+  border: 1px solid #ded5c9; background: #f5f1ec; padding: .3rem; border-radius: 8px; gap: .3rem;
+}
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs button { border-radius: 6px; border: 1px solid transparent; }
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs button[aria-pressed=true] {
+  background: #fff; border-color: #ded5c9; color: #072438;
+}
+.shell-registration { max-width: 1180px; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] { box-shadow: none; overflow-wrap: anywhere; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] h2 { font-size: 1.5rem; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] h3 { margin-top: 1.5rem; font-size: 1.1rem; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] label input:not([type=checkbox]) { margin-top: .35rem; min-height: 44px; }
+.portal article[aria-label="Volledige geheimhoudingsovereenkomst"] {
+  background: #faf8f4; border-radius: 8px; line-height: 1.75; color: #072438;
+}
+.shell-aanbod > section[aria-label="Algemene geheimhoudingsovereenkomst"] { max-width: 840px; width: 100%; margin-inline: auto; }
+.portal [role=alert] { overflow-wrap: anywhere; }
+.shell-seller { max-width: 880px; }
+.shell-seller .seller-document { box-shadow: none; padding: clamp(1rem,4vw,2.5rem); }
+.seller-document > .eyebrow { margin: 0; }
+.seller-summary { background: #faf8f4; padding: 1rem; border: 1px solid #ded5c9; border-radius: 10px; }
+.seller-summary h2 { margin-top: 0; overflow-wrap: anywhere; }
+.seller-summary p { margin: .55rem 0; }
+.seller-terms { margin-block: 1.25rem; border-bottom: 1px solid #ded5c9; padding-bottom: .75rem; }
+.seller-terms p { line-height: 1.8; }
+.seller-terms h3 { margin: 1.25rem 0 .45rem; }
+.seller-receipt { background: #f1f6f2; border: 1px solid #b4c8bd; border-radius: 10px; padding: 1rem; }
+.seller-receipt h2 { color: #234d37; margin-top: 0; }
+.shell-seller .seller-check { border-bottom: 1px solid #e7e1d9; padding-block: .85rem; }
+.shell-seller .primary { margin-top: 1rem; }
+@media(max-width: 699px) {
+  .connect-profile > .connect-profile-link, .connect-preferences .primary,
+  .connect-agreement-proof .secondary { width: 100%; }
+  .connect-agreement-row > span:first-child { flex-basis: 100%; }
+  .shell-registration { padding-inline: .85rem; }
+  .shell-seller { padding-inline: .85rem; }
+}
