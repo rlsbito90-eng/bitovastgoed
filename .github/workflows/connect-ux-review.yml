@@ -127,6 +127,8 @@ jobs:
           cache: npm
       - name: Ensure PDF text extraction is available
         run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Assemble pinned ACL review source without fixture writes
+        run: node scripts/portal/extract-fresh-acl-review.mjs
       - name: Verify existing Connect database and API contracts on disposable data
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
@@ -156,5 +158,7 @@ jobs:
             portal-ci-artifacts/v1-release/runtime-dependencies.json
             portal-ci-artifacts/v1-release/catalog.json
             portal-ci-artifacts/v1-release/fresh-candidate-manifest.json
+            portal-ci-artifacts/v1-release/fresh-acl-manifest.json
+            portal-ci-artifacts/v1-release/fresh-acl-review.sql
           retention-days: 7
           if-no-files-found: warn
