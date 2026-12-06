@@ -22,3 +22,13 @@ jobs:
       - run: npx vitest run src/lib/portal/receiptPresentation.test.ts
       - run: npm run build:portal
       - run: bash scripts/portal/verify-connect-bundle.sh
+      - run: npx tsc -p connect-ux-review/tsconfig.json --noEmit
+      - run: node connect-ux-review/build.mjs
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: node connect-ux-review/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bito-Connect-UX-review
+          path: review-artifacts/
+          retention-days: 7
+          if-no-files-found: error
