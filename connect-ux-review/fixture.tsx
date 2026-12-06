@@ -1,6 +1,8 @@
 // Offline UX fixture. Never import this file into portal/main.tsx or deploy it.
 import {createRoot} from 'react-dom/client';
 import PortalApp from '../portal/PortalApp';
+import SellerMandate from '../portal/SellerMandate';
+import {sellerCommand, sellerResponse, type SellerResponse} from '../portal/mandateLinkContract';
 import type {PortalAuth} from '../portal/authClient';
 import type {ConnectPropositie,Presentatie} from '../portal/presentatie';
 import type {AgreementClient,ViewingResponse} from '../portal/agreementContract';
@@ -92,5 +94,43 @@ const auth:PortalAuth={
 };
 // No real form submission, mail delivery, navigation to live website or API.
 document.addEventListener('click',e=>{const target=e.target instanceof Element?e.target.closest('a[href]'):null;if(target instanceof HTMLAnchorElement&&/^https?:/i.test(target.href)){e.preventDefault();e.stopPropagation();alert('Fictieve demo: de echte website wordt niet geopend.');}},true);
-async function start(){await prepare();const root=document.getElementById('root');if(!root)throw Error('Demo root ontbreekt');createRoot(root).render(<><div style={{background:'#fff1d8',color:'#553b15',padding:12,textAlign:'center',fontWeight:650}}>FICTIEVE OFFLINE DEMO — geen echte gegevens, e-mails, biedingen of rechtsgeldige akkoorden. Herladen wist wijzigingen.</div><PortalApp auth={auth}/></>);}
+// The demo's seller route uses the real seller component and response parser.
+// The only possible fetch is handled in memory; no fallback to network.
+const sellerToken='b'.repeat(64),sellerHash='c'.repeat(64);
+function installSellerFixture(expired:boolean){
+ let received:SellerResponse|null=null;
+ const open:SellerResponse=sellerResponse.parse({ok:true,status:'open',hash:sellerHash,geldigTot:after(7)+'T12:00:00Z',voorwaarden:{
+  object:'Fictieve bedrijfsruimte – Randstad',partij:'FICTIEVE VERKOPER B.V.',contact:'Testvertegenwoordiger',vorm:'publicatie',dagen:45,nawerkingMaanden:12,startwijze:'publicatie',startdatum:null,uiterlijkPubliceren:null,
+  tekst:termsText,uitzonderingen:'Fictieve uitzondering: bestaande contacten zijn uitgesloten.',niveau:'geselecteerd',locatie:'regio',media:{fotos:true,documenten:false}
+ }});
+ window.fetch=async(input,init)=>{
+  const headers=new Headers(init?.headers);
+  if(input!=='/api/verkoper/mandaat'||init?.method!=='POST'||headers.get('Authorization')!=='Bearer '+sellerToken)throw Error('Offline demo: verzoek niet toegestaan');
+  if(init.signal?.aborted)throw new DOMException('Aborted','AbortError');
+  if(expired)return new Response('Niet beschikbaar',{status:404});
+  const cmd=sellerCommand.parse(JSON.parse(String(init.body)));
+  if(cmd.actie==='bevestigen'){
+   if(cmd.hash!==sellerHash)return new Response('Versie gewijzigd',{status:409});
+   received??=sellerResponse.parse({ok:true,status:'ontvangen',bewijs:next(),datum:stamp()});
+  }
+  return new Response(JSON.stringify(received??open),{headers:{'Content-Type':'application/json'}});
+ };
+}
+function go(mode:string){window.location.hash=mode;window.location.reload();}
+async function start(){
+ const sellerMode=location.hash==='#review-seller'||location.hash==='#review-seller-expired';
+ if(sellerMode)installSellerFixture(location.hash==='#review-seller-expired');
+ else await prepare();
+ const root=document.getElementById('root');if(!root)throw Error('Demo root ontbreekt');
+ createRoot(root).render(<>
+  <div style={{background:'#fff1d8',color:'#553b15',padding:12,textAlign:'center',fontWeight:650}}>FICTIEVE OFFLINE DEMO — geen echte gegevens, e-mails, biedingen of rechtsgeldige akkoorden. Herladen wist wijzigingen.
+   <div style={{display:'flex',flexWrap:'wrap',justifyContent:'center',gap:8,marginTop:8}}>
+    <button type="button" onClick={()=>go('review-investor')}>Demo investeerder</button>
+    <button type="button" onClick={()=>go('review-seller')}>Demo verkoper</button>
+    <button type="button" onClick={()=>go('review-seller-expired')}>Demo verlopen verkoperslink</button>
+   </div>
+  </div>
+  {sellerMode?<SellerMandate token={sellerToken}/>:<PortalApp auth={auth}/>}
+ </>);
+}
 void start().catch(()=>{const root=document.getElementById('root');if(root)root.textContent='Fictieve demo kan niet worden geopend.';});
