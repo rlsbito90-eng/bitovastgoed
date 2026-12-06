@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -59,7 +59,9 @@ const VALID_HASHES = new Set([
 export default function AdminPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const gebruikersPagina = location.hash === '#gebruikersbeheer';
+  const legacyGebruikersLink = location.pathname === '/admin' && location.hash === '#gebruikersbeheer';
+  const gebruikersPagina = location.pathname === '/admin/gebruikersbeheer' || legacyGebruikersLink;
+  const gebruikersHeading = useRef<HTMLHeadingElement>(null);
   const auth = useAuth();
   const showConnectTemplates = import.meta.env.VITE_CONNECT_TEMPLATES_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
   const showConnectAccounts = import.meta.env.VITE_CONNECT_ACCOUNT_ADMIN_ENABLED === 'true' && !IS_OFFLINE_PREVIEW && !!auth.user && auth.isAdmin && !auth.loading;
@@ -68,7 +70,7 @@ export default function AdminPage() {
   const jumpNaar = useCallback((hash: string) => {
     if (!VALID_HASHES.has(hash) && !(showConnectTemplates && hash === 'connect-templates') && !(showConnectAccounts && hash === 'connect-accounts')) return;
     if (hash === 'gebruikersbeheer') {
-      navigate({ pathname: '/admin', search: location.search, hash: '#gebruikersbeheer' });
+      navigate({ pathname: '/admin/gebruikersbeheer', search: location.search });
       return;
     }
     setOpenHash(hash);
@@ -81,8 +83,28 @@ export default function AdminPage() {
   }, [showConnectTemplates,showConnectAccounts,navigate,location.search]);
 
   useEffect(() => {
+    if (legacyGebruikersLink) navigate({ pathname: '/admin/gebruikersbeheer', search: location.search }, { replace: true });
+  }, [legacyGebruikersLink, location.search, navigate]);
+
+  useLayoutEffect(() => {
+    if (!gebruikersPagina) return;
+    const reset = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    };
+    reset();
+    gebruikersHeading.current?.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(reset);
+    return () => cancelAnimationFrame(frame);
+  }, [gebruikersPagina, location.key]);
+
+  useEffect(() => {
+    if (gebruikersPagina) {
+      setOpenHash(null);
+      return;
+    }
     const raw = location.hash.replace(/^#/, '');
-    if (raw === 'gebruikersbeheer' || !raw) {
+    if (!raw) {
       setOpenHash(null);
       const frame = requestAnimationFrame(() => {
         window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -97,7 +119,7 @@ export default function AdminPage() {
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [location.hash, showConnectTemplates,showConnectAccounts]);
+  }, [gebruikersPagina, location.hash, showConnectTemplates,showConnectAccounts]);
 
   // A direct link to user management is a focused workspace, not a scroll
   // target below unrelated administration modules. Separate keyed roots prevent
@@ -109,11 +131,11 @@ export default function AdminPage() {
           ← Terug naar beheer
         </Button>
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Gebruikersbeheer</h1>
+          <h1 ref={gebruikersHeading} tabIndex={-1} className="text-2xl font-semibold text-foreground outline-none">Gebruikersbeheer</h1>
           <p className="text-sm text-muted-foreground mt-1">Beheer interne CRM-gebruikers en hun toegangsrechten.</p>
         </div>
         <AdminSectionCard
-          id="gebruikersbeheer"
+          id="gebruikersbeheer-paneel"
           title="Gebruikers en rollen"
           subtitle="Ken rollen toe aan medewerkers en beheer toegang tot de werkomgeving."
           icon={<UsersIcon className="h-4 w-4" />}
