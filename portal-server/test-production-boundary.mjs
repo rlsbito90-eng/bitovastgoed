@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {APPROVED_PRODUCTION_TARGETS,validateProductionRelease,makeProductionBoundary} from './production-boundary.mjs';
 // Reserved example domains and fictitious refs; no external service is contacted.
-const targets=Object.freeze({crmOrigin:'https://bitovastgoed.nl',crmProjectRef:'vyjocdlwfxrblusfngfq',externalProjectRef:'zzzzzzzzzzzzzzzzzzzz',portalOrigin:'https://connect.example.invalid',projectId:'prj_FictionalProduction01'});
+const targets=Object.freeze({crmOrigin:'https://bitovastgoed.nl',crmProjectRef:'vyjocdlwfxrblusfngfq',crmPoolerHost:'aws-0-eu-north-1.pooler.supabase.com',externalPoolerHost:'aws-1-eu-north-1.pooler.supabase.com',externalProjectRef:'zzzzzzzzzzzzzzzzzzzz',portalOrigin:'https://connect.example.invalid',projectId:'prj_FictionalProduction01'});
 const commit='a'.repeat(40);
-const env=Object.freeze({VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:targets.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:'main',VERCEL_GIT_COMMIT_SHA:commit,BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT:commit,BITO_CONNECT_PRODUCTION_ENABLED:'true',BITO_CONNECT_PRODUCTION_CRM_REF:targets.crmProjectRef,BITO_CONNECT_PRODUCTION_EXTERNAL_REF:targets.externalProjectRef,BITO_CONNECT_PRODUCTION_ORIGIN:targets.portalOrigin});
+const env=Object.freeze({VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:targets.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:'main',VERCEL_GIT_COMMIT_SHA:commit,BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT:commit,BITO_CONNECT_PRODUCTION_ENABLED:'true',BITO_CONNECT_PRODUCTION_CRM_REF:targets.crmProjectRef,BITO_CONNECT_PRODUCTION_EXTERNAL_REF:targets.externalProjectRef,BITO_CONNECT_PRODUCTION_ORIGIN:targets.portalOrigin,BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST:targets.crmPoolerHost,BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST:targets.externalPoolerHost});
 test('hypothetical exact approved target identity passes pure validation only',()=>{
  assert.deepEqual(validateProductionRelease(env,targets),{...targets,commit});
  assert.equal(APPROVED_PRODUCTION_TARGETS,null);
@@ -26,4 +26,12 @@ test('unapproved runtime always denies without constructing activation or handle
  assert.equal(r.status,503);assert.equal(r.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(await r.json(),{ok:false});
  }
  assert.equal(calls,0);
+});
+
+test('exact approved pooler hosts are independently pinned; arbitrary hosts denied',()=>{
+ for(const field of ['crmPoolerHost','externalPoolerHost']){
+  const key=field==='crmPoolerHost'?'BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST':'BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST';
+  assert.throws(()=>validateProductionRelease({...env,[key]:'aws-9-eu-north-1.pooler.supabase.com'},targets));
+  for(const host of ['localhost','aws-0-eu-north-1.pooler.supabase.com.evil.invalid','db.'+targets.crmProjectRef+'.supabase.co'])assert.throws(()=>validateProductionRelease({...env,[key]:host},{...targets,[field]:host}));
+ }
 });
