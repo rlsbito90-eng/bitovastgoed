@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {freshStagingPortInventory} from './fresh-staging-db.mjs';
 import {PRODUCTION_DB_PORTS,PRODUCTION_EXTERNAL_PORTS,ACTIVATION_SQL,validateProductionDbConfigs,assertProductionQuery,runProductionCommand,createProductionDbFactories} from './production-db.mjs';
-const catalog=freshStagingPortInventory(),release={crmProjectRef:'a'.repeat(20),externalProjectRef:'b'.repeat(20)};
-const configs=Object.fromEntries(PRODUCTION_DB_PORTS.map(k=>[k,{host:'db.'+(k==='session'?release.externalProjectRef:release.crmProjectRef)+'.supabase.co',port:5432,database:'postgres',user:k==='activation'?'bito_portal_production_gate':catalog[k].role,password:'synthetic-fixture-only-password-1234-'+k,ca:'-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----'}]));
-test('twelve exact unique ports, direct TLS and independent identity store',()=>{
+const catalog=freshStagingPortInventory(),release={crmProjectRef:'a'.repeat(20),externalProjectRef:'b'.repeat(20),crmPoolerHost:'aws-0-eu-north-1.pooler.supabase.com',externalPoolerHost:'aws-1-eu-north-1.pooler.supabase.com'};
+const configs=Object.fromEntries(PRODUCTION_DB_PORTS.map(k=>[k,{host:k==='session'?release.externalPoolerHost:release.crmPoolerHost,port:6543,database:'postgres',user:(k==='activation'?'bito_portal_production_gate':catalog[k].role)+'.'+(k==='session'?release.externalProjectRef:release.crmProjectRef),password:'synthetic-fixture-only-password-1234-'+k,ca:'-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----'}]));
+test('twelve exact unique ports, transaction pooler TLS and independent identity store',()=>{
  assert.equal(PRODUCTION_EXTERNAL_PORTS.length,11);assert.equal(PRODUCTION_DB_PORTS.length,12);
  assert.deepEqual(validateProductionDbConfigs(release,configs),configs);
  const {session,...missing}=configs;
- for(const bad of [missing,{...configs,account:configs.status},{...configs,session:{...session,host:configs.status.host}},{...configs,offer:{...configs.offer,user:'postgres'}},{...configs,offer:{...configs.offer,port:6543}},{...configs,offer:{...configs.offer,ca:''}},{...configs,offer:{...configs.offer,password:configs.action.password}},{...configs,offer:{...configs.offer,ssl:false}}])assert.throws(()=>validateProductionDbConfigs(release,bad));
+ assert.throws(()=>validateProductionDbConfigs(release,{...configs,offer:{...configs.offer,user:catalog.offer.role+'.'+release.externalProjectRef}}));
+ assert.throws(()=>validateProductionDbConfigs(release,{...configs,offer:{...configs.offer,host:'aws-9-eu-north-1.pooler.supabase.com'}}));
+ for(const bad of [missing,{...configs,account:configs.status},{...configs,session:{...session,host:configs.status.host}},{...configs,offer:{...configs.offer,user:'postgres'}},{...configs,offer:{...configs.offer,port:5432}},{...configs,offer:{...configs.offer,ca:''}},{...configs,offer:{...configs.offer,password:configs.action.password}},{...configs,offer:{...configs.offer,ssl:false}}])assert.throws(()=>validateProductionDbConfigs(release,bad));
 });
 test('only exact reviewed statements for external ports',()=>{
  const issuer='https://'+release.externalProjectRef+'.supabase.co/auth/v1',offer=catalog.offer.queries[0][0];
