@@ -25,7 +25,7 @@ function LocationProbe() {
 }
 
 describe('Mobiele drawer — Gebruikersbeheer', () => {
-  it('navigeert via menu-link naar /admin#gebruikersbeheer met juiste onClick-binding', async () => {
+  it('navigeert via menu-link naar /admin/gebruikersbeheer met juiste onClick-binding', async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={['/']}>
@@ -48,11 +48,13 @@ describe('Mobiele drawer — Gebruikersbeheer', () => {
 
     // Menu-item wordt in Radix-portal gerenderd
     const link = await screen.findByTestId('menu-gebruikersbeheer');
-    expect(link.getAttribute('href')).toBe('/admin#gebruikersbeheer');
+    expect(link.getAttribute('href')).toBe('/admin/gebruikersbeheer');
 
     await user.click(link);
 
     // Navigatie heeft plaatsgevonden
-    expect(screen.getByTestId('loc').textContent).toBe('/admin#gebruikersbeheer');
+    expect(screen.getByTestId('loc').textContent).toBe('/admin/gebruikersbeheer');
+    expect(screen.queryByLabelText(/Menu sluiten/i)).toBeNull();
+    expect(screen.queryByTestId('menu-gebruikersbeheer')).toBeNull();
   });
 });
