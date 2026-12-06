@@ -1,7 +1,9 @@
 // Production release boundary, independent of hosted-preview.mjs.
  // This is NOT a deployed composition and creates no connections or credentials.
- // Populate the reviewed release record only after explicit production approval.
-export const APPROVED_PRODUCTION_RELEASE=null;
+ // Populate reviewed target identities only after explicit production approval.
+ // The independently approved deployment SHA is pinned in protected configuration,
+ // not inside its own Git commit (which would be self-referential).
+export const APPROVED_PRODUCTION_TARGETS=null;
 const CRM='vyjocdlwfxrblusfngfq';
 const BLOCKED_REFS=new Set([CRM,'omdxaxicsolspjzbsjfb','qjidjzhqftohhfuqlsbj','xfygspvpeugxowxbcvnm','ljudxyrqoifhfikueric']);
 const BLOCKED_PROJECTS=new Set(['prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh','prj_c1Y9znOjf4LXIJlig25Kzpugs445','prj_yqF0AaRVQoEIFSI5ggpds58pEkyM']);
@@ -23,8 +25,9 @@ const fail=()=>{throw Error('Connect production release boundary rejected');};
 // Explicit reviewed record is passed to the pure validator for testing only.
 // The runtime factory below always uses the source-controlled approval record.
 export function validateProductionRelease(env,record){
- if(!record||typeof record!=='object'||Object.keys(record).sort().join(',')!=='commit,crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId')fail();
- const {commit,crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId}=record;
+ if(!record||typeof record!=='object'||Object.keys(record).sort().join(',')!=='crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId')fail();
+ const {crmOrigin,crmProjectRef,externalProjectRef,portalOrigin,projectId}=record;
+ const commit=env.BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT;
  if(!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
  !PROJECT.test(projectId)||BLOCKED_PROJECTS.has(projectId)||!validOrigin(portalOrigin)||!validOrigin(crmOrigin)||
  !['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(crmOrigin)||
@@ -36,7 +39,7 @@ export function validateProductionRelease(env,record){
  env.BITO_CONNECT_PRODUCTION_ENABLED!=='true'||env.BITO_CONNECT_PRODUCTION_CRM_REF!==crmProjectRef||
  env.BITO_CONNECT_PRODUCTION_EXTERNAL_REF!==externalProjectRef||env.BITO_CONNECT_PRODUCTION_ORIGIN!==portalOrigin||
  Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW/.test(k))&&env[k]!==undefined))fail();
- return Object.freeze({...record});
+ return Object.freeze({...record,commit});
 }
 // Pure, fail-closed ingress contract. The gate must be authoritative and checked
 // on every request. It cannot replace operation-level auth, session or RLS checks.
@@ -44,7 +47,7 @@ export function validateProductionRelease(env,record){
 export function makeProductionBoundary({env,readActivation,handle}){
  return async request=>{
   try{
-   const release=validateProductionRelease(env,APPROVED_PRODUCTION_RELEASE);
+   const release=validateProductionRelease(env,APPROVED_PRODUCTION_TARGETS);
    const url=new URL(request.url);
    if(url.origin!==release.portalOrigin||!paths.has(url.pathname)||(!paths.get(url.pathname)&&url.search))return deny(404);
    if(request.method!=='POST')return deny(405);
