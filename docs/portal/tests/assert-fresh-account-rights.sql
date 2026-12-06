@@ -174,6 +174,8 @@ begin
  result:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
  replay:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',cmd);
  if result->>'bewijs' is null or result->>'bewijs' is distinct from replay->>'bewijs' or bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p) is null then raise exception 'New restricted NDA proof or unlock failed';end if;
+ perform set_config('bito.fresh_own_nda_proof',result->>'bewijs',true);
+ perform set_config('bito.fresh_receipt_offer',bito_portal_private.runtime_v1_offer_detail(issuer,sub,mail,p)::text,true);
  doc:=bito_portal_private.runtime_v1_terms(issuer,sub,mail,'object',jsonb_build_object('actie','lezen','soort','buyer_fee','id',p,'revision',6));
  if doc->>'status' is distinct from 'akkoord_verplicht' or doc->>'percentageBp' is distinct from '150' then raise exception 'Independent fee gate failed';end if;
  cmd:=jsonb_build_object('actie','bevestigen','soort','buyer_fee','id',p,'revision',6,'versie',doc->>'versie','hash',doc->>'hash','bevoegd',true,'akkoord',true);
@@ -191,6 +193,9 @@ begin
  if jsonb_array_length(result)<>3 or not exists(select 1 from jsonb_array_elements(result) x where x->>'soort'='platform_nda' and x->'registratie'->>'bewijs'=current_setting('bito.fresh_lifecycle_registration')) then raise exception 'Missing scoped onboarding receipt';end if;
  result:=bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,p);
  if jsonb_array_length(result)<>1 or result->0->>'bewijs' is distinct from p::text or result->0->>'soort' is distinct from 'buyer_fee' or encode(sha256(convert_to(result->0->>'tekst','UTF8')),'hex') is distinct from result->0->>'hash' then raise exception 'Own fee receipt mismatch';end if;
+ if result->0->'propositie' is distinct from jsonb_build_object('publicatieId',current_setting('bito.fresh_test_publication')::uuid,'revision',6,'titel',current_setting('bito.fresh_receipt_offer')::jsonb->>'titel','regio',current_setting('bito.fresh_receipt_offer')::jsonb->>'regio') or result->0->>'percentageBp' is distinct from '150' then raise exception 'Fresh fee receipt context mismatch';end if;
+ result:=bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,current_setting('bito.fresh_own_nda_proof')::uuid);
+ if jsonb_array_length(result)<>1 or result->0->>'soort' is distinct from 'object_nda' or result->0 ? 'percentageBp' or result->0->'propositie' is distinct from jsonb_build_object('publicatieId',current_setting('bito.fresh_test_publication')::uuid,'revision',6,'titel',current_setting('bito.fresh_receipt_offer')::jsonb->>'titel','regio',current_setting('bito.fresh_receipt_offer')::jsonb->>'regio') then raise exception 'Fresh NDA receipt context mismatch';end if;
  if bito_portal_private.runtime_v1_own_receipts(issuer,sub,mail,null,other) is distinct from '[]'::jsonb then raise exception 'Other account proof exposed';end if;
  begin
   perform bito_portal_private.runtime_v1_own_receipts(issuer,sub,'wrong@example.invalid',null,null);
