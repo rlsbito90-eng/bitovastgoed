@@ -392,6 +392,10 @@ alter table public.taken add check((source_kind is null and source_id is null an
 \ir ../migration-candidates/07h-fresh-followup.sql
 \ir ../migration-candidates/07i-fresh-brochure-runtime.sql
 \ir ../migration-candidates/07j-fresh-publication-commands.sql
+-- Synthetic auth session shape only, inside this rollback. The real table
+-- is a prerequisite, never created by the Connect installation.
+create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id),not_after timestamptz);
+alter table auth.sessions enable row level security;
 \ir ../migration-candidates/07k-fresh-account-lifecycle.sql
 \ir ../migration-candidates/07l-fresh-account-approval.sql
 \ir ../migration-candidates/07m-fresh-account-corrections.sql
@@ -875,6 +879,7 @@ CREATE TRIGGER trg_zz_ensure_task_notification_preferences BEFORE INSERT OR UPDA
 \ir assert-fresh-mandate-rights.sql
 \ir assert-fresh-media-rights.sql
 \ir assert-fresh-workspace-rights.sql
+\ir assert-fresh-closed-transport.sql
 -- Verify that the existing CRM audit and next-action consumer continue to work
 -- with the restricted Connect path. No real data; additional CRM task lifecycle
 -- checks use a savepoint so the physical runtime fixture remains unchanged.
@@ -2019,5 +2024,5 @@ select jsonb_pretty(jsonb_agg(jsonb_build_object('name',c.relname,'rls',c.relrow
 \pset tuples_only off
 \pset format aligned
 rollback;
-do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null or to_regclass('public.biedingen') is not null or exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%') then raise exception 'Candidate rehearsal left schema or roles behind';end if;end $cleanup$;
+do $cleanup$ begin if to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null or to_regclass('public.biedingen') is not null or exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%' or left(rolname::text,12)='bito_portal_') or to_regclass('auth.sessions') is not null then raise exception 'Candidate rehearsal left schema or roles behind';end if;end $cleanup$;
 select 'PASS: candidates 01-06; disabled, no client grants, RLS, permission FK, evidence hash, media scope, runtime constraints, rollback' as result;
