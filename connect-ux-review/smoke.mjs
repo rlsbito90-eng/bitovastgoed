@@ -94,7 +94,38 @@ try{
   assert.deepEqual(network,[]);
   assert.deepEqual(failures,[]);
   await page.screenshot({path:path.resolve(root,'../review-artifacts/uitgelogd-'+width+'.png'),fullPage:true});
+  // Test actual seller component and mandate client with synthetic responses.
+  await page.getByRole('button',{name:'Demo verkoper',exact:true}).click();
+  await page.getByRole('heading',{name:'Exclusief publicatie- en samenwerkingsmandaat'}).waitFor();
+  await page.getByRole('heading',{name:'Fictieve bedrijfsruimte – Randstad'}).waitFor();
+  await page.getByText('FICTIEVE VERKOPER B.V.',{exact:false}).waitFor();
+  await page.getByText(/45 dagen.*12 maanden nawerking/).waitFor();
+  await page.getByText('Fictieve uitzondering: bestaande contacten zijn uitgesloten.',{exact:true}).waitFor();
+  const confirm=page.getByRole('button',{name:'Akkoord bevestigen',exact:true});
+  assert.equal(await confirm.isDisabled(),true);
+  await page.getByLabel('Volledige naam',{exact:true}).fill('Testvertegenwoordiger');
+  assert.equal(await confirm.isDisabled(),true);
+  await page.getByRole('checkbox',{name:/Ik ben bevoegd om namens/}).check();
+  assert.equal(await confirm.isDisabled(),true);
+  await page.getByRole('checkbox',{name:/Ik ga akkoord met de hierboven/}).check();
+  assert.equal(await confirm.isEnabled(),true);
+  await page.screenshot({path:path.resolve(root,'../review-artifacts/verkoper-'+width+'.png'),fullPage:true});
+  await confirm.click();
+  await page.getByRole('heading',{name:'Akkoord ontvangen',exact:true}).waitFor();
+  await page.getByText('Wij controleren de bevoegdheid en je akkoord voordat we publiceren.',{exact:true}).waitFor();
+  assert.equal(await confirm.count(),0);
+  assert.equal(await page.locator('.connect-workspace').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.getByRole('button',{name:'Demo verlopen verkoperslink',exact:true}).click();
+  await page.getByRole('alert').getByText(/De link of bevestiging is niet beschikbaar/).waitFor();
+  assert.equal(await confirm.count(),0);
+  assert.equal(await page.getByLabel('Volledige naam',{exact:true}).count(),0);
+  assert.equal(await page.getByText('FICTIEVE VERKOPER B.V.',{exact:false}).count(),0);
+  await page.getByRole('button',{name:'Opnieuw controleren',exact:true}).click();
+  await page.getByRole('alert').getByText(/De link of bevestiging is niet beschikbaar/).waitFor();
+  assert.deepEqual(network,[]);
+  assert.deepEqual(failures,[]);
   await page.close();
  }
- console.log('Offline investor review and commercial flow passed on desktop and mobile');
+ console.log('Offline investor commercial flow and seller mandate review passed on desktop and mobile');
 }finally{await browser.close();}
