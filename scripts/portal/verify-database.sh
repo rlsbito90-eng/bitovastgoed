@@ -206,6 +206,11 @@ pg -f docs/portal/tests/assert-offer-email-preferences.sql
 pg -f docs/portal/tests/offer-mail-preview.sql
 pg -f docs/portal/tests/assert-offer-mail-preview.sql
 pg -f docs/portal/tests/assert-versioned-gate-candidate.sql
+# Historical receipt candidate requires the approved fixture before the final
+# V1 transport test deliberately suspends it. All candidate changes roll back.
+if [[ "${BITO_CONNECT_RECEIPT_REVIEW:-}" == 1 ]]; then
+  pg -f docs/portal/tests/receipt-proposition-context.sql
+fi
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.
