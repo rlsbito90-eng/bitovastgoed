@@ -178,3 +178,91 @@
   .shell-aanbod .aanbod > .secondary { max-width: 100%; }
   .shell-aanbod > section[aria-label="Accounttoegang"] { padding: .9rem; }
 }
+
+
+/* External detail and activity workspace only. Shared CRM presentation
+   and contractual content retain their existing styles and behavior. */
+.shell-aanbod .cp-detail { max-width: 1100px; width: 100%; margin-inline: auto; }
+.shell-aanbod .cp-detail > button:first-child { margin: 0; min-height: 44px; }
+.shell-aanbod .cp-presentation { border-radius: 12px; }
+.shell-aanbod .cp-presentation .cp-hero { padding: clamp(1.25rem,3vw,2.25rem); }
+.shell-aanbod .cp-gallery-image { aspect-ratio: 16/9; max-height: 440px; }
+.shell-aanbod .cp-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); }
+.shell-aanbod .cp-metrics strong { font-size: clamp(1.1rem,2vw,1.5rem); }
+.shell-aanbod .cp-quick-nav { background: #faf8f4; gap: .55rem; }
+.shell-aanbod .cp-quick-nav a { background: #fff; }
+.shell-aanbod .cp-quick-nav a:hover { background: #f5f1ec; }
+.shell-aanbod .cp-section { padding-block: clamp(1.25rem,3vw,2rem); }
+.shell-aanbod .cp-description { max-width: 80ch; }
+.shell-aanbod .cp-commercial { background: #faf8f4; }
+.shell-aanbod .cp-action-stack { gap: .85rem; }
+.shell-aanbod .cp-action-stack > .panel {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: .45rem; padding: 1.15rem; border-radius: 10px; box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.shell-aanbod .cp-action-stack > .panel > h3 { margin: 0; font-size: 1.04rem; }
+.shell-aanbod .cp-action-stack > .panel > p { margin: .15rem 0; }
+.shell-aanbod .cp-action-stack > .panel > .primary { margin-top: auto; }
+.shell-aanbod .cp-action-stack > .panel > div { min-width: 0; }
+.shell-aanbod .cp-action-stack label { display: block; margin-top: .75rem; }
+.shell-aanbod .cp-action-stack input:not([type=checkbox]),
+.shell-aanbod .cp-action-stack select,
+.shell-aanbod .cp-action-stack textarea,
+.shell-aanbod .connect-activity-toolbar select {
+  display: block; width: 100%; min-width: 0; min-height: 44px;
+  padding: .65rem .75rem; border: 1px solid #b5b7b9;
+  border-radius: 7px; color: #072438; background: #fff; font: inherit;
+}
+.shell-aanbod .cp-action-stack textarea { resize: vertical; }
+.shell-aanbod .cp-action-stack select:focus-visible,
+.shell-aanbod .cp-action-stack textarea:focus-visible,
+.shell-aanbod .connect-activity-toolbar select:focus-visible { outline: 3px solid #b17a35; outline-offset: 3px; }
+.shell-aanbod .cp-action-stack [role=status],
+.shell-aanbod .cp-action-stack [role=alert] { overflow-wrap: anywhere; }
+.shell-aanbod .cp-action-stack > p { margin: .4rem 0; }
+.shell-aanbod .cp-action-stack > .panel[aria-label="Koperfee-overeenkomst"] { border-color: #b17a35; }
+.shell-aanbod .cp-action-stack > .panel[aria-label="Koperfee-overeenkomst"] article {
+  padding: .8rem; border: 1px solid #ded5c9; border-radius: 7px; background: #faf8f4;
+}
+.shell-aanbod .connect-activities { max-width: 900px; }
+.shell-aanbod .connect-activity-toolbar {
+  display: flex; align-items: end; gap: .75rem; flex-wrap: wrap;
+  background: #fff; border: 1px solid #ded5c9; padding: .85rem; border-radius: 10px;
+}
+.shell-aanbod .connect-activity-toolbar > div { flex: 1 1 200px; min-width: 0; }
+.shell-aanbod .connect-activity-toolbar > .secondary { width: auto; margin: 0; }
+.shell-aanbod .connect-activity-card { padding: 1.15rem; box-shadow: none; }
+.shell-aanbod .connect-activity-meta {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: .5rem; margin: 0;
+  color: #74542e; font-weight: 650; font-size: .83rem;
+}
+.shell-aanbod .connect-activity-state {
+  color: #304957; background: #edf1f3; border: 1px solid #d5dee3;
+  font-size: .78rem; padding: .2rem .55rem; border-radius: 5px;
+}
+.shell-aanbod .connect-activity-state[data-progress=in_behandeling],
+.shell-aanbod .connect-activity-state[data-progress=contact_volgt] {
+  background: #f7f0e5; border-color: #e5d5ba; color: #74542e;
+}
+.shell-aanbod .connect-activity-state[data-progress=afgesloten] { background: #f3f3f3; border-color: #ddd; color: #455462; }
+.shell-aanbod .connect-activity-card h3 { margin: .6rem 0 .25rem; font-size: 1.15rem; }
+.shell-aanbod .connect-activity-date { font-size: .82rem; margin: 0 0 .45rem; }
+.shell-aanbod .connect-activity-amount { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.shell-aanbod .connect-activity-card > small { display: block; margin-top: .55rem; color: #52616c; }
+.shell-aanbod .connect-activity-card > .secondary { width: auto; max-width: 100%; margin-top: .8rem; }
+.shell-aanbod .connect-activity-detail { border-top: 1px solid #e7e1d9; margin-top: 1rem; padding-top: .65rem; }
+@media(min-width: 1050px) {
+  .shell-aanbod .cp-action-stack { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .shell-aanbod .cp-action-stack > * { grid-column: 1/-1; }
+  .shell-aanbod .cp-action-stack > [aria-label="Interesse tonen"],
+  .shell-aanbod .cp-action-stack > [aria-label="Bezichtiging aanvragen"]:not(:has(textarea)) { grid-column: auto; align-self: stretch; }
+}
+@media(max-width: 699px) {
+  .shell-aanbod .cp-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .shell-aanbod .cp-metrics > div { padding: .8rem; }
+  .shell-aanbod .cp-action-stack > .panel { padding: .95rem; }
+  .shell-aanbod .cp-gallery-image { max-height: 260px; }
+  .shell-aanbod .connect-activity-toolbar > .secondary { flex: 1 1 auto; }
+}
