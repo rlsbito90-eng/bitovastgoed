@@ -5,7 +5,10 @@ import { leesKandidaatTerugkeer, type KandidaatTerugkeer } from '@/lib/matching/
 import { useDataStore } from '@/hooks/useDataStore';
 import { useAuth } from '@/hooks/useAuth';
 import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
+import { Button } from '@/components/ui/button';
 const ConnectPublicatieTab = lazy(() => import('@/components/portal/ConnectPublicatieTab'));
+const ConnectInterestFollowup = lazy(() => import('@/components/portal/ConnectInterestFollowup'));
+const ConnectAgreementHistory = lazy(() => import('@/components/portal/ConnectAgreementHistory'));
 import PdokLocatieVerifier from '@/components/geo/PdokLocatieVerifier';
 import { getRelationDisplayName } from '@/lib/relatieNaam';
 import ObjectContactenSectie from '@/components/object/ObjectContactenSectie';
@@ -368,11 +371,12 @@ const WORKSPACE_TABS: Array<{ id: WorkspaceTabId; label: string; icon: any; mobi
 /** Map van anchor-id (deep links blijven werken) naar tab waarop het anchor leeft */
 export const ANCHOR_TO_TAB: Record<string, WorkspaceTabId> = {
   overzicht: 'overzicht',
-  dealflow: 'dealflow', biedingen: 'dealflow', activiteit: 'dealflow',
+  dealflow: 'dealflow', biedingen: 'dealflow', activiteit: 'dealflow', 'connect-reacties': 'dealflow',
   kandidaten: 'kandidaten', referenties: 'financieel',
   vastgoedrekenen: 'vastgoedrekenen',
   financieel: 'financieel', verhuur: 'financieel',
   dossier: 'dossier', aanbieding: 'dossier', documenten: 'dossier',
+  'connect-juridisch': 'dossier', 'connect-mandaat': 'dossier', 'connect-akkoorden': 'dossier',
   publicatie: 'publicatie',
   pand: 'pand', potentie: 'pand',
   juridisch: 'meer', verkoper: 'meer',
@@ -2061,6 +2065,24 @@ export default function ObjectDetailPage() {
           </SectionAnchor>
           )}
 
+          {/* Bito Connect legal records belong to the dossier, not the publication editor.
+              Select one explicit panel; entering Dossier alone does not fetch either. */}
+          {activeTab === 'dossier' && connectPublicatieEnabled && (
+            <SectionAnchor id="connect-juridisch" eyebrow={eyebrowFor('connect-juridisch', 'Overeenkomsten')} title="Overeenkomsten · Bito Connect">
+              <div className="section-card p-4 sm:p-5 space-y-3">
+                <p className="text-sm text-muted-foreground">Verkopersmandaat en digitale bevestigingen. Een geregistreerd akkoord is niet hetzelfde als actuele toegang.</p>
+                <div className="flex flex-wrap gap-2" aria-label="Connect overeenkomsten">
+                  <Button type="button" variant={location.hash==='#connect-mandaat'?'default':'outline'} size="sm" onClick={()=>goToAnchor('connect-mandaat')} aria-pressed={location.hash==='#connect-mandaat'}>Verkopersmandaat</Button>
+                  <Button type="button" variant={location.hash==='#connect-akkoorden'?'default':'outline'} size="sm" onClick={()=>goToAnchor('connect-akkoorden')} aria-pressed={location.hash==='#connect-akkoorden'}>Akkoordhistorie</Button>
+                  <Link className="inline-flex items-center text-sm text-primary underline" to={'/objecten/'+object.id+'?tab=publicatie'}>Naar publicatie</Link>
+                </div>
+                {location.hash==='#connect-mandaat' && <div id="connect-mandaat" className="scroll-mt-24"><Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Mandaat laden…</p>}><ConnectPublicatieTab key={object.id+':'+(auth.user?.id??'')+':mandaat'} objectId={object.id} onderdeel="mandaat" /></Suspense></div>}
+                {location.hash==='#connect-akkoorden' && <div id="connect-akkoorden" className="scroll-mt-24"><Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Akkoorden laden…</p>}><ConnectAgreementHistory key={object.id+':'+(auth.user?.id??'')} objectId={object.id} /></Suspense></div>}
+                {(location.hash==='#connect-mandaat'||location.hash==='#connect-akkoorden') && <Button type="button" variant="ghost" size="sm" onClick={()=>goToAnchor('connect-juridisch')}>Sluiten</Button>}
+              </div>
+            </SectionAnchor>
+          )}
+
           {/* ============ DOCUMENTEN (ondersteunend, zonder hoofdnummer) ============ */}
           {activeTab === 'dossier' && documenten.length > 0 && (
             <SectionAnchor
@@ -2241,9 +2263,19 @@ export default function ObjectDetailPage() {
           </SectionAnchor>
           )}
 
+          {/* Commercial Connect responses and existing bids share the same CRM tab. */}
+          {activeTab === 'dealflow' && connectPublicatieEnabled && (
+            <SectionAnchor id="connect-reacties" eyebrow={eyebrowFor('connect-reacties', 'Commercieel')} title="Commerciële reacties">
+              <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Reacties laden…</p>}>
+                <ConnectInterestFollowup key={object.id+':'+(auth.user?.id??'')} objectId={object.id} />
+              </Suspense>
+            </SectionAnchor>
+          )}
+
           {/* ============ BIEDINGEN ============ */}
           {activeTab === 'dealflow' && (
           <SectionAnchor id="biedingen" eyebrow={eyebrowFor("biedingen", "Negotiations")} title="Biedingen">
+            {connectPublicatieEnabled && <Button type="button" variant="ghost" size="sm" onClick={()=>goToAnchor('connect-reacties')}>Terug naar commerciële reacties</Button>}
             <BiedingenSection
               scope={{ objectId: object.id }}
               vraagprijs={object.vraagprijs ?? null}
