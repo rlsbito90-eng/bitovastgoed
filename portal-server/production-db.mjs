@@ -1,6 +1,7 @@
 // Separate production DB adapter. Does not change staging's target validation.
 // No login is created, no database connection is made by importing this file.
 import postgres from 'postgres';
+import {X509Certificate} from 'node:crypto';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {APPROVED_PRODUCTION_TARGETS,validateProductionRelease} from './production-boundary.mjs';
 const catalog=freshStagingPortInventory();
@@ -11,7 +12,17 @@ const pooler=/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
 const roleOf=k=>k==='activation'?'bito_portal_production_gate':catalog[k]?.role;
 const deny=()=>{throw Error('Invalid production transport configuration');};
 const exactKeys=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...ks].sort().join(',');
-const pem=v=>typeof v==='string'&&v.length<=65536&&/^-----BEGIN CERTIFICATE-----\r?\n[\s\S]+\r?\n-----END CERTIFICATE-----\s*$/.test(v);
+// Exact public root checked against both previous project configurations
+// and verified with OpenSSL on 7 December 2026. A future CA rotation
+// requires reviewed source and environment changes, not trust expansion.
+export const PRODUCTION_CA_FINGERPRINT='80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA';
+export function isApprovedProductionCA(value,at=Date.now()){
+ if(typeof value!=='string'||value.length>65536||!Number.isFinite(at)||!/^-----BEGIN CERTIFICATE-----\r?\n(?:[A-Za-z0-9+/=]+\r?\n)+-----END CERTIFICATE-----\s*$/.test(value))return false;
+ try{
+  const c=new X509Certificate(value);
+  return c.ca&&c.fingerprint256===PRODUCTION_CA_FINGERPRINT&&c.checkIssued(c)&&c.verify(c.publicKey)&&at>=Date.parse(c.validFrom)&&at<Date.parse(c.validTo);
+ }catch{return false;}
+}
 const password=v=>typeof v==='string'&&v.length>=32&&v.length<=256&&!/\s/.test(v);
 // Pure review helper. Runtime factories below require the source-approved targets.
 export function validateProductionDbConfigs(release,configs){
@@ -19,7 +30,7 @@ export function validateProductionDbConfigs(release,configs){
  const result={};
  for(const k of PRODUCTION_DB_PORTS){
   const c=configs[k],ref=k==='session'?release.externalProjectRef:release.crmProjectRef;
-  if(!exactKeys(c,['host','port','database','user','password','ca'])||c.host!==(k==='session'?release.externalPoolerHost:release.crmPoolerHost)||c.port!==6543||c.database!=='postgres'||c.user!==roleOf(k)+'.'+ref||!password(c.password)||!pem(c.ca))deny();
+  if(!exactKeys(c,['host','port','database','user','password','ca'])||c.host!==(k==='session'?release.externalPoolerHost:release.crmPoolerHost)||c.port!==6543||c.database!=='postgres'||c.user!==roleOf(k)+'.'+ref||!password(c.password)||!isApprovedProductionCA(c.ca))deny();
   result[k]=Object.freeze({...c});
  }
  if(new Set(PRODUCTION_DB_PORTS.map(k=>result[k].password)).size!==PRODUCTION_DB_PORTS.length)deny();
