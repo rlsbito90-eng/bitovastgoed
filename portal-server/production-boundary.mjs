@@ -5,12 +5,15 @@
  // not inside its own Git commit (which would be self-referential).
 // Owner approved this identity combination on 7 December 2026 after the
 // existing external auth project was retired from synthetic acceptance.
-// Host pins still need project-specific provider evidence. Keep actual
-// runtime approval null; a future approved record must match ALL fields.
+// Both Shared Transaction Pooler hosts confirmed in owner dashboard screenshots
+// on 7 December 2026. Runtime approval remains null pending closed installation,
+// credential validation, recovery and explicit activation approval.
 export const APPROVED_PRODUCTION_IDENTITY=Object.freeze({
  crmOrigin:'https://bitovastgoed.nl',
  crmProjectRef:'vyjocdlwfxrblusfngfq',
+ crmPoolerHost:'aws-1-eu-north-1.pooler.supabase.com',
  externalProjectRef:'qjidjzhqftohhfuqlsbj',
+ externalPoolerHost:'aws-1-eu-north-1.pooler.supabase.com',
  portalOrigin:'https://connect.bitovastgoed.nl',
  projectId:'prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'
 });
