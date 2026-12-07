@@ -121,18 +121,18 @@ select 'PASS: closed installation rollback restored CRM data, catalog, grants, t
 `].join('\n');
 function run(input,pgEnv=env){
  const child=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{cwd:root,env:pgEnv,input,encoding:'utf8',maxBuffer:16*1024*1024});
- if(child.error)throw child.error;
  process.stdout.write(child.stdout??'');process.stderr.write(child.stderr??'');
+ if(child.error)throw child.error;
  if(child.status!==0)throw Error('Closed installation rehearsal command failed');
  return child.stdout??'';
 }
 const pass='PASS: closed installation rollback restored CRM data, catalog, grants, triggers, policies and roles';
 if(!run(sql).includes(pass))throw Error('Missing recovery result');
-// Separate authenticated bootstrap connection on this disposable CI service
-// only. The transaction demotes the actual installer to a non-superuser
-// and restores its privileges on rollback, even if a statement fails.
+// Bootstrap identity is initialized by the disposable CI service, never
+// by this script. PostgreSQL's role OID 10 cannot be demoted, so postgres
+// must be a distinct, ordinary-created role before either rehearsal.
 const bootstrap='portal_ci_connect_bootstrap';
-run("do $guard$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and rolsuper) or exists(select 1 from pg_roles where rolname in ('portal_ci_connect_bootstrap','portal_ci_managed_auth_owner') or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Unexpected managed rehearsal bootstrap';end if;end $guard$;\ncreate role portal_ci_connect_bootstrap login superuser password 'disposable_ci_only';");
+run("do $guard$ begin if current_database()<>'portal_ci' or current_user<>'portal_ci_connect_bootstrap' or not exists(select 1 from pg_roles where rolname=current_user and oid=10 and rolsuper) or not exists(select 1 from pg_roles where rolname='postgres' and oid<>10 and rolsuper) or exists(select 1 from pg_roles where rolname='portal_ci_managed_auth_owner' or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Unexpected managed rehearsal bootstrap';end if;end $guard$;",{...env,PGUSER:bootstrap});
 try{
  const before='begin;\ndo $guard$';
  const after='-- Only synthetic CRM rows are fingerprinted.';
@@ -158,9 +158,9 @@ try{
  const result=run(managed,{...env,PGUSER:bootstrap});
  if(!result.includes(pass)||!result.includes('PASS: non-superuser installer and provider-owned auth session boundary'))throw Error('Managed installation or rollback not verified');
 }finally{
- // The managed transaction must have restored the original CI installer
- // and removed all temporary roles/schema before the bootstrap is removed.
- run("do $cleanup$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and rolsuper) or exists(select 1 from pg_roles where rolname='portal_ci_managed_auth_owner' or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Managed installer rollback incomplete';end if;end $cleanup$;\ndrop role portal_ci_connect_bootstrap;");
+ // Verify rollback using the original fixture owner. The service-owned
+ // bootstrap role remains in the disposable cluster until CI destroys it.
+ run("do $cleanup$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and oid<>10 and rolsuper) or exists(select 1 from pg_roles where rolname='portal_ci_managed_auth_owner' or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Managed installer rollback incomplete';end if;end $cleanup$;");
 }
 console.log('PASS: same complete closed install with managed non-superuser installer and transactional self-grants');
 await mkdir(out,{recursive:true});
