@@ -7,7 +7,24 @@ begin
  or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_')
  then raise exception 'Not a clean disposable transport rehearsal';end if;
 end $guard$;
+-- Compare the provider-managed boundary before and after the install,
+-- including the entire session relation ACL, column ACLs, RLS and policies.
+create function pg_temp.managed_session_catalog() returns jsonb language sql stable set search_path='' as $catalog$
+ select jsonb_build_object(
+ 'relation',(select jsonb_build_array(c.relowner,c.relacl::text,c.relrowsecurity,c.relforcerowsecurity) from pg_class c where c.oid='auth.sessions'::regclass),
+ 'columns',(select jsonb_agg(jsonb_build_array(a.attname,a.attacl::text) order by a.attnum) from pg_attribute a where a.attrelid='auth.sessions'::regclass and a.attnum>0 and not a.attisdropped),
+ 'schema',(select jsonb_build_array(n.nspowner,n.nspacl::text) from pg_namespace n where n.nspname='auth'),
+ 'policies',(select coalesce(jsonb_agg(to_jsonb(p) order by p.policyname),'[]'::jsonb) from pg_policies p where p.schemaname='auth' and p.tablename='sessions')
+ )
+$catalog$;
+create temp table managed_session_before on commit drop as select pg_temp.managed_session_catalog() as snapshot;
 \ir install-fresh-closed-transport.sql
+do $managed$
+begin
+ if pg_temp.managed_session_catalog() is distinct from (select snapshot from managed_session_before) then raise exception 'Installer modified managed auth boundary';end if;
+ if not exists(select 1 from pg_proc p where p.oid='bito_portal_private.runtime_internal_session_exists(uuid,uuid)'::regprocedure and pg_get_userbyid(p.proowner)='postgres' and p.prosecdef and p.proconfig=array['search_path=""']) then raise exception 'Unreviewed session function owner or mode';end if;
+ if (select count(*) from pg_roles r where left(r.rolname::text,12)='bito_portal_' and has_function_privilege(r.oid,'bito_portal_private.runtime_internal_session_exists(uuid,uuid)'::regprocedure,'EXECUTE'))<>1 then raise exception 'Unexpected session function callers';end if;
+end $managed$;
 create temp table fresh_transport_review on commit drop as
 WITH expected(role,signature) AS (VALUES
  ('bito_portal_live_access','bito_portal_private.runtime_v1_live_access(text,text,text)'),
@@ -103,4 +120,12 @@ begin
  then raise exception 'Restricted session facade failed';end if;
 end $session_test$;
 reset role;
+delete from auth.sessions where id='b1800000-0000-4000-8000-000000000001';
+set local role bito_portal_account_admin;
+do $revoked$
+begin
+ if bito_portal_private.runtime_internal_session_exists('00000000-0000-4000-8000-000000000001','b1800000-0000-4000-8000-000000000001') then raise exception 'Revoked session still allowed';end if;
+end $revoked$;
+reset role;
+select 'PASS: managed auth ACL unchanged; revoked session denied' as result;
 select 'PASS: fresh closed transport roles and restricted internal session facade' as result;
