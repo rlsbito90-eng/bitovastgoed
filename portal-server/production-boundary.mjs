@@ -3,9 +3,20 @@
  // Populate reviewed target identities only after explicit production approval.
  // The independently approved deployment SHA is pinned in protected configuration,
  // not inside its own Git commit (which would be self-referential).
+// Owner approved this identity combination on 7 December 2026 after the
+// existing external auth project was retired from synthetic acceptance.
+// Host pins still need project-specific provider evidence. Keep actual
+// runtime approval null; a future approved record must match ALL fields.
+export const APPROVED_PRODUCTION_IDENTITY=Object.freeze({
+ crmOrigin:'https://bitovastgoed.nl',
+ crmProjectRef:'vyjocdlwfxrblusfngfq',
+ externalProjectRef:'qjidjzhqftohhfuqlsbj',
+ portalOrigin:'https://connect.bitovastgoed.nl',
+ projectId:'prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'
+});
 export const APPROVED_PRODUCTION_TARGETS=null;
-const CRM='vyjocdlwfxrblusfngfq';
-const BLOCKED_REFS=new Set([CRM,'omdxaxicsolspjzbsjfb','qjidjzhqftohhfuqlsbj','xfygspvpeugxowxbcvnm','ljudxyrqoifhfikueric']);
+const CRM=APPROVED_PRODUCTION_IDENTITY.crmProjectRef;
+const BLOCKED_REFS=new Set([CRM,'omdxaxicsolspjzbsjfb','xfygspvpeugxowxbcvnm','ljudxyrqoifhfikueric']);
 const BLOCKED_PROJECTS=new Set(['prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh','prj_c1Y9znOjf4LXIJlig25Kzpugs445','prj_yqF0AaRVQoEIFSI5ggpds58pEkyM']);
 const REF=/^[a-z0-9]{20}$/;
 const SHA=/^[a-f0-9]{40}$/;
@@ -29,7 +40,7 @@ export function validateProductionRelease(env,record){
  if(!record||typeof record!=='object'||Object.keys(record).sort().join(',')!=='crmOrigin,crmPoolerHost,crmProjectRef,externalPoolerHost,externalProjectRef,portalOrigin,projectId')fail();
  const {crmOrigin,crmPoolerHost,crmProjectRef,externalPoolerHost,externalProjectRef,portalOrigin,projectId}=record;
  const commit=env.BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT;
- if(!POOLER.test(crmPoolerHost)||!POOLER.test(externalPoolerHost)||!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
+ if(Object.entries(APPROVED_PRODUCTION_IDENTITY).some(([k,v])=>record[k]!==v)||!POOLER.test(crmPoolerHost)||!POOLER.test(externalPoolerHost)||!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
  !PROJECT.test(projectId)||BLOCKED_PROJECTS.has(projectId)||!validOrigin(portalOrigin)||!validOrigin(crmOrigin)||
  !['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(crmOrigin)||
  portalOrigin===crmOrigin||['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(portalOrigin))fail();
