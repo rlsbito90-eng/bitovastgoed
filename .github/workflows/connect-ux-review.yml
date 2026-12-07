@@ -156,6 +156,8 @@ jobs:
           BITO_CONNECT_RECEIPT_REVIEW: '1'
           BITO_CONNECT_CLOSED_INSTALL_REVIEW: '1'
         run: bash scripts/portal/verify-database.sh
+      - name: Assemble pinned production-shaped rollback-only review
+        run: node scripts/portal/build-production-closed-review.mjs
       - name: Summarize migration differences and review reasons
         if: always()
         run: |
@@ -185,5 +187,7 @@ jobs:
             portal-ci-artifacts/v1-release/closed-install-rehearsal.json
             portal-ci-artifacts/v1-release/closed-role-package-review.sql
             portal-ci-artifacts/v1-release/closed-role-package-manifest.json
+            portal-ci-artifacts/v1-release/production-closed-rollback-review.sql
+            portal-ci-artifacts/v1-release/production-closed-rollback-manifest.json
           retention-days: 7
           if-no-files-found: warn
