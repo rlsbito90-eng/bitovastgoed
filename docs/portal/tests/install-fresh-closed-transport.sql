@@ -7,14 +7,26 @@ begin
  or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_')
  then raise exception 'Not a clean disposable transport rehearsal';end if;
 end $guard$;
-create role portal_ci_fresh_session_executor nologin noinherit nobypassrls;
-grant usage on schema auth,bito_portal_private to portal_ci_fresh_session_executor;
-grant select(id,user_id,not_after) on auth.sessions to portal_ci_fresh_session_executor;
-create policy fresh_session_lookup on auth.sessions for select to portal_ci_fresh_session_executor using(true);
-grant create on schema bito_portal_private to portal_ci_fresh_session_executor;
-alter function bito_portal_private.runtime_internal_session_exists(uuid,uuid) owner to portal_ci_fresh_session_executor;
+-- Match the previously verified managed Supabase session facade exactly.
+-- auth.sessions is provider-owned in production: no GRANT, policy, owner,
+-- or RLS change to auth objects. The single static boolean function keeps
+-- its existing installer owner (postgres). This is an explicit, narrow
+-- SECURITY DEFINER exception, not an unrestricted auth-data reader.
+do $session_guard$
+declare f pg_proc%rowtype;
+begin
+ select * into strict f from pg_proc where oid='bito_portal_private.runtime_internal_session_exists(uuid,uuid)'::regprocedure;
+ if pg_get_userbyid(f.proowner)<>current_user or f.prorettype<>'boolean'::regtype
+ or f.prolang<>(select oid from pg_language where lanname='sql')
+ or f.provolatile<>'s' or f.prosecdef or f.proconfig is distinct from array['search_path=""']
+ or trim(f.prosrc,E' \n\r\t')<>'select exists(select 1 from auth.sessions s where s.id=p_session and s.user_id=p_user and (s.not_after is null or s.not_after>now()))'
+ or not has_schema_privilege(current_user,'auth','USAGE')
+ or not has_table_privilege(current_user,'auth.sessions','SELECT')
+ or not exists(select 1 from pg_roles where rolname=current_user and (rolsuper or rolbypassrls))
+ then raise exception 'Unexpected managed session facade or installer';end if;
+end $session_guard$;
 alter function bito_portal_private.runtime_internal_session_exists(uuid,uuid) security definer;
-revoke create on schema bito_portal_private from portal_ci_fresh_session_executor;
+revoke all on function bito_portal_private.runtime_internal_session_exists(uuid,uuid) from public,anon,authenticated,service_role;
 create role bito_portal_live_access nologin noinherit nobypassrls nocreatedb nocreaterole noreplication connection limit 2;
 grant usage on schema bito_portal_private to bito_portal_live_access;
 create role bito_portal_receipt_reader nologin noinherit nobypassrls nocreatedb nocreaterole noreplication connection limit 2;
