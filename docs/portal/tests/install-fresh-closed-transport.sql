@@ -13,13 +13,13 @@ end $guard$;
 -- its existing installer owner (postgres). This is an explicit, narrow
 -- SECURITY DEFINER exception, not an unrestricted auth-data reader.
 do $session_guard$
-declare f pg_proc%rowtype;
 begin
- select * into strict f from pg_proc where oid='bito_portal_private.runtime_internal_session_exists(uuid,uuid)'::regprocedure;
- if pg_get_userbyid(f.proowner)<>current_user or f.prorettype<>'boolean'::regtype
- or f.prolang<>(select oid from pg_language where lanname='sql')
- or f.provolatile<>'s' or f.prosecdef or f.proconfig is distinct from array['search_path=""']
- or trim(f.prosrc,E' \n\r\t')<>'select exists(select 1 from auth.sessions s where s.id=p_session and s.user_id=p_user and (s.not_after is null or s.not_after>now()))'
+ if not exists(select 1 from pg_proc f where f.oid='bito_portal_private.runtime_internal_session_exists(uuid,uuid)'::regprocedure
+   and pg_get_userbyid(f.proowner)=current_user and f.prorettype='boolean'::regtype
+   and f.prolang=(select oid from pg_language where lanname='sql')
+   and f.provolatile='s' and not f.prosecdef and f.proconfig=array['search_path=""']
+   and trim(f.prosrc,E' \n\r\t')='select exists(select 1 from auth.sessions s where s.id=p_session and s.user_id=p_user and (s.not_after is null or s.not_after>now()))'
+ )
  or not has_schema_privilege(current_user,'auth','USAGE')
  or not has_table_privilege(current_user,'auth.sessions','SELECT')
  or not exists(select 1 from pg_roles where rolname=current_user and (rolsuper or rolbypassrls))
