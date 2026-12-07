@@ -119,10 +119,53 @@ end $restored$;
 rollback;
 select 'PASS: closed installation rollback restored CRM data, catalog, grants, triggers, policies and roles' as result;
 `].join('\n');
-const child=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{cwd:root,input:sql,encoding:'utf8',maxBuffer:16*1024*1024});
-if(child.error)throw child.error;
-process.stdout.write(child.stdout??'');process.stderr.write(child.stderr??'');
-if(child.status!==0)throw Error('Combined closed installation rehearsal failed');
-if(!child.stdout?.includes('PASS: closed installation rollback restored CRM data, catalog, grants, triggers, policies and roles'))throw Error('Missing recovery result');
+function run(input,pgEnv=env){
+ const child=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{cwd:root,env:pgEnv,input,encoding:'utf8',maxBuffer:16*1024*1024});
+ if(child.error)throw child.error;
+ process.stdout.write(child.stdout??'');process.stderr.write(child.stderr??'');
+ if(child.status!==0)throw Error('Closed installation rehearsal command failed');
+ return child.stdout??'';
+}
+const pass='PASS: closed installation rollback restored CRM data, catalog, grants, triggers, policies and roles';
+if(!run(sql).includes(pass))throw Error('Missing recovery result');
+// Separate authenticated bootstrap connection on this disposable CI service
+// only. The transaction demotes the actual installer to a non-superuser
+// and restores its privileges on rollback, even if a statement fails.
+const bootstrap='portal_ci_connect_bootstrap';
+run("do $guard$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and rolsuper) or exists(select 1 from pg_roles where rolname in ('portal_ci_connect_bootstrap','portal_ci_managed_auth_owner') or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Unexpected managed rehearsal bootstrap';end if;end $guard$;\ncreate role portal_ci_connect_bootstrap login superuser password 'disposable_ci_only';");
+try{
+ const before='begin;\ndo $guardawait mkdir(out,{recursive:true});
+await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,managedNonSuperuserInstallerPassed:true,providerAuthOwnerSeparate:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
+;
+ const after='-- Only synthetic CRM rows are fingerprinted.';
+ if(sql.split(before).length!==2||sql.split(after).length!==2)throw Error('Unexpected managed rehearsal insertion points');
+ const managed=sql.replace(before,'begin;\nset local role postgres;\ndo $guardawait mkdir(out,{recursive:true});
+await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
+).replace(after,[
+  'reset role;',
+  'create role portal_ci_managed_auth_owner nologin noinherit nosuperuser nobypassrls nocreatedb nocreaterole noreplication;',
+  'alter table auth.sessions owner to portal_ci_managed_auth_owner;',
+  'alter schema auth owner to portal_ci_managed_auth_owner;',
+  'grant usage on schema auth to postgres;',
+  'grant select on auth.sessions to postgres;',
+  'alter role postgres nosuperuser createrole bypassrls;',
+  'set local session authorization postgres;',
+  "set local createrole_self_grant = 'set,inherit';",
+  'do $managed$ begin',
+  "if current_user<>'postgres' or session_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and not rolsuper and rolcreaterole and rolbypassrls)",
+  "or pg_has_role(current_user,'portal_ci_managed_auth_owner','USAGE') or has_schema_privilege(current_user,'auth','USAGE WITH GRANT OPTION') or has_table_privilege(current_user,'auth.sessions','SELECT WITH GRANT OPTION')",
+  "or not has_schema_privilege(current_user,'auth','USAGE') or not has_table_privilege(current_user,'auth.sessions','SELECT')",
+  "then raise exception 'Managed installer boundary not reproduced';end if;end $managed$;",
+  "select 'PASS: non-superuser installer and provider-owned auth session boundary' as result;",
+  after
+ ].join('\n'));
+ const result=run(managed,{...env,PGUSER:bootstrap});
+ if(!result.includes(pass)||!result.includes('PASS: non-superuser installer and provider-owned auth session boundary'))throw Error('Managed installation or rollback not verified');
+}finally{
+ // The managed transaction must have restored the original CI installer
+ // and removed all temporary roles/schema before the bootstrap is removed.
+ run("do $cleanup$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and rolsuper) or exists(select 1 from pg_roles where rolname='portal_ci_managed_auth_owner' or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Managed installer rollback incomplete';end if;end $cleanup$;\ndrop role portal_ci_connect_bootstrap;");
+}
+console.log('PASS: same complete closed install with managed non-superuser installer and transactional self-grants');
 await mkdir(out,{recursive:true});
 await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
