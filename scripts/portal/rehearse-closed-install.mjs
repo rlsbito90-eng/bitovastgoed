@@ -134,14 +134,10 @@ if(!run(sql).includes(pass))throw Error('Missing recovery result');
 const bootstrap='portal_ci_connect_bootstrap';
 run("do $guard$ begin if current_database()<>'portal_ci' or current_user<>'postgres' or not exists(select 1 from pg_roles where rolname=current_user and rolsuper) or exists(select 1 from pg_roles where rolname in ('portal_ci_connect_bootstrap','portal_ci_managed_auth_owner') or left(rolname::text,12)='bito_portal_' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_') or to_regnamespace('bito_portal_private') is not null then raise exception 'Unexpected managed rehearsal bootstrap';end if;end $guard$;\ncreate role portal_ci_connect_bootstrap login superuser password 'disposable_ci_only';");
 try{
- const before='begin;\ndo $guardawait mkdir(out,{recursive:true});
-await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,managedNonSuperuserInstallerPassed:true,providerAuthOwnerSeparate:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
-;
+ const before='begin;\ndo $guard$';
  const after='-- Only synthetic CRM rows are fingerprinted.';
  if(sql.split(before).length!==2||sql.split(after).length!==2)throw Error('Unexpected managed rehearsal insertion points');
- const managed=sql.replace(before,'begin;\nset local role postgres;\ndo $guardawait mkdir(out,{recursive:true});
-await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
-).replace(after,[
+ const managed=sql.replace(before,()=>'begin;\nset local role postgres;\ndo $guard$').replace(after,()=>[
   'reset role;',
   'create role portal_ci_managed_auth_owner nologin noinherit nosuperuser nobypassrls nocreatedb nocreaterole noreplication;',
   'alter table auth.sessions owner to portal_ci_managed_auth_owner;',
@@ -168,4 +164,4 @@ await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({res
 }
 console.log('PASS: same complete closed install with managed non-superuser installer and transactional self-grants');
 await mkdir(out,{recursive:true});
-await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
+await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,managedNonSuperuserInstallerPassed:true,providerAuthOwnerSeparate:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
