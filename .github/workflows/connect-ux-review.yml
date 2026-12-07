@@ -106,13 +106,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: portal_ci_connect_bootstrap
           POSTGRES_PASSWORD: disposable_ci_only
           POSTGRES_DB: portal_ci
         ports:
           - 5432/tcp
         options: >-
-          --health-cmd "pg_isready -U postgres -d portal_ci"
+          --health-cmd "pg_isready -U portal_ci_connect_bootstrap -d portal_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -131,6 +131,23 @@ jobs:
           cache: npm
       - name: Ensure PDF text extraction is available
         run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Initialize separate CI-only installer
+        env:
+          PGUSER: portal_ci_connect_bootstrap
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $guard$
+          begin
+           if current_database()<>'portal_ci' or current_user<>'portal_ci_connect_bootstrap'
+           or not exists(select 1 from pg_roles where rolname=current_user and oid=10 and rolsuper)
+           or exists(select 1 from pg_roles where rolname='postgres')
+           or to_regnamespace('auth') is not null or to_regnamespace('bito_portal_private') is not null
+           then raise exception 'Unexpected disposable bootstrap';end if;
+          end $guard$;
+          create role postgres login superuser password 'disposable_ci_only';
+          alter database portal_ci owner to postgres;
+          SQL
       - name: Assemble pinned ACL review source without fixture writes
         run: node scripts/portal/extract-fresh-acl-review.mjs
       - name: Verify existing Connect database and API contracts on disposable data
