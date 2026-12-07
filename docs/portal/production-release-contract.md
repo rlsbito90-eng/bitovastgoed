@@ -25,3 +25,8 @@ Status: review only. No operational migration approved. Reference validated UI: 
 
 ## Blocking state
 Closed-role manifest check passed in synthetic environment, not yet executable installation package. Missing: complete explicit production DDL/ACL package and clean-install rehearsal, production runtime composition, real restore rehearsal, scoped online end-to-end acceptance, legal/operational release, pilot. Existing CRM and online visual preview unchanged.
+
+## Managed Auth compatibility — 7 December 2026
+The actual CRM and isolated hosted rehearsal both have auth.sessions owned by supabase_auth_admin, RLS enabled, and no policy; postgres has existing SELECT and BYPASSRLS but cannot change the managed schema policy or grant schema usage. The previous disposable installer attempted to do so and is unsuitable for production.
+The isolated hosted installation already contains the exact static boolean session facade owned by postgres, SECURITY DEFINER, empty search_path, with EXECUTE for bito_portal_account_admin only among transport roles and no browser-role execution or transport table reads. The fresh installer now matches that narrow privileged-owner exception without any auth schema/table grants, policy or ownership changes. It must not be generalized to other functions. The external session facade has the same ownership pattern in the separate identity project.
+The disposable regression now checks unchanged managed-auth metadata and valid, wrong-user, expired and revoked sessions. This is not a production installation approval. Live database TLS/role checks, final production migration packaging and recovery readiness remain outstanding.
