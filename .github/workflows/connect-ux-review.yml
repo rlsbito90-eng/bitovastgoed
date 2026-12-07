@@ -166,5 +166,7 @@ jobs:
             portal-ci-artifacts/v1-release/fresh-acl-manifest.json
             portal-ci-artifacts/v1-release/fresh-acl-review.sql
             portal-ci-artifacts/v1-release/closed-install-rehearsal.json
+            portal-ci-artifacts/v1-release/closed-role-package-review.sql
+            portal-ci-artifacts/v1-release/closed-role-package-manifest.json
           retention-days: 7
           if-no-files-found: warn
