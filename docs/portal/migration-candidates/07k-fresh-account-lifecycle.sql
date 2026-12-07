@@ -103,9 +103,9 @@ end $transition$;
 
 revoke all on function bito_portal_private.runtime_inbox_rows(uuid,uuid),bito_portal_private.runtime_inbox_contacts(uuid,uuid,integer,text),bito_portal_private.runtime_inbox_transition(uuid,uuid,integer,text) from public,anon,authenticated,service_role;
 
--- Session lookup is a private, boolean-only entrypoint. A separate restricted
--- NOLOGIN executor is assigned by the closed ACL installation; no direct
--- auth.sessions access is granted to any transport or browser role here.
+-- Private boolean-only session entrypoint. The closed ACL installer checks the
+-- exact static body and explicitly applies the verified managed-auth definer
+-- exception. No provider auth-table ACL or RLS change is required.
 create function bito_portal_private.runtime_internal_session_exists(p_user uuid,p_session uuid)
 returns boolean language sql stable security invoker set search_path='' as $session$
  select exists(select 1 from auth.sessions s where s.id=p_session and s.user_id=p_user and (s.not_after is null or s.not_after>now()))
