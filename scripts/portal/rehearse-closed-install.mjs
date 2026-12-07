@@ -7,7 +7,7 @@ const env=process.env;
 if(env.GITHUB_ACTIONS!=='true'||env.PGHOST!=='127.0.0.1'||env.PGDATABASE!=='portal_ci'||env.PGUSER!=='postgres'||env.PGPASSWORD!=='disposable_ci_only'||!/^\d+$/.test(env.PGPORT??'')||['PGSERVICE','PGSERVICEFILE','PGHOSTADDR','PGOPTIONS'].some(k=>env[k]))throw Error('Requires disposable localhost CI database only');
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const base=resolve(root,'docs/portal/tests'),out=resolve(root,'portal-ci-artifacts/v1-release');
-const {parts,transport}=await import('./extract-fresh-acl-review.mjs');
+const {productionAclParts,productionTransport,productionActivation,activationTests}=await import('./assemble-closed-acl.mjs');
 // Exact fixture-only ranges from the existing accepted synthetic rehearsal.
 // Never export these CRM fixture declarations as part of the migration.
 const harness=await readFile(resolve(base,'assert-migration-candidates.sql'));
@@ -32,7 +32,10 @@ for(const f of manifest.files){
 // No \\quit is removed from either review artifact: the same pinned source
 // fragments are assembled independently in memory for this CI-only transaction.
 const aclCheck=await readFile(resolve(root,'docs/portal/closed-crm-acl-preflight.sql'),'utf8');
-const activationReview=await readFile(resolve(base,'production-activation.review.sql'),'utf8');
+const gateEntry=" ('bito_portal_production_gate','bito_portal_private.runtime_production_activation(text)'),";
+const expectedMarker="WITH expected(role,signature) AS (VALUES\n";
+if(aclCheck.split(expectedMarker).length!==2)throw Error('Unexpected ACL inventory marker');
+const finalAcl=aclCheck.replace(expectedMarker,expectedMarker+gateEntry+'\n');
 const sql=[
 String.raw`\set ON_ERROR_STOP on
 begin;
@@ -43,7 +46,7 @@ begin
  or to_regnamespace('bito_portal_private') is not null or to_regclass('public.taken') is not null
  or to_regclass('auth.sessions') is not null
  or not exists(select 1 from public.objecten where id='00000000-0000-4000-8000-000000000010' and label='synthetic')
- or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_' or rolname like 'portal_ci_fresh_%')
+ or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_' or rolname like 'portal_ci_fresh_%' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_')
  then raise exception 'Not the disposable CRM fixture';end if;
 end $guard$;
 `,
@@ -76,7 +79,7 @@ $digest$;
 create temp table closed_install_baseline on commit drop as select pg_temp.crm_data_digest() data_hash,pg_temp.crm_catalog_digest() catalog_hash;
 savepoint before_connect_install;
 `,
-...chunks,...parts,transport,
+...chunks,...productionAclParts,productionTransport,
 'create temp table closed_install_acl on commit drop as\n'+aclCheck.slice(aclCheck.indexOf('WITH expected')).trimEnd(),
 String.raw`
 do $closed$
@@ -92,12 +95,23 @@ begin
  if pg_temp.crm_data_digest() is distinct from (select data_hash from closed_install_baseline) then raise exception 'Installation changed CRM records';end if;
 end $closed$;
 select 'PASS: combined fresh closed schema and ACL install, no seeded accounts/publications/evidence or CRM changes' as result;
-`,activationReview,String.raw`
+`,productionActivation,activationTests,
+'create temp table final_closed_install_acl on commit drop as\n'+finalAcl.slice(finalAcl.indexOf('WITH expected')).trimEnd(),
+String.raw`
+do $final_acl$
+begin
+ if not exists(select 1 from final_closed_install_acl where closed_acl_pass and expected_roles=22 and expected_grants=48 and not release_approved) then raise exception 'Final production role inventory mismatch';end if;
+ if exists(select 1 from pg_roles where rolname like 'portal_ci_fresh_%') then raise exception 'Fixture roles survived';end if;
+ if (select count(*) from pg_roles where left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_')<>23
+ or exists(select 1 from pg_roles where left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_' and (rolcanlogin or rolinherit or rolbypassrls or rolsuper or rolcreaterole or rolcreatedb or rolreplication))
+ then raise exception 'Executor inventory mismatch';end if;
+end $final_acl$;
+select 'PASS: final closed production-named roles without fixture ingress' as result;
 rollback to savepoint before_connect_install;
 do $restored$
 begin
  if to_regnamespace('bito_portal_private') is not null
- or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_' or rolname like 'portal_ci_fresh_%')
+ or exists(select 1 from pg_roles where left(rolname::text,12)='bito_portal_' or rolname like 'portal_ci_fresh_%' or left(rolname::text,length('bito_connect_exec_'))='bito_connect_exec_')
  or pg_temp.crm_data_digest() is distinct from (select data_hash from closed_install_baseline)
  or pg_temp.crm_catalog_digest() is distinct from (select catalog_hash from closed_install_baseline)
  then raise exception 'CRM recovery fingerprint mismatch';end if;
@@ -111,4 +125,4 @@ process.stdout.write(child.stdout??'');process.stderr.write(child.stderr??'');
 if(child.status!==0)throw Error('Combined closed installation rehearsal failed');
 if(!child.stdout?.includes('PASS: closed installation rollback restored CRM data, catalog, grants, triggers, policies and roles'))throw Error('Missing recovery result');
 await mkdir(out,{recursive:true});
-await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
+await writeFile(resolve(out,'closed-install-rehearsal.json'),JSON.stringify({result:'pass',scope:'disposable CI rollback only',candidateCount:26,crmRecordsChanged:false,portalSeedRecords:0,transportRoles:22,executors:23,fixtureIngressRoles:0,activation:false,rollbackFingerprintMatch:true,releaseApproved:false,limitations:'Does not establish backup/PITR restoration, production ACL parity or post-commit recovery.'},null,2)+'\n');
