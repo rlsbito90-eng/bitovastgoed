@@ -12,6 +12,8 @@ WITH session_table AS (
  t.relrowsecurity session_rls,t.relforcerowsecurity session_force_rls,
  pg_has_role(r.oid,t.relowner,'USAGE') owner_usage,
  pg_has_role(r.oid,t.relowner,'MEMBER') owner_membership,
+ has_schema_privilege(r.oid,'auth','USAGE') installer_auth_usage,
+ has_table_privilege(r.oid,t.oid,'SELECT') installer_session_read,
  has_schema_privilege(r.oid,'auth','USAGE WITH GRANT OPTION') schema_usage_grantable,
  has_table_privilege(r.oid,t.oid,'SELECT WITH GRANT OPTION') session_read_grantable,
  (select count(*) from pg_policy p where p.polrelid=t.oid) policy_count,
@@ -23,5 +25,8 @@ WITH session_table AS (
 select *,
  (installer_superuser or owner_usage) and schema_usage_grantable
  and session_read_grantable as existing_test_acl_install_supported,
+ installer='postgres' and managed_owner='supabase_auth_admin' and session_rls and installer_bypassrls
+ and installer_auth_usage and installer_session_read and existing_transports=0
+ as static_facade_prerequisites_pass,
  false as release_approved
 from checks;
