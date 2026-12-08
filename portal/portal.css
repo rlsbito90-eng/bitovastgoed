@@ -80,3 +80,269 @@
 .shell-seller .seller-check input{flex:0 0 1.15rem;margin:.15rem .15rem 0 0}
 .shell-seller button{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:400px){.shell-seller{padding-inline:.75rem}.shell-seller .panel{padding:1rem}}
+
+
+/* Investor workspace review: preserve all existing auth, request and consent
+   contracts. Give the released catalogue the workspace rather than the
+   account-status panel. Unauthenticated and seller screens remain unchanged. */
+.shell-aanbod {
+  max-width: 1440px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 3.5vw, 3rem) clamp(1rem, 4vw, 3.5rem);
+}
+.shell-aanbod > * { min-width: 0; }
+.shell-aanbod .connect-workspace { min-width: 0; }
+.shell-aanbod .connect-welcome {
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  margin: 0 0 1.25rem;
+  border-radius: 12px;
+  background: #072438;
+  color: #fff;
+}
+.shell-aanbod .connect-welcome h1 { margin: .35rem 0 .45rem; color: #fff; }
+.shell-aanbod .connect-welcome .eyebrow { color: #e4c69f; }
+.shell-aanbod .connect-welcome p:not(.eyebrow) { color: #e3eaf0; max-width: 44rem; }
+.shell-aanbod .connect-workspace > .tabs {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: .4rem;
+  padding: .35rem;
+  margin-bottom: 1.65rem;
+  border: 1px solid #ded5c9;
+  border-radius: 10px;
+  background: #fff;
+}
+.shell-aanbod .connect-workspace > .tabs button {
+  flex: 0 1 auto;
+  padding: .7rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  text-align: center;
+}
+.shell-aanbod .connect-workspace > .tabs button[aria-pressed=true] {
+  background: #072438;
+  color: #fff;
+  border-color: #072438;
+}
+.shell-aanbod .connect-workspace > .tabs button[aria-pressed=false]:hover {
+  background: #f5f1ec;
+}
+.shell-aanbod .aanbod { gap: .9rem; }
+.shell-aanbod .aanbod > header { margin: 0 0 .4rem; }
+.shell-aanbod .aanbod > header p { margin: .35rem 0; }
+.shell-aanbod .aanbod > header h2 { font-size: clamp(1.35rem, 2vw, 1.8rem); margin: .3rem 0; }
+.shell-aanbod .aanbod > input { max-width: 42rem; min-height: 46px; }
+.shell-aanbod .aanbod-filters { max-width: 56rem; }
+.shell-aanbod .aanbod-filters select { min-height: 44px; }
+.shell-aanbod .aanbod-grid {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr));
+  gap: 1.15rem;
+}
+.shell-aanbod .aanbod-grid .aanbod-card {
+  padding: 1rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #07243808;
+}
+.shell-aanbod .aanbod-card .offer-cover { border-radius: 8px; margin-bottom: .35rem; }
+.shell-aanbod .aanbod-card h3 { font-size: 1.12rem; margin: .25rem 0; }
+.shell-aanbod .aanbod-card .aanbod-price { margin: .55rem 0 .15rem; }
+.shell-aanbod .aanbod-card .primary { white-space: normal; }
+.shell-aanbod .aanbod > .secondary { width: auto; justify-self: start; }
+.shell-aanbod > section[aria-label="Accounttoegang"] {
+  order: initial;
+  box-shadow: none;
+  padding: 1rem 1.25rem;
+  background: #faf8f4;
+}
+.shell-aanbod > section[aria-label="Accounttoegang"] > .eyebrow { margin: 0 0 .25rem; }
+.shell-aanbod > section[aria-label="Accounttoegang"] > h2 { font-size: 1rem; }
+.shell-aanbod > section[aria-label="Accounttoegang"] > .secondary {
+  width: auto;
+  max-width: 100%;
+  margin: .25rem .5rem .25rem 0;
+}
+@media(min-width: 900px) {
+  .shell-aanbod .aanbod-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media(min-width: 700px) and (max-width: 899px) {
+  .shell-aanbod .aanbod-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width: 699px) {
+  .shell-aanbod { padding-inline: .85rem; gap: 1.15rem; }
+  .shell-aanbod .connect-welcome { margin-bottom: .9rem; }
+  .shell-aanbod .connect-workspace > .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem; margin-bottom: 1.2rem; }
+  .shell-aanbod .connect-workspace > .tabs button { font-size: .86rem; padding: .55rem .35rem; overflow-wrap: anywhere; min-height: 48px; }
+  .shell-aanbod .aanbod-grid { grid-template-columns: minmax(0,1fr); gap: .85rem; }
+  .shell-aanbod .aanbod > .secondary { max-width: 100%; }
+  .shell-aanbod > section[aria-label="Accounttoegang"] { padding: .9rem; }
+}
+
+
+/* External detail and activity workspace only. Shared CRM presentation
+   and contractual content retain their existing styles and behavior. */
+.shell-aanbod .cp-detail { max-width: 1100px; width: 100%; margin-inline: auto; }
+.shell-aanbod .cp-detail > button:first-child { margin: 0; min-height: 44px; }
+.shell-aanbod .cp-presentation { border-radius: 12px; }
+.shell-aanbod .cp-presentation .cp-hero { padding: clamp(1.25rem,3vw,2.25rem); }
+.shell-aanbod .cp-gallery-image { aspect-ratio: 16/9; max-height: 440px; }
+.shell-aanbod .cp-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); }
+.shell-aanbod .cp-metrics strong { font-size: clamp(1.1rem,2vw,1.5rem); }
+.shell-aanbod .cp-quick-nav { background: #faf8f4; gap: .55rem; }
+.shell-aanbod .cp-quick-nav a { background: #fff; }
+.shell-aanbod .cp-quick-nav a:hover { background: #f5f1ec; }
+.shell-aanbod .cp-section { padding-block: clamp(1.25rem,3vw,2rem); }
+.shell-aanbod .cp-description { max-width: 80ch; }
+.shell-aanbod .cp-commercial { background: #faf8f4; }
+.shell-aanbod .cp-action-stack { gap: .85rem; }
+.shell-aanbod .cp-action-stack > .panel {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: .45rem; padding: 1.15rem; border-radius: 10px; box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.shell-aanbod .cp-action-stack > .panel > h3 { margin: 0; font-size: 1.04rem; }
+.shell-aanbod .cp-action-stack > .panel > p { margin: .15rem 0; }
+.shell-aanbod .cp-action-stack > .panel > .primary { margin-top: auto; }
+.shell-aanbod .cp-action-stack > .panel > div { min-width: 0; }
+.shell-aanbod .cp-action-stack label { display: block; margin-top: .75rem; }
+.shell-aanbod .cp-action-stack input:not([type=checkbox]),
+.shell-aanbod .cp-action-stack select,
+.shell-aanbod .cp-action-stack textarea,
+.shell-aanbod .connect-activity-toolbar select {
+  display: block; width: 100%; min-width: 0; min-height: 44px;
+  padding: .65rem .75rem; border: 1px solid #b5b7b9;
+  border-radius: 7px; color: #072438; background: #fff; font: inherit;
+}
+.shell-aanbod .cp-action-stack textarea { resize: vertical; }
+.shell-aanbod .cp-action-stack select:focus-visible,
+.shell-aanbod .cp-action-stack textarea:focus-visible,
+.shell-aanbod .connect-activity-toolbar select:focus-visible { outline: 3px solid #b17a35; outline-offset: 3px; }
+.shell-aanbod .cp-action-stack [role=status],
+.shell-aanbod .cp-action-stack [role=alert] { overflow-wrap: anywhere; }
+.shell-aanbod .cp-action-stack > p { margin: .4rem 0; }
+.shell-aanbod .cp-action-stack > .panel[aria-label="Koperfee-overeenkomst"] { border-color: #b17a35; }
+.shell-aanbod .cp-action-stack > .panel[aria-label="Koperfee-overeenkomst"] article {
+  padding: .8rem; border: 1px solid #ded5c9; border-radius: 7px; background: #faf8f4;
+}
+.shell-aanbod .connect-activities { max-width: 900px; }
+.shell-aanbod .connect-activity-toolbar {
+  display: flex; align-items: end; gap: .75rem; flex-wrap: wrap;
+  background: #fff; border: 1px solid #ded5c9; padding: .85rem; border-radius: 10px;
+}
+.shell-aanbod .connect-activity-toolbar > div { flex: 1 1 200px; min-width: 0; }
+.shell-aanbod .connect-activity-toolbar > .secondary { width: auto; margin: 0; }
+.shell-aanbod .connect-activity-card { padding: 1.15rem; box-shadow: none; }
+.shell-aanbod .connect-activity-meta {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: .5rem; margin: 0;
+  color: #74542e; font-weight: 650; font-size: .83rem;
+}
+.shell-aanbod .connect-activity-state {
+  color: #304957; background: #edf1f3; border: 1px solid #d5dee3;
+  font-size: .78rem; padding: .2rem .55rem; border-radius: 5px;
+}
+.shell-aanbod .connect-activity-state[data-progress=in_behandeling],
+.shell-aanbod .connect-activity-state[data-progress=contact_volgt] {
+  background: #f7f0e5; border-color: #e5d5ba; color: #74542e;
+}
+.shell-aanbod .connect-activity-state[data-progress=afgesloten] { background: #f3f3f3; border-color: #ddd; color: #455462; }
+.shell-aanbod .connect-activity-card h3 { margin: .6rem 0 .25rem; font-size: 1.15rem; }
+.shell-aanbod .connect-activity-date { font-size: .82rem; margin: 0 0 .45rem; }
+.shell-aanbod .connect-activity-amount { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.shell-aanbod .connect-activity-card > small { display: block; margin-top: .55rem; color: #52616c; }
+.shell-aanbod .connect-activity-card > .secondary { width: auto; max-width: 100%; margin-top: .8rem; }
+.shell-aanbod .connect-activity-detail { border-top: 1px solid #e7e1d9; margin-top: 1rem; padding-top: .65rem; }
+@media(min-width: 1050px) {
+  .shell-aanbod .cp-action-stack { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  .shell-aanbod .cp-action-stack > * { grid-column: 1/-1; }
+  .shell-aanbod .cp-action-stack > [aria-label="Interesse tonen"],
+  .shell-aanbod .cp-action-stack > [aria-label="Bezichtiging aanvragen"]:not(:has(textarea)) { grid-column: auto; align-self: stretch; }
+}
+@media(max-width: 699px) {
+  .shell-aanbod .cp-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .shell-aanbod .cp-metrics > div { padding: .8rem; }
+  .shell-aanbod .cp-action-stack > .panel { padding: .95rem; }
+  .shell-aanbod .cp-gallery-image { max-height: 260px; }
+  .shell-aanbod .connect-activity-toolbar > .secondary { flex: 1 1 auto; }
+}
+
+
+/* External account and legal document review. No alteration to the
+   actual contract text, consent controls or account status transitions. */
+.shell-aanbod .connect-agreements, .shell-aanbod .connect-profile { max-width: 900px; box-shadow: none; }
+.connect-agreement-list { display: grid; gap: .55rem; margin-block: 1.2rem; }
+.connect-agreement-list .connect-agreement-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  text-align: left; gap: .75rem; margin: 0; border-color: #ded5c9;
+  min-height: 64px; overflow-wrap: anywhere;
+}
+.connect-agreement-row > span:first-child { flex: 1 1 180px; min-width: 0; }
+.connect-agreement-row strong, .connect-agreement-row small { display: block; }
+.connect-agreement-row small { font-weight: 400; color: #52616c; }
+.connect-agreement-row[aria-pressed=true] { border-color: #072438; background: #f5f1ec; }
+.connect-agreement-state { font-size: .75rem; font-weight: 600; color: #455462; }
+.connect-agreement-proof { border: 1px solid #ded5c9; border-radius: 10px; padding: clamp(1rem,3vw,1.5rem); background: #faf8f4; }
+.connect-agreement-proof h3 { margin-top: 0; }
+.connect-agreement-proof .secondary { width: auto; max-width: 100%; }
+.connect-agreement-text { margin-top: 1.15rem; padding-top: 1.15rem; border-top: 1px solid #ded5c9; line-height: 1.75; }
+.connect-profile > .connect-profile-link { width: fit-content; max-width: 100%; }
+.connect-profile .connect-preferences { margin-top: 1.7rem; border-radius: 10px; padding: clamp(1rem,2.5vw,1.5rem); }
+.connect-preferences .connect-preference-option { border-bottom: 1px solid #e7e1d9; padding: .85rem 0; }
+.connect-preferences .connect-preference-option:last-child { border-bottom: 0; }
+.connect-preferences .primary { width: auto; max-width: 100%; }
+.connect-preferences .cp-muted { border-left: 3px solid #b17a35; padding: .65rem .85rem; background: #faf8f4; }
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) > section[aria-label="Accounttoegang"] {
+  padding: clamp(1.25rem,3.5vw,2.2rem);
+}
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs {
+  border: 1px solid #ded5c9; background: #f5f1ec; padding: .3rem; border-radius: 8px; gap: .3rem;
+}
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs button { border-radius: 6px; border: 1px solid transparent; }
+.shell:not(.shell-aanbod):not(.shell-registration):not(.shell-seller) .tabs button[aria-pressed=true] {
+  background: #fff; border-color: #ded5c9; color: #072438;
+}
+.shell-registration { max-width: 1180px; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] { box-shadow: none; overflow-wrap: anywhere; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] h2 { font-size: 1.5rem; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] h3 { margin-top: 1.5rem; font-size: 1.1rem; }
+.shell-registration > section[aria-label="Registratie en geheimhouding"] label input:not([type=checkbox]) { margin-top: .35rem; min-height: 44px; }
+.portal article[aria-label="Volledige geheimhoudingsovereenkomst"] {
+  background: #faf8f4; border-radius: 8px; line-height: 1.75; color: #072438;
+}
+.shell-aanbod > section[aria-label="Algemene geheimhoudingsovereenkomst"] { max-width: 840px; width: 100%; margin-inline: auto; }
+.portal [role=alert] { overflow-wrap: anywhere; }
+.shell-seller { max-width: 880px; }
+.shell-seller .seller-document { box-shadow: none; padding: clamp(1rem,4vw,2.5rem); }
+.seller-document > .eyebrow { margin: 0; }
+.seller-summary { background: #faf8f4; padding: 1rem; border: 1px solid #ded5c9; border-radius: 10px; }
+.seller-summary h2 { margin-top: 0; overflow-wrap: anywhere; }
+.seller-summary p { margin: .55rem 0; }
+.seller-terms { margin-block: 1.25rem; border-bottom: 1px solid #ded5c9; padding-bottom: .75rem; }
+.seller-terms p { line-height: 1.8; }
+.seller-terms h3 { margin: 1.25rem 0 .45rem; }
+.seller-receipt { background: #f1f6f2; border: 1px solid #b4c8bd; border-radius: 10px; padding: 1rem; }
+.seller-receipt h2 { color: #234d37; margin-top: 0; }
+.shell-seller .seller-check { border-bottom: 1px solid #e7e1d9; padding-block: .85rem; }
+.shell-seller .primary { margin-top: 1rem; }
+@media(max-width: 699px) {
+  .connect-profile > .connect-profile-link, .connect-preferences .primary,
+  .connect-agreement-proof .secondary { width: 100%; }
+  .connect-agreement-row > span:first-child { flex-basis: 100%; }
+  .shell-registration { padding-inline: .85rem; }
+  .shell-seller { padding-inline: .85rem; }
+}
+
+
+/* Historical receipt groups — never depend on the live offer catalogue. */
+.connect-receipt-filters { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: .75rem; margin-block: 1.15rem; }
+.connect-receipt-filters > div { min-width: 0; display: grid; gap: .35rem; }
+.connect-receipt-filters input, .connect-receipt-filters select { width: 100%; min-width: 0; min-height: 44px; padding: .65rem .75rem; border: 1px solid #b5b7b9; border-radius: 7px; color: #072438; background: #fff; font: inherit; }
+.connect-receipt-filters select:focus-visible { outline: 3px solid #b17a35; outline-offset: 3px; }
+.connect-receipt-group { border: 1px solid #ded5c9; border-radius: 10px; background: #faf8f4; padding: clamp(.85rem,2vw,1.15rem); display: grid; gap: .55rem; min-width: 0; }
+.connect-receipt-group h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.connect-receipt-group > .cp-muted { margin: 0 0 .25rem; overflow-wrap: anywhere; }
+.connect-receipt-group .connect-agreement-row { background: #fff; }
+.connect-receipt-group .connect-agreement-row[aria-pressed=true] { border-color: #072438; background: #f5f1ec; }
+.connect-receipt-group .connect-agreement-proof { background: #fff; margin-top: .55rem !important; }
+@media(max-width:699px) { .connect-receipt-filters { grid-template-columns: minmax(0,1fr); } }

@@ -1,0 +1,232 @@
+name: Connect UX review
+on:
+  push:
+    branches: [feat/connect-investor-ux-v1]
+permissions:
+  contents: read
+concurrency:
+  group: connect-ux-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  portal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p tsconfig.portal.json --noEmit
+      - run: npx vitest run src/lib/portal/receiptPresentation.test.ts
+      - run: npm run build:portal
+      - run: bash scripts/portal/verify-connect-bundle.sh
+      - run: npx tsc -p connect-ux-review/tsconfig.json --noEmit
+      - run: node connect-ux-review/build.mjs
+      - run: node --test connect-ux-review/visual-hosting.test.mjs
+      - run: node --test portal-server/test-production-boundary.mjs
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: node --test portal-server/test-production-db.mjs
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - name: Build and verify closed production CRM route package
+        env:
+          BITO_CONNECT_INTERNAL_ENABLED: 'true'
+          BITO_CONNECT_INTERNAL_PORT_PASSWORDS: synthetic-internal-password-canary
+          BITO_CONNECT_INTERNAL_DIRECTORY_SECRET: synthetic-internal-directory-canary
+          BITO_CONNECT_INTERNAL_INGRESS_SECRET: synthetic-internal-ingress-canary
+        run: node connect-crm-hosting/build-production-review.mjs
+      - run: node --test connect-proof-hosting/proof-route.test.mjs
+      - run: node connect-proof-hosting/build.mjs
+      - run: test ! -e connect-hosting/api/proof.js && test ! -e connect-proof-hosting/dist/proof.mjs
+      - run: npx vitest run src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts
+      - name: Verify the closed hosted review build and disabled API
+        env:
+          VERCEL: '1'
+          VERCEL_ENV: preview
+          VERCEL_TARGET_ENV: preview
+          VERCEL_PROJECT_ID: prj_c1Y9znOjf4LXIJlig25Kzpugs445
+          BITO_CONNECT_VERCEL_PROJECT_ID: prj_c1Y9znOjf4LXIJlig25Kzpugs445
+          VERCEL_GIT_PROVIDER: github
+          VERCEL_GIT_REPO_OWNER: rlsbito90-eng
+          VERCEL_GIT_REPO_SLUG: bitovastgoed
+          VERCEL_GIT_COMMIT_REF: feat/connect-investor-ux-v1
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          BITO_CONNECT_UX_REVIEW_COMMIT: ${{ github.sha }}
+          VERCEL_URL: synthetic-review.vercel.app
+          VERCEL_PROJECT_PRODUCTION_URL: different-project.vercel.app
+          BITO_CONNECT_HOSTING_ENABLED: 'false'
+          BITO_CONNECT_BROWSER_AUTH_ENABLED: 'false'
+          BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED: 'false'
+          BITO_CONNECT_EXTERNAL_ACCEPTANCE_CHAIN_ENABLED: 'false'
+          BITO_CONNECT_CONNECTION_PROBE_ENABLED: 'false'
+        run: |
+          node connect-hosting/build.mjs
+          cmp connect-hosting/dist/index.html review-artifacts/Bito-Connect-UX-review.html
+          node --input-type=module -e 'import assert from "node:assert/strict";import {fetchConnectPreview} from "./connect-hosting/generated/server.mjs";const r=await fetchConnectPreview(new Request("https://synthetic-review.vercel.app/api/portal/account/status",{method:"POST"}));assert.equal(r.status,503);assert.equal(r.headers.get("cache-control"),"private, no-store");console.log("PASS: hosted review API denied without credentials");'
+      - run: node --test connect-hosting/production-closed-build.test.mjs
+      - name: Build normal closed production application with synthetic private canaries
+        env:
+          VERCEL: '1'
+          VERCEL_ENV: production
+          VERCEL_TARGET_ENV: production
+          VERCEL_PROJECT_ID: prj_QMx7ArR38iYAz1WApdqKYqWBOzkn
+          VERCEL_GIT_PROVIDER: github
+          VERCEL_GIT_REPO_OWNER: rlsbito90-eng
+          VERCEL_GIT_REPO_SLUG: bitovastgoed
+          VERCEL_GIT_COMMIT_REF: feat/connect-investor-ux-v1
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          BITO_CONNECT_PRODUCTION_ENABLED: 'false'
+          BITO_CONNECT_PRODUCTION_CRM_REF: vyjocdlwfxrblusfngfq
+          BITO_CONNECT_PRODUCTION_EXTERNAL_REF: qjidjzhqftohhfuqlsbj
+          BITO_CONNECT_PRODUCTION_ORIGIN: https://connect.bitovastgoed.nl
+          BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST: aws-1-eu-north-1.pooler.supabase.com
+          BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST: aws-1-eu-north-1.pooler.supabase.com
+          BITO_CONNECT_PRODUCTION_PROOF_ENABLED: 'false'
+          BITO_CONNECT_PRODUCTION_PROOF_COMMIT: RETIRED
+          BITO_CONNECT_PRODUCTION_PROOF_EXPIRES_MS: '0'
+          BITO_CONNECT_PRODUCTION_PROOF_TOKEN_SHA256: RETIRED
+          BITO_CONNECT_PRODUCTION_PORT_PASSWORDS: synthetic-private-canary
+          BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET: synthetic-private-canary
+          VITE_PORTAL_ENABLED: 'true'
+          VITE_PORTAL_AUTH_URL: https://qjidjzhqftohhfuqlsbj.supabase.co
+          VITE_PORTAL_AUTH_PUBLISHABLE_KEY: sb_publishable_synthetic_canary
+        run: node connect-hosting/build.mjs
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: node connect-ux-review/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bito-Connect-UX-review
+          path: review-artifacts/
+          retention-days: 7
+          if-no-files-found: error
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Collect dependency advisories without upgrading packages
+        shell: bash
+        run: |
+          mkdir -p audit-artifacts
+          for scope in all production; do
+            args=()
+            if [[ "$scope" == production ]]; then args+=(--omit=dev); fi
+            rc=0
+            npm audit "${args[@]}" --json > "audit-artifacts/$scope.json" || rc=$?
+            node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(r.error||!r.metadata?.vulnerabilities||!r.vulnerabilities)throw Error("Audit unavailable");console.log(process.argv[1],JSON.stringify(r.metadata.vulnerabilities));for(const [name,v] of Object.entries(r.vulnerabilities))console.log(name,v.severity,v.range);' "audit-artifacts/$scope.json"
+            if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+          done
+      - name: Audit separate Connect server dependencies
+        run: |
+          rc=0
+          npm audit --prefix portal-server --omit=dev --json > audit-artifacts/portal-server.json || rc=$?
+          node -e 'const r=require("./audit-artifacts/portal-server.json");if(r.error||!r.metadata?.vulnerabilities||!r.vulnerabilities)throw Error("Server audit unavailable");console.log("Connect server",JSON.stringify(r.metadata.vulnerabilities));'
+          if [[ "$rc" -gt 1 ]]; then exit "$rc"; fi
+      - run: npm ci
+      - run: npm ci --prefix portal-server
+      - run: node connect-ux-review/dependency-scope.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit-review
+          path: audit-artifacts/
+          retention-days: 7
+          if-no-files-found: error
+  portal-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: portal_ci_connect_bootstrap
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U portal_ci_connect_bootstrap -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Ensure PDF text extraction is available
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Initialize separate CI-only installer
+        env:
+          PGUSER: portal_ci_connect_bootstrap
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $guard$
+          begin
+           if current_database()<>'portal_ci' or current_user<>'portal_ci_connect_bootstrap'
+           or not exists(select 1 from pg_roles where rolname=current_user and oid=10 and rolsuper)
+           or exists(select 1 from pg_roles where rolname='postgres')
+           or to_regnamespace('auth') is not null or to_regnamespace('bito_portal_private') is not null
+           then raise exception 'Unexpected disposable bootstrap';end if;
+          end $guard$;
+          create role postgres login superuser password 'disposable_ci_only';
+          alter database portal_ci owner to postgres;
+          SQL
+      - name: Assemble pinned ACL review source without fixture writes
+        run: node scripts/portal/extract-fresh-acl-review.mjs
+      - name: Verify existing Connect database and API contracts on disposable data
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          BITO_CONNECT_RECEIPT_REVIEW: '1'
+          BITO_CONNECT_CLOSED_INSTALL_REVIEW: '1'
+        run: bash scripts/portal/verify-database.sh
+      - name: Assemble pinned production-shaped rollback-only review
+        run: node scripts/portal/build-production-closed-review.mjs
+      - name: Summarize migration differences and review reasons
+        if: always()
+        run: |
+          node --input-type=module -e '
+            import {existsSync,readFileSync} from "node:fs";
+            const path="portal-ci-artifacts/v1-release/migration-review.json";
+            if(!existsSync(path)){console.log("Migration review not generated");process.exit(0);}
+            const r=JSON.parse(readFileSync(path,"utf8"));
+            console.log("CONNECT_MIGRATION_DIFFERENCES",JSON.stringify(r.differences));
+            const counts={};
+            for(const f of r.runtimeFunctions)for(const reason of f.reviewReasons)counts[reason]=(counts[reason]??0)+1;
+            console.log("CONNECT_RUNTIME_REVIEW",JSON.stringify({inventory:r.runtimeFunctionCount,flagged:r.runtimeFunctions.filter(f=>f.reviewReasons.length).length,reasonCounts:counts,releaseApproved:false}));
+          '
+      - name: Upload metadata-only release review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: connect-release-review
+          path: |
+            portal-ci-artifacts/v1-release/migration-review.json
+            portal-ci-artifacts/v1-release/runtime-candidate-review.json
+            portal-ci-artifacts/v1-release/runtime-dependencies.json
+            portal-ci-artifacts/v1-release/catalog.json
+            portal-ci-artifacts/v1-release/fresh-candidate-manifest.json
+            portal-ci-artifacts/v1-release/fresh-acl-manifest.json
+            portal-ci-artifacts/v1-release/fresh-acl-review.sql
+            portal-ci-artifacts/v1-release/closed-install-rehearsal.json
+            portal-ci-artifacts/v1-release/closed-role-package-review.sql
+            portal-ci-artifacts/v1-release/closed-role-package-manifest.json
+            portal-ci-artifacts/v1-release/production-closed-rollback-review.sql
+            portal-ci-artifacts/v1-release/production-closed-rollback-manifest.json
+          retention-days: 7
+          if-no-files-found: warn

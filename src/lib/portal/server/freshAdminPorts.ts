@@ -43,9 +43,9 @@ export const ADMIN_SQL={
  * identity is read from the database, then verified with the external provider;
  * the SQL approval checks revision and legal source again. No legacy boolean
  * approval or generic database command is exposed here. */
-export function maakFreshAdminPorts(deps:{externalIssuer:string;accountDb:FreshAdminDb;legalDb:FreshAdminDb;mandateDb:FreshAdminDb;sellerDb:FreshAdminDb;lookup:(issuer:string,subject:string)=>Promise<InboxIdentity|null>}){
- const {accountDb,legalDb,mandateDb,sellerDb}=deps;
- const databases=[accountDb,legalDb,mandateDb,sellerDb];
+export function maakFreshInternalAdminPorts(deps:{externalIssuer:string;accountDb:FreshAdminDb;legalDb:FreshAdminDb;mandateDb:FreshAdminDb;lookup:(issuer:string,subject:string)=>Promise<InboxIdentity|null>}){
+ const {accountDb,legalDb,mandateDb}=deps;
+ const databases=[accountDb,legalDb,mandateDb];
  if(typeof window!=='undefined'||new Set(databases).size!==databases.length||databases.some(db=>typeof db?.query!=='function')||typeof deps.lookup!=='function')throw Error('Missing isolated admin ports');
  const inbox={
   rows:(actor:string,cursor:string|null)=>{actorId(actor);return call(accountDb,ADMIN_SQL.inbox,[actor,cursor]);},
@@ -73,8 +73,14 @@ export function maakFreshAdminPorts(deps:{externalIssuer:string;accountDb:FreshA
   objectConfig:(actor:string,cmd:ObjectConfigCommand)=>{actorId(actor);return call(legalDb,ADMIN_SQL.objectConfig,[actor,payload(cmd,8192)]);}
  };
  const invite=(actor:string,cmd:InviteRequest,tokenHash:string|null)=>{actorId(actor);if(cmd.actie==='uitnodigen'?typeof tokenHash!=='string'||!hash.test(tokenHash):tokenHash!==null)throw Error('Invalid invitation token');return call(mandateDb,ADMIN_SQL.invite,[actor,payload(cmd,16384),tokenHash]);};
- const seller=(tokenHash:string,cmd:SellerCommand)=>{if(!hash.test(tokenHash))throw Error('Invalid seller token');return call(sellerDb,ADMIN_SQL.seller,[tokenHash,payload(cmd,4096)]);};
- return {inbox,review,legal,invite,seller};
+ return {inbox,review,legal,invite};
+}
+
+/** Compatibility assembly for staging only; production CRM uses the internal ports. */
+export function maakFreshAdminPorts(deps:Parameters<typeof maakFreshInternalAdminPorts>[0]&{sellerDb:FreshAdminDb}){
+ const {sellerDb,...internal}=deps;
+ if([internal.accountDb,internal.legalDb,internal.mandateDb].includes(sellerDb))throw Error('Missing isolated admin ports');
+ return {...maakFreshInternalAdminPorts(internal),seller:maakFreshSellerPort(sellerDb)};
 }
 
 export const FRESH_WORKSPACE_SQL='select bito_portal_private.runtime_internal_publication($1::uuid,$2::uuid,$3::text::jsonb) as result';
@@ -87,4 +93,10 @@ export const FRESH_FOLLOWUP_SQL='select bito_portal_private.runtime_interest_fol
 export function maakFreshFollowupPort(db:FreshAdminDb){
  if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing followup port');
  return async(actor:string,cmd:FollowupRequest)=>{actorId(actor);if(!uuid.test(cmd.objectId))throw Error('Invalid followup scope');return call(db,FRESH_FOLLOWUP_SQL,[actor,payload(cmd,4096)]);};
+}
+
+/** Seller entry has its own transport; never expose internal admin ports. */
+export function maakFreshSellerPort(db:FreshAdminDb){
+ if(typeof window!=='undefined'||typeof db?.query!=='function')throw Error('Missing seller port');
+ return async(tokenHash:string,cmd:SellerCommand)=>{if(!hash.test(tokenHash))throw Error('Invalid seller token');return call(db,ADMIN_SQL.seller,[tokenHash,payload(cmd,4096)]);};
 }

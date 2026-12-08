@@ -25,6 +25,10 @@ pg -f "$tmp"
 mkdir -p portal-ci-artifacts/v1-release
 node scripts/portal/consolidate-fresh-candidates.mjs
 pg -f docs/portal/tests/assert-migration-candidates.sql
+# Closed installation and rollback run independently against the synthetic CRM.
+if [[ "${BITO_CONNECT_CLOSED_INSTALL_REVIEW:-}" == 1 ]]; then
+  node scripts/portal/rehearse-closed-install.mjs
+fi
 pg -f docs/portal/databasefundering.concept.sql
 pg -f docs/portal/tests/assert-security.sql
 pg -f docs/portal/accounttransacties.concept.sql
@@ -200,12 +204,18 @@ pg -f docs/portal/tests/action-transaction-cutover.sql
 node portal-server/test-action-concurrency.mjs
 pg -f docs/portal/tests/request-budget.sql
 pg -f docs/portal/tests/assert-request-budget.sql
+pg -f docs/portal/release-review/internal-budget-rollback-review.sql
 pg -f docs/portal/tests/assert-v1-release-recovery.sql
 pg -f docs/portal/tests/offer-email-preferences.sql
 pg -f docs/portal/tests/assert-offer-email-preferences.sql
 pg -f docs/portal/tests/offer-mail-preview.sql
 pg -f docs/portal/tests/assert-offer-mail-preview.sql
 pg -f docs/portal/tests/assert-versioned-gate-candidate.sql
+# Historical receipt candidate requires the approved fixture before the final
+# V1 transport test deliberately suspends it. All candidate changes roll back.
+if [[ "${BITO_CONNECT_RECEIPT_REVIEW:-}" == 1 ]]; then
+  pg -f docs/portal/tests/receipt-proposition-context.sql
+fi
 
 # Real connections to the already-created disposable database, with a separate
 # generated login for each restricted worker. No cloud environment or secrets.

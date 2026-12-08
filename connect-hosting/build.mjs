@@ -1,10 +1,18 @@
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';
-import {assertHostedPreviewIdentity,readHostedExternalBrowserConfig} from '../portal-server/hosted-preview.mjs';
-import {freshStagingPortInventory} from '../portal-server/fresh-staging-db.mjs';
+import {visualReviewBranch,buildVisualReview} from './visual-review.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
+// Production is never allowed to fall through into preview or synthetic mode.
+if(process.env.VERCEL_ENV==='production'||process.env.VERCEL_TARGET_ENV==='production'||process.env.VERCEL_PROJECT_ID==='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'){
+ const {buildClosedProduction}=await import('./production-closed-build.mjs');
+ await buildClosedProduction(process.env);process.exit(0);
+}
+if(process.env.VERCEL_GIT_COMMIT_REF===visualReviewBranch){await buildVisualReview(process.env);process.exit(0);}
+// The visual review must not even load database or hosted runtime modules.
+const {assertHostedPreviewIdentity,readHostedExternalBrowserConfig}=await import('../portal-server/hosted-preview.mjs');
+const {freshStagingPortInventory}=await import('../portal-server/fresh-staging-db.mjs');
 assertHostedPreviewIdentity(process.env);
 if(process.env.BITO_CONNECT_CONNECTION_PROBE_ENABLED==='true')throw Error('Retired connection diagnostic must be disabled');
 // Initial protected visual preview is explicitly closed. No registration,
