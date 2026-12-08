@@ -204,6 +204,7 @@ pg -f docs/portal/tests/action-transaction-cutover.sql
 node portal-server/test-action-concurrency.mjs
 pg -f docs/portal/tests/request-budget.sql
 pg -f docs/portal/tests/assert-request-budget.sql
+pg -f docs/portal/release-review/internal-budget-rollback-review.sql
 pg -f docs/portal/tests/assert-v1-release-recovery.sql
 pg -f docs/portal/tests/offer-email-preferences.sql
 pg -f docs/portal/tests/assert-offer-email-preferences.sql
