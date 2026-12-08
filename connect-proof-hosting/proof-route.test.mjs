@@ -22,3 +22,19 @@ test('rejects wrong proof result, open gate and thrown exception without details
 test('valid route without production proof approval is closed',async()=>{
  const r=await makeClosedProofFetch(env)(req());assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false});
 });
+
+test('empty POST body stream is accepted but payload and declared length fail closed',async()=>{
+ let count=0;const f=makeClosedProofFetch(env,async(e,k)=>{count++;return {ok:true,kind:k,identityVerified:true,readOnly:true,closedGateVerified:true,negativeSessionVerified:false};});
+ const empty=new ReadableStream({start(controller){controller.close();}});
+ const r=await f(req(origin+'/api/proof',{body:empty,duplex:'half'}));assert.equal(r.status,200);assert.equal(r.headers.get('x-bito-proof-result'),'pass');
+ const s=await f(req(origin+'/api/proof',{body:''}));assert.equal(s.status,200);assert.equal(count,2);
+ const bad=new ReadableStream({start(controller){controller.enqueue(new Uint8Array([1]));controller.close();}});
+ const d=await f(req(origin+'/api/proof',{body:bad,duplex:'half'}));assert.equal(d.status,404);assert.equal(d.headers.get('x-bito-proof-result'),'body');assert.equal(count,2);
+});
+test('diagnostic denial categories are fixed and empty unauthorized POST does not require body inspection',async()=>{
+ const missing=makeClosedProofFetch({},async()=>{throw Error('must not connect');});
+ const r=await missing(req());assert.equal(r.headers.get('x-bito-proof-result'),'host-config');
+ const f=makeClosedProofFetch(env,async()=>{throw Error('must not connect');});
+ const q=await f(req(origin+'/api/proof',{headers:{'x-bito-proof-kind':'activation'},body:''}));assert.equal(q.status,403);assert.equal(q.headers.get('x-bito-proof-result'),'token');
+ const wrong=await f(req('https://connect.bitovastgoed.nl/api/proof'));assert.equal(wrong.headers.get('x-bito-proof-result'),'request-target');
+});
