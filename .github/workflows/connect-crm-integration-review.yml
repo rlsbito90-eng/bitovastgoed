@@ -8,7 +8,7 @@ concurrency:
   group: connect-crm-integration-review
   cancel-in-progress: true
 jobs:
-  merge-review:
+  integration:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -16,69 +16,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Rehearse exact CRM baseline merge without publishing
-        shell: bash
+      - name: Verify accepted merge ancestry and exact tested tree
         run: |
           set -euo pipefail
+          accepted=6235752746ce9befa09d559393b8695acac99116
           baseline=45aad74c73d5f8239f1cb2e19daf17c3581ed3d2
-          git cat-file -e "$baseline^{commit}"
-          git config user.name "Connect integration review"
-          git config user.email "connect-review@example.invalid"
-          if ! git merge --no-commit --no-ff "$baseline"; then
-            echo "CONNECT_MERGE_CONFLICTS"
-            git ls-files -u
-            python3 - <<'PY'
-          import subprocess
-          expected = {
-              "src/components/pipeline/PipelineKandidaatDialog.tsx": (
-                  "20c6c6843dcbe4076d6eeff1757b2b7fbf504a4d",
-                  "9f73e2604730df0007853b1679faa0eb774d8184",
-                  "89105e204f437079020ea8982bb7ed7ebb2271f5"),
-              "src/pages/RelatieDetailPage.tsx": (
-                  "c5e584215db19f8a97e01d1e4c97d58d37f82a17",
-                  "c7d973a87ef4057782d807fed029017c2c6ff205",
-                  "1523d37358782443b73419d5b8346c8827415600"),
-          }
-          actual = subprocess.check_output(["git", "ls-files", "-u"], text=True).splitlines()
-          pinned = [
-              f"100644 {sha} {stage}\t{path}"
-              for path, hashes in sorted(expected.items())
-              for stage, sha in enumerate(hashes, 1)
-          ]
-          if actual != pinned:
-              raise SystemExit("Unreviewed conflict: refusing automatic resolution")
-          for path, hashes in expected.items():
-              subprocess.run(["git", "checkout", "--ours", "--", path], check=True)
-              subprocess.run(["git", "add", "--", path], check=True)
-              actual_sha = subprocess.check_output(["git", "rev-parse", ":" + path], text=True).strip()
-              if actual_sha != hashes[1]:
-                  raise SystemExit("Resolution blob mismatch")
-          if subprocess.check_output(["git", "ls-files", "-u"]):
-              raise SystemExit("Unresolved conflicts")
-          print("CONNECT_REVIEWED_CONFLICT_RESOLUTIONS_APPLIED")
-          PY
-          fi
-          # Normalize only the single reviewed whitespace-only line inherited from main.
-          python3 - <<'PY'
-          import pathlib, subprocess
-          path = "src/components/bezichtigingen/BezichtigingRondgang.tsx"
-          staged = subprocess.check_output(["git", "rev-parse", ":" + path], text=True).strip()
-          if staged != "e4e587f4ee889135caf211d21f192199c10579ec":
-              raise SystemExit("Unexpected viewing source blob")
-          p = pathlib.Path(path)
-          lines = p.read_bytes().splitlines(keepends=True)
-          if lines[86] != b"    \n":
-              raise SystemExit("Unexpected whitespace line")
-          lines[86] = b"\n"
-          p.write_bytes(b"".join(lines))
-          subprocess.run(["git", "add", "--", path], check=True)
-          print("CONNECT_REVIEWED_WHITESPACE_NORMALIZED")
-          PY
-          git diff --check --cached
-          echo "CONNECT_PARENT_TREE=$(git rev-parse HEAD^{tree})"
-          echo "CONNECT_MERGED_TREE=$(git write-tree)"
-          git diff --cached --raw --no-abbrev
-          echo "CONNECT_MERGE_REHEARSAL_PASS"
+          git merge-base --is-ancestor "$accepted" HEAD
+          git merge-base --is-ancestor "$baseline" HEAD
+          test "$(git rev-parse "$accepted^{tree}")" = 792f27015afdd1d055345f0bdb360f2795ce1ea5
+          git diff --check "$accepted" HEAD
+          node -e 'const c=require("./vercel.json");if(c.git.deploymentEnabled["integration/connect-crm-20261208"]!==false)throw Error("Integration deployment enabled")'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -90,8 +37,9 @@ jobs:
       - run: node --test portal-server/test-production-internal-db.mjs
       - run: node connect-crm-hosting/build-production-review.mjs
       - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
-      - name: Verify that local review did not publish or activate anything
+      - name: Confirm no tracked source changes or publishing
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git merge --abort
+          git diff --exit-code
+          git diff --cached --exit-code
           echo "CONNECT_INTEGRATION_REVIEW_PASS"
