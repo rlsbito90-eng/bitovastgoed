@@ -8,6 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 pg() { psql -X -v ON_ERROR_STOP=1 "$@"; }
 [[ "$(pg -Atc "select current_database()='portal_ci' and to_regnamespace('bito_portal_private') is null and not exists(select 1 from pg_roles where rolname like 'bito_portal_%')")" == t ]]
 pg <<'SQL'
+set createrole_self_grant='set,inherit';
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin;
