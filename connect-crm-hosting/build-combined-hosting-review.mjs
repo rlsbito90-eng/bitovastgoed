@@ -4,7 +4,7 @@ import {mkdir,rm,cp,readFile,writeFile,symlink,readdir,lstat} from 'node:fs/prom
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-import {createServer} from 'node:http';
+import {createServer,request as httpRequest} from 'node:http';
 import assert from 'node:assert/strict';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
 const source=resolve(here,'generated/production-review');
@@ -61,14 +61,22 @@ const server=createServer(serverHandler);
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 try{
  const local='http://127.0.0.1:'+server.address().port;
+ // Fetch normalizes Host to the socket address. Use the actual HTTP test
+ // client so the intended Host header reaches the candidate unchanged.
+ const probe=(url,options)=>new Promise((resolve,reject)=>{
+  const req=httpRequest(url,{method:options.method,headers:options.headers},res=>{
+   const chunks=[];res.on('data',c=>chunks.push(c));res.on('error',reject);res.on('end',()=>resolve({status:res.statusCode,headers:new Headers(res.headers),json:async()=>JSON.parse(Buffer.concat(chunks).toString('utf8'))}));
+  });
+  req.on('error',reject);req.setTimeout(5000,()=>req.destroy(Error('Local HTTP probe timed out')));req.end(options.body);
+ });
  for(const path of paths){
-  const res=await fetch(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app',Origin:'https://bitovastgoed.vercel.app',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:'{}'});
+  const res=await probe(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app',Origin:'https://bitovastgoed.vercel.app',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:'{}'});
   assert.equal(res.status,503,path);assert.equal(res.headers.get('cache-control'),'private, no-store');assert.deepEqual(await res.json(),{ok:false});
   assert.ok((await lstat(join(output,'functions'+path+'.func'))).isDirectory()||(await lstat(join(output,'functions'+path+'.func'))).isSymbolicLink());
  }
- for(const path of ['/api/internal/connect/unknown','/api/portal/aanbod','/api/internal/connect/accounts?x=1'])assert.equal((await fetch(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app'}})).status,404);
- assert.equal((await fetch(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.nl',Origin:'https://bitovastgoed.vercel.app'}})).status,404);
- assert.equal((await fetch(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.vercel.app.evil.invalid','X-Forwarded-Host':'bitovastgoed.vercel.app'}})).status,404);
+ for(const path of ['/api/internal/connect/unknown','/api/portal/aanbod','/api/internal/connect/accounts?x=1'])assert.equal((await probe(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app'}})).status,404);
+ assert.equal((await probe(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.nl',Origin:'https://bitovastgoed.vercel.app'}})).status,404);
+ assert.equal((await probe(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.vercel.app.evil.invalid','X-Forwarded-Host':'bitovastgoed.vercel.app'}})).status,404);
 }finally{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
 async function scan(dir){
  for(const e of await readdir(dir,{withFileTypes:true})){
