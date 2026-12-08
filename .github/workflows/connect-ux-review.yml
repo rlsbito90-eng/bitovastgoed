@@ -56,6 +56,34 @@ jobs:
           node connect-hosting/build.mjs
           cmp connect-hosting/dist/index.html review-artifacts/Bito-Connect-UX-review.html
           node --input-type=module -e 'import assert from "node:assert/strict";import {fetchConnectPreview} from "./connect-hosting/generated/server.mjs";const r=await fetchConnectPreview(new Request("https://synthetic-review.vercel.app/api/portal/account/status",{method:"POST"}));assert.equal(r.status,503);assert.equal(r.headers.get("cache-control"),"private, no-store");console.log("PASS: hosted review API denied without credentials");'
+      - run: node --test connect-hosting/production-closed-build.test.mjs
+      - name: Build normal closed production application with synthetic private canaries
+        env:
+          VERCEL: '1'
+          VERCEL_ENV: production
+          VERCEL_TARGET_ENV: production
+          VERCEL_PROJECT_ID: prj_QMx7ArR38iYAz1WApdqKYqWBOzkn
+          VERCEL_GIT_PROVIDER: github
+          VERCEL_GIT_REPO_OWNER: rlsbito90-eng
+          VERCEL_GIT_REPO_SLUG: bitovastgoed
+          VERCEL_GIT_COMMIT_REF: feat/connect-investor-ux-v1
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          BITO_CONNECT_PRODUCTION_ENABLED: 'false'
+          BITO_CONNECT_PRODUCTION_CRM_REF: vyjocdlwfxrblusfngfq
+          BITO_CONNECT_PRODUCTION_EXTERNAL_REF: qjidjzhqftohhfuqlsbj
+          BITO_CONNECT_PRODUCTION_ORIGIN: https://connect.bitovastgoed.nl
+          BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST: aws-1-eu-north-1.pooler.supabase.com
+          BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST: aws-1-eu-north-1.pooler.supabase.com
+          BITO_CONNECT_PRODUCTION_PROOF_ENABLED: 'false'
+          BITO_CONNECT_PRODUCTION_PROOF_COMMIT: RETIRED
+          BITO_CONNECT_PRODUCTION_PROOF_EXPIRES_MS: '0'
+          BITO_CONNECT_PRODUCTION_PROOF_TOKEN_SHA256: RETIRED
+          BITO_CONNECT_PRODUCTION_PORT_PASSWORDS: synthetic-private-canary
+          BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET: synthetic-private-canary
+          VITE_PORTAL_ENABLED: 'true'
+          VITE_PORTAL_AUTH_URL: https://qjidjzhqftohhfuqlsbj.supabase.co
+          VITE_PORTAL_AUTH_PUBLISHABLE_KEY: sb_publishable_synthetic_canary
+        run: node connect-hosting/build.mjs
       - run: npm exec -- playwright install --with-deps chromium
       - run: node connect-ux-review/smoke.mjs
       - uses: actions/upload-artifact@v4
