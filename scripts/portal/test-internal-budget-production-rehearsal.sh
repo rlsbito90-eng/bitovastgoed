@@ -49,3 +49,23 @@ pg -f "$tmp"
 [[ "$(pg -Atc "select count(*)=46 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r'")" == t ]]
 [[ "$(pg -Atc "select not exists(select 1 from pg_roles where rolname in ('bito_portal_internal_budget','bito_connect_exec_internal_budget')) and to_regclass('bito_portal_private.internal_request_budgets') is null and to_regprocedure('bito_portal_private.consume_internal_request_budget(text)') is null")" == t ]]
 echo 'CONNECT_INTERNAL_BUDGET_PRODUCTION_SHAPED_REHEARSAL_PASS'
+
+# Also prove the permanent, closed variant on the same disposable database.
+# No production connection and no synthetic request counters persist.
+install=docs/portal/release-review/internal-budget-closed-install.sql
+python3 - "$install" "$tmp" <<'PY'
+import pathlib, sys
+source = pathlib.Path(sys.argv[1]).read_text()
+needle = "current_database()<>'postgres'"
+assert source.count(needle) == 1
+assert source.count("\ncommit;\n") == 1
+assert "\nrollback;\n" not in source.lower()
+assert "for n in 1..120" not in source
+pathlib.Path(sys.argv[2]).write_text(source.replace(needle, "current_database()<>'portal_ci'"))
+PY
+pg -f "$tmp"
+# Read through a separate connection to prove the closed transaction committed.
+[[ "$(pg -Atc "select count(*)=47 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind='r'")" == t ]]
+[[ "$(pg -Atc "select count(*)=2 and bool_and(not rolcanlogin and not rolbypassrls and not rolsuper and not rolinherit) from pg_roles where rolname in ('bito_portal_internal_budget','bito_connect_exec_internal_budget')")" == t ]]
+[[ "$(pg -Atc "select not exists(select 1 from pg_roles where rolname like 'bito_portal_%' and rolcanlogin) and not exists(select 1 from bito_portal_private.internal_request_budgets)")" == t ]]
+echo 'CONNECT_INTERNAL_BUDGET_CLOSED_INSTALL_PASS'
