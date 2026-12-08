@@ -3,13 +3,14 @@
  // Populate reviewed target identities only after explicit production approval.
  // The independently approved deployment SHA is pinned in protected configuration,
  // not inside its own Git commit (which would be self-referential).
-// Owner approved this identity combination on 7 December 2026 after the
+// Owner approved the database/project identity on 7 December 2026 after the
 // existing external auth project was retired from synthetic acceptance.
+// CRM canonical origin corrected on 8 December after Vercel alias verification.
 // Both Shared Transaction Pooler hosts confirmed in owner dashboard screenshots
 // on 7 December 2026. Runtime approval remains null pending closed installation,
 // credential validation, recovery and explicit activation approval.
 export const APPROVED_PRODUCTION_IDENTITY=Object.freeze({
- crmOrigin:'https://bitovastgoed.nl',
+ crmOrigin:'https://bitovastgoed.vercel.app',
  crmProjectRef:'vyjocdlwfxrblusfngfq',
  crmPoolerHost:'aws-1-eu-north-1.pooler.supabase.com',
  externalProjectRef:'qjidjzhqftohhfuqlsbj',
@@ -44,8 +45,8 @@ export function validateProductionRelease(env,record){
  const {crmOrigin,crmPoolerHost,crmProjectRef,externalPoolerHost,externalProjectRef,portalOrigin,projectId}=record;
  const commit=env.BITO_CONNECT_PRODUCTION_EXPECTED_COMMIT;
  if(Object.entries(APPROVED_PRODUCTION_IDENTITY).some(([k,v])=>record[k]!==v)||!POOLER.test(crmPoolerHost)||!POOLER.test(externalPoolerHost)||!SHA.test(commit)||crmProjectRef!==CRM||!REF.test(externalProjectRef)||BLOCKED_REFS.has(externalProjectRef)||
- !PROJECT.test(projectId)||BLOCKED_PROJECTS.has(projectId)||!validOrigin(portalOrigin)||!validOrigin(crmOrigin)||
- !['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(crmOrigin)||
+ !PROJECT.test(projectId)||BLOCKED_PROJECTS.has(projectId)||!validOrigin(portalOrigin)||
+ crmOrigin!=='https://bitovastgoed.vercel.app'||
  portalOrigin===crmOrigin||['https://bitovastgoed.nl','https://www.bitovastgoed.nl'].includes(portalOrigin))fail();
  if(env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||
  env.VERCEL_PROJECT_ID!==projectId||env.VERCEL_GIT_PROVIDER!=='github'||
