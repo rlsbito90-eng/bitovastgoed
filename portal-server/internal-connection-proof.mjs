@@ -9,13 +9,15 @@ const deny=()=>{throw Error('Internal proof rejected');};
 const nil='00000000-0000-0000-0000-000000000000';
 const accountSession='select bito_portal_private.runtime_internal_session_exists($1::uuid,$2::uuid) as allowed';
 const sqlIdentity='select current_user::text as current_role,session_user::text as login_role,current_database() as db';
-const project='prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh';
+// Existing separately protected Vercel project. Preview only, no domain promotion.
+// This proves Vercel-to-CRM pooler connectivity, not the live CRM edge.
+const project='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn';
 export function readInternalProofConfig(env,kind,now=Date.now()){
  if(!INTERNAL_DB_PORTS.includes(kind)||!Number.isFinite(now)||
- env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||env.VERCEL_PROJECT_ID!==project||
+ env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||env.VERCEL_PROJECT_ID!==project||
  env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
  env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.BITO_CONNECT_INTERNAL_PROOF_COMMIT??'')||env.VERCEL_GIT_COMMIT_SHA!==env.BITO_CONNECT_INTERNAL_PROOF_COMMIT||
- env.BITO_CONNECT_INTERNAL_ENABLED!=='false'||env.BITO_CONNECT_INTERNAL_PROOF_ENABLED!=='true'||
+ env.BITO_CONNECT_INTERNAL_ENABLED!=='false'||env.BITO_CONNECT_PRODUCTION_ENABLED!=='false'||env.BITO_CONNECT_INTERNAL_PROOF_ENABLED!=='true'||
  env.BITO_CONNECT_INTERNAL_CRM_REF!==identity.crmProjectRef||env.BITO_CONNECT_INTERNAL_CRM_POOLER_HOST!==identity.crmPoolerHost||
  env.BITO_CONNECT_INTERNAL_EXTERNAL_REF!==identity.externalProjectRef||env.BITO_CONNECT_INTERNAL_ORIGIN!==identity.crmOrigin||
  env.BITO_CONNECT_PRODUCTION_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_INTERNAL_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET!==undefined||
