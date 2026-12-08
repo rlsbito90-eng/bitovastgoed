@@ -1,0 +1,51 @@
+name: Connect CRM integration review
+on:
+  push:
+    branches: [integration/connect-crm-20261208]
+permissions:
+  contents: read
+concurrency:
+  group: connect-crm-integration-review
+  cancel-in-progress: true
+jobs:
+  merge-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rehearse exact CRM baseline merge without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=45aad74c73d5f8239f1cb2e19daf17c3581ed3d2
+          git cat-file -e "$baseline^{commit}"
+          git config user.name "Connect integration review"
+          git config user.email "connect-review@example.invalid"
+          if ! git merge --no-commit --no-ff "$baseline"; then
+            echo "CONNECT_MERGE_CONFLICTS"
+            git diff --name-only --diff-filter=U
+            git ls-files -u
+            git merge --abort
+            exit 1
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
