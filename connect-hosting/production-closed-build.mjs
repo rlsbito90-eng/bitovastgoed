@@ -1,0 +1,72 @@
+// Closed normal application build. No preview composition, diagnostics,
+// database access, user login or promotion. Activation needs separate release.
+import {spawnSync} from 'node:child_process';
+import {dirname,resolve,relative} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {readdir,readFile} from 'node:fs/promises';
+import {build} from 'esbuild';
+import assert from 'node:assert/strict';
+import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS} from '../portal-server/production-boundary.mjs';
+const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
+const paths=Object.freeze(['/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail','/api/portal/aanbod/brochure','/api/portal/aanbod/media','/api/portal/voorwaarden','/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/object','/api/portal/akkoorden/historie','/api/portal/akkoorden/bewijs-pdf','/api/portal/voorkeuren','/api/verkoper/mandaat']);
+const retired={ENABLED:'false',COMMIT:'RETIRED',EXPIRES_MS:'0',TOKEN_SHA256:'RETIRED'};
+const deny=()=>{throw Error('Closed production application build refused');};
+export function assertClosedProductionBuild(env){
+ const id=APPROVED_PRODUCTION_IDENTITY;
+ if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||env.VERCEL_PROJECT_ID!==id.projectId||
+ env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
+ env.VERCEL_GIT_COMMIT_REF!=='feat/connect-investor-ux-v1'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
+ env.BITO_CONNECT_PRODUCTION_ENABLED!=='false'||env.BITO_CONNECT_PRODUCTION_CRM_REF!==id.crmProjectRef||env.BITO_CONNECT_PRODUCTION_EXTERNAL_REF!==id.externalProjectRef||
+ env.BITO_CONNECT_PRODUCTION_ORIGIN!==id.portalOrigin||env.BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST!==id.crmPoolerHost||env.BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST!==id.externalPoolerHost||
+ Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW/.test(k))&&env[k]!==undefined))deny();
+ const prefix='BITO_CONNECT_PRODUCTION_PROOF_';
+ if(Object.keys(env).some(k=>k.startsWith(prefix)&&(!Object.hasOwn(retired,k.slice(prefix.length))||env[k]!==retired[k.slice(prefix.length)])))deny();
+ return true;
+}
+async function walk(dir){
+ const found=[];
+ for(const d of await readdir(dir,{withFileTypes:true})){
+  const p=resolve(dir,d.name);
+  if(d.isSymbolicLink())deny();
+  if(d.isDirectory())found.push(...await walk(p));else found.push(p);
+ }
+ return found;
+}
+export async function buildClosedProduction(env){
+ assertClosedProductionBuild(env);
+ const expected=paths.map(p=>p.slice(1)+'.js').sort();
+ const actual=(await walk(resolve(here,'api'))).map(p=>relative(here,p).replaceAll('\\','/')).sort();
+ assert.deepEqual(actual,expected,'Unexpected external API inventory');
+ // Same fixed external wrappers used by hosted preview; different server
+ // bundle and no preview constructor in the production entry.
+ for(const p of actual){
+  const source=await readFile(resolve(here,p),'utf8');
+  const expectedImport=relative(dirname(resolve(here,p)),resolve(here,'generated/server.mjs')).replaceAll('\\','/');
+  assert.equal(source.trim(),"import {fetchConnectPreview} from '"+expectedImport+"';\nexport default {fetch:fetchConnectPreview};");
+ }
+ const output=resolve(here,'generated/server.mjs');
+ const built=await build({entryPoints:[resolve(here,'production-closed-entry.ts')],outfile:output,bundle:true,metafile:true,
+  platform:'node',target:'node22',format:'esm',tsconfig:resolve(here,'tsconfig.json'),alias:{'@':resolve(root,'src')},
+  banner:{js:"import {createRequire as __connectCreateRequire} from 'node:module'; const require=__connectCreateRequire(import.meta.url);"},sourcemap:false,logLevel:'warning'});
+ for(const p of Object.keys(built.metafile.inputs))if(/(?:^|\/)(?:connect-proof-hosting|connect-ux-review)\/|(?:^|\/)production-connection-proof\.mjs$|(?:^|\/)hosted-preview\.mjs$/.test(p.replaceAll('\\','/')))deny();
+ const m=await import(pathToFileURL(output).href);
+ assert.deepEqual(Object.keys(m),['fetchConnectPreview']);
+ for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){
+  const r=await m.fetchConnectPreview(new Request(APPROVED_PRODUCTION_IDENTITY.portalOrigin+path,{method:'POST',headers:{Origin:APPROVED_PRODUCTION_IDENTITY.portalOrigin}}));
+  assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'private, no-store');assert.deepEqual(await r.json(),{ok:false});
+ }
+ // Build from the real browser application with login disabled. Strip all
+ // portal/Vite/server credentials from the child process, never project
+ // secrets into the client. The Vite config explicitly sets config=null.
+ const browserEnv=Object.fromEntries(Object.entries(env).filter(([k])=>!(/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k))));
+ Object.assign(browserEnv,{VITE_PORTAL_ENABLED:'false',VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'false',VITE_CONNECT_VERSIONED_TERMS_ENABLED:'false',VITE_CONNECT_ONBOARDING_NDA_ENABLED:'false'});
+ const run=spawnSync('npm',['run','build:portal','--','--outDir',resolve(here,'dist')],{cwd:root,env:browserEnv,stdio:'inherit'});
+ if(run.status!==0)throw Error('Closed browser build failed');
+ const files=await walk(resolve(here,'dist'));
+ assert(files.some(p=>p===resolve(here,'dist/index.html')));
+ assert(!files.some(p=>/\.map$|service-worker|sw\.js$|manifest\.json$|(?:^|\/)server\.mjs$|(?:^|\/)proof\.mjs$/i.test(p)));
+ const body=(await Promise.all(files.filter(p=>/\.(html|js|css|json|txt)$/i.test(p)).map(p=>readFile(p,'utf8')))).join('\n');
+ for(const marker of [APPROVED_PRODUCTION_IDENTITY.crmProjectRef,APPROVED_PRODUCTION_IDENTITY.externalProjectRef,'sb_secret_','/api/internal/connect/','/api/proof','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS','synthetic-private-canary'])assert(!body.includes(marker),'Private runtime marker in browser bundle');
+ assert(body.includes('Bito Connect'));
+ console.log('PASS: closed production application bundle, 15 external wrappers, default-denied API, isolated browser output');
+}
