@@ -35,3 +35,8 @@ test('exact approved pooler hosts are independently pinned; arbitrary hosts deni
   for(const host of ['aws-0-eu-north-1.pooler.supabase.com','localhost','aws-0-eu-north-1.pooler.supabase.com.evil.invalid','db.'+targets.crmProjectRef+'.supabase.co'])assert.throws(()=>validateProductionRelease({...env,[key]:host},{...targets,[field]:host}));
  }
 });
+
+test('canonical CRM origin is the exact verified Vercel alias, not the marketing website or a preview',()=>{
+ assert.equal(targets.crmOrigin,'https://bitovastgoed.vercel.app');
+ for(const crmOrigin of ['https://bitovastgoed.nl','https://www.bitovastgoed.nl','https://bitovastgoed-git-main-bitovastgoed.vercel.app','https://bitovastgoed.vercel.app.evil.invalid'])assert.throws(()=>validateProductionRelease(env,{...targets,crmOrigin}));
+});
