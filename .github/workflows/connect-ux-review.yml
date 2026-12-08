@@ -28,6 +28,7 @@ jobs:
       - run: node --test portal-server/test-production-boundary.mjs
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - run: node --test portal-server/test-production-db.mjs
+      - run: node --test portal-server/test-production-internal-db.mjs
       - run: node --test connect-proof-hosting/proof-route.test.mjs
       - run: node connect-proof-hosting/build.mjs
       - run: test ! -e connect-hosting/api/proof.js && test ! -e connect-proof-hosting/dist/proof.mjs
