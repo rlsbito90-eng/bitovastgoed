@@ -66,9 +66,10 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: bash scripts/portal/test-internal-budget-production-rehearsal.sh
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
