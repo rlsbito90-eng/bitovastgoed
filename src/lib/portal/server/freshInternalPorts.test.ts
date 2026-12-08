@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
 import {maakFreshInternalAdminPorts,maakFreshAdminPorts,ADMIN_SQL} from './freshAdminPorts';
 import {maakFreshInternalHistoryPorts,maakFreshHistoryPorts,FRESH_RELATION_RECEIPTS_SQL} from './freshHistoryPorts';
