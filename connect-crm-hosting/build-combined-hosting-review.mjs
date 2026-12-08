@@ -29,9 +29,10 @@ const paths=new Set(${JSON.stringify(paths)});
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Content-Type':'application/json; charset=utf-8'};
 export default async function handle(req,res){
  try{
+  if(req.headers?.host!=='bitovastgoed.vercel.app'){res.writeHead(404,headers);res.end('{"ok":false}');return;}
   const path=typeof req.url==='string'?req.url:'';
-  const u=new URL(path,'https://bitovastgoed.nl');
-  if(!path.startsWith('/')||path.startsWith('//')||u.origin!=='https://bitovastgoed.nl'||u.search||!paths.has(u.pathname)){res.writeHead(404,headers);res.end('{"ok":false}');return;}
+  const u=new URL(path,'https://bitovastgoed.vercel.app');
+  if(!path.startsWith('/')||path.startsWith('//')||u.origin!=='https://bitovastgoed.vercel.app'||u.search||!paths.has(u.pathname)){res.writeHead(404,headers);res.end('{"ok":false}');return;}
   const incoming=new Headers();
   for(const [name,value] of Object.entries(req.headers??{})){
    if(typeof value==='string')incoming.set(name,value);
@@ -61,11 +62,13 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 try{
  const local='http://127.0.0.1:'+server.address().port;
  for(const path of paths){
-  const res=await fetch(local+path,{method:'POST',headers:{Origin:'https://bitovastgoed.nl',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:'{}'});
+  const res=await fetch(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app',Origin:'https://bitovastgoed.vercel.app',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:'{}'});
   assert.equal(res.status,503,path);assert.equal(res.headers.get('cache-control'),'private, no-store');assert.deepEqual(await res.json(),{ok:false});
   assert.ok((await lstat(join(output,'functions'+path+'.func'))).isDirectory()||(await lstat(join(output,'functions'+path+'.func'))).isSymbolicLink());
  }
- for(const path of ['/api/internal/connect/unknown','/api/portal/aanbod','/api/internal/connect/accounts?x=1'])assert.equal((await fetch(local+path,{method:'POST'})).status,404);
+ for(const path of ['/api/internal/connect/unknown','/api/portal/aanbod','/api/internal/connect/accounts?x=1'])assert.equal((await fetch(local+path,{method:'POST',headers:{Host:'bitovastgoed.vercel.app'}})).status,404);
+ assert.equal((await fetch(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.nl',Origin:'https://bitovastgoed.vercel.app'}})).status,404);
+ assert.equal((await fetch(local+paths[0],{method:'POST',headers:{Host:'bitovastgoed.vercel.app.evil.invalid','X-Forwarded-Host':'bitovastgoed.vercel.app'}})).status,404);
 }finally{await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
 async function scan(dir){
  for(const e of await readdir(dir,{withFileTypes:true})){
