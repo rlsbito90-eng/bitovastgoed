@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {assertClosedProductionBuild} from './production-closed-build.mjs';
+import {APPROVED_PRODUCTION_IDENTITY as id} from '../portal-server/production-boundary.mjs';
+const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:id.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:'feat/connect-investor-ux-v1',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),BITO_CONNECT_PRODUCTION_ENABLED:'false',BITO_CONNECT_PRODUCTION_CRM_REF:id.crmProjectRef,BITO_CONNECT_PRODUCTION_EXTERNAL_REF:id.externalProjectRef,BITO_CONNECT_PRODUCTION_ORIGIN:id.portalOrigin,BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST:id.crmPoolerHost,BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST:id.externalPoolerHost};
+test('only exact closed production build and retired diagnostic settings accepted',()=>{
+ assert.equal(assertClosedProductionBuild(env),true);
+ assert.equal(assertClosedProductionBuild({...env,BITO_CONNECT_PRODUCTION_PROOF_ENABLED:'false',BITO_CONNECT_PRODUCTION_PROOF_COMMIT:'RETIRED',BITO_CONNECT_PRODUCTION_PROOF_EXPIRES_MS:'0',BITO_CONNECT_PRODUCTION_PROOF_TOKEN_SHA256:'RETIRED'}),true);
+ for(const patch of [{VERCEL_ENV:'preview'},{VERCEL_TARGET_ENV:'preview'},{VERCEL_PROJECT_ID:'prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh'},{VERCEL_GIT_COMMIT_REF:'main'},{VERCEL_GIT_COMMIT_SHA:'bad'},{BITO_CONNECT_PRODUCTION_ENABLED:'true'},{BITO_CONNECT_PRODUCTION_ENABLED:undefined},{BITO_CONNECT_PRODUCTION_CRM_REF:'omdxaxicsolspjzbsjfb'},{BITO_CONNECT_PRODUCTION_EXTERNAL_REF:id.crmProjectRef},{BITO_CONNECT_PRODUCTION_ORIGIN:'https://other.invalid'},{BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST:'localhost'},{BITO_CONNECT_PRODUCTION_PROOF_ENABLED:'true'},{BITO_CONNECT_PRODUCTION_PROOF_COMMIT:'a'.repeat(40)},{BITO_CONNECT_PRODUCTION_PROOF_EXPIRES_MS:'1'},{BITO_CONNECT_PRODUCTION_PROOF_TOKEN_SHA256:'a'.repeat(64)},{BITO_CONNECT_PRODUCTION_PROOF_UNKNOWN:'false'},{BITO_CONNECT_EXTERNAL_ACCEPTANCE_ENABLED:'false'}])assert.throws(()=>assertClosedProductionBuild({...env,...patch}));
+});
