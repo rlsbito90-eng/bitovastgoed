@@ -1,3 +1,4 @@
+import { BEZICHTIGINGEN_V1_ENABLED,bezichtigingenHref } from '@/lib/bezichtigingen/feature';
 import HandelsnamenPanel from '@/components/relatie/HandelsnamenPanel';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
@@ -385,6 +386,7 @@ export default function RelatieDetailPage() {
 
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
+          {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({relatie:relatie.id})}>Bezichtigingen van deze relatie</Link>}
           {showConnectHistory&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>}
 
           {/* OFF-MARKET SIGNALEN */}
