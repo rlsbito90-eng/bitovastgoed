@@ -35,6 +35,7 @@ jobs:
       - run: npm run build
       - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
       - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node --test portal-server/test-internal-connection-proof.mjs
       - run: node connect-crm-hosting/build-production-review.mjs
       - run: node connect-crm-hosting/build-combined-hosting-review.mjs
       - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
