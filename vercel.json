@@ -11,7 +11,8 @@
       "feature/crm-r2-preview": false,
       "feature/crm-partijprofiel-a13": false,
       "feature/crm-relaties-eenmalige-invoer-a14": false,
-      "feat/investeerdersportal-fundering": false
+      "feat/investeerdersportal-fundering": false,
+      "integration/connect-crm-20261208": false
     }
   }
 }
