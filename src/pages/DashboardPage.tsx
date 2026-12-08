@@ -1,3 +1,5 @@
+import {BEZICHTIGINGEN_V1_ENABLED} from '@/lib/bezichtigingen/feature';
+import DashboardBezichtigingen from '@/components/dashboard/DashboardBezichtigingen';
 import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { useEffect, useMemo, useState } from 'react';
 import TaskRow from '@/components/tasks/TaskRow';
@@ -173,6 +175,7 @@ export default function DashboardPage() {
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
             onPlanOpvolging={setOpvolgingVoor}
           />
+          {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
           <DashboardLopendeTransacties overzicht={lopendeTransacties} />
         </div>
       </div>

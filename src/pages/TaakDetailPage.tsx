@@ -1,5 +1,5 @@
 // Rustige taakdetailpagina: de taak zelf centraal, gewone gegevens direct bewerkbaar.
-// Bij juridische of procesmatige acties (afronden, verwijderen) blijft bevestiging nodig.
+// Afronden kan direct; verwijderen vraagt bevestiging en contactregistratie is optioneel.
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {useLocation,useNavigate,useParams,Link} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -13,6 +13,7 @@ import {PrioriteitBadge,TaakStatusBadge} from '@/components/StatusBadges';
 import {useDataStore} from '@/hooks/useDataStore';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
+import { rondTaakDirectAf } from '@/lib/tasks/completeTask';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from '@/components/ui/alert-dialog';
 import {TAAK_TYPES} from '@/lib/taakHelpers';
 import {InlineDossierTekst,InlineDossierKeuze} from '@/components/ui/inline-dossier-waarde';
@@ -21,6 +22,7 @@ import {useOffMarketSignaal} from '@/hooks/useOffMarketSignalen';
 import {leesCrmReturnContext} from '@/lib/crmReturnContext';
 import {getTaskPlanning,type TaskPlanningMeta} from '@/lib/tasks/planning';
 import TaakPlanningDetail from '@/components/tasks/TaakPlanningDetail';
+import TaakContactmomenten from '@/components/tasks/TaakContactmomenten';
 import TaskLinksPickerDialog,{
   taskLinkSelectionFromLegacy,countTaskLinks,type TaskLinkSelection,
 } from '@/components/tasks/TaskLinksPickerDialog';
@@ -60,7 +62,7 @@ export default function TaakDetailPage(){
   const navigate=useNavigate();
   const location=useLocation();
   const {
-    taken,getRelatieById,getDealById,getObjectById,updateTaak,deleteTaak,contactpersonen,
+    taken,getRelatieById,getDealById,getObjectById,updateTaak,deleteTaak,contactpersonen,loading,
   }=useDataStore();
   const returnContext=leesCrmReturnContext(location.state);
   const returnPad=returnContext?.path??'/taken';
@@ -69,6 +71,7 @@ export default function TaakDetailPage(){
 
   const [editOpen,setEditOpen]=useState(false);
   const [afrondenOpen,setAfrondenOpen]=useState(false);
+  const [contactRefresh,setContactRefresh]=useState(0);
   const [verwijderOpen,setVerwijderOpen]=useState(false);
   const [planning,setPlanning]=useState<TaskPlanningMeta|null>(null);
   const [planningLoading,setPlanningLoading]=useState(true);
@@ -176,8 +179,8 @@ export default function TaakDetailPage(){
 
   const linksView:Record<LinkKind,{naam:string|null;href:string|null}>={
     relatie:{
-      naam:relatie?getRelatieNaamCompact(relatie,contactpersonen):relatieId?'Relatie laden…':null,
-      href:relatieId?`/relaties/${relatieId}`:null,
+      naam:relatie?getRelatieNaamCompact(relatie,contactpersonen):relatieId?(loading?'Relatie laden…':'Relatie niet beschikbaar — koppeling controleren'):null,
+      href:relatie?`/relaties/${relatie.id}`:null,
     },
     object:{
       naam:derivedObject?.titel||derivedObject?.adres||(objectId?'Object laden…':null),
@@ -209,6 +212,7 @@ export default function TaakDetailPage(){
           <DropdownMenuItem onSelect={()=>setEditOpen(true)} className="min-h-10">
             Uitgebreid bewerken
           </DropdownMenuItem>
+          {!isAfgerond && <DropdownMenuItem onSelect={()=>setAfrondenOpen(true)} className="min-h-10">Afronden met contactmoment</DropdownMenuItem>}
           <DropdownMenuSeparator/>
           <DropdownMenuItem onSelect={()=>setVerwijderOpen(true)} className="min-h-10 text-destructive focus:text-destructive">
             <Trash2 className="mr-2 h-4 w-4"/>Taak verwijderen
@@ -249,7 +253,7 @@ export default function TaakDetailPage(){
       <div className="pt-1">
         {!isAfgerond?
           <Button type="button" className="min-h-11 w-full sm:w-auto sm:min-w-40"
-            onClick={()=>setAfrondenOpen(true)}>
+            onClick={()=>void rondTaakDirectAf(taak,updateTaak)}>
             <CheckCircle2 className="mr-2 h-4 w-4"/>Voltooien
           </Button>:
           <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto"
@@ -318,6 +322,7 @@ export default function TaakDetailPage(){
           showPencil={false} multiline emptyLabel="Notitie toevoegen…"
           onSave={notities=>updateTaak(taak.id,{notities})}/>
       </div>
+      <TaakContactmomenten key={taak.id} taakId={taak.id} refreshKey={contactRefresh}/>
     </section>
 
     <TaakFormDialog open={editOpen} onOpenChange={open=>{
@@ -330,7 +335,10 @@ export default function TaakDetailPage(){
       onOpenChange={open=>{if(!savingLinks)setLinksOpen(open);}}
       value={linksDraft} onChange={setLinksDraft} onConfirm={next=>void saveLinks(next)}
       confirming={savingLinks} title="Koppelingen wijzigen"/>}
-    <TaakAfrondenDialog open={afrondenOpen} onOpenChange={setAfrondenOpen}
+    <TaakAfrondenDialog open={afrondenOpen} onOpenChange={open=>{
+      setAfrondenOpen(open);
+      if(!open)setContactRefresh(v=>v+1);
+    }}
       taak={afrondenOpen?taak:null}/>
     <AlertDialog open={verwijderOpen} onOpenChange={setVerwijderOpen}>
       <AlertDialogContent>

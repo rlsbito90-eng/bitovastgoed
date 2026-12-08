@@ -1,3 +1,4 @@
+import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -7,6 +8,7 @@ import {
   Building2,
   Handshake,
   CheckSquare,
+  CalendarDays,
   BarChart3,
   Menu,
   X,
@@ -67,6 +69,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard, group: "Werk" },
   { path: "/taken", label: "Taken", icon: CheckSquare, group: "Werk" },
+  ...(BEZICHTIGINGEN_V1_ENABLED ? [{path:"/bezichtigingen",label:"Bezichtigingen",icon:CalendarDays,group:"Werk" as const}] : []),
   { path: "/relaties", label: "Relaties", icon: Users, group: "Werk", groupEnd: true },
   { path: "/objecten", label: "Aanbod", icon: Building2, group: "Vastgoed" },
   { path: "/zoekprofielen", label: "Matching", icon: Search, group: "Vastgoed" },
