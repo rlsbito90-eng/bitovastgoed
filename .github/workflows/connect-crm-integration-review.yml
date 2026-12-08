@@ -58,6 +58,22 @@ jobs:
           print("CONNECT_REVIEWED_CONFLICT_RESOLUTIONS_APPLIED")
           PY
           fi
+          # Normalize only the single reviewed whitespace-only line inherited from main.
+          python3 - <<'PY'
+          import pathlib, subprocess
+          path = "src/components/bezichtigingen/BezichtigingRondgang.tsx"
+          staged = subprocess.check_output(["git", "rev-parse", ":" + path], text=True).strip()
+          if staged != "e4e587f4ee889135caf211d21f192199c10579ec":
+              raise SystemExit("Unexpected viewing source blob")
+          p = pathlib.Path(path)
+          lines = p.read_bytes().splitlines(keepends=True)
+          if lines[86] != b"    \n":
+              raise SystemExit("Unexpected whitespace line")
+          lines[86] = b"\n"
+          p.write_bytes(b"".join(lines))
+          subprocess.run(["git", "add", "--", path], check=True)
+          print("CONNECT_REVIEWED_WHITESPACE_NORMALIZED")
+          PY
           git diff --check --cached
           echo "CONNECT_PARENT_TREE=$(git rev-parse HEAD^{tree})"
           echo "CONNECT_MERGED_TREE=$(git write-tree)"
