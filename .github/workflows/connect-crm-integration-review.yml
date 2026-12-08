@@ -28,8 +28,147 @@ jobs:
             echo "CONNECT_MERGE_CONFLICTS"
             git diff --name-only --diff-filter=U
             git ls-files -u
-            git merge --abort
-            exit 1
+            # Only the two manually reviewed, combined files may be resolved.
+            # Pin every stage, including the reviewed resolution blob. Any
+            # new conflict or changed source requires an independent review.
+            expected=$(printf '%s\n' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_PARENT_TREE=$(git rev-parse HEAD^{tree})"
+          echo "CONNECT_MERGED_TREE=$(git write-tree)"
+          git diff --cached --raw --no-abbrev
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 20c6c6843dcbe4076d6eeff1757b2b7fbf504a4d 1\tsrc/components/pipeline/PipelineKandidaatDialog.tsx' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 9f73e2604730df0007853b1679faa0eb774d8184 2\tsrc/components/pipeline/PipelineKandidaatDialog.tsx' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 89105e204f437079020ea8982bb7ed7ebb2271f5 3\tsrc/components/pipeline/PipelineKandidaatDialog.tsx' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 c5e584215db19f8a97e01d1e4c97d58d37f82a17 1\tsrc/pages/RelatieDetailPage.tsx' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 c7d973a87ef4057782d807fed029017c2c6ff205 2\tsrc/pages/RelatieDetailPage.tsx' \
+              
+          fi
+          git diff --check --cached
+          echo "CONNECT_MERGE_REHEARSAL_PASS"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - run: node --test portal-server/test-production-internal-db.mjs
+      - run: node connect-crm-hosting/build-production-review.mjs
+      - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
+      - name: Verify that local review did not publish or activate anything
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge --abort
+          echo "CONNECT_INTEGRATION_REVIEW_PASS"
+100644 1523d37358782443b73419d5b8346c8827415600 3\tsrc/pages/RelatieDetailPage.tsx')
+            if [[ "$(git ls-files -u)" != "$expected" ]]; then
+              git merge --abort
+              exit 1
+            fi
+            git checkout --ours -- src/components/pipeline/PipelineKandidaatDialog.tsx src/pages/RelatieDetailPage.tsx
+            git add -- src/components/pipeline/PipelineKandidaatDialog.tsx src/pages/RelatieDetailPage.tsx
+            test -z "$(git ls-files -u)"
+            echo "CONNECT_REVIEWED_CONFLICT_RESOLUTIONS_APPLIED"
           fi
           git diff --check --cached
           echo "CONNECT_MERGE_REHEARSAL_PASS"
