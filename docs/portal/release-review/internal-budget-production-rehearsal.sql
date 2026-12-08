@@ -5,9 +5,11 @@
 begin;
 set local lock_timeout='3s';
 set local statement_timeout='30s';
+set local createrole_self_grant='set,inherit';
 do $guard$
 begin
- if current_database()<>'postgres' or current_user<>'postgres'
+ if current_database()<>'postgres' or current_user<>'postgres' or session_user<>'postgres'
+ or not exists(select 1 from pg_roles where rolname=current_user and not rolsuper and rolcreaterole and rolbypassrls)
  or current_setting('server_version_num')::integer not between 170000 and 179999
  or to_regnamespace('bito_portal_private') is null
  or (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='bito_portal_private' and c.relkind in ('r','p'))<>46
