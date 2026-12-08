@@ -31,7 +31,7 @@ jobs:
       - run: node --test connect-proof-hosting/proof-route.test.mjs
       - run: node connect-proof-hosting/build.mjs
       - run: test ! -e connect-hosting/api/proof.js && test ! -e connect-proof-hosting/dist/proof.mjs
-      - run: npx vitest run src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/freshInternalPorts.test.ts
+      - run: npx vitest run src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts
       - name: Verify the closed hosted review build and disabled API
         env:
           VERCEL: '1'
