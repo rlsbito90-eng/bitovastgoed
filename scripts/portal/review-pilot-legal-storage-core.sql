@@ -1,5 +1,6 @@
 -- Review package, NOT a production migration. Execute in a transaction.
 -- Prerequisites: closed external gate, reviewed baseline, exact live access definition.
+SET LOCAL createrole_self_grant='set,inherit';
 CREATE ROLE bito_connect_exec_pilot_legal_reader NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT USAGE ON SCHEMA bito_portal_private TO bito_connect_exec_pilot_legal_reader;
 
@@ -112,13 +113,12 @@ GRANT EXECUTE ON FUNCTION bito_portal_private.runtime_pilot_onboarding(text,text
 -- transport write privilege or replace their verified source checks.
 CREATE FUNCTION bito_portal_private.require_pilot_legal_on_approval() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
-DECLARE registration uuid;
+DECLARE binding record;
 BEGIN
- IF NEW.status='goedgekeurd' AND (OLD.status IS DISTINCT FROM NEW.status OR OLD.relatie_id IS DISTINCT FROM NEW.relatie_id OR OLD.contactpersoon_id IS DISTINCT FROM NEW.contactpersoon_id) THEN
-  SELECT b.registration_id INTO registration FROM bito_portal_private.onboarding_nda_bindings b
-  WHERE b.account_id=NEW.id AND b.relation_id=NEW.relatie_id AND b.contact_id=NEW.contactpersoon_id
-  ORDER BY b.approved_revision DESC LIMIT 1;
-  IF registration IS NULL OR NOT bito_portal_private.pilot_legal_valid(NEW.id,registration) THEN RAISE EXCEPTION 'pilot_legal_required' USING ERRCODE='42501'; END IF;
+ IF NEW.status='goedgekeurd' THEN
+  SELECT b.registration_id,b.relation_id,b.contact_id,b.approved_revision INTO binding FROM bito_portal_private.onboarding_nda_bindings b
+  WHERE b.account_id=NEW.id ORDER BY b.approved_revision DESC LIMIT 1;
+  IF binding.registration_id IS NULL OR binding.relation_id IS DISTINCT FROM NEW.relatie_id OR binding.contact_id IS DISTINCT FROM NEW.contactpersoon_id OR (OLD.status='in_beoordeling' AND binding.approved_revision IS DISTINCT FROM NEW.revision) OR NOT bito_portal_private.pilot_legal_valid(NEW.id,binding.registration_id) THEN RAISE EXCEPTION 'pilot_legal_required' USING ERRCODE='42501'; END IF;
  END IF;
  RETURN NEW;
 END $fn$;
