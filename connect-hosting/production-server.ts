@@ -6,6 +6,7 @@ import {maakCompleteFreshExternalComposition,assertExternalHttpPorts,type Extern
 import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/lib/portal/server/productionActivation';
 
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
+import {readProductionPilotPolicy} from '../src/lib/portal/server/productionPilotPolicy';
 
 type Release={commit:string;crmOrigin:string;crmProjectRef:string;crmPoolerHost:string;externalProjectRef:string;externalPoolerHost:string;portalOrigin:string;projectId:string};
 type Deps={
@@ -24,6 +25,7 @@ export function makeProductionExternalServer(deps:Deps){
  return makeProductionBoundary({
   env:deps.env,
   async readActivation(release:Release){
+   if(!readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1'))return false;
    const identity=JSON.stringify(release);
    if(gate&&gate.identity!==identity)return false;
    if(!gate){
@@ -33,6 +35,9 @@ export function makeProductionExternalServer(deps:Deps){
    return gate.check();
   },
   async handle(request:Request,release:Release){
+   // First pilot is investor-only. Seller consent is verified and registered
+   // internally; external seller links need their own later approval.
+   if(new URL(request.url).pathname==='/api/verkoper/mandaat')return new Response(JSON.stringify({ok:false}),{status:404,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
    const identity=JSON.stringify(release);
    if(cached&&cached.identity!==identity)throw Error('Production identity changed; restart required');
    if(!cached){
@@ -43,7 +48,7 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },dbs,deps.trustedClientKey);
+    },dbs,deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true);
     cached={identity,handler};
    }
    return cached.handler(request);

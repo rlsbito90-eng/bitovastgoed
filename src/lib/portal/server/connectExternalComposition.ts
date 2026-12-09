@@ -26,11 +26,17 @@ const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,head
  * release boundary and authoritative activation on every request.
  * Uses the existing verified V1 adapters. No internal CRM/admin/worker port,
  * generic query, legacy fallback, or notification dispatch is included. */
-export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>){
+export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean){
  if(typeof window!=='undefined'||!ref.test(config.crmProjectRef)||!ref.test(config.externalProjectRef)||config.crmProjectRef===config.externalProjectRef||!validOrigin(config.crmOrigin)||!validOrigin(config.portalOrigin)||config.crmOrigin===config.portalOrigin)throw Error('Invalid external composition targets');
  assertExternalHttpPorts(dbs);
  const internalIssuer='https://'+config.crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.externalProjectRef+'.supabase.co/auth/v1';
- const verify=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.externalPublishableKey,sessionActive:maakLiveSessionCheck(dbs.session,externalIssuer)});
+ const verifyProvider=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.externalPublishableKey,sessionActive:maakLiveSessionCheck(dbs.session,externalIssuer)});
+ // Apply the host's additional identity restriction after signature, verified
+ // email and live-session checks, before registration or any domain SQL.
+ const verify=async(token:string)=>{
+  const identity=await verifyProvider(token);
+  return identity&&(!authorizeIdentity||authorizeIdentity(identity)===true)?identity:null;
+ };
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.externalSecret});
  const origins={crm:config.crmOrigin,portal:config.portalOrigin,seller:config.portalOrigin};
  const rate=maakConnectRateLimit({origins,db:dbs.budget,trustedClientKey});
