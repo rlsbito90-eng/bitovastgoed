@@ -28,7 +28,6 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +35,7 @@ jobs:
       - name: Create restricted disposable installer
         env:
           PGUSER: portal_ci_connect_bootstrap
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: |
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 <<'SQL'
@@ -46,6 +46,8 @@ jobs:
           alter database portal_ci owner to postgres;
           SQL
       - name: Rehearse exact core with synthetic records in transaction
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: |
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1
