@@ -1,0 +1,9 @@
+# Closed CRM production staging — handoff
+
+Reviewed source: 3f265ad961bc3155ea8f3ebd66fe04691f8c8c6b (exact full integrated Preview deployment dpl_SR5F6MyaHokx3DQPKawXwMZotmEr). Integrated CI 48201318595 passed: 17 Connect tests, 32 CRM regression tests. Hosted closed-route acceptance 48201828757, second attempt, job 147956312547: 4 CRM deep-link shells, 14 native closed endpoints and unknown API rejection passed. First attempt ran before deployment READY. Previous internal transport proofs 7/7 and CRM Preview ingress proof 6/6 remain in their documented scopes.
+
+Verified production CRM project: prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh; current canonical alias bitovastgoed.vercel.app points to dpl_4VF29vF5CQUdVNk5hvgvb28rRT6h (main 45aad74c73d5f8239f1cb2e19daf17c3581ed3d2). Preserve as rollback target. Main has not moved. Production environment metadata: no BITO_CONNECT_* or VITE_CONNECT_* flags or credentials; VITE_NOLOGIN_PREVIEW is Preview-only. Both compile-time internal gates remain closed. No new DB role logins authorized. No external activation.
+
+Stage the exact reviewed source using Vercel CLI deploy --prod --skip-domain, against the existing project and team. Do not promote, change project configuration, alter main or enable Connect. The connector's create-deployment action does not expose a documented no-domain-promotion option, so do not substitute a normal production API deployment. Operator supplies only the resulting unique deployment URL, never credentials.
+
+Poststage checks: exact project/commit, Production target, READY, unchanged canonical alias and existing production aliases, closed API responses and standard CRM shell. Confirm production build uses the existing real CRM configuration without Connect activation. Final runtime ingress, release approval, credentials and functional practice acceptance remain separate gates. This record is a plan, not evidence that staging or activation has occurred.
