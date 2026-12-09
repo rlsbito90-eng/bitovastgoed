@@ -1,0 +1,32 @@
+name: Connect navigation visual review
+on:
+  push:
+    branches: [integration/connect-crm-20261208]
+    paths: ['.github/workflows/connect-navigation-visual-review.yml','connect-navigation-review/browser-smoke.mjs']
+permissions:
+  contents: read
+jobs:
+  visual-navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Test hosted synthetic review at desktop and mobile widths
+        env:
+          REVIEW_ORIGIN: https://bitovastgoed-4wdq2yce5-bitovastgoed.vercel.app
+        run: node connect-navigation-review/browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: connect-navigation-review-screenshots
+          path: /tmp/connect-navigation-review/*.png
+          if-no-files-found: ignore
+          retention-days: 7
