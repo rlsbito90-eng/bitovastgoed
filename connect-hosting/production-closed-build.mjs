@@ -7,6 +7,7 @@ import {readdir,readFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS} from '../portal-server/production-boundary.mjs';
+import {closedProductionEdgeApproved} from '../portal-server/closed-production-edge.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
 const paths=Object.freeze(['/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail','/api/portal/aanbod/brochure','/api/portal/aanbod/media','/api/portal/voorwaarden','/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/object','/api/portal/akkoorden/historie','/api/portal/akkoorden/bewijs-pdf','/api/portal/voorkeuren','/api/verkoper/mandaat']);
 const retired={ENABLED:'false',COMMIT:'RETIRED',EXPIRES_MS:'0',TOKEN_SHA256:'RETIRED'};
@@ -15,10 +16,11 @@ export function assertClosedProductionBuild(env){
  const id=APPROVED_PRODUCTION_IDENTITY;
  if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||env.VERCEL_PROJECT_ID!==id.projectId||
  env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
- env.VERCEL_GIT_COMMIT_REF!=='feat/connect-investor-ux-v1'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
+ (env.VERCEL_GIT_COMMIT_REF!=='feat/connect-investor-ux-v1'&&!closedProductionEdgeApproved(env))||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
  env.BITO_CONNECT_PRODUCTION_ENABLED!=='false'||env.BITO_CONNECT_PRODUCTION_CRM_REF!==id.crmProjectRef||env.BITO_CONNECT_PRODUCTION_EXTERNAL_REF!==id.externalProjectRef||
  env.BITO_CONNECT_PRODUCTION_ORIGIN!==id.portalOrigin||env.BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST!==id.crmPoolerHost||env.BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST!==id.externalPoolerHost||
  Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW/.test(k))&&env[k]!==undefined))deny();
+ if(Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_CLOSED_EDGE_'))&&!closedProductionEdgeApproved(env))deny();
  const prefix='BITO_CONNECT_PRODUCTION_PROOF_';
  if(Object.keys(env).some(k=>k.startsWith(prefix)&&(!Object.hasOwn(retired,k.slice(prefix.length))||env[k]!==retired[k.slice(prefix.length)])))deny();
  return true;
@@ -64,13 +66,13 @@ export function assertClosedPilotReviewBuild(env){
 }
 export async function buildClosedPilotReview(env){
  assertClosedPilotReviewBuild(env);
- await buildClosedApplication(env,true);
+ await buildClosedApplication(env,'preview');
 }
 export async function buildClosedProduction(env){
  assertClosedProductionBuild(env);
- await buildClosedApplication(env);
+ await buildClosedApplication(env,closedProductionEdgeApproved(env)?'production-edge':'normal');
 }
-async function buildClosedApplication(env,review=false){
+async function buildClosedApplication(env,mode='normal'){
  const expected=paths.map(p=>p.slice(1)+'.js').sort();
  const actual=(await walk(resolve(here,'api'))).map(p=>relative(here,p).replaceAll('\\','/')).sort();
  assert.deepEqual(actual,expected,'Unexpected external API inventory');
@@ -82,11 +84,13 @@ async function buildClosedApplication(env,review=false){
   assert.equal(source.trim(),"import {fetchConnectPreview} from '"+expectedImport+"';\nexport default {fetch:fetchConnectPreview};");
  }
  const output=resolve(here,'generated/server.mjs');
- const built=await build({entryPoints:[resolve(here,review?'production-closed-review-entry.ts':'production-closed-entry.ts')],outfile:output,bundle:true,metafile:true,
+ const built=await build({entryPoints:[resolve(here,mode==='preview'?'production-closed-review-entry.ts':mode==='production-edge'?'production-closed-edge-entry.ts':'production-closed-entry.ts')],outfile:output,bundle:true,metafile:true,
   platform:'node',target:'node22',format:'esm',tsconfig:resolve(here,'tsconfig.json'),alias:{'@':resolve(root,'src')},
   banner:{js:"import {createRequire as __connectCreateRequire} from 'node:module'; const require=__connectCreateRequire(import.meta.url);"},sourcemap:false,logLevel:'warning'});
  for(const p of Object.keys(built.metafile.inputs))if(/(?:^|\/)(?:connect-proof-hosting|connect-ux-review)\/|(?:^|\/)production-connection-proof\.mjs$|(?:^|\/)hosted-preview\.mjs$/.test(p.replaceAll('\\','/')))deny();
- if(!review&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('external-edge-review.mjs')))deny();
+ if(mode!=='preview'&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('external-edge-review.mjs')))deny();
+ if(mode==='normal'&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('closed-production-edge.mjs')))deny();
+ if(mode==='production-edge'&&Object.keys(built.metafile.inputs).some(p=>/node_modules\/(?:postgres|@supabase)\/|production-db\.mjs$|production-server\.ts$|connectExternalComposition\.ts$/.test(p.replaceAll('\\\\','/'))))deny();
  const m=await import(pathToFileURL(output).href);
  assert.deepEqual(Object.keys(m),['fetchConnectPreview']);
  for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){

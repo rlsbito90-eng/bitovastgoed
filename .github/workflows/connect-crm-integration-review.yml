@@ -41,7 +41,7 @@ jobs:
       - run: node connect-internal-proof-hosting/build.mjs
       - run: node connect-crm-hosting/build-production-review.mjs
       - run: node --test connect-hosting/test-closed-pilot-review.mjs
-      - run: node --test portal-server/test-external-ingress.mjs portal-server/test-external-edge-review.mjs
+      - run: node --test portal-server/test-external-ingress.mjs portal-server/test-external-edge-review.mjs portal-server/test-closed-production-edge.mjs
       - run: node connect-hosting/build-closed-pilot-review-ci.mjs
       - run: node connect-crm-hosting/test-native-production-routes.mjs
       - run: node connect-crm-hosting/build-combined-hosting-review.mjs

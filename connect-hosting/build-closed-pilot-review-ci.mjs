@@ -6,3 +6,10 @@ Object.assign(env,{VERCEL_URL:'review.example.vercel.app',VITE_VERCEL_URL:'revie
 Object.assign(env,{VITE_VERCEL_PROJECT_ID:env.VERCEL_PROJECT_ID,VITE_VERCEL_GIT_PREVIOUS_SHA:'b'.repeat(40),VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG:'{}'});
 const r=spawnSync(process.execPath,['connect-hosting/build.mjs'],{env,stdio:'inherit'});
 if(r.status!==0)process.exit(r.status??1);
+
+// Second build exercises exact production-only closed diagnostic entry.
+const now=Date.now();
+const prod=Object.fromEntries(Object.entries(env).filter(([k])=>!k.startsWith('VITE_')));
+Object.assign(prod,{VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_URL:'bito-connect-production-review-bitovastgoed.vercel.app',BITO_CONNECT_PRODUCTION_ENABLED:'false',BITO_CONNECT_PRODUCTION_CRM_REF:'vyjocdlwfxrblusfngfq',BITO_CONNECT_PRODUCTION_EXTERNAL_REF:'qjidjzhqftohhfuqlsbj',BITO_CONNECT_PRODUCTION_ORIGIN:'https://connect.bitovastgoed.nl',BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST:'aws-1-eu-north-1.pooler.supabase.com',BITO_CONNECT_CLOSED_EDGE_COMMIT:env.VERCEL_GIT_COMMIT_SHA,BITO_CONNECT_CLOSED_EDGE_START_MS:String(now-1000),BITO_CONNECT_CLOSED_EDGE_EXPIRES_MS:String(now+1200000)});
+const stage=spawnSync(process.execPath,['connect-hosting/build.mjs'],{env:prod,stdio:'inherit'});
+if(stage.status!==0)process.exit(stage.status??1);
