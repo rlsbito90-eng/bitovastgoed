@@ -1,0 +1,105 @@
+// @vitest-environment node
+import {describe,it,expect,vi,beforeEach} from 'vitest';
+const provider=vi.hoisted(()=>({create:vi.fn(),claims:vi.fn(),user:vi.fn(),directory:vi.fn()}));
+vi.mock('@supabase/supabase-js',()=>({createClient:provider.create}));
+import {makeProductionCrmEntry,makeReviewedInternalRuntime} from './production-server';
+import {APPROVED_PRODUCTION_IDENTITY as identity} from '../portal-server/production-boundary.mjs';
+import {assertInternalProductionQuery} from '../portal-server/production-internal-db.mjs';
+import {INTERNAL_HTTP_PORTS,INTERNAL_BUDGET_SQL,type InternalHttpDbs} from '../src/lib/portal/server/connectInternalComposition';
+import {CRM_LIVE_SESSION_SQL} from '../src/lib/portal/server/identityVerifier';
+import {ADMIN_SQL,FRESH_WORKSPACE_SQL,FRESH_FOLLOWUP_SQL} from '../src/lib/portal/server/freshAdminPorts';
+import {FRESH_OBJECT_HISTORY_SQL} from '../src/lib/portal/server/freshHistoryPorts';
+import {CONTACT_READ_SQL} from '../src/lib/portal/server/contactControlHttp';
+
+const actor='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-8222-222222222222',objectId='33333333-3333-4333-8333-333333333333',relatieId='44444444-4444-4444-8444-444444444444',contactpersoonId='55555555-5555-4555-8555-555555555555',applicant='66666666-6666-4666-8666-666666666666',account='77777777-7777-4777-8777-777777777777';
+const origin=identity.crmOrigin,issuer='https://'+identity.crmProjectRef+'.supabase.co/auth/v1',external='https://'+identity.externalProjectRef+'.supabase.co/auth/v1';
+const env={BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY:'sb_publishable_synthetic',BITO_CONNECT_INTERNAL_DIRECTORY_SECRET:'sb_secret_synthetic',BITO_CONNECT_INTERNAL_INGRESS_SECRET:'a'.repeat(64)};
+const req=(path:string,cmd:unknown,token='Bearer a.b.c',ip='192.0.2.19')=>new Request(origin+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json','x-vercel-forwarded-for':ip},body:JSON.stringify(cmd)});
+const workspace={ok:true,objectId,concept:null,relatieOpties:[],accountOpties:[]};
+function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false}={}){
+ const events:{port:string;sql:string;values:readonly (string|number|boolean|null)[]}[]=[];
+ const dbs=Object.fromEntries(INTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{
+  assertInternalProductionQuery(port,sql,values);
+  events.push({port,sql,values});
+  if(sql===INTERNAL_BUDGET_SQL)return {rows:[{allowed:!denyBudget}]};
+  if(sql===CRM_LIVE_SESSION_SQL)return {rows:[{allowed:live}]};
+  expect(values[0]).toBe(actor);
+  let result:unknown;
+  switch(sql){
+   case ADMIN_SQL.inbox:result=[{id:account,status:'in_beoordeling',revision:0,relatieId:null,contactpersoonId:null,issuer:external,subject:applicant,naam:'Synthetic applicant'}];break;
+   case ADMIN_SQL.contacts:result=[];break;
+   case ADMIN_SQL.template:result={key:'platform_nl',concept:null,beoordeeld:false,laatsteVersie:null};break;
+   case ADMIN_SQL.activationStatus:result={latest:null,current:null};break;
+   case ADMIN_SQL.invite:result={ok:true,objectId,contacten:[],uitnodigingen:[],link:null};break;
+   case FRESH_WORKSPACE_SQL:if(denyPublication)throw Object.assign(Error('denied'),{code:'42501'});result={...workspace,objectId:wrongScope?relatieId:objectId};break;
+   case FRESH_OBJECT_HISTORY_SQL:case FRESH_FOLLOWUP_SQL:result={ok:true,objectId,relatieId:null,items:[],nextCursor:null};break;
+   case CONTACT_READ_SQL:result={relatieId,contactpersoonId,revision:0,geblokkeerd:false,goedgekeurd:0};break;
+   default:throw Error('Unexpected SQL');
+  }
+  return {rows:[{result}]};
+ })}])) as InternalHttpDbs;
+ const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true);
+ return {server,events,dbs};
+}
+beforeEach(()=>{
+ vi.resetAllMocks();
+ provider.claims.mockResolvedValue({data:{claims:{iss:issuer,aud:'authenticated',role:'authenticated',sub:actor,session_id:session,exp:Math.floor(Date.now()/1000)+3600}},error:null});
+ provider.user.mockResolvedValue({data:{user:{id:actor,email:'crm@example.invalid',email_confirmed_at:'2025-01-01T00:00:00Z'}},error:null});
+ provider.directory.mockResolvedValue({data:{user:{id:applicant,email:'applicant@example.invalid',email_confirmed_at:'2025-01-01T00:00:00Z'}},error:null});
+ provider.create.mockImplementation((url:string,key:string)=>{
+  if(url===external.replace('/auth/v1','')&&key===env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET)return {auth:{admin:{getUserById:provider.directory}}};
+  if(url===issuer.replace('/auth/v1','')&&key===env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY)return {auth:{getClaims:provider.claims,getUser:provider.user}};
+  throw Error('Wrong provider or credential');
+ });
+});
+describe('actual production runtime assembly with synthetic verified sessions',()=>{
+ it('exercises all seven isolated SQL transports with valid CRM actor, session, scoped responses and separate directory',async()=>{
+  const {server,events}=fixture();
+  const cases=[
+   ['accounts',{actie:'lezen',cursor:null}],
+   ['templates',{actie:'lezen',key:'platform_nl'}],
+   ['mandaatlink',{actie:'lezen',objectId}],
+   ['publicatie',{actie:'lezen',objectId}],
+   ['voorwaardenhistorie',{actie:'historie',objectId,relatieId:null,cursor:null}],
+   ['interesse',{actie:'interesse_historie',objectId,relatieId:null,cursor:null}],
+   ['contacttoegang',{actie:'lezen',relatieId,contactpersoonId}],
+   ['platform-activering',{actie:'lezen'}],
+  ] as const;
+  for(const [path,cmd] of cases){
+   const r=await server(req(path,cmd));
+   expect(r.status,path).toBe(200);expect(r.headers.get('Cache-Control')).toBe('private, no-store');
+   if(path==='accounts'){const x=await r.json();expect(x.items[0].email).toBe('applicant@example.invalid');expect(x.items[0].subject).toBeUndefined();}
+  }
+  expect(new Set(events.map(e=>e.port))).toEqual(new Set(INTERNAL_HTTP_PORTS));
+  expect(events.filter(e=>e.sql===CRM_LIVE_SESSION_SQL).map(e=>e.values)).toEqual(cases.map(()=>[actor,session]));
+  const keys=events.filter(e=>e.sql===INTERNAL_BUDGET_SQL).map(e=>e.values[0]);
+  expect(keys.length).toBe(cases.length);expect(new Set(keys).size).toBe(1);expect(keys[0]).toMatch(/^[a-f0-9]{64}$/);expect(keys[0]).not.toBe('192.0.2.19');
+  expect(provider.directory).toHaveBeenCalledExactlyOnceWith(applicant);
+ });
+ it('expired live session and foreign issuer never reach a domain command',async()=>{
+  const a=fixture({live:false});expect((await a.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(401);
+  expect(a.events.map(e=>e.sql)).toEqual([INTERNAL_BUDGET_SQL,CRM_LIVE_SESSION_SQL]);
+  provider.claims.mockResolvedValue({data:{claims:{iss:external,aud:'authenticated',role:'authenticated',sub:actor,session_id:session,exp:Math.floor(Date.now()/1000)+3600}},error:null});
+  const b=fixture();expect((await b.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(401);expect(b.events.map(e=>e.sql)).toEqual([INTERNAL_BUDGET_SQL]);
+ });
+ it('budget denial, malformed IP, forged actor and mismatched scope fail closed',async()=>{
+  const a=fixture({denyBudget:true});expect((await a.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(429);expect(a.events.map(e=>e.sql)).toEqual([INTERNAL_BUDGET_SQL]);
+  const b=fixture();expect((await b.server(req('publicatie',{actie:'lezen',objectId},'Bearer a.b.c','192.0.2.19, 192.0.2.20'))).status).toBe(429);expect(b.events).toEqual([]);
+  expect((await b.server(req('publicatie',{actie:'lezen',objectId,actor:applicant}))).status).toBe(400);
+  expect(b.events.some(e=>e.sql===FRESH_WORKSPACE_SQL)).toBe(false);
+  const c=fixture({wrongScope:true});expect((await c.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(503);
+  const d=fixture({denyPublication:true});expect((await d.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(403);
+ });
+ it('separate activation and invitation actions remain blocked even with valid internal session',async()=>{
+  const {server,events}=fixture();
+  expect((await server(req('platform-activering',{actie:'activeren',releaseId:objectId,expectedTermsId:null,hash:'a'.repeat(64),bevestigd:true}))).status).toBe(403);
+  expect((await server(req('mandaatlink',{actie:'uitnodigen',objectId,expectedMandate:null,partijId:relatieId,contactId:contactpersoonId,voorwaarden:{object:'Synthetic',vorm:'publicatie',dagen:45,nawerkingMaanden:12,uiterlijkPubliceren:null,tekst:'Synthetic terms',uitzonderingen:'',niveau:'besloten',locatie:'verborgen',media:{fotos:false,documenten:false}},gecontroleerd:true}))).status).toBe(403);
+  expect(events.every(e=>[INTERNAL_BUDGET_SQL,CRM_LIVE_SESSION_SQL].includes(e.sql))).toBe(true);
+ });
+ it('closed production entry and proof credentials cannot initialize runtime',async()=>{
+  expect((await makeProductionCrmEntry({...env,BITO_CONNECT_INTERNAL_ENABLED:'true'})(req('accounts',{actie:'lezen',cursor:null}))).status).toBe(503);
+  expect(()=>makeReviewedInternalRuntime({...env,BITO_CONNECT_INTERNAL_PROOF_PASSWORDS:'synthetic'},identity,()=>{throw Error('no db');},true)).toThrow();
+  expect(()=>makeReviewedInternalRuntime(env,identity,()=>{throw Error('no db');},false)).toThrow();
+  expect(provider.create).not.toHaveBeenCalled();
+ });
+});

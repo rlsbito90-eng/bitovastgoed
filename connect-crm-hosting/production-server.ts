@@ -1,4 +1,5 @@
-// Production CRM entry, separate from the synthetic rehearsal and external portal.
+// Production CRM entry. The approved target and edge review remain independent
+// source-controlled gates. The runtime assembly is tested with synthetic ports.
 import {createClient} from '@supabase/supabase-js';
 import {maakCompleteFreshInternalComposition,type InternalHttpDbs} from '../src/lib/portal/server/connectInternalComposition';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,createInternalProductionDbFactories} from '../portal-server/production-internal-db.mjs';
@@ -6,10 +7,28 @@ import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
 
 type Env=Record<string,string|undefined>;
+type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string};
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,headers});
-// Requires an independently reviewed hosted spoofing proof, never an env flag.
+// The hosted Preview proof passed, but the final Production edge still needs
+// independent confirmation. No environment variable can bypass this gate.
 const APPROVED_INTERNAL_EDGE=false;
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean){
+ if(!edgeVerified||release.crmOrigin!==APPROVED_PRODUCTION_IDENTITY.crmOrigin||release.crmProjectRef!==APPROVED_PRODUCTION_IDENTITY.crmProjectRef||release.externalProjectRef!==APPROVED_PRODUCTION_IDENTITY.externalProjectRef)throw Error('Invalid internal runtime identity');
+ const crmKey=env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY??'';
+ const directorySecret=env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET??'';
+ const ingressSecret=env.BITO_CONNECT_INTERNAL_INGRESS_SECRET??'';
+ if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(crmKey)||!/^sb_secret_[A-Za-z0-9_-]+$/.test(directorySecret)||!/^[a-f0-9]{64}$/.test(ingressSecret)||env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET!==undefined||env.BITO_CONNECT_PRODUCTION_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_PORT_PASSWORDS!==undefined||Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_INTERNAL_PROOF_')&&env[k]!==undefined))throw Error('Invalid internal runtime configuration');
+ const directory=createClient('https://'+release.externalProjectRef+'.supabase.co',directorySecret,{
+  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
+ });
+ return maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
+  createDbs,
+  lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
+  trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
+ });
+}
 export function makeProductionCrmEntry(env:Env){
  let handle:((r:Request)=>Promise<Response>)|undefined;
  let releaseIdentity:string|undefined;
@@ -20,20 +39,8 @@ export function makeProductionCrmEntry(env:Env){
    const current=JSON.stringify(release);
    if(releaseIdentity&&releaseIdentity!==current)return unavailable();
    if(!handle){
-    const crmKey=env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY??'';
-    const directorySecret=env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET??'';
-    const ingressSecret=env.BITO_CONNECT_INTERNAL_INGRESS_SECRET??'';
-    if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(crmKey)||!/^sb_secret_[A-Za-z0-9_-]+$/.test(directorySecret)||!/^[a-f0-9]{64}$/.test(ingressSecret)||env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET!==undefined||env.BITO_CONNECT_PRODUCTION_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_PORT_PASSWORDS!==undefined)return unavailable();
-    const directory=createClient('https://'+release.externalProjectRef+'.supabase.co',directorySecret,{
-     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-     global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
-    });
     const factories=createInternalProductionDbFactories(env);
-    handle=maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
-     createDbs:()=>factories.createDbs() as InternalHttpDbs,
-     lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
-     trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified:APPROVED_INTERNAL_EDGE})
-    });
+    handle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE);
     releaseIdentity=current;
    }
    return await handle(r);
