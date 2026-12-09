@@ -47,8 +47,13 @@ export function assertClosedPilotReviewBuild(env){
  const id=APPROVED_PRODUCTION_IDENTITY;
  if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||env.VERCEL_PROJECT_ID!==id.projectId||
  env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
- env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
- Object.keys(env).some(k=>forbiddenReviewVariable(k,env)))deny();
+ env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??''))deny();
+ const rejected=Object.keys(env).filter(k=>forbiddenReviewVariable(k,env));
+ if(rejected.length){
+  // Report names of standard config keys only, never any environment values.
+  const names=rejected.filter(k=>/^[A-Z][A-Z0-9_]{0,100}$/.test(k)).sort();
+  throw Error('Closed pilot review rejected configuration names: '+names.join(',')+(names.length===rejected.length?'':' [other names omitted]'));
+ }
  return true;
 }
 export async function buildClosedPilotReview(env){
