@@ -1,8 +1,24 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
-const base=process.env.REVIEW_ORIGIN;
-assert.equal(base,'https://bitovastgoed-4wdq2yce5-bitovastgoed.vercel.app');
+import {mkdir,readFile,stat} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {resolve,extname,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('./dist/',import.meta.url));
+const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2'};
+const server=createServer(async(req,res)=>{
+ try{
+  const path=new URL(req.url,'http://localhost').pathname;
+  let file=resolve(root,'.'+path);
+  if((file!==resolve(root)&&!file.startsWith(resolve(root)+sep))||path.startsWith('/api/')){res.writeHead(404);res.end();return}
+  if(path==='/'||/^\/(connect|objecten|relaties)(\/|$)/.test(path))file=resolve(root,'index.html');
+  if(!(await stat(file)).isFile())throw Error('not a file');
+  const body=await readFile(file);res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream','Content-Security-Policy':csp,'Cache-Control':'no-store'});res.end(body);
+ }catch{res.writeHead(404);res.end()}
+});
+await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)});
+const base='http://127.0.0.1:'+server.address().port;
 const dir='/tmp/connect-navigation-review';await mkdir(dir,{recursive:true});
 const browser=await chromium.launch();
 try{
@@ -37,4 +53,4 @@ try{
   console.log('PASS '+name+' navigation, dossier links, isolation and no browser errors');
   await context.close();
  }
-}finally{await browser.close()}
+}finally{await browser.close();await new Promise(ok=>server.close(ok))}

@@ -2,7 +2,7 @@ name: Connect navigation visual review
 on:
   push:
     branches: [integration/connect-crm-20261208]
-    paths: ['.github/workflows/connect-navigation-visual-review.yml','connect-navigation-review/browser-smoke.mjs']
+    paths: ['.github/workflows/connect-navigation-visual-review.yml','connect-navigation-review/**']
 permissions:
   contents: read
 jobs:
@@ -19,9 +19,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - name: Test hosted synthetic review at desktop and mobile widths
-        env:
-          REVIEW_ORIGIN: https://bitovastgoed-4wdq2yce5-bitovastgoed.vercel.app
+      - name: Build isolated navigation review
+        run: ./node_modules/.bin/vite build --config connect-navigation-review/vite.config.ts
+      - name: Test built review at desktop and mobile widths
         run: node connect-navigation-review/browser-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
