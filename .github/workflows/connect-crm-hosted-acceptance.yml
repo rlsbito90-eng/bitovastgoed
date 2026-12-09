@@ -1,0 +1,53 @@
+name: CRM integrated hosted acceptance
+on:
+  push:
+    branches: [integration/connect-crm-20261208]
+    paths: ['.github/workflows/connect-crm-hosted-acceptance.yml']
+permissions:
+  contents: read
+jobs:
+  hosted-closed-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the exact offline CRM candidate and all native routes
+        env:
+          BASE: https://bitovastgoed-1trlwdxue-bitovastgoed.vercel.app
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, time
+          import os
+          base = os.environ['BASE']
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def request(path, method='GET'):
+              r=urllib.request.Request(base+path,method=method,headers={'Accept':'application/json' if method=='POST' else 'text/html','Origin':base,'Content-Type':'application/json'},data=b'{}' if method=='POST' else None)
+              try:
+                  with opener.open(r,timeout=12) as res: return res.status,res.headers,res.read(2_000_000)
+              except urllib.error.HTTPError as e: return e.code,e.headers,e.read(4096)
+          deadline=time.monotonic()+120
+          while True:
+              status,headers,body=request('/')
+              if status==200: break
+              if time.monotonic()>deadline: raise SystemExit('Preview not ready: HTTP '+str(status))
+              time.sleep(5)
+          assert b'id="root"' in body,'CRM application shell missing'
+          for path in ['/objecten','/relaties','/taken','/admin']:
+              status,headers,body=request(path)
+              assert status==200 and b'id="root"' in body,path+': CRM SPA route missing'
+              print('PASS CRM shell '+path)
+          for route in ['accounts','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie']:
+              path='/api/internal/connect/'+route
+              status,headers,body=request(path,'POST')
+              assert status==503,(route,status)
+              assert 'application/json' in headers.get('Content-Type',''),route+' returned non-JSON'
+              assert 'no-store' in headers.get('Cache-Control',''),route+' is cacheable'
+              assert json.loads(body)=={'ok':False},route+' unexpected response'
+              print('PASS closed native route '+route)
+          status,headers,body=request('/api/internal/connect/not-a-route','POST')
+          assert status==404,'Unknown API was not rejected: '+str(status)
+          assert b'id="root"' not in body,'API fell through to SPA'
+          print('PASS unknown API rejected')
+          print('CONNECT_CRM_HOSTED_CLOSED_ACCEPTANCE_PASS')
+          PY
