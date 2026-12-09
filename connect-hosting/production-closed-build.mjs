@@ -32,8 +32,25 @@ async function walk(dir){
  }
  return found;
 }
+// A separately scoped, credential-free preview of the *closed* real application.
+// Never accept production env, a different project, a proof or a live target.
+export function assertClosedPilotReviewBuild(env){
+ const id=APPROVED_PRODUCTION_IDENTITY;
+ if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||env.VERCEL_PROJECT_ID!==id.projectId||
+ env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
+ env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
+ Object.keys(env).some(k=>/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k)&&env[k]!==undefined))deny();
+ return true;
+}
+export async function buildClosedPilotReview(env){
+ assertClosedPilotReviewBuild(env);
+ await buildClosedApplication(env);
+}
 export async function buildClosedProduction(env){
  assertClosedProductionBuild(env);
+ await buildClosedApplication(env);
+}
+async function buildClosedApplication(env){
  const expected=paths.map(p=>p.slice(1)+'.js').sort();
  const actual=(await walk(resolve(here,'api'))).map(p=>relative(here,p).replaceAll('\\','/')).sort();
  assert.deepEqual(actual,expected,'Unexpected external API inventory');

@@ -4,6 +4,12 @@ import {resolve,dirname} from 'node:path';
 import {visualReviewBranch,buildVisualReview} from './visual-review.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
+// The production project's isolated preview uses the same closed application
+// entry. It cannot inherit production config, create sessions or promote.
+if(process.env.VERCEL_PROJECT_ID==='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'&&process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_TARGET_ENV==='preview'){
+ const {buildClosedPilotReview}=await import('./production-closed-build.mjs');
+ await buildClosedPilotReview(process.env);process.exit(0);
+}
 // Production is never allowed to fall through into preview or synthetic mode.
 if(process.env.VERCEL_ENV==='production'||process.env.VERCEL_TARGET_ENV==='production'||process.env.VERCEL_PROJECT_ID==='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'){
  const {buildClosedProduction}=await import('./production-closed-build.mjs');
