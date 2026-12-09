@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {INTERNAL_DB_PORTS,INTERNAL_BUDGET_SQL,validateInternalDbConfigs,assertInternalProductionQuery,runInternalProductionCommand,createInternalProductionDbFactories} from './production-internal-db.mjs';
+import {INTERNAL_DB_PORTS,INTERNAL_BUDGET_SQL,validateInternalDbConfigs,assertInternalProductionQuery,runInternalProductionCommand,createInternalProductionDbFactories,validateInternalRelease,APPROVED_INTERNAL_TARGET,INTERNAL_RELEASE_BRANCH} from './production-internal-db.mjs';
 import {freshStagingPortInventory} from './fresh-staging-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from './production-boundary.mjs';
 import {makeInternalIngressKey} from './internal-ingress.mjs';
@@ -27,7 +27,7 @@ test('checks effective and login roles in transaction, never replays command',as
  await assert.rejects(runInternalProductionCommand(args));assert.equal(events.includes(INTERNAL_BUDGET_SQL),false);
  wrong=false;await assert.rejects(runInternalProductionCommand(args));assert.equal(events.filter(x=>x===INTERNAL_BUDGET_SQL).length,1);
 });
-test('runtime factory cannot connect without source release approval',async()=>{
+test('runtime factory cannot connect without exact environment release approval',async()=>{
  const factory=createInternalProductionDbFactories({BITO_CONNECT_INTERNAL_ENABLED:'true'});
  assert.throws(()=>factory.createDbs());await factory.close();
 });
@@ -42,4 +42,13 @@ test('ingress denies unverified edge and malformed or fallback headers',async()=
  assert.notEqual(a,await key(req({'x-vercel-forwarded-for':'192.0.2.2'})));
  assert.equal(await key(req({'x-vercel-forwarded-for':'2001:0db8:0:0:0:0:0:1'})),await key(req({'x-vercel-forwarded-for':'2001:db8::1'})));
  assert.equal(await key(req({'x-vercel-forwarded-for':'192.0.2.1'},'https://other.invalid')),null);
+});
+
+test('release requires exact source branch, commit and production identity; flags alone are insufficient',()=>{
+ const sha='a'.repeat(40);
+ const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:APPROVED_INTERNAL_TARGET.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:INTERNAL_RELEASE_BRANCH,VERCEL_GIT_COMMIT_SHA:sha,BITO_CONNECT_INTERNAL_EXPECTED_COMMIT:sha,BITO_CONNECT_INTERNAL_ENABLED:'true',BITO_CONNECT_INTERNAL_CRM_REF:identity.crmProjectRef,BITO_CONNECT_INTERNAL_CRM_POOLER_HOST:identity.crmPoolerHost,BITO_CONNECT_INTERNAL_EXTERNAL_REF:identity.externalProjectRef,BITO_CONNECT_INTERNAL_ORIGIN:identity.crmOrigin};
+ assert.equal(validateInternalRelease(env,APPROVED_INTERNAL_TARGET).commit,sha);
+ for(const patch of [{VERCEL_GIT_COMMIT_REF:'HEAD'},{VERCEL_GIT_COMMIT_REF:'main'},{VERCEL_GIT_COMMIT_SHA:'b'.repeat(40)},{VERCEL_ENV:'preview'},{VERCEL_PROJECT_ID:'wrong'},{BITO_CONNECT_INTERNAL_ENABLED:'false'},{BITO_CONNECT_INTERNAL_PROOF_PASSWORDS:'synthetic'}]){
+  assert.throws(()=>validateInternalRelease({...env,...patch},APPROVED_INTERNAL_TARGET));
+ }
 });

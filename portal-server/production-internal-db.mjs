@@ -11,7 +11,14 @@ const deny=()=>{throw Error('Invalid internal production transport');};
 const exact=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...ks].sort().join(',');
 const identity=APPROVED_PRODUCTION_IDENTITY;
 // Internal release approval is separate from the external portal gate.
-export const APPROVED_INTERNAL_TARGET=null;
+// Reviewed internal-only release candidate. Production credentials and the
+// separately authorized activation flag must still be provisioned by the owner.
+export const INTERNAL_RELEASE_BRANCH='integration/connect-crm-20261208';
+export const APPROVED_INTERNAL_TARGET=Object.freeze({
+ projectId:'prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh',
+ crmOrigin:identity.crmOrigin,crmProjectRef:identity.crmProjectRef,
+ crmPoolerHost:identity.crmPoolerHost,externalProjectRef:identity.externalProjectRef
+});
 export function validateInternalDbConfigs(configs){
  if(!exact(configs,INTERNAL_DB_PORTS))deny();
  const result={};
@@ -49,7 +56,7 @@ export function validateInternalRelease(env,record){
  if(!exact(record,['projectId','crmOrigin','crmProjectRef','crmPoolerHost','externalProjectRef'])||
  record.projectId!=='prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh'||record.crmOrigin!==identity.crmOrigin||record.crmProjectRef!==identity.crmProjectRef||record.crmPoolerHost!==identity.crmPoolerHost||record.externalProjectRef!==identity.externalProjectRef)deny();
  const commit=env.BITO_CONNECT_INTERNAL_EXPECTED_COMMIT;
- if(env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||env.VERCEL_PROJECT_ID!==record.projectId||env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||env.VERCEL_GIT_COMMIT_REF!=='main'||!/^[a-f0-9]{40}$/.test(commit??'')||env.VERCEL_GIT_COMMIT_SHA!==commit||env.BITO_CONNECT_INTERNAL_ENABLED!=='true'||env.BITO_CONNECT_INTERNAL_CRM_REF!==record.crmProjectRef||env.BITO_CONNECT_INTERNAL_CRM_POOLER_HOST!==record.crmPoolerHost||env.BITO_CONNECT_INTERNAL_EXTERNAL_REF!==record.externalProjectRef||env.BITO_CONNECT_INTERNAL_ORIGIN!==record.crmOrigin||Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW|PRODUCTION_PROOF/.test(k))&&env[k]!==undefined))deny();
+ if(env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||env.VERCEL_PROJECT_ID!==record.projectId||env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||env.VERCEL_GIT_COMMIT_REF!==INTERNAL_RELEASE_BRANCH||!/^[a-f0-9]{40}$/.test(commit??'')||env.VERCEL_GIT_COMMIT_SHA!==commit||env.BITO_CONNECT_INTERNAL_ENABLED!=='true'||env.BITO_CONNECT_INTERNAL_CRM_REF!==record.crmProjectRef||env.BITO_CONNECT_INTERNAL_CRM_POOLER_HOST!==record.crmPoolerHost||env.BITO_CONNECT_INTERNAL_EXTERNAL_REF!==record.externalProjectRef||env.BITO_CONNECT_INTERNAL_ORIGIN!==record.crmOrigin||Object.keys(env).some(k=>k.startsWith('BITO_CONNECT_')&&(/ACCEPTANCE|PREVIEW|CONNECTION_PROBE|UX_REVIEW|PRODUCTION_PROOF|INTERNAL_PROOF/.test(k))&&env[k]!==undefined))deny();
  return Object.freeze({...record,commit});
 }
 export function createInternalProductionDbFactories(env){

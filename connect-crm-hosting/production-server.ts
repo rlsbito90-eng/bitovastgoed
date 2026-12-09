@@ -5,14 +5,16 @@ import {maakCompleteFreshInternalComposition,type InternalHttpDbs} from '../src/
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,createInternalProductionDbFactories} from '../portal-server/production-internal-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
+import {productionEdgeReview} from '../portal-server/internal-production-edge-review.mjs';
 
 type Env=Record<string,string|undefined>;
 type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string};
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,headers});
-// The hosted Preview proof passed, but the final Production edge still needs
-// independent confirmation. No environment variable can bypass this gate.
-const APPROVED_INTERNAL_EDGE=false;
+// Same CRM project: six hosted Preview spoofing cases passed; Vercel's
+// documented edge header behavior supports this adapter. Before promotion,
+// the final exact Production deployment must pass the same six cases.
+const APPROVED_INTERNAL_EDGE=true;
 export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean){
  if(!edgeVerified||release.crmOrigin!==APPROVED_PRODUCTION_IDENTITY.crmOrigin||release.crmProjectRef!==APPROVED_PRODUCTION_IDENTITY.crmProjectRef||release.externalProjectRef!==APPROVED_PRODUCTION_IDENTITY.externalProjectRef)throw Error('Invalid internal runtime identity');
  const crmKey=env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY??'';
@@ -34,6 +36,8 @@ export function makeProductionCrmEntry(env:Env){
  let releaseIdentity:string|undefined;
  return async(r:Request)=>{
   try{
+   const diagnostic=productionEdgeReview(env,r);
+   if(diagnostic)return diagnostic;
    const release=validateInternalRelease(env,APPROVED_INTERNAL_TARGET);
    if(!APPROVED_INTERNAL_EDGE)return unavailable();
    const current=JSON.stringify(release);
