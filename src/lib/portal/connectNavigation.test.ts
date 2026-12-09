@@ -1,0 +1,14 @@
+import {describe,it,expect} from 'vitest';
+import {connectAccess,connectSections,connectHref,connectScope,connectSection,isConnectPath} from './connectNavigation';
+const auth={loading:false,heeftToegang:true,isAdmin:true,user:{id:'u'}},flags={navigation:true,publication:true,accounts:true,templates:true};
+const obj='33333333-3333-4333-8333-333333333333',rel='44444444-4444-4444-8444-444444444444';
+describe('Connect navigation V2',()=>{
+ it('exposes eight sections for an authenticated enabled admin',()=>expect(connectSections(connectAccess(auth,false,flags)).map(x=>x.id)).toEqual(['overzicht','publicaties','investeerders','reacties','mandaten','akkoorden','documenten','instellingen']));
+ it('does not expose admin workspaces to employees',()=>expect(connectSections(connectAccess({...auth,isAdmin:false},false,flags)).map(x=>x.id)).toEqual(['overzicht','publicaties','reacties','mandaten','akkoorden']));
+ it('fails closed without flag, user, access, when loading or in offline demo',()=>{for(const a of [connectAccess(auth,true,flags),connectAccess(auth,false,{...flags,navigation:false}),connectAccess({...auth,user:null},false,flags),connectAccess({...auth,heeftToegang:false},false,flags),connectAccess({...auth,loading:true},false,flags)])expect(connectSections(a)).toEqual([])});
+ it('respects individual feature gates',()=>expect(connectSections(connectAccess(auth,false,{...flags,publication:false,templates:false})).map(x=>x.id)).toEqual(['overzicht','investeerders','instellingen']));
+ it('preserves selected object and allowlisted response filters',()=>expect(connectHref('reacties',{objectId:obj,search:'?connectReactie=bod&connectZonderTaak=1&token=secret'})).toBe('/connect/reacties?object='+obj+'&connectReactie=bod&connectZonderTaak=1'));
+ it('keeps relationship context only for agreements',()=>{expect(connectScope(connectHref('akkoorden',{relationId:rel,agreementMode:'relatie'}).split('?')[1])).toEqual({objectId:null,relationId:rel,agreementMode:'relatie'});expect(connectHref('investeerders',{objectId:obj,relationId:rel})).toBe('/connect/investeerders')});
+ it('rejects malformed or duplicate context IDs',()=>{expect(connectScope('?object='+obj+'&object='+rel+'&relatie=invalid').objectId).toBeNull();expect(connectHref('publicaties',{objectId:'../admin'})).toBe('/connect/publicaties')});
+ it('does not identify unrelated or unknown paths as a section',()=>{expect(connectSection('/connect')).toBe('overzicht');expect(connectSection('/connect/publicaties')).toBe('publicaties');expect(connectSection('/connect/unknown')).toBeNull();expect(isConnectPath('/connection')).toBe(false)});
+});

@@ -59,6 +59,8 @@ import { getListNavigation } from '@/lib/listNavigation';
 import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
 import { getPreferredBidderStage, getTrajectoryStage, isConcreteTransactionPosition } from '@/lib/lifecycle/trajectory';
 
+import {CONNECT_NAVIGATION_V2} from '@/lib/portal/connectNavigation';
+import {ConnectRelationLink} from '@/components/portal/ConnectNavigationLinks';
 const ConnectRelationAgreements=lazy(()=>import('@/components/portal/ConnectRelationAgreements'));
 
 const DEALSTRUCTUUR_LABELS: Record<string, string> = {
@@ -387,7 +389,7 @@ export default function RelatieDetailPage() {
                     {/* PIPELINE */}
           <RelatiePipelineSectie relatieId={relatie.id} />
           {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({relatie:relatie.id})}>Bezichtigingen van deze relatie</Link>}
-          {showConnectHistory&&<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>}
+          {showConnectHistory&&(CONNECT_NAVIGATION_V2?<ConnectRelationLink relationId={relatie.id}/>:<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>)}
 
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />

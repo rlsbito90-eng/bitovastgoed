@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
+import {connectHref,isConnectPath} from '@/lib/portal/connectNavigation';
 import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {useAuth} from '@/hooks/useAuth';
@@ -20,6 +21,7 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
  const auth=useAuth();
  const route=useLocation();
  function dossierHref(tab:'publicatie'|'dealflow'|'dossier',anchor=''){
+  if(isConnectPath(route.pathname))return connectHref(tab==='publicatie'?'publicaties':tab==='dealflow'?'reacties':anchor==='#connect-mandaat'?'mandaten':'akkoorden',{objectId,search:route.search});
   const source=new URLSearchParams(route.search);
   const target=new URLSearchParams({tab});
   for(const key of ['connectReactie','connectZonderTaak']){

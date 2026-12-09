@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
@@ -31,6 +31,7 @@ import AdminSectionCard from '@/components/admin/AdminSectionCard';
 import AdminSectionNav from '@/components/admin/AdminSectionNav';
 import { mapDbError } from '@/lib/errors';
 
+import {CONNECT_NAVIGATION_V2,connectHref} from '@/lib/portal/connectNavigation';
 const ConnectAccountAdmin = lazy(() => import('@/components/portal/ConnectAccountAdmin'));
 const ConnectTemplateAdmin = lazy(() => import('@/components/portal/ConnectTemplateAdmin'));
 
@@ -159,11 +160,11 @@ export default function AdminPage() {
       <AdminSectionNav onJump={jumpNaar} showConnectTemplates={showConnectTemplates} showConnectAccounts={showConnectAccounts} />
 
       {showConnectAccounts && <AdminSectionCard id="connect-accounts" title="Bito Connect – investeerdersaccounts" subtitle="Beoordeel externe registraties en beheer toegang tot het besloten aanbod." icon={<UsersIcon className="h-4 w-4" />} defaultOpen={false} forceOpen={openHash === 'connect-accounts'}>
-        <Suspense fallback={<p className="text-sm text-muted-foreground">Accountbeheer laden…</p>}><ConnectAccountAdmin /></Suspense>
+        {CONNECT_NAVIGATION_V2?<Link className="text-primary underline text-sm" to={connectHref('investeerders')}>Open investeerdersbeheer in Bito Connect</Link>:<Suspense fallback={<p className="text-sm text-muted-foreground">Accountbeheer laden…</p>}><ConnectAccountAdmin /></Suspense>}
       </AdminSectionCard>}
 
       {showConnectTemplates && <AdminSectionCard id="connect-templates" title="Overeenkomsten & voorwaarden" subtitle="Beheer juridische concepten en goedgekeurde snapshots voor Bito Connect." icon={<ShieldCheck className="h-4 w-4" />} defaultOpen={false} forceOpen={openHash === 'connect-templates'}>
-        <Suspense fallback={<p className="text-sm text-muted-foreground">Templatebeheer laden…</p>}><ConnectTemplateAdmin /></Suspense>
+        {CONNECT_NAVIGATION_V2?<Link className="text-primary underline text-sm" to={connectHref('documenten')}>Open documenten & voorwaarden in Bito Connect</Link>:<Suspense fallback={<p className="text-sm text-muted-foreground">Templatebeheer laden…</p>}><ConnectTemplateAdmin /></Suspense>}
       </AdminSectionCard>}
 
       <AdminSectionCard

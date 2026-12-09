@@ -23,6 +23,7 @@ import {
   Radar,
   Plus,
   Lightbulb,
+  Network,
 } from "lucide-react";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { useSwipeMenu } from "@/hooks/useSwipeMenu";
@@ -53,10 +54,13 @@ import {
   resolveVrWorkspaceSection,
 } from "@/lib/vastgoedrekenen/workspaceNavigation";
 
+import {connectAccess,connectSections,isConnectPath} from '@/lib/portal/connectNavigation';
+import {ConnectSubmenu} from '@/components/portal/ConnectNavigationLinks';
+
 const NOTIFICATION_ENGINE_V2_ENABLED = import.meta.env.VITE_NOTIFICATION_ENGINE_V2 === "true";
 const ActiveNotificationsBell = NOTIFICATION_ENGINE_V2_ENABLED ? NotificationsBellV2 : NotificationsBell;
 
-type NavGroup = "Werk" | "Vastgoed" | "Transacties" | "Acquisitie" | "Inzicht";
+type NavGroup = "Werk" | "Vastgoed" | "Transacties" | "Acquisitie" | "Inzicht" | "Bito Connect";
 
 type NavItem = {
   path: string;
@@ -86,6 +90,7 @@ const navItems: NavItem[] = [
 
 export function isNavItemActive(itemPath: string, pathname: string): boolean {
   if (itemPath === "/") return pathname === "/";
+  if (itemPath === "/connect") return isConnectPath(pathname);
   if (itemPath === "/acquisitie") {
     return pathname === "/acquisitie"
       || pathname.startsWith("/acquisitie/targets/")
@@ -221,6 +226,9 @@ function GlobalSearch() {
 export default function AppLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const connectPermissions=connectAccess(useAuth(),IS_OFFLINE_PREVIEW);
+  const connectIndex=navItems.findIndex(i=>i.path==='/vastgoedkansen');
+  const menuItems=connectSections(connectPermissions).length?[...navItems.slice(0,connectIndex),{path:'/connect',label:'Bito Connect',icon:Network,group:'Bito Connect' as const,groupEnd:true},...navItems.slice(connectIndex)]:navItems;
   const mainScrollRef = useRef<HTMLElement>(null);
   const isTaskPage = isTaskPageScrollRoute(location.pathname);
   const isRelatiePage = isRelatiePageScrollRoute(location.pathname);
@@ -281,7 +289,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           )}
         </Link>
         <nav className={`flex-1 space-y-0.5 overflow-y-auto py-4 ${desktopCollapsed ? "px-2" : "px-3"}`}>
-          {navItems.map((item) => {
+          {menuItems.map((item) => {
             const isActive = isNavItemActive(item.path, location.pathname);
             return (
               <div key={item.path}>
@@ -304,6 +312,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 {item.path === "/vastgoedrekenen" && !desktopCollapsed && (
                   <VastgoedrekenenSubmenu pathname={location.pathname} search={location.search} />
                 )}
+                {item.path === "/connect" && !desktopCollapsed && <ConnectSubmenu access={connectPermissions}/>}
                 {item.groupEnd && <div className={`my-2 border-t border-sidebar-border/40 ${desktopCollapsed ? "mx-2" : "mx-1"}`} aria-hidden />}
               </div>
             );
@@ -414,9 +423,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               </div>
 
               <nav className="min-h-0 flex-1 overflow-y-auto pr-1" aria-label="Hoofdnavigatie">
-                {navItems.map((item, index) => {
+                {menuItems.map((item, index) => {
                   const isActive = isNavItemActive(item.path, location.pathname);
-                  const showGroup = index === 0 || navItems[index - 1].group !== item.group;
+                  const showGroup = index === 0 || menuItems[index - 1].group !== item.group;
                   return (
                     <div key={item.path}>
                       {showGroup && (
@@ -436,6 +445,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <item.icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-accent" : ""}`} />
                         <span>{item.label}</span>
                       </Link>
+                      {item.path === "/connect" && <ConnectSubmenu access={connectPermissions} onNavigate={()=>setMobileOpen(false)}/>}
                       {item.path === "/vastgoedrekenen" && (
                         <VastgoedrekenenSubmenu pathname={location.pathname} search={location.search} onNavigate={() => setMobileOpen(false)} />
                       )}

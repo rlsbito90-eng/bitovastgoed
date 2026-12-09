@@ -6,6 +6,9 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { useAuth } from '@/hooks/useAuth';
 import { IS_OFFLINE_PREVIEW } from '@/lib/auth/offlinePreview';
 import { Button } from '@/components/ui/button';
+import {CONNECT_NAVIGATION_V2,connectHref} from '@/lib/portal/connectNavigation';
+import {ConnectObjectLinks} from '@/components/portal/ConnectNavigationLinks';
+const ConnectObjectSummary=lazy(()=>import('@/components/portal/ConnectObjectSummary'));
 const ConnectPublicatieTab = lazy(() => import('@/components/portal/ConnectPublicatieTab'));
 const ConnectInterestFollowup = lazy(() => import('@/components/portal/ConnectInterestFollowup'));
 const ConnectAgreementHistory = lazy(() => import('@/components/portal/ConnectAgreementHistory'));
@@ -2031,7 +2034,7 @@ export default function ObjectDetailPage() {
               Select one explicit panel; entering Dossier alone does not fetch either. */}
           {activeTab === 'dossier' && connectPublicatieEnabled && (
             <SectionAnchor id="connect-juridisch" eyebrow={eyebrowFor('connect-juridisch', 'Overeenkomsten')} title="Overeenkomsten · Bito Connect">
-              <div className="section-card p-4 sm:p-5 space-y-3">
+              {CONNECT_NAVIGATION_V2 ? <div className="section-card p-4 space-y-2"><p className="text-sm text-muted-foreground">Mandaten en akkoorden beheer je centraal in Bito Connect.</p><span id="connect-mandaat"/><span id="connect-akkoorden"/><ConnectObjectLinks objectId={object.id} variant="legal" search={location.search}/></div> : <div className="section-card p-4 sm:p-5 space-y-3">
                 <p className="text-sm text-muted-foreground">Verkopersmandaat en digitale bevestigingen. Een geregistreerd akkoord is niet hetzelfde als actuele toegang.</p>
                 <div className="flex flex-wrap gap-2" aria-label="Connect overeenkomsten">
                   <Button type="button" variant={location.hash==='#connect-mandaat'?'default':'outline'} size="sm" onClick={()=>goToAnchor('connect-mandaat')} aria-pressed={location.hash==='#connect-mandaat'}>Verkopersmandaat</Button>
@@ -2041,7 +2044,7 @@ export default function ObjectDetailPage() {
                 {location.hash==='#connect-mandaat' && <div id="connect-mandaat" className="scroll-mt-24"><Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Mandaat laden…</p>}><ConnectPublicatieTab key={object.id+':'+(auth.user?.id??'')+':mandaat'} objectId={object.id} onderdeel="mandaat" /></Suspense></div>}
                 {location.hash==='#connect-akkoorden' && <div id="connect-akkoorden" className="scroll-mt-24"><Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Akkoorden laden…</p>}><ConnectAgreementHistory key={object.id+':'+(auth.user?.id??'')} objectId={object.id} /></Suspense></div>}
                 {(location.hash==='#connect-mandaat'||location.hash==='#connect-akkoorden') && <Button type="button" variant="ghost" size="sm" onClick={()=>goToAnchor('connect-juridisch')}>Sluiten</Button>}
-              </div>
+              </div>}
             </SectionAnchor>
           )}
 
@@ -2192,7 +2195,7 @@ export default function ObjectDetailPage() {
           {activeTab === 'publicatie' && connectPublicatieEnabled && (
             <SectionAnchor id="publicatie" title="Bito Connect" eyebrow={eyebrowFor('publicatie', 'Publicatiebeheer')}>
               <Suspense fallback={<p className="text-sm text-muted-foreground">Publicatie laden…</p>}>
-                <ConnectPublicatieTab key={object.id+':'+(auth.user?.id??'')} objectId={object.id} />
+                {CONNECT_NAVIGATION_V2?<ConnectObjectSummary key={object.id+':'+(auth.user?.id??'')} objectId={object.id} search={location.search}/>:<ConnectPublicatieTab key={object.id+':'+(auth.user?.id??'')} objectId={object.id} />}
               </Suspense>
             </SectionAnchor>
           )}
@@ -2229,7 +2232,7 @@ export default function ObjectDetailPage() {
           {activeTab === 'dealflow' && connectPublicatieEnabled && (
             <SectionAnchor id="connect-reacties" eyebrow={eyebrowFor('connect-reacties', 'Commercieel')} title="Commerciële reacties">
               <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Reacties laden…</p>}>
-                <ConnectInterestFollowup key={object.id+':'+(auth.user?.id??'')} objectId={object.id} routeFilters />
+                {CONNECT_NAVIGATION_V2?<ConnectObjectLinks objectId={object.id} variant="reactions" search={location.search}/>:<ConnectInterestFollowup key={object.id+':'+(auth.user?.id??'')} objectId={object.id} routeFilters />}
               </Suspense>
             </SectionAnchor>
           )}
@@ -2237,7 +2240,7 @@ export default function ObjectDetailPage() {
           {/* ============ BIEDINGEN ============ */}
           {activeTab === 'dealflow' && (
           <SectionAnchor id="biedingen" eyebrow={eyebrowFor("biedingen", "Negotiations")} title="Biedingen">
-            {connectPublicatieEnabled && <Button type="button" variant="ghost" size="sm" onClick={()=>goToAnchor('connect-reacties')}>Terug naar commerciële reacties</Button>}
+            {connectPublicatieEnabled && (CONNECT_NAVIGATION_V2?<Link className="text-sm text-primary underline" to={connectHref('reacties',{objectId:object.id,search:location.search})}>Commerciële reacties in Connect</Link>:<Button type="button" variant="ghost" size="sm" onClick={()=>goToAnchor('connect-reacties')}>Terug naar commerciële reacties</Button>)}
             <BiedingenSection
               scope={{ objectId: object.id }}
               vraagprijs={object.vraagprijs ?? null}

@@ -40,6 +40,7 @@ const VastgoedkansDetailPage = lazy(() => import('@/pages/VastgoedkansDetailPage
 const VastgoedkansenVindenPage = lazy(() => import('@/pages/VastgoedkansenVindenPage'));
 const SnellePandcheckPage = lazy(() => import('@/pages/SnellePandcheckPage'));
 const OffMarketSignaalRoutePage = lazy(() => import('@/pages/OffMarketSignaalRoutePage'));
+const ConnectWorkspacePage = lazy(() => import('@/pages/ConnectWorkspacePage'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 function RouteFallback() {
@@ -123,6 +124,7 @@ export default function CrmProtectedApp() {
                     <Route path="/rapportage/kadasterkosten" element={<KadasterKostenPage />} />
                     <Route path="/admin" element={<ProtectedRoute vereistAdmin><AdminPage /></ProtectedRoute>} />
                     <Route path="/admin/gebruikersbeheer" element={<ProtectedRoute vereistAdmin><AdminPage /></ProtectedRoute>} />
+                    <Route path="/connect/*" element={<ConnectWorkspacePage />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                   <QuickTaskCaptureDock />
