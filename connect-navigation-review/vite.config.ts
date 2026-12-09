@@ -4,8 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
-import theme from '../tailwind.config';
+import loadConfig from 'tailwindcss/loadConfig.js';
 const here=fileURLToPath(new URL('.',import.meta.url)),root=resolve(here,'..');
+const theme=loadConfig(resolve(root,'tailwind.config.ts'));
 const mock=(name:string)=>resolve(here,name+'.tsx');
 const panels=['ConnectPublicatieTab','ConnectInterestFollowup','ConnectAgreementHistory','ConnectRelationAgreements','ConnectAccountAdmin','ConnectTemplateAdmin'];
 export default defineConfig({
