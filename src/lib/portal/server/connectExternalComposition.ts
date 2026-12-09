@@ -1,3 +1,5 @@
+import {maakPilotOnboardingHttp} from './pilotOnboardingHttp';
+import type {PilotLegalDocuments} from '../../../../portal/pilotLegalContract';
 import {maakConnectRateLimit} from './connectRateLimit';
 import {maakSupabaseIdentityVerifier,maakLiveSessionCheck} from './identityVerifier';
 import {maakStagingApplicantLookup} from './applicantDirectory';
@@ -26,7 +28,7 @@ const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,head
  * release boundary and authoritative activation on every request.
  * Uses the existing verified V1 adapters. No internal CRM/admin/worker port,
  * generic query, legacy fallback, or notification dispatch is included. */
-export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean){
+export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments){
  if(typeof window!=='undefined'||!ref.test(config.crmProjectRef)||!ref.test(config.externalProjectRef)||config.crmProjectRef===config.externalProjectRef||!validOrigin(config.crmOrigin)||!validOrigin(config.portalOrigin)||config.crmOrigin===config.portalOrigin)throw Error('Invalid external composition targets');
  assertExternalHttpPorts(dbs);
  const internalIssuer='https://'+config.crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.externalProjectRef+'.supabase.co/auth/v1';
@@ -53,6 +55,7 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
  const legal=maakFreshTermsPorts({externalIssuer,lookup,termsDb:dbs.terms,onboardingDb:dbs.onboarding});
  const terms=maakVersionedTermsHttp({...deps,...legal,receipts:maakFreshOwnReceiptPort({externalIssuer,lookup,receiptDb:dbs.receipt})});
  const protectedTerms=protect(terms);
+ const registration=pilotDocuments?maakPilotOnboardingHttp({...deps,documents:pilotDocuments,db:dbs.onboarding}):terms;
  const handlers=new Map<string,(r:Request)=>Promise<Response>>([
   ['/api/portal/account/status',maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.portalOrigin,db:dbs.status,allowRequest,verifieerPortalToken:verify,controleerActueleToegang:live})],
   ['/api/portal/aanbod',protect(offers.offerList)],['/api/portal/aanbod/detail',protect(offers.offerDetail)],
@@ -60,7 +63,7 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
   ['/api/portal/voorwaarden',protect(maakAgreementHttp({...deps,execute:maakVersionedActionExecutor(dbs.action,externalIssuer,lookup)}))],
   ['/api/portal/voorkeuren',maakPreferenceHttp({...deps,db:dbs.preferences})],
   ['/api/verkoper/mandaat',maakMandateLinkHttp({origin:config.portalOrigin,allowRequest,execute:maakFreshSellerPort(dbs.seller)})],
-  ...['registratie','registratie-pdf','platform','platform-pdf','object','historie','bewijs-pdf'].map((k):[string,(r:Request)=>Promise<Response>]=>['/api/portal/akkoorden/'+k,k==='registratie'||k==='registratie-pdf'?terms:protectedTerms])
+  ...['registratie','registratie-pdf','platform','platform-pdf','object','historie','bewijs-pdf'].map((k):[string,(r:Request)=>Promise<Response>]=>['/api/portal/akkoorden/'+k,k==='registratie'?registration:k==='registratie-pdf'?terms:protectedTerms])
  ]);
  return async(r:Request)=>{
   try{

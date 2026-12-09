@@ -7,6 +7,7 @@ import {APPROVED_PRODUCTION_TARGETS,validateProductionRelease} from './productio
 const catalog=freshStagingPortInventory();
 export const PRODUCTION_EXTERNAL_PORTS=Object.freeze(['status','live','session','budget','offer','action','terms','onboarding','receipt','seller','preferences']);
 export const PRODUCTION_DB_PORTS=Object.freeze(['activation',...PRODUCTION_EXTERNAL_PORTS]);
+export const PILOT_ONBOARDING_SQL='select bito_portal_private.runtime_pilot_onboarding($1::text,$2::text,$3::text::jsonb) as result';
 export const ACTIVATION_SQL='select bito_portal_private.runtime_production_activation($1::text) as allowed';
 const pooler=/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
 const roleOf=k=>k==='activation'?'bito_portal_production_gate':catalog[k]?.role;
@@ -40,6 +41,8 @@ export function assertProductionQuery(kind,statement,values,externalProjectRef){
  if(!PRODUCTION_DB_PORTS.includes(kind))deny();
  if(kind==='activation'){
   if(statement!==ACTIVATION_SQL||!Array.isArray(values)||values.length!==1||values[0]!=='https://'+externalProjectRef+'.supabase.co/auth/v1')deny();
+ }else if(kind==='onboarding'&&statement===PILOT_ONBOARDING_SQL){
+  if(!Array.isArray(values)||values.length!==3||values[0]!=='https://'+externalProjectRef+'.supabase.co/auth/v1'||typeof values[1]!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(values[1])||typeof values[2]!=='string'||Buffer.byteLength(values[2])>8192)deny();
  }else assertFreshStagingQuery(kind,statement,values);
 }
 // Same transaction verifies effective and login roles before a fixed command.

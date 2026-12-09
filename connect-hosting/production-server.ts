@@ -45,12 +45,14 @@ export function makeProductionExternalServer(deps:Deps){
    if(!cached){
     const dbs=deps.createDbs(release);assertExternalHttpPorts(dbs);
     if(!gate||gate.identity!==identity||Object.values(dbs).some(db=>db===gate?.db))throw Error('Missing isolated activation connection');
+    const documents=readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS);
+    if(!documents)throw Error('Missing reviewed legal documents');
     const handler=maakCompleteFreshExternalComposition({
      crmOrigin:release.crmOrigin,crmProjectRef:release.crmProjectRef,
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },dbs,deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true);
+    },dbs,deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents);
     cached={identity,handler};
    }
    return cached.handler(request);
