@@ -1,6 +1,8 @@
-// Normal production server entry. The existing external route wrappers use
-// this export name for compatibility only; no preview code is constructed.
-// Rate ingress remains deliberately closed until production edge spoofing
-// and a separate ingress secret have been reviewed.
+// Production candidate: independent ingress adapter, source hold remains false.
 import {makeProductionExternalEntry} from './production-server';
-export const fetchConnectPreview=makeProductionExternalEntry(process.env,async()=>null);
+import {makeExternalIngressKey} from '../portal-server/external-ingress.mjs';
+import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
+// An actual protected production edge proof is required before changing this.
+const APPROVED_EXTERNAL_EDGE=false;
+const key=makeExternalIngressKey({origin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,secret:process.env.BITO_CONNECT_PRODUCTION_INGRESS_SECRET,edgeVerified:APPROVED_EXTERNAL_EDGE});
+export const fetchConnectPreview=makeProductionExternalEntry(process.env,key);

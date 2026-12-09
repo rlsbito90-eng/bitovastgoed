@@ -64,13 +64,13 @@ export function assertClosedPilotReviewBuild(env){
 }
 export async function buildClosedPilotReview(env){
  assertClosedPilotReviewBuild(env);
- await buildClosedApplication(env);
+ await buildClosedApplication(env,true);
 }
 export async function buildClosedProduction(env){
  assertClosedProductionBuild(env);
  await buildClosedApplication(env);
 }
-async function buildClosedApplication(env){
+async function buildClosedApplication(env,review=false){
  const expected=paths.map(p=>p.slice(1)+'.js').sort();
  const actual=(await walk(resolve(here,'api'))).map(p=>relative(here,p).replaceAll('\\','/')).sort();
  assert.deepEqual(actual,expected,'Unexpected external API inventory');
@@ -82,10 +82,11 @@ async function buildClosedApplication(env){
   assert.equal(source.trim(),"import {fetchConnectPreview} from '"+expectedImport+"';\nexport default {fetch:fetchConnectPreview};");
  }
  const output=resolve(here,'generated/server.mjs');
- const built=await build({entryPoints:[resolve(here,'production-closed-entry.ts')],outfile:output,bundle:true,metafile:true,
+ const built=await build({entryPoints:[resolve(here,review?'production-closed-review-entry.ts':'production-closed-entry.ts')],outfile:output,bundle:true,metafile:true,
   platform:'node',target:'node22',format:'esm',tsconfig:resolve(here,'tsconfig.json'),alias:{'@':resolve(root,'src')},
   banner:{js:"import {createRequire as __connectCreateRequire} from 'node:module'; const require=__connectCreateRequire(import.meta.url);"},sourcemap:false,logLevel:'warning'});
  for(const p of Object.keys(built.metafile.inputs))if(/(?:^|\/)(?:connect-proof-hosting|connect-ux-review)\/|(?:^|\/)production-connection-proof\.mjs$|(?:^|\/)hosted-preview\.mjs$/.test(p.replaceAll('\\','/')))deny();
+ if(!review&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('external-edge-review.mjs')))deny();
  const m=await import(pathToFileURL(output).href);
  assert.deepEqual(Object.keys(m),['fetchConnectPreview']);
  for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){
