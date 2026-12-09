@@ -1,0 +1,12 @@
+# Owner live practice acceptance — functional PASS, navigation improvement requested
+
+9 December 2026: owner reported all eight read-oriented live CRM checks passed: dashboard and existing CRM, object publication, seller mandate, agreement history, commercial responses, relation agreements, investor accounts, agreements and terms. Owner feedback: Connect is too interwoven with existing CRM, difficult to find; prefers distinct module with its own submenus while preserving contextual object and relation information.
+
+Independent postflight: canonical CRM alias still points to dpl_EozrSbKRNodb5hyfyY4AoXWfRYoh, exactly seven portal login roles enabled and zero open external settings. No investor access released. Read-only owner acceptance does not establish full write or investor journey acceptance.
+
+## Proposed navigation V2 (not yet implemented)
+- First-class Bito Connect navigation module with dedicated overview, publications, investors/accounts, commercial responses, seller mandates, agreements, documents/terms and settings. Consolidate common management actions into the module; role-based visibility stays aligned with current server authorization. Reuse existing tested components, contracts and data sources. Do not invent counts or new API scopes; where existing APIs lack global list capability, plan narrowly scoped authorized aggregate/list operations and test separately.
+- Object and relation dossiers retain compact Connect status summaries and deep links to the module with object/relation context, rather than duplicated editors. Preserve return navigation, filters and active dossier; keep existing deep links compatible. Keep regular CRM bidding and dealflow functionality unchanged.
+- No separate database or duplicate data. No changes to external activation, platform document activation or invitation gate. No production modification in this acceptance record.
+- Before deploying UX V2, solve deployment-scoped credential/flag continuity, exact commit and branch approval, stage without domain reassignment, validate prior eight flows and navigation, then separately promote the verified release. Retain currently working deployment as rollback target. Do not replace runtime credentials or open additional roles as a side effect.
+- Suggested order: central navigation and existing component reuse, contextual links, then global management overview only using authorized data, visual acceptance and regression testing. Owner to confirm proposed module grouping before implementation.
