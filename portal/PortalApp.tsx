@@ -1,3 +1,4 @@
+import PilotLegalDocuments from './PilotLegalDocuments';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import RegistrationNda from './RegistrationNda';
 import PlatformAgreementGate from './PlatformAgreementGate';
@@ -88,11 +89,12 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
         unavailable?<><h2>Toegang tijdelijk niet beschikbaar</h2><p>We kunnen je accountstatus niet controleren. Er wordt geen aanbod vrijgegeven.</p><button className="primary" disabled={busy} onClick={()=>refreshRef.current()}>Opnieuw controleren</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
         status?<><p className="eyebrow">JOUW ACCOUNT</p><h2>{status.toegang?'Welkom':'Accountstatus'}</h2><p className="connect-account-state" data-state={status.toegang?'approved':status.status}>{status.toegang?'Toegang actief':status.status==='in_beoordeling'?'In beoordeling':status.status==='afgewezen'?'Niet goedgekeurd':status.status==='opgeschort'?'Opgeschort':status.status==='ingetrokken'?'Beëindigd':'Toegang niet bevestigd'}</p><p>{status.toegang?'Je accountstatus is gecontroleerd. Eventuele vereiste akkoorden worden afzonderlijk gecontroleerd.':status.status==='in_beoordeling'&&auth?.onboarding?'Je aanvraag is in behandeling. Voltooi zo nodig je registratie en geheimhouding. Na ontvangst beoordelen wij je gegevens.':messages[status.status]}</p><button className="secondary" disabled={busy} onClick={()=>refreshRef.current()}>Status vernieuwen</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
         <><div className="tabs"><button type="button" aria-pressed={mode==='login'} disabled={busy} onClick={()=>{setMode('login');setNotice('');}}>Inloggen</button><button type="button" aria-pressed={mode==='register'} disabled={busy} onClick={()=>{setMode('register');setNotice('');}}>Toegang aanvragen</button></div>
-        <h2>{mode==='login'?'Welkom terug':'Toegang aanvragen'}</h2><p>{mode==='login'?'Ontvang een beveiligde inloglink per e-mail.':'Verifieer je e-mailadres. Wij beoordelen daarna je aanvraag.'}</p>
+        <h2>{mode==='login'?'Welkom terug':'Toegang aanvragen'}</h2><p>{auth.pilotLegal?'Deze pilot is uitsluitend op uitnodiging. Gebruik het e-mailadres waarmee je bent uitgenodigd.':mode==='login'?'Ontvang een beveiligde inloglink per e-mail.':'Verifieer je e-mailadres. Wij beoordelen daarna je aanvraag.'}</p>
+        {auth.pilotLegal&&<PilotLegalDocuments documents={auth.pilotLegal.documents}/>}
         <form onSubmit={submit}><label htmlFor="email">E-mailadres</label><input id="email" type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>{setEmail(e.target.value);setNotice('');}}/><button className="primary" disabled={busy}>{busy?'Verwerken…':mode==='login'?'Inloglink aanvragen':'Verificatielink aanvragen'}</button></form></>}
         {notice&&<div className="connect-notice" role="status">{notice}</div>}
       </section>
-      {registrationPending&&auth?.onboarding&&<RegistrationNda request={auth.onboarding.request} download={auth.onboarding.download}/>}
+      {registrationPending&&auth?.onboarding&&<RegistrationNda request={auth.onboarding.request} download={auth.onboarding.download} pilotLegal={auth.pilotLegal}/>}
     </main>
     <footer>Bito Connect · Een initiatief van Bito Vastgoed</footer>
   </div>;

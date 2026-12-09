@@ -346,3 +346,6 @@
 .connect-receipt-group .connect-agreement-row[aria-pressed=true] { border-color: #072438; background: #f5f1ec; }
 .connect-receipt-group .connect-agreement-proof { background: #fff; margin-top: .55rem !important; }
 @media(max-width:699px) { .connect-receipt-filters { grid-template-columns: minmax(0,1fr); } }
+
+/* Explicit registration documents, independent from NDA acceptance. */
+.connect-legal-documents{min-width:0;margin:1rem 0;padding:1rem;border:1px solid #ded5c9;border-radius:8px;background:#faf8f5;overflow-wrap:anywhere}.connect-legal-documents h3{margin:0 0 .4rem;font-size:1rem}.connect-legal-document{margin:.65rem 0;border:1px solid #ded5c9;border-radius:6px;background:white;padding:.65rem}.connect-legal-document summary{cursor:pointer;font-size:.9rem;font-weight:650}.connect-legal-document article{white-space:pre-wrap;max-height:40vh;overflow:auto;margin-top:.7rem;font-size:.9rem}.connect-legal-check{display:flex;align-items:flex-start;gap:.65rem;margin-top:1rem}.connect-legal-check input{width:auto;margin-top:.25rem;flex-shrink:0}

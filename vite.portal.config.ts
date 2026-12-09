@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
@@ -32,6 +33,7 @@ export default defineConfig(({mode})=>{
   throw new Error('Unexpected public environment prefix');
  const config=leesPortalBrowserConfig(env);
  if(env.VITE_PORTAL_ENABLED==='true'&&!config)throw new Error('Invalid external authentication configuration');
+ if(config?.pilotLegal&&Object.values(config.pilotLegal).some(d=>createHash('sha256').update(d.text,'utf8').digest('hex')!==d.hash))throw Error('Pilot legal snapshot hash mismatch');
  return {
   root:publicRoot,
   envDir:root,

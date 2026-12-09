@@ -7,6 +7,7 @@ import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/
 
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
 import {readProductionPilotPolicy} from '../src/lib/portal/server/productionPilotPolicy';
+import {PILOT_LEGAL_STORAGE_APPROVED,readPilotLegalRelease} from '../src/lib/portal/server/pilotLegalRelease';
 
 type Release={commit:string;crmOrigin:string;crmProjectRef:string;crmPoolerHost:string;externalProjectRef:string;externalPoolerHost:string;portalOrigin:string;projectId:string};
 type Deps={
@@ -25,6 +26,7 @@ export function makeProductionExternalServer(deps:Deps){
  return makeProductionBoundary({
   env:deps.env,
   async readActivation(release:Release){
+   if(!PILOT_LEGAL_STORAGE_APPROVED||!readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS))return false;
    if(!readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1'))return false;
    const identity=JSON.stringify(release);
    if(gate&&gate.identity!==identity)return false;

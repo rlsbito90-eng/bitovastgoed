@@ -1,3 +1,4 @@
+import {pilotLegalDocuments,type PilotLegalDocuments} from '../../../portal/pilotLegalContract';
 /** Build-time validation and explicit public projection. Default off.
  * The server must independently verify identity and enforce the kill switch.
  */
@@ -7,6 +8,7 @@ export interface PortalBrowserConfig {
   versionedTerms?: true;
   onboardingNda?: true;
   emailPreferences?: true;
+  pilotLegal?: PilotLegalDocuments;
 }
 function projectRef(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -26,5 +28,10 @@ export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBro
   // Require a modern publishable key; reject secret and legacy JWT keys.
   if (!portal || !crm || portal === crm || typeof key !== 'string' ||
       !/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) return null;
-  return { authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
+  let pilotLegal: PilotLegalDocuments|undefined;
+  if(env.VITE_CONNECT_PILOT_LEGAL_ENABLED==='true'){
+    if(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED!=='true'||env.VITE_CONNECT_ONBOARDING_NDA_ENABLED!=='true'||typeof env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS!=='string')return null;
+    try{pilotLegal=pilotLegalDocuments.parse(JSON.parse(env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS));}catch{return null;}
+  }
+  return { ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
 }
