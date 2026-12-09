@@ -1,0 +1,1 @@
+import Example from './Example';export default function Panel(){return <Example title="Documenten & voorwaarden" description="Bestaande templates, juridische beoordeling en documentversies." rows={[['Platform NDA','Concept'],['Feevoorwaarden','Concept'],['Documentactivering','Niet beschikbaar in review']]}/>}

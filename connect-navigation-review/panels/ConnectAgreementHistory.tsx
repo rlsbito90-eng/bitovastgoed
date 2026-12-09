@@ -1,0 +1,1 @@
+import Example from './Example';export default function Panel(){return <Example title="Akkoordhistorie object" description="Geregistreerde overeenkomsten en downloadbare bewijzen." rows={[['NDA','Geregistreerd (voorbeeld)'],['Feeakkoord','Nog niet geregistreerd']]}/>}

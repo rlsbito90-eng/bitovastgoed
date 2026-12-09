@@ -1,0 +1,1 @@
+import Example from './Example';export default function Panel(){return <Example title="Commerciële reacties" description="De bestaande reactieweergave per gekozen object." rows={[['Interesse','2 voorbeelden'],['Bezichtiging','1 voorbeeld'],['Bieding','0 voorbeelden']]}/>}

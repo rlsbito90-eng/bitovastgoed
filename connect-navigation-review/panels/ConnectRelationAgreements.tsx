@@ -1,0 +1,1 @@
+import Example from './Example';export default function Panel(){return <Example title="Akkoordhistorie relatie" description="Onafhankelijke NDA- en feeakkoorden per relatie." rows={[['NDA','Geregistreerd (voorbeeld)'],['Voorwaardenversie','1 (voorbeeld)']]}/>}

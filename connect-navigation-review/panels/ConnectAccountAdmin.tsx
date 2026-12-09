@@ -1,0 +1,1 @@
+import Example from './Example';export default function Panel(){return <Example title="Investeerdersaccounts" description="Registraties beoordelen, CRM-koppelingen en toegangsbeheer." rows={[['Voorbeeld Beleggingen B.V.','In beoordeling'],['Demo Ontwikkeling B.V.','Gekoppeld (voorbeeld)']]}/>}
