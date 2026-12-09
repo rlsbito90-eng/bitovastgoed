@@ -1,0 +1,44 @@
+name: CRM host edge proof
+on:
+  push:
+    branches: [integration/connect-crm-20261208]
+    paths: ['.github/workflows/connect-crm-edge-proof.yml']
+permissions:
+  contents: read
+jobs:
+  hosted-edge-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Test pinned credential-free CRM preview
+        shell: bash
+        env:
+          PROBE_URL: https://bitovastgoed-o5h7yb28r-bitovastgoed.vercel.app/api/edge-proof
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          probe() {
+            local label="$1"; shift
+            local code
+            code=$(curl --silent --show-error --proto '=https' --max-time 15 --max-redirs 0 --output "$tmp" --write-out '%{http_code}' "$@" "$PROBE_URL")
+            python3 - "$tmp" "$code" "$label" <<'PY'
+          import json,sys
+          p,code,label=sys.argv[1:]
+          if code != '200':
+              raise SystemExit(label + ': HTTP ' + code + ' (not a verified edge proof)')
+          with open(p) as f:
+              v=json.load(f)
+          assert set(v)=={'ok','validSingle','sampleReflected','sampleContained','forwardedMatches'}, 'Unexpected response shape'
+          assert all(type(x) is bool for x in v.values()), 'Unexpected nonboolean response'
+          print(label+': '+json.dumps(v,sort_keys=True))
+          assert v['ok'] and v['validSingle'] and not v['sampleReflected'] and not v['sampleContained'], 'Trusted single IP not established'
+          PY
+          }
+          probe baseline
+          probe injected_vercel_header -H 'x-vercel-forwarded-for: 192.0.2.19'
+          probe injected_forwarded_header -H 'x-forwarded-for: 198.51.100.27'
+          probe conflicting_headers -H 'x-vercel-forwarded-for: 203.0.113.31' -H 'x-forwarded-for: 198.51.100.27' -H 'x-real-ip: 192.0.2.19' -H 'Forwarded: for=192.0.2.19'
+          probe ipv6_sample -H 'x-vercel-forwarded-for: 2001:db8::19'
+          probe injected_chain -H 'x-vercel-forwarded-for: 192.0.2.19, 198.51.100.27'
+          echo 'CONNECT_CRM_HOST_EDGE_PROOF_PASS'
