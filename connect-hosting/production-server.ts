@@ -7,6 +7,7 @@ import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/
 
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
 import {readProductionPilotPolicy} from '../src/lib/portal/server/productionPilotPolicy';
+import {scopePilotPublication} from '../src/lib/portal/server/pilotPublicationScope';
 import {PILOT_LEGAL_STORAGE_APPROVED,readPilotLegalRelease} from '../src/lib/portal/server/pilotLegalRelease';
 
 type Release={commit:string;crmOrigin:string;crmProjectRef:string;crmPoolerHost:string;externalProjectRef:string;externalPoolerHost:string;portalOrigin:string;projectId:string};
@@ -52,7 +53,7 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },dbs,deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents);
+    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents);
     cached={identity,handler};
    }
    return cached.handler(request);

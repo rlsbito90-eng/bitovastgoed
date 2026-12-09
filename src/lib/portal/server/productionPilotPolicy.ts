@@ -14,8 +14,15 @@ export function readProductionPilotPolicy(env:Env,externalIssuer:string,now=Date
  if(!Number.isFinite(starts)||!Number.isFinite(expires)||new Date(starts).toISOString()!==start||new Date(expires).toISOString()!==end||starts>now||expires<=now||expires-starts>maxDuration)return null;
  let values:unknown;try{values=JSON.parse(env.BITO_CONNECT_PRODUCTION_PILOT_SUBJECTS??'');}catch{return null;}
  if(!Array.isArray(values)||values.length<1||values.length>3||values.some(v=>typeof v!=='string'||!uuid.test(v))||new Set(values).size!==values.length)return null;
+ const publicationId=env.BITO_CONNECT_PRODUCTION_PILOT_PUBLICATION_ID??'';
+ const revisionText=env.BITO_CONNECT_PRODUCTION_PILOT_PUBLICATION_REVISION??'';
+ if(!uuid.test(publicationId)||!(/^[1-9][0-9]{0,9}$/).test(revisionText)||Number(revisionText)>2147483647)return null;
+ const revision=Number(revisionText);
  const invited=new Set<string>(values);
- return Object.freeze({allows(identity:VerifiedPortalIdentity,at=Date.now()){
-  return Number.isFinite(at)&&at>=starts&&at<expires&&identity.issuer===externalIssuer&&identity.emailVerified===true&&invited.has(identity.subject);
+ const current=(at:number)=>Number.isFinite(at)&&at>=starts&&at<expires;
+ return Object.freeze({allowsPublication(id:unknown,rev:unknown,at=Date.now()){
+  return current(at)&&id===publicationId&&rev===revision;
+ },allows(identity:VerifiedPortalIdentity,at=Date.now()){
+  return current(at)&&identity.issuer===externalIssuer&&identity.emailVerified===true&&invited.has(identity.subject);
  }});
 }
