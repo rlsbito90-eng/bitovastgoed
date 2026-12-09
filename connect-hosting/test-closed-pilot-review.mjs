@@ -13,3 +13,9 @@ test('accepts exact platform-injected public Vite metadata mirrors but never sec
  assert.equal(assertClosedPilotReviewBuild(system),true);
  for(const patch of [{VITE_VERCEL_URL:'wrong.vercel.app'},{VITE_VERCEL_OIDC_TOKEN:'synthetic',VERCEL_OIDC_TOKEN:'synthetic'},{VITE_VERCEL_CUSTOM:'synthetic',VERCEL_CUSTOM:'synthetic'},{VITE_PORTAL_AUTH_PUBLISHABLE_KEY:'synthetic'},{BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET:'synthetic'}])assert.throws(()=>assertClosedPilotReviewBuild({...system,...patch}));
 });
+
+test('admits only three additional observed inert metadata keys; keeps project and revision restrictions',()=>{
+ const observed={...env,VITE_VERCEL_PROJECT_ID:APPROVED_PRODUCTION_IDENTITY.projectId,VITE_VERCEL_GIT_PREVIOUS_SHA:'b'.repeat(40),VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG:'{}'};
+ assert.equal(assertClosedPilotReviewBuild(observed),true);
+ for(const patch of [{VITE_VERCEL_PROJECT_ID:'prj_other'},{VITE_VERCEL_GIT_PREVIOUS_SHA:'wrong'},{VERCEL_GIT_PREVIOUS_SHA:'c'.repeat(40)},{VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG:'a'.repeat(65537)},{BITO_CONNECT_PRODUCTION_PORT_PASSWORDS:'synthetic'},{VITE_VERCEL_SECRET:'synthetic'},{VITE_PORTAL_ENABLED:'true'}])assert.throws(()=>assertClosedPilotReviewBuild({...observed,...patch}));
+});

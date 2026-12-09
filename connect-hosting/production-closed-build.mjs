@@ -41,6 +41,12 @@ const publicVercelMetadata=new Set(['ENV','TARGET_ENV','URL','BRANCH_URL','PROJE
 function forbiddenReviewVariable(k,env){
  if(env[k]===undefined||!(/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k)))return false;
  if(k.startsWith('VITE_VERCEL_')&&publicVercelMetadata.has(k.slice('VITE_VERCEL_'.length))&&typeof env[k.slice(5)]==='string'&&env[k]===env[k.slice(5)])return false;
+ // Observed on the actual protected Vercel Preview. These three keys are
+ // generated platform metadata, not Connect configuration; the browser
+ // child process removes all VITE_* keys before its explicit config projection.
+ if(k==='VITE_VERCEL_PROJECT_ID'&&env[k]===APPROVED_PRODUCTION_IDENTITY.projectId)return false;
+ if(k==='VITE_VERCEL_GIT_PREVIOUS_SHA'&&typeof env[k]==='string'&&(/^[a-f0-9]{40}$/.test(env[k])||env[k]==='')&&(env.VERCEL_GIT_PREVIOUS_SHA===undefined||env[k]===env.VERCEL_GIT_PREVIOUS_SHA))return false;
+ if(k==='VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG'&&typeof env[k]==='string'&&env[k].length<=65536)return false;
  return true;
 }
 export function assertClosedPilotReviewBuild(env){
