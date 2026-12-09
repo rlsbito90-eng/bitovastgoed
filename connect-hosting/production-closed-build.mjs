@@ -34,12 +34,21 @@ async function walk(dir){
 }
 // A separately scoped, credential-free preview of the *closed* real application.
 // Never accept production env, a different project, a proof or a live target.
+// Vercel injects framework-prefixed copies of its public deployment metadata.
+// Only exact, known non-secret mirrors of the system values may enter this
+// closed build. They are stripped from the browser child environment below.
+const publicVercelMetadata=new Set(['ENV','TARGET_ENV','URL','BRANCH_URL','PROJECT_PRODUCTION_URL','DEPLOYMENT_ID','GIT_PROVIDER','GIT_REPO_SLUG','GIT_REPO_OWNER','GIT_REPO_ID','GIT_COMMIT_REF','GIT_COMMIT_SHA','GIT_COMMIT_MESSAGE','GIT_COMMIT_AUTHOR_LOGIN','GIT_COMMIT_AUTHOR_NAME','GIT_PULL_REQUEST_ID']);
+function forbiddenReviewVariable(k,env){
+ if(env[k]===undefined||!(/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k)))return false;
+ if(k.startsWith('VITE_VERCEL_')&&publicVercelMetadata.has(k.slice('VITE_VERCEL_'.length))&&typeof env[k.slice(5)]==='string'&&env[k]===env[k.slice(5)])return false;
+ return true;
+}
 export function assertClosedPilotReviewBuild(env){
  const id=APPROVED_PRODUCTION_IDENTITY;
  if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||env.VERCEL_PROJECT_ID!==id.projectId||
  env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
  env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??'')||
- Object.keys(env).some(k=>/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k)&&env[k]!==undefined))deny();
+ Object.keys(env).some(k=>forbiddenReviewVariable(k,env)))deny();
  return true;
 }
 export async function buildClosedPilotReview(env){
