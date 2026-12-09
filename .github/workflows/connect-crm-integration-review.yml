@@ -36,7 +36,7 @@ jobs:
       - run: npx vitest run src/lib/portal/server/freshInternalPorts.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts
       - run: node --test portal-server/test-production-boundary.mjs portal-server/test-production-db.mjs portal-server/test-production-internal-db.mjs
       - run: node --test portal-server/test-internal-connection-proof.mjs
-      - run: node --test connect-internal-proof-hosting/proof-route.test.mjs
+      - run: node --test connect-internal-proof-hosting/proof-route.test.mjs connect-crm-edge-review/edge-proof.test.mjs
       - run: node connect-internal-proof-hosting/build.mjs
       - run: node connect-crm-hosting/build-production-review.mjs
       - run: node connect-crm-hosting/build-combined-hosting-review.mjs
