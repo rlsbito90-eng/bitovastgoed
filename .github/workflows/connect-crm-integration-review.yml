@@ -39,6 +39,7 @@ jobs:
       - run: node --test connect-internal-proof-hosting/proof-route.test.mjs connect-crm-edge-review/edge-proof.test.mjs
       - run: node connect-internal-proof-hosting/build.mjs
       - run: node connect-crm-hosting/build-production-review.mjs
+      - run: node connect-crm-hosting/test-native-production-routes.mjs
       - run: node connect-crm-hosting/build-combined-hosting-review.mjs
       - run: npx vitest run src/lib/bezichtigingen src/test/bezichtigingen src/lib/tasks/completeTask.test.ts src/components/tasks/TaakContactmomenten.test.tsx
       - name: Confirm no tracked source changes or publishing
