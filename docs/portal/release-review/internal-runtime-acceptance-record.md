@@ -1,0 +1,9 @@
+# Internal runtime acceptance — validated, still closed
+
+Commit 3f265ad961bc3155ea8f3ebd66fe04691f8c8c6b, integration CI run 48201318595, job 147954099258. Five production runtime assembly tests passed as part of 17 Connect tests, and all 32 CRM regression tests passed. The separate database installation review also passed.
+
+The real production runtime assembly was exercised with mocked provider and SQL responses: verified internal actor and live session, all seven isolated SQL transport contracts, separate external directory lookup, pseudonymized budget, denied expired and foreign sessions, mismatched object scope, denied SQL authorization, and blocked external activation/mandate-link creation. This is functional server acceptance against synthetic dependencies, not live business-data or browser acceptance. Previously completed real TLS/identity proofs (7/7) and CRM Preview edge proof (6/6) remain valid for their recorded scopes.
+
+A full integrated CRM Preview was requested on existing project prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh: dpl_SR5F6MyaHokx3DQPKawXwMZotmEr, commit 3f265ad961bc3155ea8f3ebd66fe04691f8c8c6b. Preview-only offline demo flag independently verified true; no Connect runtime or UI activation variables configured. Build is not yet verified READY. No production alias reassignment, production credentials or login role opening.
+
+Remaining gates: native hosted route smoke on this candidate; final production build staged without domain reassignment; independently verified production ingress; explicit internal runtime/credential activation authorization; authenticated practice acceptance. External investor gate remains closed.
