@@ -1,6 +1,6 @@
 /**
- * Bouwt een route-URL uit losse adresvelden.
- * Op alle apparaten opent de route in Google Maps, met browserfallback.
+ * Bouwt een Google Maps zoek-URL uit losse adresvelden.
+ * Opent de locatiekaart in plaats van direct een route te starten.
  */
 export function buildMapsUrl(parts: {
   adres?: string | null;
@@ -24,8 +24,8 @@ export function buildMapsUrl(parts: {
     land,
   ].filter((s): s is string => !!s && s.length > 0);
 
-  const destination = encodeURIComponent(segments.join(', '));
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&dir_action=navigate`;
+  const query = encodeURIComponent(segments.join(', '));
+  return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
 /**
