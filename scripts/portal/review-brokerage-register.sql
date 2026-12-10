@@ -45,7 +45,9 @@ declare s bito_portal_private.brokerage_streams%rowtype;
  prior bito_portal_private.brokerage_revisions%rowtype;
  item jsonb; partner uuid; seen uuid[]:=array[]::uuid[]; total integer:=new.bito_share_bp; share integer;
 begin
- select * into strict s from bito_portal_private.brokerage_streams where id=new.stream_id for update;
+ -- Transaction advisory lock serializes revisions without granting UPDATE on history.
+ perform pg_advisory_xact_lock(hashtextextended(new.stream_id::text, 78219));
+ select * into strict s from bito_portal_private.brokerage_streams where id=new.stream_id;
  if not exists(select 1 from public.objecten where id=s.object_id and soft_deleted_at is null and not is_archived)
  or not exists(select 1 from public.relaties where id=s.payer_id and soft_deleted_at is null)
  then raise exception 'Inactive object or payer' using errcode='23514';end if;
