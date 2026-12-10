@@ -34,6 +34,8 @@ jobs:
           persist-credentials: false
       - name: Validate rollback package exact reviewed body
         run: node scripts/portal/check-pilot-proof-rollback-package.mjs
+      - name: Validate permanent closed package against accepted rollback bytes
+        run: node scripts/portal/check-pilot-proof-live-install-package.mjs
       - name: Create restricted disposable installer
         env:
           PGUSER: portal_ci_connect_bootstrap
