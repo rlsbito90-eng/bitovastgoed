@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate rollback package exact reviewed body
+        run: node scripts/portal/check-pilot-proof-rollback-package.mjs
       - name: Create restricted disposable installer
         env:
           PGUSER: portal_ci_connect_bootstrap

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+const candidate=read('./review-pilot-proof-production-shaped.sql');
+const rollback=read('./review-pilot-proof-live-rollback.sql');
+const post=read('./review-pilot-proof-live-postcheck.sql');
+const expected=candidate.slice(candidate.indexOf("SET LOCAL createrole_self_grant='set,inherit';")).trimEnd();
+const actual=rollback.split('-- BEGIN EXACT REVIEWED DDL\n')[1].split('\n-- END EXACT REVIEWED DDL')[0];
+assert.equal(actual,expected);
+assert.equal((rollback.match(/^BEGIN;$/gm)||[]).length,1);
+assert.equal((rollback.match(/^ROLLBACK;$/gm)||[]).length,1);
+assert.ok(!/^\s*COMMIT\b/im.test(rollback));
+assert.match(rollback,/ROLLBACK;\n-- Separate read-only verification/);
+assert.match(post,/AS rollback_verified;/);
+console.log('PILOT_PROOF_ROLLBACK_PACKAGE_STATIC_PASS');
