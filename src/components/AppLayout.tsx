@@ -325,6 +325,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden">
         <header
+          data-bito-crm-mobile-header="true"
           className="sticky top-0 z-40 flex shrink-0 items-center justify-between border-b border-border/60 px-3 glass-topbar lg:hidden"
           style={{
             height: "calc(var(--mobile-header-height, 3.5rem) + env(safe-area-inset-top))",

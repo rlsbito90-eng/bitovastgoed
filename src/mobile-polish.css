@@ -145,3 +145,98 @@
     line-height: 1 !important;
   }
 }
+
+
+/* Compact iPhone CRM chrome. Web approximation of Liquid Glass; the
+ * native iOS dock, layout reservations, session and business logic remain
+ * untouched. Includes iPhone Safari because no native-only marker exists
+ * in the currently installed host. Never applies to desktop or the portal. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 639px) and (hover: none) and (pointer: coarse) {
+    html:has([data-bito-crm-mobile-header]) {
+      --bito-phone-glass-fill: hsl(var(--card) / .86);
+      --bito-phone-glass-edge: hsl(var(--foreground) / .14);
+      --bito-phone-glass-shine: hsl(var(--glass-highlight) / .48);
+      --bito-phone-glass-shadow: 0 1px 0 var(--bito-phone-glass-shine) inset, 0 10px 24px -13px hsl(var(--foreground) / .30);
+    }
+    [data-bito-crm-mobile-header] {
+      background: linear-gradient(160deg, hsl(var(--card) / .93), hsl(var(--card) / .72)) !important;
+      border-bottom-color: var(--bito-phone-glass-edge) !important;
+      box-shadow: 0 1px 0 var(--bito-phone-glass-shine) inset, 0 5px 16px -12px hsl(var(--foreground) / .36);
+      backdrop-filter: blur(26px) saturate(155%);
+      -webkit-backdrop-filter: blur(26px) saturate(155%);
+    }
+    [data-bito-crm-mobile-header] button[aria-controls="crm-mobile-navigation"],
+    [data-bito-crm-mobile-header] button[title="Vernieuwen"],
+    [data-bito-crm-mobile-header] button[title="Matches"],
+    [data-bito-crm-mobile-header] button[title="Notificaties"] {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 999px;
+      background: hsl(var(--card) / .56);
+      box-shadow: 0 1px 0 var(--bito-phone-glass-shine) inset, 0 0 0 1px var(--bito-phone-glass-edge);
+    }
+    [data-bito-crm-mobile-header] a[aria-label="Naar dashboard"] > img {
+      content: url("/bito-mobile-mark.svg");
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+    /* Anchor both existing popovers to the header rather than their
+       narrow button wrappers. Their own React handlers remain in charge. */
+    [data-bito-crm-mobile-header] .relative:has(> button[title="Matches"]),
+    [data-bito-crm-mobile-header] .relative:has(> button[title="Notificaties"]) {
+      position: static;
+    }
+    [data-bito-crm-mobile-header] button[title="Matches"] + div.absolute,
+    [data-bito-crm-mobile-header] button[title="Notificaties"] + div.absolute {
+      right: .75rem;
+      left: auto;
+      width: min(420px, calc(100% - 1.5rem));
+      max-height: min(65dvh, 36rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border-radius: 1.35rem;
+      border-color: var(--bito-phone-glass-edge);
+      background: hsl(var(--card) / .95);
+      box-shadow: var(--bito-phone-glass-shadow);
+      backdrop-filter: blur(30px) saturate(155%);
+      -webkit-backdrop-filter: blur(30px) saturate(155%);
+    }
+    html:has([data-bito-crm-mobile-header]) [data-testid="quick-task-capture-dock"][data-expanded="false"] > button,
+    html:has([data-bito-crm-mobile-header]) [data-testid="dynamic-section-navigator"] {
+      background: var(--bito-phone-glass-fill) !important;
+      border-color: var(--bito-phone-glass-edge) !important;
+      color: hsl(var(--foreground)) !important;
+      box-shadow: var(--bito-phone-glass-shadow) !important;
+      backdrop-filter: blur(28px) saturate(155%);
+      -webkit-backdrop-filter: blur(28px) saturate(155%);
+    }
+    html:has([data-bito-crm-mobile-header]) [data-sonner-toast][data-styled="true"] {
+      border-radius: 1.15rem !important;
+      border-color: var(--bito-phone-glass-edge) !important;
+      box-shadow: var(--bito-phone-glass-shadow) !important;
+      backdrop-filter: blur(22px) saturate(145%);
+      -webkit-backdrop-filter: blur(22px) saturate(145%);
+    }
+    html:has([data-bito-crm-mobile-header]) [data-sonner-toast][data-type="success"] {
+      background: hsl(var(--card) / .94) !important;
+    }
+    html:has([data-bito-crm-mobile-header]) [data-sonner-toast] [data-button] {
+      min-height: 44px;
+      border-radius: 999px;
+    }
+  }
+  @media (max-width: 639px) and (hover: none) and (pointer: coarse) and (prefers-reduced-transparency: reduce) {
+    [data-bito-crm-mobile-header],
+    [data-bito-crm-mobile-header] button[title="Matches"] + div.absolute,
+    [data-bito-crm-mobile-header] button[title="Notificaties"] + div.absolute,
+    html:has([data-bito-crm-mobile-header]) [data-testid="quick-task-capture-dock"][data-expanded="false"] > button,
+    html:has([data-bito-crm-mobile-header]) [data-testid="dynamic-section-navigator"],
+    html:has([data-bito-crm-mobile-header]) [data-sonner-toast][data-type="success"] {
+      background: hsl(var(--card)) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+  }
+}

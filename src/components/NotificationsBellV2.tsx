@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, BellRing, Check, CheckCheck, Loader2, Smartphone, Trash2, RefreshCw } from 'lucide-react';
 import {
@@ -39,6 +39,27 @@ function pushLabel() {
 
 export default function NotificationsBellV2() {
   const [open, setOpen] = useState(false);
+  const panelRoot = useRef<HTMLDivElement>(null);
+
+  // The compact mobile header keeps its existing React state and actions.
+  // Outside taps close the panel without swallowing the underlying action.
+  useEffect(() => {
+    if (!open) return;
+    const root = panelRoot.current;
+    if (!root?.closest('[data-bito-crm-mobile-header]')) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
   const [items, setItems] = useState<ServerNotificationEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
@@ -158,12 +179,13 @@ export default function NotificationsBellV2() {
   const canTest = capability.supported && capability.permission === 'granted' && capability.displayMode === 'standalone';
 
   return (
-    <div className="relative">
+    <div className="relative" ref={panelRoot}>
       <button
         onClick={() => setOpen((v) => !v)}
         className="relative p-2 rounded-md hover:bg-muted transition-colors text-foreground"
         aria-label={unreadCount ? `${unreadCount} ongelezen meldingen` : 'Notificaties'}
         title="Notificaties"
+        aria-expanded={open}
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (
@@ -174,7 +196,7 @@ export default function NotificationsBellV2() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 w-[min(420px,calc(100vw-2rem))] bg-card border border-border rounded-md shadow-lg z-50 overflow-hidden">
+        <div role="region" aria-label="Notificaties" className="absolute right-0 top-full mt-1 w-[min(420px,calc(100vw-2rem))] bg-card border border-border rounded-md shadow-lg z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center gap-2">
             <BellRing className="h-4 w-4 text-accent" />
             <div className="flex-1 min-w-0">
