@@ -15,6 +15,8 @@ on:
       - 'src/components/portal/ConnectRelationAgreements.tsx'
       - 'src/lib/portal/server/versionedTermsHttp.ts'
       - 'src/lib/portal/server/internalPublicationHttp.ts'
+      - 'src/lib/portal/server/connectExternalComposition.ts'
+      - 'src/lib/portal/server/connectInternalComposition.ts'
 permissions:
   contents: read
 concurrency:
@@ -34,4 +36,6 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Synthetic legal evidence and existing PDF regression
-        run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofRefPorts.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
+        run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofRefPorts.test.ts src/lib/portal/server/pilotRegistrationProofComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
+      - name: Build existing CRM and portal bundles
+        run: npm run build && npm run build:portal
