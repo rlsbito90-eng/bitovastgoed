@@ -1,0 +1,38 @@
+name: Commercial register disposable review
+on:
+  push:
+    branches: [review/connect-legal-evidence-20261210]
+    paths: ['scripts/portal/*brokerage-register*.sql','.github/workflows/connect-brokerage-register-review.yml']
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres -d portal_ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test isolated append-only register with mandatory rollback
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = portal_ci
+          { echo 'BEGIN;'; cat scripts/portal/test-brokerage-register-fixture.sql scripts/portal/review-brokerage-register.sql scripts/portal/test-brokerage-register.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          test "$(psql -X -Atc "select to_regnamespace('bito_portal_private') is null and to_regclass('public.objecten') is null")" = t
+          echo BROKERAGE_REGISTER_ROLLBACK_PASS
