@@ -11,6 +11,7 @@ import type { ObjectVastgoed } from '@/data/mock-data';
 import { formatCurrency } from '@/data/mock-data';
 import { Lock, Unlock, ExternalLink, GitBranch, Building2, Coins } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import BrokerageForecastPlanner from './BrokerageForecastPlanner';
 import { NumberField } from '@/components/ui/number-field';
 import { Input } from '@/components/ui/input';
 import ObjectStatusInline from '@/components/object/ObjectStatusInline';
@@ -91,9 +92,11 @@ export default function ObjectPipelineFaseSectie({ object }: Props) {
         )}
       </div>
 
+      <BrokerageForecastPlanner key={object.id+':'+String(object.vraagprijs??'')} price={object.vraagprijs} disabled={feeLoading||feeSaving||heeftConcreteDeal} hasExisting={forecast.percentage!=null||forecast.bedrag!=null||Boolean(forecast.structuur)} onApply={draft=>{setForecast(draft);setFeeDirty(true);}}/>
+      {heeftConcreteDeal&&<p className="text-xs text-muted-foreground">De objectrekenhulp is niet leidend meer; beoordeel de concrete Dealfee afzonderlijk.</p>}
       <div className="grid sm:grid-cols-3 gap-3">
         <div>
-          <label className="field-label block mb-1.5">Verwachte fee (%)</label>
+          <label className="field-label block mb-1.5">Verwachte Bito-fee (%)</label>
           <NumberField
             decimals={2}
             value={forecast.percentage}
@@ -103,7 +106,7 @@ export default function ObjectPipelineFaseSectie({ object }: Props) {
           />
         </div>
         <div>
-          <label className="field-label block mb-1.5">Verwachte fee (€)</label>
+          <label className="field-label block mb-1.5">Verwachte Bito-fee (€ excl. btw)</label>
           <NumberField
             value={forecast.bedrag}
             disabled={feeLoading || feeSaving}
