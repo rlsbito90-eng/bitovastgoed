@@ -55,6 +55,6 @@ jobs:
           test "$PGUSER" = postgres
           test -z "${PGSERVICE:-}${PGSERVICEFILE:-}${PGHOSTADDR:-}${PGOPTIONS:-}"
           psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-pilot-legal-storage-fixture.sql
-          { echo 'BEGIN;'; cat scripts/portal/review-pilot-legal-storage-core.sql scripts/portal/test-pilot-proof-fixture.sql scripts/portal/review-pilot-proof-scope.sql scripts/portal/test-pilot-proof-scope.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          { echo 'BEGIN;'; cat scripts/portal/review-pilot-legal-storage-core.sql scripts/portal/test-pilot-proof-fixture.sql scripts/portal/review-pilot-proof-scope.sql scripts/portal/review-pilot-proof-refs.sql scripts/portal/test-pilot-proof-scope.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
           test "$(psql -X -Atc "select to_regclass('bito_portal_private.pilot_legal_evidence') is null and not exists(select 1 from pg_roles where rolname='bito_connect_exec_pilot_legal_reader') and not exists(select 1 from bito_portal_private.accounts)")" = t
           echo PILOT_PROOF_SCOPE_ROLLBACK_PASS

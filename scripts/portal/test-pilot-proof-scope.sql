@@ -8,7 +8,7 @@ DECLARE iss text:='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1';
  admin uuid:='20000000-0000-4000-8000-000000000099'; n uuid; n2 uuid; p uuid; p2 uuid;
  v uuid:='20000000-0000-4000-8000-000000000003'; h text:=encode(sha256(convert_to('Synthetic NDA','UTF8')),'hex');
  party jsonb:='{"naam":"Fictief BV","adres":"Teststraat 1 1234 AB Teststad","land":"Nederland","registratienummer":"12345678","vertegenwoordiger":"Testpersoon"}';
- refs jsonb; out1 jsonb; denied boolean; t uuid; pr uuid;
+ refs jsonb; out1 jsonb; listed jsonb; denied boolean; t uuid; pr uuid;
 BEGIN
  INSERT INTO public.user_roles VALUES(admin,'admin');
  INSERT INTO public.relaties VALUES(r,NULL,'Fictief BV','12345678','Teststraat 1','1234 AB','Teststad','Nederland'),(r2,NULL,'Fictief BV','12345678','Teststraat 1','1234 AB','Teststad','Nederland');
@@ -35,6 +35,12 @@ BEGIN
  out1:=bito_portal_private.runtime_pilot_own_registration_proof(iss,sub,'test@example.invalid',p);
  IF out1->'proof'->'legal'->>'bewijs' IS DISTINCT FROM p::text OR out1->'documents'->'terms'->>'text' IS DISTINCT FROM 'Fictieve voorwaarden' THEN RAISE EXCEPTION 'Own projection failed';END IF;
  IF bito_portal_private.runtime_pilot_relation_registration_proof(admin,r,p) IS DISTINCT FROM out1 THEN RAISE EXCEPTION 'CRM projection differs';END IF;
+ listed:=bito_portal_private.runtime_pilot_own_registration_refs(iss,sub,'test@example.invalid',n);
+ IF jsonb_array_length(listed)<>1 OR listed->0->>'bewijs' IS DISTINCT FROM p::text OR listed->0->>'ndaBewijs' IS DISTINCT FROM n::text OR listed->0->>'termsVersion' IS DISTINCT FROM '1' OR (SELECT count(*) FROM jsonb_object_keys(listed->0))<>5 THEN RAISE EXCEPTION 'Reference listing failed';END IF;
+ IF bito_portal_private.runtime_pilot_relation_registration_refs(admin,r,n) IS DISTINCT FROM listed THEN RAISE EXCEPTION 'CRM reference mismatch';END IF;
+ denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_own_registration_refs(iss,sub,'test@example.invalid',n2);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Cross-account listing leak';END IF;
+ denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_relation_registration_refs(admin,r2,n);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Cross-relation listing leak';END IF;
+ denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_relation_registration_refs(a,r,n);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Non-admin listing leak';END IF;
  denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_own_registration_proof(iss,sub,'test@example.invalid',p2);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Cross-account leak';END IF;
  denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_own_registration_proof(iss,sub,'other@example.invalid',p);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Wrong email leak';END IF;
  denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_relation_registration_proof(admin,r2,p);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Cross-relation leak';END IF;
@@ -44,6 +50,10 @@ BEGIN
  INSERT INTO bito_portal_private.agreement_template_versions(id,template_key,kind,language,body,body_hash,title) VALUES ('20000000-0000-4000-8000-000000000103','terms_of_use_nl','terms_of_use','nl','Nieuwe voorwaarden',encode(sha256(convert_to('Nieuwe voorwaarden','UTF8')),'hex'),'Nieuwe versie');
  INSERT INTO bito_portal_private.agreement_document_releases(id,template_key,official_version,snapshot_id) VALUES ('20000000-0000-4000-8000-000000000203','terms_of_use_nl',2,'20000000-0000-4000-8000-000000000103');
  IF bito_portal_private.runtime_pilot_relation_registration_proof(admin,r,p) IS DISTINCT FROM out1 THEN RAISE EXCEPTION 'Historical snapshot changed';END IF;
+ IF bito_portal_private.runtime_pilot_relation_registration_refs(admin,r,n) IS DISTINCT FROM listed THEN RAISE EXCEPTION 'Historical listing changed';END IF;
+ denied:=false;BEGIN PERFORM bito_portal_private.runtime_pilot_own_registration_refs(iss,sub,'test@example.invalid',n);EXCEPTION WHEN insufficient_privilege THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Suspended listing leak';END IF;
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role','bito_review_transport_own','bito_review_transport_crm') AND has_function_privilege(oid,'bito_portal_private.review_pilot_proof_refs(uuid,uuid,jsonb)','EXECUTE')) THEN RAISE EXCEPTION 'Private reference projection exposed';END IF;
+ IF has_function_privilege('bito_review_transport_crm','bito_portal_private.runtime_pilot_own_registration_refs(text,text,text,uuid)','EXECUTE') OR has_function_privilege('bito_review_transport_own','bito_portal_private.runtime_pilot_relation_registration_refs(uuid,uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Cross transport reference grants';END IF;
  -- Actual ACLs: transports can call their own function only, not projection or tables.
  IF NOT has_function_privilege('bito_review_transport_own','bito_portal_private.runtime_pilot_own_registration_proof(text,text,text,uuid)','EXECUTE') OR NOT has_function_privilege('bito_review_transport_crm','bito_portal_private.runtime_pilot_relation_registration_proof(uuid,uuid,uuid)','EXECUTE') OR has_function_privilege('bito_review_transport_own','bito_portal_private.runtime_pilot_relation_registration_proof(uuid,uuid,uuid)','EXECUTE') OR has_function_privilege('bito_review_transport_crm','bito_portal_private.runtime_pilot_own_registration_proof(text,text,text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Transport ACL mismatch';END IF;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role','bito_review_transport_own','bito_review_transport_crm') AND (has_function_privilege(oid,'bito_portal_private.review_pilot_proof_projection(uuid,uuid,uuid)','EXECUTE') OR has_table_privilege(oid,'bito_portal_private.pilot_legal_evidence','SELECT'))) THEN RAISE EXCEPTION 'Projection or table exposed';END IF;

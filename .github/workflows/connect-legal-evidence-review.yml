@@ -34,4 +34,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Synthetic legal evidence and existing PDF regression
-        run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
+        run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofRefPorts.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
