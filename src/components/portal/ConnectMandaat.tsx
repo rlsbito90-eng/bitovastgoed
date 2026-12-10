@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {addPreparationDays,PREPARATION_CLAUSE_DRAFT} from '@/lib/portal/mandatePreparation';
 import {bepaalMandaatbewaking,mandaatOpvolgdatums} from '@/lib/portal/mandateMonitoring';
 import {Button} from '@/components/ui/button';
+import ConnectSellerFeePlanning from './ConnectSellerFeePlanning';
 import {mandateRegistration,type PublicatieWorkspace,type PublicatieCommand,type MandateRegistration} from '@/lib/portal/connectPublicatieClient';
 const labels={ontbreekt:'Ontbreekt',akkoord:'Akkoord vastgelegd',actief:'Actief',verlopen:'Verlopen',opgezegd:'Opgezegd',toestemming_vervallen:'Toestemming vervallen'};
 const fmt=(s:string)=>Number.isFinite(Date.parse(s))?new Intl.DateTimeFormat('nl-NL',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Amsterdam'}).format(new Date(s)):'Onbekend';
@@ -30,6 +31,7 @@ export default function ConnectMandaat({workspace,busy,onCommand}:{workspace:Pub
  {monitoring.fase==='actief'&&<p className="text-xs text-muted-foreground">Nog {monitoring.resterendeDagen} kalenderdagen exclusiviteit.</p>}
  {(monitoring.fase==='herinnering'||monitoring.fase==='hoog'||monitoring.fase==='urgent')&&<div role="status" className="rounded-md border p-2 text-sm space-y-1"><p className="font-medium">{monitoring.fase==='urgent'?'Urgent: mandaat loopt af':monitoring.fase==='hoog'?'Verlenging opvolgen':'Verlenging voorbereiden'} · {monitoring.resterendeDagen===0?'vandaag':monitoring.resterendeDagen+' kalenderdagen'}</p><p className="text-xs text-muted-foreground">Neem contact op met de verkoper. Een nieuw gecontroleerd akkoord is vereist; de huidige einddatum blijft gelden.</p></div>}
  {monitoring.fase==='verlopen'&&<p role="status" className="text-sm font-medium">Mandaattermijn verstreken. Controleer nieuw akkoord vóór herpublicatie.</p>}
+ <ConnectSellerFeePlanning key={workspace.objectId} indicativePrice={workspace.concept?.inhoud.vraagprijs} disabled={busy}/>
  {canRegister&&parties.length>0&&!open&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setOpen(true)}>Schriftelijk akkoord registreren</Button>}
  {canRegister&&parties.length===0&&<p className="text-xs text-muted-foreground">Koppel eerst de bevoegde eigenaar, verkoper of aanbieder aan het object.</p>}
  {current&&current.status!=='opgezegd'&&!stop&&<Button type="button" variant="outline" disabled={busy} onClick={()=>setStop(true)}>Opzegging registreren</Button>}
