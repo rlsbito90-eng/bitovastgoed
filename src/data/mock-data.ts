@@ -740,6 +740,9 @@ export interface PipelineKandidaat {
 
 export interface Taak {
   id: string;
+  sourceKind?: string;
+  sourceId?: string;
+  sourceSlot?: string;
   titel: string;
   relatieId?: string;
   dealId?: string;
