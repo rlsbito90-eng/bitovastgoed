@@ -24,11 +24,14 @@ export const brokeragePayload=z.object(fields).strict().refine(p=>{
  &&(p.status!=='akkoord_gecontroleerd'||(p.evidence_reference!==null&&p.basis_kind!=='vraagprijs'));
 },{message:'Controleer grondslag, verdeling en exacte voorwaarden.'});
 export type BrokeragePayload=z.infer<typeof brokeragePayload>;
+export const brokerageLinkedScope=z.enum(['deal','bod','relatie']);
+export const brokerageLinkedCommand=z.object({actie:z.literal('gekoppeld'),objectId:id.nullable(),scope:brokerageLinkedScope,targetId:id,after:id.nullable()}).strict();
 export const brokerageCommand=z.discriminatedUnion('actie',[
+ brokerageLinkedCommand,
  z.object({actie:z.literal('lezen'),objectId:id,after:id.nullable()}).strict(),
  z.object({actie:z.literal('historie'),objectId:id,streamId:id,before:revision.nullable()}).strict(),
  z.object({actie:z.literal('registreren'),objectId:id,streamId:id.nullable(),payerId:id,side:brokerageSide,expectedRevision:z.number().int().min(0).max(2147483645),payload:brokeragePayload}).strict()
-]).refine(c=>c.actie!=='registreren'||(c.streamId===null?c.expectedRevision===0&&c.payload.status==='concept':c.expectedRevision>0));
+]).refine(c=>c.actie!=='registreren'||(c.streamId===null?c.expectedRevision===0&&c.payload.status==='concept':c.expectedRevision>0)).refine(c=>c.actie!=='gekoppeld'||(c.scope==='relatie'?c.objectId===null:c.objectId!==null));
 export type BrokerageCommand=z.infer<typeof brokerageCommand>;
 export const brokerageSummary=z.object({id,object_id:id,payer_id:id,payer_side:brokerageSide,revision,status:brokerageStatus,gross_cents:z.number().int().min(0).max(100000000000000),bito_share_bp:z.number().int().min(0).max(10000)}).strict();
 export const brokerageRevision=z.object({...fields,stream_id:id,revision,gross_cents:z.number().int().min(0).max(100000000000000),created_by:id,created_at:z.string().min(1).max(80)}).strict().refine(r=>brokeragePayload.safeParse(revisionPayload(r)).success);
@@ -38,7 +41,10 @@ export function revisionPayload(r:Record<string,unknown>):BrokeragePayload{
  const entries=Object.keys(fields).map(k=>[k,r[k]]);
  return brokeragePayload.parse(Object.fromEntries(entries));
 }
+export const brokerageLinkedItem=brokerageSummary.extend({bid_id:id.nullable(),deal_id:id.nullable(),partner_share_bp:bp.nullable()}).strict();
+export type BrokerageLinkedItem=z.infer<typeof brokerageLinkedItem>;
 export const brokerageResult=z.discriminatedUnion('actie',[
+ z.object({actie:z.literal('gekoppeld'),objectId:id.nullable(),scope:brokerageLinkedScope,targetId:id,items:z.array(brokerageLinkedItem).max(50)}).strict(),
  z.object({actie:z.literal('lezen'),objectId:id,items:z.array(brokerageSummary).max(50)}).strict(),
  z.object({actie:z.literal('historie'),objectId:id,streamId:id,items:z.array(brokerageRevision).max(50)}).strict(),
  z.object({actie:z.literal('registreren'),objectId:id,streamId:id,revision}).strict()
@@ -48,6 +54,9 @@ export type BrokerageClient=(command:BrokerageCommand,signal?:AbortSignal)=>Prom
 export function validateBrokerageResult(command:BrokerageCommand,raw:unknown):BrokerageResult{
  const r=brokerageResult.parse(raw);
  if(r.actie!==command.actie||r.objectId!==command.objectId)throw Error('Onjuiste objectkoppeling');
+ if(r.actie==='gekoppeld'&&command.actie==='gekoppeld'){
+  if(r.scope!==command.scope||r.targetId!==command.targetId||r.items.some((i,n)=> (n>0&&i.id<=r.items[n-1].id)||(command.after!==null&&i.id<=command.after)||(command.objectId!==null&&i.object_id!==command.objectId)||(command.scope==='deal'&&(i.deal_id!==command.targetId||i.partner_share_bp!==null))||(command.scope==='bod'&&(i.bid_id!==command.targetId||i.partner_share_bp!==null))||(command.scope==='relatie'&&i.payer_id!==command.targetId&&i.partner_share_bp===null)))throw Error('Onjuiste dossierkoppeling');
+ }
  if(r.actie==='lezen'&&command.actie==='lezen'){
   if(r.items.some(i=>i.object_id!==command.objectId||(command.after!==null&&i.id<=command.after))||r.items.some((i,n)=>n>0&&i.id<=r.items[n-1].id))throw Error('Onjuiste lijst');
  }

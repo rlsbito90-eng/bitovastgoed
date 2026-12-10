@@ -17,6 +17,7 @@ import { BIEDBOEK_FASE_LABELS, biedRondeLabel, bouwBiedboek, type BiedboekFase, 
 import { antwoordRichtingVoorBod } from '@/lib/biedingen/progression';
 import { actueleBiedpositie, bodKarakterLabel } from '@/lib/biedingen/actuelePositie';
 import { compareConditions } from '@/lib/biedingen/compareConditions';
+import BrokerageLinkedPanel from '@/components/pipeline/BrokerageLinkedPanel';
 import { OfferStatusBadge } from './OfferBadges';
 import OfferFormDialog from './OfferFormDialog';
 import BiedboekAuditPanel from './BiedboekAuditPanel';
@@ -373,6 +374,7 @@ export default function BiedingenSection({
                               {bieding.origineleCommunicatie && <details className="mt-2 text-xs"><summary className="cursor-pointer font-medium">Originele biedingscommunicatie</summary><p className="whitespace-pre-wrap mt-1 text-muted-foreground">{bieding.origineleCommunicatie}</p></details>}
                               {bieding.notities && <p className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap">{bieding.notities}</p>}
                               <VoorwaardenSummary b={bieding} />
+                              <BrokerageLinkedPanel scope="bod" targetId={bieding.id} objectId={bieding.objectId}/>
                               {parent && <VoorwaardenVergelijking before={parent} after={bieding} beforeLabel="Vorig voorstel" afterLabel="Dit voorstel" />}
                             </>
                           ) : (

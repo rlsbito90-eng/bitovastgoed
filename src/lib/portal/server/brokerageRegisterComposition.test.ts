@@ -25,6 +25,7 @@ function setup(review=true){
  dbs.internalBudget.query=vi.fn(async()=>({rows:[{allowed:budget}]}));
  dbs.account.query=vi.fn(async(sql)=>({rows:[{allowed:sql===CRM_LIVE_SESSION_SQL&&session}]}));
  const readDb={query:vi.fn(async(sql:string,params:readonly unknown[])=>{
+  if(sql===BROKERAGE_REVIEW_SQL.linked){if(!admin||params[0]!==actor||params[1]!=='deal'||params[2]!==id(5)||params[3]!==objectId)throw Object.assign(Error('denied'),{code:'42501'});return {rows:[{result:[]}]};}
   if(!admin||params[0]!==actor||params[1]!==objectId)throw Object.assign(Error('denied'),{code:'42501'});
   if(sql!==BROKERAGE_REVIEW_SQL.list)throw Error('unexpected read');return {rows:[{result:[]}]};
  })};
@@ -61,6 +62,12 @@ describe('authenticated synthetic commercial register composition',()=>{
   s.setAdmin(false);expect((await s.raw(append)).status).toBe(403);s.setAdmin(true);
   s.setConflict(true);expect((await s.raw(append)).status).toBe(409);
   expect(s.writeDb.query).toHaveBeenCalledTimes(2);
+ });
+ it('dispatches scoped linked view only to reader',async()=>{
+  const s=setup();const c={actie:'gekoppeld',scope:'deal',targetId:id(5),objectId,after:null} as const;
+  expect(await s.client(c)).toEqual({actie:'gekoppeld',scope:'deal',targetId:id(5),objectId,items:[]});
+  expect(s.readDb.query).toHaveBeenCalledWith(BROKERAGE_REVIEW_SQL.linked,[actor,'deal',id(5),objectId,null]);expect(s.writeDb.query).not.toHaveBeenCalled();
+  expect((await s.raw({...c,targetId:id(6)})).status).toBe(403);
  });
  it('keeps default route absent and refuses real origin or shared port',async()=>{
   const s=setup(false);expect((await s.raw(list)).status).toBe(404);
