@@ -1,3 +1,4 @@
+import {downloadOwnRegistrationProof} from './pilotRegistrationProofDownload';
 import {maakPilotOnboardingClient,type PilotLegalDocuments,type PilotOnboardingCommand,type PilotOnboardingResponse} from './pilotLegalContract';
 import { createClient } from '@supabase/supabase-js';
 import type { PortalBrowserConfig } from '../src/lib/portal/portalConfig';
@@ -17,7 +18,7 @@ export interface PortalAuth {
   pilotLegal?: {documents:PilotLegalDocuments;request:(c:PilotOnboardingCommand)=>Promise<PilotOnboardingResponse>};
   preferences?:(cmd:PreferenceCommand,signal?:AbortSignal)=>Promise<PreferenceState>;
   onboarding?:{request:(c:OnboardingCommand)=>Promise<OnboardingResponse>;download:(versie:string,hash:string)=>Promise<void>};
-  agreements?: {platform:(cmd:PlatformTermsCommand)=>Promise<PlatformTermsResponse>;object:(cmd:ObjectTermsCommand)=>Promise<ObjectTermsResponse>;receipts:(cursor:string|null)=>Promise<ReceiptPage>;download:(proof:string)=>Promise<void>;downloadPlatform:(versie:string,hash:string)=>Promise<void>};
+  agreements?: {platform:(cmd:PlatformTermsCommand)=>Promise<PlatformTermsResponse>;object:(cmd:ObjectTermsCommand)=>Promise<ObjectTermsResponse>;receipts:(cursor:string|null)=>Promise<ReceiptPage>;download:(proof:string)=>Promise<void>;downloadRegistration?:(proof:string)=>Promise<void>;downloadPlatform:(versie:string,hash:string)=>Promise<void>};
   requestLink(email:string, create:boolean):Promise<void>;
   status():Promise<Status|null>;
   signOut():Promise<void>;
@@ -43,7 +44,7 @@ export function maakPortalAuth(): PortalAuth|null {
     ...(config.pilotLegal?{pilotLegal:{documents:config.pilotLegal,request:maakPilotOnboardingClient(token,config.pilotLegal)}}:{}),
     ...(config.emailPreferences?{preferences:maakPreferenceClient(token)}:{}),
     ...(config.versionedTerms&&config.onboardingNda?{onboarding:{request:maakOnboardingClient(token),download:async(versie:string,hash:string)=>{const t=await token();if(!t)throw Error('Geen sessie');await downloadAgreementPdf(t,'/api/portal/akkoorden/registratie-pdf',platformPdfCommand.parse({versie,hash}),'geheimhoudingsovereenkomst.pdf');}}}:{}),
-    ...(config.versionedTerms?{agreements:{platform:terms.platform,object:terms.object,downloadPlatform:async(versie:string,hash:string)=>{const t=await token();if(!t)throw Error('Geen sessie');await downloadAgreementPdf(t,'/api/portal/akkoorden/platform-pdf',platformPdfCommand.parse({versie,hash}),'geheimhoudingsovereenkomst.pdf');},receipts:maakOwnReceiptClient(token),download:async(proof:string)=>{const t=await token();if(!t)throw Error('Geen sessie');const cmd=ownReceiptDownload.parse({bewijs:proof});await downloadAgreementPdf(t,'/api/portal/akkoorden/bewijs-pdf',cmd,'akkoordbewijs-'+proof+'.pdf');}}}:{}),
+    ...(config.versionedTerms?{agreements:{platform:terms.platform,object:terms.object,downloadPlatform:async(versie:string,hash:string)=>{const t=await token();if(!t)throw Error('Geen sessie');await downloadAgreementPdf(t,'/api/portal/akkoorden/platform-pdf',platformPdfCommand.parse({versie,hash}),'geheimhoudingsovereenkomst.pdf');},receipts:maakOwnReceiptClient(token),...(config.pilotLegal?{downloadRegistration:async(proof:string)=>{const t=await token();if(!t)throw Error('Geen sessie');await downloadOwnRegistrationProof(t,proof);}}:{}),download:async(proof:string)=>{const t=await token();if(!t)throw Error('Geen sessie');const cmd=ownReceiptDownload.parse({bewijs:proof});await downloadAgreementPdf(t,'/api/portal/akkoorden/bewijs-pdf',cmd,'akkoordbewijs-'+proof+'.pdf');}}}:{}),
     async requestLink(email,create) {
       const {error}=await client.auth.signInWithOtp({
         email,options:{shouldCreateUser:config.pilotLegal?false:create,emailRedirectTo:window.location.origin+'/'},

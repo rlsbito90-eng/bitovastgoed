@@ -1,3 +1,4 @@
+import RegistrationProofLinks from './RegistrationProofLinks';
 import {useEffect,useRef,useState} from 'react';
 import {receiptTitles,type ReceiptPage,type ReceiptRow} from './receiptContract';
 const label=(i:ReceiptRow)=>i.soort==='object_nda'?'Objectgebonden geheimhoudingsovereenkomst':receiptTitles[i.soort];
@@ -14,7 +15,7 @@ export function groupReceipts(items:ReceiptRow[],query:string,filter:Filter){
  }
  return [...groups.entries()].sort(([a],[b])=>a===null?-1:b===null?1:0);
 }
-export default function MyAgreements({load,download}:{load:(cursor:string|null)=>Promise<ReceiptPage>;download?:(proof:string)=>Promise<void>}){
+export default function MyAgreements({load,download,downloadRegistration}:{load:(cursor:string|null)=>Promise<ReceiptPage>;download?:(proof:string)=>Promise<void>;downloadRegistration?:(proof:string)=>Promise<void>}){
  const [items,setItems]=useState<ReceiptRow[]>([]),[cursor,setCursor]=useState<string|null>(null),[selected,setSelected]=useState(''),[busy,setBusy]=useState(true),[error,setError]=useState(false);
  const [pdfBusy,setPdfBusy]=useState(false),[pdfError,setPdfError]=useState(false);
  const [query,setQuery]=useState(''),[filter,setFilter]=useState<Filter>('all');
@@ -48,7 +49,7 @@ export default function MyAgreements({load,download}:{load:(cursor:string|null)=
       <h3>{label(proof)}</h3>{proof.objectId&&<><p>Propositie: {proof.propositie?proof.propositie.titel+' · '+proof.propositie.regio:'Historische titel niet vastgelegd'}</p><p>Objectreferentie: {proof.objectId}</p>{proof.propositie&&<p>Publicatieversie {proof.propositie.revision}</p>}</>}
       <p>Voorwaardenversie {proof.versie} · {new Date(proof.datum).toLocaleString('nl-NL',{timeZone:'Europe/Amsterdam'})}</p>
       <p>Ontvanger: {proof.partij??'Niet historisch vastgelegd'}<br/>Vertegenwoordiger: {proof.contact??'Niet historisch vastgelegd'}</p><p>Bewijsnummer: {proof.bewijs}</p>
-      {download&&proof.partij&&proof.contact&&<button className="secondary" disabled={pdfBusy} onClick={()=>void exportPdf(proof.bewijs)}>{pdfBusy?'PDF laden…':'Akkoordbewijs downloaden'}</button>}{pdfError&&<p role="alert">PDF niet beschikbaar.</p>}<div className="connect-agreement-text">{proof.tekst}</div>
+      {download&&proof.partij&&proof.contact&&<button className="secondary" disabled={pdfBusy} onClick={()=>void exportPdf(proof.bewijs)}>{pdfBusy?'PDF laden…':'Akkoordbewijs downloaden'}</button>}{pdfError&&<p role="alert">PDF niet beschikbaar.</p>}<RegistrationProofLinks key={proof.bewijs} items={proof.juridischeBewijzen} download={downloadRegistration}/><div className="connect-agreement-text">{proof.tekst}</div>
      </article>}
     </div>)}
    </section>;

@@ -1,3 +1,4 @@
+import {addRegistrationProofRefs} from './pilotRegistrationProofRefs';
 import {ownRegistrationProofDownload} from '../../../../portal/pilotRegistrationProofDownload';
 import {platformPdfCommand,platformTermsCommand,objectTermsCommand,platformTermsResponse,objectTermsResponse,matchesPlatformTerms,matchesObjectTerms,type PlatformTermsCommand,type ObjectTermsCommand} from '../../../../portal/versionedTermsContract';
 import {ownReceiptCommand,ownReceiptDownload,receiptRows,paginateReceipts} from '../../../../portal/receiptContract';
@@ -7,6 +8,7 @@ import type {VerifiedPortalIdentity} from '../accountToegang';
 type Deps={
  // Optional review-only extension. Production composition does not supply it.
  registrationProof?:(identity:VerifiedPortalIdentity,proof:string)=>Promise<Response>;
+ registrationRefs?:(identity:VerifiedPortalIdentity,registration:string)=>Promise<unknown>;
  onboarding?:(identity:VerifiedPortalIdentity,command:OnboardingCommand)=>Promise<unknown>;
  receipts?:(identity:VerifiedPortalIdentity,cursor:string|null,proof?:string)=>Promise<unknown>;
  origin:string;externalIssuer:string;internalIssuer:string;
@@ -46,7 +48,7 @@ export function maakVersionedTermsHttp(deps:Deps){
    if(onboardingPdf){if(!deps.onboarding)return fail(503);const cmd=platformPdfCommand.safeParse(body);if(!cmd.success)return fail(400);const result=onboardingResponse.parse(await deps.onboarding(identity,{actie:'lezen'}));if(result.versie!==cmd.data.versie||result.hash!==cmd.data.hash)return fail(409);return agreementPdfResponse(await renderPlatformNdaPreview({status:'akkoord_verplicht',versie:result.versie,nummer:result.nummer,hash:result.hash,tekst:result.tekst,geldigTot:result.geldigTot,bewijs:null,datum:null}),'geheimhoudingsovereenkomst-versie-'+result.nummer+'.pdf');}
    if(ndaPdf){const cmd=platformPdfCommand.safeParse(body);if(!cmd.success)return fail(400);const result=platformTermsResponse.parse(await deps.platform(identity,{actie:'lezen'}));if(result.versie!==cmd.data.versie||result.hash!==cmd.data.hash)return fail(409);return agreementPdfResponse(await renderPlatformNdaPreview(result),'geheimhoudingsovereenkomst-versie-'+result.nummer+'.pdf');}
    if(download){const registration=ownRegistrationProofDownload.safeParse(body);if(registration.success){if(!deps.registrationProof)return fail(503);return await deps.registrationProof(identity,registration.data.bewijs);}if(!deps.receipts)return fail(503);const c=ownReceiptDownload.safeParse(body);if(!c.success)return fail(400);const rows=receiptRows.parse(await deps.receipts(identity,null,c.data.bewijs));if(rows.length!==1||rows[0].bewijs!==c.data.bewijs)return fail(404);return agreementPdfResponse(await renderAgreementReceipt(rows[0]),'akkoordbewijs-'+rows[0].bewijs+'.pdf');}
-   if(history){if(!deps.receipts)return fail(503);const c=ownReceiptCommand.safeParse(body);if(!c.success)return fail(400);return json(200,paginateReceipts(await deps.receipts(identity,c.data.cursor)));}
+   if(history){if(!deps.receipts)return fail(503);const c=ownReceiptCommand.safeParse(body);if(!c.success)return fail(400);const page=paginateReceipts(await deps.receipts(identity,c.data.cursor));return json(200,deps.registrationProof&&deps.registrationRefs?await addRegistrationProofRefs(page,id=>deps.registrationRefs!(identity,id)):page);}
    if(platform){
     const c=platformTermsCommand.safeParse(body);if(!c.success)return fail(400);
     const result=platformTermsResponse.parse(await deps.platform(identity,c.data));
