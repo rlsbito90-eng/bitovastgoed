@@ -139,8 +139,9 @@ export function useBiedingen(scope: Scope) {
       dealId: created.dealId ?? null,
     });
     await fetch();
+    try { await refreshStore(); } catch (e) { console.warn('Taakoverzicht vernieuwen mislukt', e); }
     return created;
-  }, [fetch, syncKandidaatVeilig]);
+  }, [fetch, syncKandidaatVeilig, refreshStore]);
 
   const update = useCallback(async (id: string, patch: Partial<Bieding>) => {
     const { data, error } = await supabase
@@ -162,14 +163,16 @@ export function useBiedingen(scope: Scope) {
       });
     }
     await fetch();
+    try { await refreshStore(); } catch (e) { console.warn('Taakoverzicht vernieuwen mislukt', e); }
     return updated;
-  }, [fetch, syncKandidaatVeilig]);
+  }, [fetch, syncKandidaatVeilig, refreshStore]);
 
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase.from('biedingen' as any).delete().eq('id', id);
     if (error) throw error;
     await fetch();
-  }, [fetch]);
+    try { await refreshStore(); } catch (e) { console.warn('Taakoverzicht vernieuwen mislukt', e); }
+  }, [fetch, refreshStore]);
 
   /**
    * Canonical transaction boundary.

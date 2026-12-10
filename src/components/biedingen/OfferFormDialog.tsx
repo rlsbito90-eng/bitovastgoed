@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import EntityPicker, { type EntityPickerItem } from '@/components/forms/EntityPicker';
 import { useDataStore } from '@/hooks/useDataStore';
+import { bidDeadlineInstant } from '@/lib/biedingen/format';
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { getRelatieNamen } from '@/lib/relatieNaam';
 import { toast } from 'sonner';
@@ -52,6 +53,7 @@ interface FormState {
   bedrag: string;
   bieddatum: string;
   geldigTot: string;
+  geldigTotTijd: string;
   status: BiedingStatus;
   offerType: BiedingType;
   bodKarakter: BodKarakter | '';
@@ -81,6 +83,7 @@ const emptyForm = (): FormState => ({
   bedrag: '',
   bieddatum: today(),
   geldigTot: '',
+  geldigTotTijd: '',
   status: 'ontvangen',
   offerType: 'indicatief',
   bodKarakter: '',
@@ -132,6 +135,7 @@ export default function OfferFormDialog({
         bedrag: bieding.bedrag != null ? String(bieding.bedrag) : '',
         bieddatum: bieding.bieddatum,
         geldigTot: bieding.geldigTot ?? '',
+        geldigTotTijd: bieding.geldigTotTijd?.slice(0,5) ?? '',
         status: bieding.status,
         offerType: bieding.offerType,
         bodKarakter: bieding.bodKarakter ?? '',
@@ -238,6 +242,7 @@ export default function OfferFormDialog({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (form.geldigTotTijd && (!form.geldigTot || bidDeadlineInstant(form.geldigTot,form.geldigTotTijd)===null)) { toast.error('Kies een geldig Nederlands deadline-tijdstip.'); return; }
     if (!form.objectId) { toast.error('Object is verplicht.'); return; }
     if (!form.relatieId) { toast.error('Relatie/kandidaat is verplicht.'); return; }
     if (!isEdit && matchingDeals.length > 1 && !resolvedDealId) { toast.error('Meerdere actieve deals gevonden. Kies de juiste deal.'); return; }
@@ -266,6 +271,7 @@ export default function OfferFormDialog({
         bedrag: ingevoerdBedrag == null ? null : Math.round(ingevoerdBedrag),
         bieddatum: form.bieddatum || today(),
         geldigTot: form.geldigTot || null,
+        geldigTotTijd: form.geldigTot ? form.geldigTotTijd || null : null,
         // Definitieve beslissingen lopen uitsluitend via de aparte accepteren/afwijzen-acties.
         ...(!isEdit || !['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen'].includes(bieding?.status ?? '')
           ? { status: form.status } : {}),
@@ -429,9 +435,13 @@ export default function OfferFormDialog({
               </p>
             </div>
             <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="geldigTot">Geldig tot</Label>
+              <Label htmlFor="geldigTot">Biedingsdeadline</Label>
               <Input id="geldigTot" className="min-w-0 max-w-full" type="date"
-                value={form.geldigTot} onChange={e => set('geldigTot', e.target.value)} />
+                value={form.geldigTot} onChange={e => setForm(f=>({...f,geldigTot:e.target.value,geldigTotTijd:e.target.value?f.geldigTotTijd:''}))} />
+              <Label htmlFor="geldigTotTijd">Tijdstip (Nederlandse tijd)</Label>
+              <Input id="geldigTotTijd" type="time" value={form.geldigTotTijd} disabled={!form.geldigTot}
+                onChange={e=>set('geldigTotTijd',e.target.value)} />
+              {form.geldigTot&&<p className="text-xs text-muted-foreground">{form.geldigTotTijd?'Bij registratie van een actief bod: taak en herinneringen 24 uur en 2 uur vooraf.':'Tijd onbekend: wel een taak, geen exacte herinneringen.'}</p>}
             </div>
           </div>
           <details className="min-w-0 rounded-md border border-border/60 px-3 py-2">

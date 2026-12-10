@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarPlus2, Check, ChevronDown, ChevronUp, Clock3, CornerDownRight, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +12,7 @@ import { toast } from 'sonner';
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { useDataStore } from '@/hooks/useDataStore';
 import { getRelatieNamen } from '@/lib/relatieNaam';
-import { fmtDate, fmtEur, vraagprijsDelta } from '@/lib/biedingen/format';
+import { fmtDate, fmtEur, vraagprijsDelta, fmtBidDeadline } from '@/lib/biedingen/format';
 import { BIEDING_TYPE_LABELS, EXTRA_VOORWAARDEN_LABELS, type Bieding } from '@/lib/biedingen/types';
 import { BIEDBOEK_FASE_LABELS, biedRondeLabel, bouwBiedboek, type BiedboekFase, type BiedboekTraject } from '@/lib/biedingen/offerBook';
 import { antwoordRichtingVoorBod } from '@/lib/biedingen/progression';
@@ -55,7 +56,7 @@ export default function BiedingenSection({
   scope, vraagprijs, defaults, toonObject, toonRelatie, title = 'Biedingen', compact,
 }: Props) {
   const { items, loading, error, remove, update, refresh } = useBiedingen(scope);
-  const { relaties, contactpersonen, getObjectById } = useDataStore();
+  const { relaties, contactpersonen, getObjectById, taken } = useDataStore();
   const trajecten = useMemo(() => bouwBiedboek(items), [items]);
   const [uitgeklapt, setUitgeklapt] = useState<Record<string, boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
@@ -367,7 +368,9 @@ export default function BiedingenSection({
                                   <span className="text-[11px] text-muted-foreground">Karakter: {bodKarakterLabel(bieding)}</span>
                                 )}
                                 {parent && <span className="text-[11px] text-muted-foreground">Reactie op {fmtEur(parent.bedrag)}</span>}
-                                {bieding.geldigTot && <span className="text-[11px] text-muted-foreground">Geldig t/m {fmtDate(bieding.geldigTot)}</span>}
+                                {bieding.geldigTot && <span className="text-[11px] text-muted-foreground">Deadline {fmtBidDeadline(bieding)}</span>}
+                                {taken.filter(t=>t.sourceKind==='bieding'&&t.sourceSlot==='geldigheid'&&t.sourceId===bieding.id).map(t=>
+                                  <Link key={t.id} to={'/taken/'+t.id} className="text-xs text-accent underline underline-offset-2">Deadlinetaak · {t.status.replaceAll('_',' ')}</Link>)}
                               </div>
                               {bieding.voorwaarden && <p className="text-xs text-muted-foreground mt-2 whitespace-pre-wrap">{bieding.voorwaarden}</p>}
                               {bieding.origineleCommunicatie && <details className="mt-2 text-xs"><summary className="cursor-pointer font-medium">Originele biedingscommunicatie</summary><p className="whitespace-pre-wrap mt-1 text-muted-foreground">{bieding.origineleCommunicatie}</p></details>}
