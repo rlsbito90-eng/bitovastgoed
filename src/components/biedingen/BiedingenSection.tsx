@@ -14,7 +14,7 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { getRelatieNamen } from '@/lib/relatieNaam';
 import { fmtDate, fmtEur, vraagprijsDelta, fmtBidDeadline } from '@/lib/biedingen/format';
 import { BIEDING_TYPE_LABELS, EXTRA_VOORWAARDEN_LABELS, type Bieding } from '@/lib/biedingen/types';
-import { BIEDBOEK_FASE_LABELS, biedRondeLabel, bouwBiedboek, type BiedboekFase, type BiedboekTraject } from '@/lib/biedingen/offerBook';
+import { BIEDBOEK_FASE_LABELS, biedRondeLabel, bouwBiedboek, biedboekNieuwsteEerst, biedboekMomentenNieuwsteEerst, type BiedboekFase, type BiedboekTraject } from '@/lib/biedingen/offerBook';
 import { antwoordRichtingVoorBod } from '@/lib/biedingen/progression';
 import { actueleBiedpositie, bodKarakterLabel } from '@/lib/biedingen/actuelePositie';
 import { compareConditions } from '@/lib/biedingen/compareConditions';
@@ -57,7 +57,7 @@ export default function BiedingenSection({
 }: Props) {
   const { items, loading, error, remove, update, refresh } = useBiedingen(scope);
   const { relaties, contactpersonen, getObjectById, taken } = useDataStore();
-  const trajecten = useMemo(() => bouwBiedboek(items), [items]);
+  const trajecten = useMemo(() => biedboekNieuwsteEerst(bouwBiedboek(items)), [items]);
   const [uitgeklapt, setUitgeklapt] = useState<Record<string, boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Bieding | null>(null);
@@ -299,10 +299,10 @@ export default function BiedingenSection({
               {open && (
                 <div className="border-t border-border/60 bg-muted/10 p-3 sm:p-4">
                   <div className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-3">
-                    Onderhandelingsverloop · oudste eerst
+                    Onderhandelingsverloop · nieuwste eerst
                   </div>
                   <ol className="space-y-2" aria-label="Onderhandelingsverloop">
-                    {traject.momenten.map((moment, index) => {
+                    {biedboekMomentenNieuwsteEerst(traject.momenten).map(({moment, stapnummer}) => {
                       const bieding = moment.bieding;
                       const beslissing = moment.soort !== 'bod';
                       const vanVerkoper = bieding.richting === 'van_verkoper' || bieding.richting === 'namens_verkoper';
@@ -315,7 +315,7 @@ export default function BiedingenSection({
                           <div className="flex items-start gap-2 justify-between">
                             <div className="min-w-0">
                               <div className="text-[11px] text-muted-foreground">
-                                Stap {index + 1} · {moment.datum ? fmtDate(moment.datum) : 'Datum niet vastgelegd'}
+                                Stap {stapnummer} · {moment.datum ? fmtDate(moment.datum) : 'Datum niet vastgelegd'}
                               </div>
                               <div className="font-semibold text-sm mt-0.5">{moment.label}</div>
                             </div>
