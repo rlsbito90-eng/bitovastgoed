@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.108.2';
 import webpush from 'npm:web-push@3.6.7';
+import { bidDeadlineDeliveryDecision } from './bid-deadline-policy.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -165,11 +166,11 @@ function taakPushPresentatie(
   const bronTitel = schoon(task?.titel) || schoon(event?.title) || 'Taak';
   const categorie = compacteTaakCategorie(task, event);
   const timing = taakTimingLabel(event, task, timeZone);
-  const title = timing ? `${categorie} · ${timing}` : categorie;
+  const title = event?.event_type === 'bid_expiry' ? (schoon(event.title) || 'Biedingsdeadline') : (timing ? `${categorie} · ${timing}` : categorie);
 
   // De concrete taak staat altijd vooraan. Dat blijft nodig wanneer de kop
   // alleen de categorie 'Bellen' of 'Opvolging' bevat.
-  const regels = [verkortPushRegel(bronTitel, 96)];
+  const regels = [verkortPushRegel(event?.event_type === 'bid_expiry' ? (schoon(event.body) || bronTitel) : bronTitel, 96)];
   const contextParts: string[] = [];
   const pand = objectLabel(context.object) || signaalLabel(context.signaal);
   const relatie = relatieLabel(context.relatie, context.primaireContactNaam);
@@ -372,6 +373,38 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      // Deadline events are prepared in advance. Re-read delivery, preference
+      // and event immediately before the irreversible external send. Do not
+      // treat a stale in-memory event snapshot as authorization to send.
+      let ttl = event.priority === 'kritiek' ? 86400 : 21600;
+      if (event.event_type === 'bid_expiry' && event.source_type === 'taak') {
+        const { data: currentDelivery, error: deliveryReadError } = await supabase
+          .from('notification_deliveries').select('sent_at, failed_at').eq('id', d.id).maybeSingle();
+        if (deliveryReadError) { deferred++; continue; }
+        if (!currentDelivery || currentDelivery.sent_at || currentDelivery.failed_at) continue;
+        const { data: currentPreference, error: preferenceReadError } = await supabase
+          .from('notification_preferences')
+          .select('push_enabled, bid_expiry_enabled, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone')
+          .eq('user_id', event.user_id).maybeSingle();
+        if (preferenceReadError) { deferred++; continue; }
+        const { data: currentEvent, error: eventReadError } = await supabase
+          .from('notification_events')
+          .select('id,user_id,event_type,source_type,source_id,scheduled_at,resolved_at,dismissed_at,priority,metadata')
+          .eq('id', event.id).eq('user_id', event.user_id).maybeSingle();
+        if (eventReadError) { deferred++; continue; }
+        const decision = bidDeadlineDeliveryDecision(currentEvent, currentPreference, Date.now());
+        if (decision.action === 'cancel') {
+          await supabase.from('notification_deliveries')
+            .update({ failed_at: new Date().toISOString(), failure_code: decision.reason, updated_at: new Date().toISOString() })
+            .eq('id', d.id).is('sent_at', null).is('failed_at', null);
+          permanentlyFailed++;
+          continue;
+        }
+        if (decision.action === 'defer' || inQuietHours(currentPreference)) { deferred++; continue; }
+        if (decision.action !== 'send') { deferred++; continue; }
+        ttl = decision.ttl;
+      }
+
       const payload = JSON.stringify({
         title: pushTitle,
         body: pushBody,
@@ -389,7 +422,7 @@ Deno.serve(async (req: Request) => {
           },
           payload,
           {
-            TTL: event.priority === 'kritiek' ? 86400 : 21600,
+            TTL: ttl,
             urgency: event.priority === 'kritiek' ? 'high' : 'normal',
           },
         );
