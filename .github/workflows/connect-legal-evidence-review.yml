@@ -4,7 +4,7 @@ on:
     branches: [review/connect-legal-evidence-20261210]
     paths:
       - '.github/workflows/connect-legal-evidence-review.yml'
-      - 'src/lib/portal/server/pilotRegistrationProofPdf*'
+      - 'src/lib/portal/server/pilotRegistrationProof*'
 permissions:
   contents: read
 concurrency:
@@ -24,4 +24,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Synthetic legal evidence and existing PDF regression
-        run: npm test -- src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
+        run: npm test -- src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
