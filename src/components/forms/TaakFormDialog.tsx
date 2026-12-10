@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { useDataStore } from '@/hooks/useDataStore';
+import { supabase } from '@/integrations/supabase/client';
 import type { Taak, TaakPrioriteit, TaakStatus } from '@/data/mock-data';
 import { Link2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -136,6 +137,7 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
   const [deadlineExpanded,setDeadlineExpanded] = useState(false);
   const [notesExpanded,setNotesExpanded] = useState(false);
   const isEdit = !!taak;
+  const isBidDeadline=taak?.sourceKind==='bieding'&&taak?.sourceSlot==='geldigheid';
 
   useEffect(() => {
     setDeadlineExpanded(Boolean(taak?.deadline||defaultDeadline));
@@ -395,7 +397,12 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
 
     try {
       let savedTaskId: string;
-      if (isEdit && taak) {
+      if (isBidDeadline && taak) {
+        const {error}=await supabase.from('taken').update({titel:data.titel,prioriteit:data.prioriteit,status:data.status,notities:data.notities??null,reminder_policy:reminderSelection==='none'?'none':'default',reminder_offset_minutes:null} as any).eq('id',taak.id);
+        if(error)throw error;
+        if(workPlanDirty)await updateTaskPlanning(taak.id,{...workPlan,reminderMode:'none'});
+        await refresh(); onSaved?.(taak.id); toast.success('Deadlinetaak bijgewerkt'); onOpenChange(false); return;
+      } else if (isEdit && taak) {
         savedTaskId = taak.id;
         await updateManualTaskWithReminder(taak.id, data);
         if(workPlanDirty)await updateTaskPlanning(taak.id,workPlan);
@@ -527,7 +534,7 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
                   <span className="shrink-0 text-xs text-accent">{taskLinkCount||'+'}</span>
                 </button>
               ):(
-              <fieldset disabled={!linksLoaded||bezig} className="min-w-0">
+              <fieldset disabled={isBidDeadline||!linksLoaded||bezig} className="min-w-0">
                 <div className="space-y-3">
                   <EntityPicker
                     label="Relatie"
@@ -591,11 +598,11 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
               <div className="grid min-w-0 grid-cols-2 gap-2">
                 <div className="min-w-0 space-y-1.5">
                   <Label>Datum (optioneel)</Label>
-                  <Input className="min-w-0 max-w-full" type="date" value={form.deadline} onChange={e => set('deadline', e.target.value)} />
+                  <Input className="min-w-0 max-w-full" type="date" value={form.deadline} disabled={isBidDeadline} onChange={e => set('deadline', e.target.value)} />
                 </div>
                 <div className="min-w-0 space-y-1.5">
                   <Label>Tijd (optioneel)</Label>
-                  <Input className="min-w-0 max-w-full" type="time" value={form.deadlineTijd} onChange={e => set('deadlineTijd', e.target.value)} disabled={!form.deadline} />
+                  <Input className="min-w-0 max-w-full" type="time" value={form.deadlineTijd} onChange={e => set('deadlineTijd', e.target.value)} disabled={isBidDeadline||!form.deadline} />
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -607,15 +614,15 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
                   disabled={!form.deadline}
                 >
                   <option value="default">
-                    {hasExactDeadline ? `Standaard (${formatReminderOffset(defaultReminderMinutes)})` : 'Standaard (op de dag zelf)'}
+                    {isBidDeadline?'24 uur en 2 uur vooraf':hasExactDeadline ? `Standaard (${formatReminderOffset(defaultReminderMinutes)})` : 'Standaard (op de dag zelf)'}
                   </option>
                   <option value="none">Geen</option>
-                  {hasExactDeadline && TASK_REMINDER_OFFSETS.map(minutes => (
+                  {!isBidDeadline&&hasExactDeadline && TASK_REMINDER_OFFSETS.map(minutes => (
                     <option key={minutes} value={String(minutes)}>{formatReminderOffset(minutes)}</option>
                   ))}
                 </select>
                 {form.deadline && !hasExactDeadline && (
-                  <p className="text-xs text-muted-foreground">Zonder tijdstip wordt de melding op de geselecteerde dag verstuurd.</p>
+                  <p className="text-xs text-muted-foreground">{isBidDeadline?'Tijd onbekend: geen exacte herinnering. Wijzig de deadline bij de bieding.':'Zonder tijdstip wordt de melding op de geselecteerde dag verstuurd.'}</p>
                 )}
               </div>
               {!isEdit&&
@@ -643,7 +650,7 @@ export default function TaakFormDialog({ open, onOpenChange, onSaved, taak, defa
             </div>
             <div className="z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-6">
               <div>
-                {isEdit && (
+                {isEdit && !isBidDeadline && (
                   <Button
                     type="button"
                     variant="outline"
