@@ -377,11 +377,24 @@ Deno.serve(async (req: Request) => {
       // and event immediately before the irreversible external send. Do not
       // treat a stale in-memory event snapshot as authorization to send.
       let ttl = event.priority === 'kritiek' ? 86400 : 21600;
+      let leaseUntil: string | null = null;
+      const updateDelivery = (fields: Record<string, unknown>) => {
+        let q = supabase.from('notification_deliveries').update(fields).eq('id', d.id);
+        if (leaseUntil) q = q.eq('available_at', leaseUntil).is('sent_at', null).is('failed_at', null);
+        return q;
+      };
       if (event.event_type === 'bid_expiry' && event.source_type === 'taak') {
-        const { data: currentDelivery, error: deliveryReadError } = await supabase
-          .from('notification_deliveries').select('sent_at, failed_at').eq('id', d.id).maybeSingle();
-        if (deliveryReadError) { deferred++; continue; }
-        if (!currentDelivery || currentDelivery.sent_at || currentDelivery.failed_at) continue;
+        // Conditional update serializes competing workers for this delivery.
+        // A crash leaves a bounded lease; the existing retry queue can recover.
+        const claimUntil = new Date(Date.now() + 120000).toISOString();
+        const { data: claim, error: claimError } = await supabase
+          .from('notification_deliveries')
+          .update({ available_at: claimUntil, updated_at: new Date().toISOString() })
+          .eq('id', d.id).eq('available_at', d.available_at)
+          .is('sent_at', null).is('failed_at', null).select('id').maybeSingle();
+        if (claimError) { deferred++; continue; }
+        if (!claim) continue;
+        leaseUntil = claimUntil;
         const { data: currentPreference, error: preferenceReadError } = await supabase
           .from('notification_preferences')
           .select('push_enabled, bid_expiry_enabled, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone')
@@ -394,9 +407,7 @@ Deno.serve(async (req: Request) => {
         if (eventReadError) { deferred++; continue; }
         const decision = bidDeadlineDeliveryDecision(currentEvent, currentPreference, Date.now());
         if (decision.action === 'cancel') {
-          await supabase.from('notification_deliveries')
-            .update({ failed_at: new Date().toISOString(), failure_code: decision.reason, updated_at: new Date().toISOString() })
-            .eq('id', d.id).is('sent_at', null).is('failed_at', null);
+          await updateDelivery({ failed_at: new Date().toISOString(), failure_code: decision.reason, updated_at: new Date().toISOString() });
           permanentlyFailed++;
           continue;
         }
@@ -423,14 +434,12 @@ Deno.serve(async (req: Request) => {
           payload,
           {
             TTL: ttl,
+            ...(leaseUntil ? { timeout: 15000 } : {}),
             urgency: event.priority === 'kritiek' ? 'high' : 'normal',
           },
         );
 
-        await supabase
-          .from('notification_deliveries')
-          .update({ sent_at: new Date().toISOString(), failure_code: null, updated_at: new Date().toISOString() })
-          .eq('id', d.id);
+        await updateDelivery({ sent_at: new Date().toISOString(), failure_code: null, updated_at: new Date().toISOString() });
         sent++;
       } catch (error: any) {
         const statusCode = Number(error?.statusCode ?? 0);
@@ -442,25 +451,16 @@ Deno.serve(async (req: Request) => {
             .from('push_subscriptions')
             .update({ revoked_at: new Date().toISOString(), push_enabled: false, updated_at: new Date().toISOString() })
             .eq('id', subscription.id);
-          await supabase
-            .from('notification_deliveries')
-            .update({ failed_at: new Date().toISOString(), failure_code: `endpoint_${statusCode}`, retry_count: nextRetry, updated_at: new Date().toISOString() })
-            .eq('id', d.id);
+          await updateDelivery({ failed_at: new Date().toISOString(), failure_code: `endpoint_${statusCode}`, retry_count: nextRetry, updated_at: new Date().toISOString() });
           revoked++;
           continue;
         }
 
         if (nextRetry >= 3) {
-          await supabase
-            .from('notification_deliveries')
-            .update({ failed_at: new Date().toISOString(), failure_code: `send_${statusCode || 'error'}`, retry_count: nextRetry, updated_at: new Date().toISOString() })
-            .eq('id', d.id);
+          await updateDelivery({ failed_at: new Date().toISOString(), failure_code: `send_${statusCode || 'error'}`, retry_count: nextRetry, updated_at: new Date().toISOString() });
           permanentlyFailed++;
         } else {
-          await supabase
-            .from('notification_deliveries')
-            .update({ failure_code: `retry_${statusCode || 'error'}`, retry_count: nextRetry, updated_at: new Date().toISOString() })
-            .eq('id', d.id);
+          await updateDelivery({ failure_code: `retry_${statusCode || 'error'}`, retry_count: nextRetry, updated_at: new Date().toISOString() });
           retried++;
         }
       }
