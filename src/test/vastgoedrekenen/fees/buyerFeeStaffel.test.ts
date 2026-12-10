@@ -13,8 +13,9 @@ describe('Bito aankoopfee-staffel — grenzen', () => {
   it('€ 1 valt in 2,0%', () => {
     expect(selectBuyerFeeTier(1).pctExVat).toBe(2.0);
   });
-  it('exact € 1.000.000 valt in 2,0%', () => {
-    expect(selectBuyerFeeTier(1_000_000).pctExVat).toBe(2.0);
+  it('net onder € 1.000.000 valt in 2,0%, exact € 1.000.000 in 1,5%', () => {
+    expect(selectBuyerFeeTier(999_999.99).pctExVat).toBe(2.0);
+    expect(selectBuyerFeeTier(1_000_000).pctExVat).toBe(1.5);
   });
   it('€ 1.000.001 valt in 1,5%', () => {
     expect(selectBuyerFeeTier(1_000_001).pctExVat).toBe(1.5);
@@ -22,8 +23,10 @@ describe('Bito aankoopfee-staffel — grenzen', () => {
   it('exact € 3.000.000 valt in 1,5%', () => {
     expect(selectBuyerFeeTier(3_000_000).pctExVat).toBe(1.5);
   });
-  it('€ 3.000.001 valt in 1,0%', () => {
-    expect(selectBuyerFeeTier(3_000_001).pctExVat).toBe(1.0);
+  it('€ 3.000.001 en € 4.999.999,99 vallen in 1,5%; exact € 5 mln in 1%', () => {
+    expect(selectBuyerFeeTier(3_000_001).pctExVat).toBe(1.5);
+    expect(selectBuyerFeeTier(4_999_999.99).pctExVat).toBe(1.5);
+    expect(selectBuyerFeeTier(5_000_000).pctExVat).toBe(1);
   });
   it('schijven dekken alles aaneengesloten', () => {
     expect(BITO_BUYER_FEE_TIERS).toHaveLength(3);
@@ -62,5 +65,17 @@ describe('btw-override', () => {
     expect(r.amountExVat).toBe(10_000);
     expect(r.vatAmount).toBe(900);
     expect(r.amountInclVat).toBe(10_900);
+  });
+});
+
+describe('new shared commercial staffel', () => {
+  it('whole transaction rate and exact thresholds, incl VAT',()=>{
+    for(const [purchase_price,pct,amount] of [[1_000_000,1.5,15000],[4_000_000,1.5,60000],[5_000_000,1,50000]]){
+      const r=computeBitoBuyerFee(scen({purchase_price,buyer_fee_vat_percentage:21}));
+      expect(r.pctExVat).toBe(pct);expect(r.amountExVat).toBe(amount);expect(r.amountInclVat).toBe(amount*1.21);
+    }
+  });
+  it('invalid basis never calculates infinite fees',()=>{
+    expect(computeBitoBuyerFee(scen({purchase_price:Infinity,asking_price:NaN})).amountInclVat).toBe(0);
   });
 });

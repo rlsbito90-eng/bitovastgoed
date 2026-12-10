@@ -100,3 +100,15 @@ describe('totale investering bevat fee incl. btw', () => {
     expect(ti).toBe(2_300_000 + 41_745);
   });
 });
+
+describe('new automatic schedule versus explicit agreements',()=>{
+  it('applies new staffel to automatic recalculations, not manual percentages or fixed amounts',()=>{
+    const price=4_000_000;
+    expect(computeAcquisitionCosts(scen({purchase_price:price,buyer_fee_method:'staffel',buyer_fee_percentage:1})).buyerFeeBase).toBe(60_000);
+    for(const pct of [0.5,0.75,1,1.5,1.75,2]){
+      expect(computeAcquisitionCosts(scen({purchase_price:price,buyer_fee_method:'manual',buyer_fee_percentage:pct})).buyerFeeBase).toBe(price*pct/100);
+    }
+    expect(computeAcquisitionCosts(scen({purchase_price:price,buyer_fee_method:'manual',buyer_fee_amount:20_000,buyer_fee_percentage:2})).buyerFeeBase).toBe(20_000);
+    expect(computeAcquisitionCosts(scen({purchase_price:price,buyer_fee_method:'zero',buyer_fee_amount:20_000})).buyerFeeBase).toBe(0);
+  });
+});
