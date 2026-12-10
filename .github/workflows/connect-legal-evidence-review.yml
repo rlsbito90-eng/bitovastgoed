@@ -19,6 +19,7 @@ on:
       - 'src/lib/portal/server/connectInternalComposition.ts'
       - 'src/lib/portal/commercialReview.ts'
       - 'src/components/portal/ConnectVersionedObjectSettings*'
+      - 'src/components/portal/PublicatieBeheer.tsx'
       - 'src/lib/portal/server/pilotPublicationScope*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'

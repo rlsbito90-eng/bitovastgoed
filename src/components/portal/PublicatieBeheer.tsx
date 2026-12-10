@@ -167,7 +167,7 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
       </EditorPanel>
       <EditorPanel title="Commerciële voorwaarden" summary={versionedClient&&!termsOpened?'Open om voorwaarden te laden':agreementReady?'Lokale voorwaardencontrole gereed':'Voorwaarden controleren'} {...panel('voorwaarden')}>
         {agreementEnabled&&<ConnectAgreementSettings value={agreements} disabled={locked} onChange={next=>{setAgreements(next);setConfirmed(false);}}/>}
-        {versionedClient&&termsOpened&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} disabled={locked||preview} onReady={onVersionedReady}/></div>}
+        {versionedClient&&termsOpened&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} indicatieveKoopsom={concept.inhoud.vraagprijs} disabled={locked||preview} onReady={onVersionedReady}/></div>}
         {!agreementEnabled&&!versionedClient&&<p className="text-sm text-muted-foreground">Geen afzonderlijke voorwaardeneditor beschikbaar.</p>}
       </EditorPanel>
       <EditorPanel title="Publicatiecontrole" summary={checks.filter(c=>c.ok).length+' van '+checks.length+' controles gereed'} {...panel('controle')}>
