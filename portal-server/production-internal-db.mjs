@@ -1,5 +1,6 @@
 // Internal CRM transport, distinct from external production and staging.
 import postgres from 'postgres';
+import {isCrmProofQuery,assertCrmProofQuery} from './production-legal-proof-queries.mjs';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from './production-boundary.mjs';
@@ -46,11 +47,12 @@ export function validateInternalDbConfigs(configs,slot='legacy'){
  if(new Set(INTERNAL_DB_PORTS.map(k=>result[k].password)).size!==INTERNAL_DB_PORTS.length)deny();
  return Object.freeze(result);
 }
-export function assertInternalProductionQuery(kind,statement,values){
+export function assertInternalProductionQuery(kind,statement,values,slot='legacy'){
  if(!INTERNAL_DB_PORTS.includes(kind))deny();
  if(kind==='internalBudget'){
   if(statement!==INTERNAL_BUDGET_SQL||!Array.isArray(values)||values.length!==1||typeof values[0]!=='string'||!/^[a-f0-9]{64}$/.test(values[0]))deny();
- }else{
+ }else if(isCrmProofQuery(statement)){assertCrmProofQuery(kind,statement,values,slot);}
+ else{
   assertFreshStagingQuery(kind,statement,values);
   // Separate approval is required even if a future HTTP caller is miswired.
   if(statement.includes('runtime_activate_platform_document('))deny();
@@ -61,7 +63,7 @@ export function assertInternalProductionQuery(kind,statement,values){
  }
 }
 export function runInternalProductionCommand({kind,statement,values,begin,slot='legacy'}){
- assertInternalProductionQuery(kind,statement,values);
+ assertInternalProductionQuery(kind,statement,values,slot);
  const role=roleOf(kind,slot);
  return freshVerifiedTransaction(begin,async conn=>{
   const rows=await conn.unsafe('select current_user::text as current_role,session_user::text as login_role,current_database() as db');

@@ -1,4 +1,4 @@
-import {maakInternalRegistrationProofReview,assertSyntheticProofReviewOrigin} from './pilotRegistrationProofReview';
+import {maakInternalRegistrationProofReview,assertSyntheticProofReviewOrigin,assertProductionProofTarget,maakInternalRegistrationProofProduction,type RegistrationProofMode} from './pilotRegistrationProofReview';
 import {maakFreshInternalAdminPorts,maakFreshWorkspacePort,maakFreshFollowupPort,type FreshAdminDb} from './freshAdminPorts';
 import {maakFreshInternalHistoryPorts} from './freshHistoryPorts';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
@@ -23,11 +23,12 @@ type Deps={createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promi
 /** Internal composition only. No route registration, credentials or production
  * approval are provided by this module. The separate budget facade must be
  * installed and reviewed before a host can use this composition. */
-export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,reviewRegistrationProofs?:true){
+export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,reviewRegistrationProofs?:RegistrationProofMode){
  if(typeof window!=='undefined')throw Error('Server only');
  if(config.enabled!==true)return async(_r:Request)=>reject(503);
  const {crmOrigin,sellerOrigin,crmProjectRef,externalProjectRef,crmPublishableKey}=config;
  if(reviewRegistrationProofs===true){assertSyntheticProofReviewOrigin(crmOrigin);assertSyntheticProofReviewOrigin(sellerOrigin);}
+ if(reviewRegistrationProofs==='production-candidate')assertProductionProofTarget({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef});
  if(!isOrigin(crmOrigin)||!isOrigin(sellerOrigin)||crmOrigin===sellerOrigin||!ref.test(crmProjectRef)||!ref.test(externalProjectRef)||crmProjectRef===externalProjectRef||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(crmPublishableKey)||typeof deps.createDbs!=='function'||typeof deps.lookupApplicant!=='function'||typeof deps.trustedClientKey!=='function')throw Error('Invalid internal CRM configuration');
  const internalIssuer='https://'+crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+externalProjectRef+'.supabase.co/auth/v1';
  let handlers:{internal:ReturnType<typeof maakInternalPublicationHttp>;contact:ReturnType<typeof maakContactControlHttp>}|undefined;
@@ -37,7 +38,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const lookup=maakApplicantLookup(externalIssuer,internalIssuer,deps.lookupApplicant);
   const admin=maakFreshInternalAdminPorts({externalIssuer,accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,lookup});
   const history=maakFreshInternalHistoryPorts({historyDb:dbs.history});
-  const proofReview=reviewRegistrationProofs===true?maakInternalRegistrationProofReview({origin:crmOrigin,historyDb:dbs.history}):{};
+  const proofReview=reviewRegistrationProofs===true?maakInternalRegistrationProofReview({origin:crmOrigin,historyDb:dbs.history}):reviewRegistrationProofs==='production-candidate'?maakInternalRegistrationProofProduction({historyDb:dbs.history}):{};
   const allowRequest=async(r:Request)=>{
    try{
     const key=await deps.trustedClientKey(r);

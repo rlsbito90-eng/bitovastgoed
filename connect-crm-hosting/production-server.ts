@@ -15,7 +15,7 @@ const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,header
 // documented edge header behavior supports this adapter. Before promotion,
 // the final exact Production deployment must pass the same six cases.
 const APPROVED_INTERNAL_EDGE=true;
-export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean){
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy'){
  if(!edgeVerified||release.crmOrigin!==APPROVED_PRODUCTION_IDENTITY.crmOrigin||release.crmProjectRef!==APPROVED_PRODUCTION_IDENTITY.crmProjectRef||release.externalProjectRef!==APPROVED_PRODUCTION_IDENTITY.externalProjectRef)throw Error('Invalid internal runtime identity');
  const crmKey=env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY??'';
  const directorySecret=env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET??'';
@@ -29,7 +29,7 @@ export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()
   createDbs,
   lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
   trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
- });
+ },slot==='durable-v2'?'production-candidate':undefined);
 }
 export function makeProductionCrmEntry(env:Env){
  let handle:((r:Request)=>Promise<Response>)|undefined;
@@ -44,7 +44,7 @@ export function makeProductionCrmEntry(env:Env){
    if(releaseIdentity&&releaseIdentity!==current)return unavailable();
    if(!handle){
     const factories=createInternalProductionDbFactories(env);
-    handle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE);
+    handle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot);
     releaseIdentity=current;
    }
    return await handle(r);

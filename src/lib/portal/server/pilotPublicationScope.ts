@@ -7,6 +7,10 @@ import {V1_PAGE_SQL,V1_DETAIL_SQL,V1_MEDIA_SQL,V1_BROCHURE_SQL} from './versione
 import {V1_ACTION_SQL} from './agreementHttp';
 import {FRESH_TERMS_SQL} from './freshTermsPorts';
 import {FRESH_OWN_RECEIPTS_SQL} from './freshHistoryPorts';
+import {OWN_PILOT_PROOF_SQL} from './pilotRegistrationProofPorts';
+import {OWN_PILOT_REFS_SQL} from './pilotRegistrationProofRefPorts';
+import {registrationProofRefs} from '../../../../portal/pilotRegistrationProofRefs';
+import {checkPilotRegistrationProof} from './pilotRegistrationProofPdf';
 import {agreementRequest,lockedPage} from '../../../../portal/agreementContract';
 import {activityPage} from '../../../../portal/activityContract';
 import {objectTermsCommand,platformTermsCommand} from '../../../../portal/versionedTermsContract';
@@ -73,6 +77,10 @@ export function scopePilotPublication(dbs:ExternalHttpDbs,readPolicy:()=>Policy|
    const c=objectTermsCommand.parse(command(v[4]));require(c.id,c.revision);const r=await run();require(c.id,c.revision);return r;
   }),
   receipt:wrap('receipt',async(sql,v,run)=>{
+   // Combined registration proofs contain only historical platform documents,
+   // never object data. Validate the exact requested evidence or NDA binding.
+   if(sql===OWN_PILOT_REFS_SQL){const refs=registrationProofRefs.parse(result((await run()).rows));if(refs.some(r=>r.ndaBewijs!==v[3]))return deny();return {rows:[{result:refs}]};}
+   if(sql===OWN_PILOT_PROOF_SQL){const payload=result((await run()).rows);if(!record(payload)||Object.keys(payload).length!==2||!('proof' in payload)||!('documents' in payload))return deny();const checked=checkPilotRegistrationProof(payload.proof,payload.documents);if(checked.legal.bewijs!==v[3])return deny();return {rows:[{result:payload}]};}
    if(sql!==FRESH_OWN_RECEIPTS_SQL)return deny();
    const rows=receiptRows.parse(result((await run()).rows));
    // Platform receipts are not tied to a publication. Every object receipt
