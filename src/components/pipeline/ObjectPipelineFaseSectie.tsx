@@ -12,6 +12,7 @@ import { formatCurrency } from '@/data/mock-data';
 import { Lock, Unlock, ExternalLink, GitBranch, Building2, Coins } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BrokerageForecastPlanner from './BrokerageForecastPlanner';
+import BrokerageRegister,{type BrokerageRegisterProps} from './BrokerageRegister';
 import { NumberField } from '@/components/ui/number-field';
 import { Input } from '@/components/ui/input';
 import ObjectStatusInline from '@/components/object/ObjectStatusInline';
@@ -22,9 +23,11 @@ import { useState } from 'react';
 
 interface Props {
   object: ObjectVastgoed;
+  // Deliberately absent in production until the reviewed host and session adapter exist.
+  commercialRegister?:Omit<BrokerageRegisterProps,'objectId'|'askingPrice'>;
 }
 
-export default function ObjectPipelineFaseSectie({ object }: Props) {
+export default function ObjectPipelineFaseSectie({ object,commercialRegister }: Props) {
   const {
     getDefaultObjectPipeline, getStagesVoorPipeline,
     setObjectPipelineStage, updateObject, getDealsByObject,
@@ -92,6 +95,7 @@ export default function ObjectPipelineFaseSectie({ object }: Props) {
         )}
       </div>
 
+      {commercialRegister&&<BrokerageRegister {...commercialRegister} objectId={object.id} askingPrice={object.vraagprijs}/>}
       <BrokerageForecastPlanner key={object.id+':'+String(object.vraagprijs??'')} price={object.vraagprijs} disabled={feeLoading||feeSaving||heeftConcreteDeal} hasExisting={forecast.percentage!=null||forecast.bedrag!=null||Boolean(forecast.structuur)} onApply={draft=>{setForecast(draft);setFeeDirty(true);}}/>
       {heeftConcreteDeal&&<p className="text-xs text-muted-foreground">De objectrekenhulp is niet leidend meer; beoordeel de concrete Dealfee afzonderlijk.</p>}
       <div className="grid sm:grid-cols-3 gap-3">
