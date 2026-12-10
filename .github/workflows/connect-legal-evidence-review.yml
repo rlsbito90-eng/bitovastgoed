@@ -1,0 +1,27 @@
+name: Connect legal evidence review
+on:
+  push:
+    branches: [review/connect-legal-evidence-20261210]
+    paths:
+      - '.github/workflows/connect-legal-evidence-review.yml'
+      - 'src/lib/portal/server/pilotRegistrationProofPdf*'
+permissions:
+  contents: read
+concurrency:
+  group: connect-legal-evidence-review
+  cancel-in-progress: true
+jobs:
+  synthetic-pdf-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Synthetic legal evidence and existing PDF regression
+        run: npm test -- src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts
