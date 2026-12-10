@@ -23,12 +23,13 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Test isolated append-only register with mandatory rollback
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: |
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1
