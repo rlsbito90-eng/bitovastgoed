@@ -2,7 +2,7 @@ name: Commercial register disposable review
 on:
   push:
     branches: [review/connect-legal-evidence-20261210]
-    paths: ['scripts/portal/*brokerage-register*.sql','.github/workflows/connect-brokerage-register-review.yml']
+    paths: ['scripts/portal/*brokerage-register*.sql','scripts/portal/check-brokerage-register-live-package.mjs','.github/workflows/connect-brokerage-register-review.yml']
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate closed rollback package structure
+        run: node scripts/portal/check-brokerage-register-live-package.mjs
       - name: Test isolated append-only register with mandatory rollback
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}

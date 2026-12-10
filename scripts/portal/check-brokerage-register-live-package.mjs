@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const read=p=>fs.readFileSync('scripts/portal/'+p,'utf8');
+const packageSql=read('review-brokerage-register-live-rollback.sql');
+const post=read('review-brokerage-register-live-postcheck.sql');
+const block=s=>s.match(/DO \$preflight\$[\s\S]*?END \$preflight\$;/)?.[0];
+assert.ok(block(packageSql));assert.equal(block(packageSql),block(post));
+assert.match(packageSql,/^BEGIN;/m);assert.match(packageSql,/ROLLBACK;\s*$/);
+assert.doesNotMatch(packageSql,/^COMMIT;/m);assert.doesNotMatch(packageSql,/\bLOGIN PASSWORD\b|\bALTER ROLE\b/i);
+assert.match(post,/^BEGIN READ ONLY;/m);assert.match(post,/COMMIT;\s*$/);
+assert.equal((packageSql.match(/create role [^;]+ nologin /gi)||[]).length,4);
+assert.match(packageSql,/with admin true, inherit false, set false/);
+assert.match(packageSql,/BROKERAGE_CLOSED_REHEARSAL_PASS/);
+assert.match(post,/BROKERAGE_ROLLBACK_VERIFIED/);
+assert.doesNotMatch(packageSql,/\bbito_review_brokerage_(reader|writer|read_transport|write_transport)\b/);
+assert.doesNotMatch(packageSql,/\b(DROP TABLE|TRUNCATE TABLE|DELETE FROM public\.|UPDATE public\.|INSERT INTO public\.)/i);
+console.log('BROKERAGE_ROLLBACK_PACKAGE_STATIC_PASS');
