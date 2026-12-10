@@ -21,6 +21,8 @@ on:
       - 'src/lib/portal/sellerFeePlanning.ts'
       - 'src/lib/lifecycle/brokerageForecast.ts'
       - 'src/lib/portal/brokerageRegisterContract.ts'
+      - 'src/lib/portal/brokerageRegisterReviewClient.ts'
+      - 'src/lib/portal/server/brokerageRegisterComposition.test.ts'
       - 'src/lib/portal/server/brokerageRegisterReviewPort*'
       - 'src/components/pipeline/BrokerageRegister*'
       - 'src/components/pipeline/BrokerageForecastPlanner*'
@@ -68,7 +70,7 @@ jobs:
       - name: Seller fee draft and internal split tests
         run: npm test -- src/components/portal/ConnectSellerFeePlanning.test.tsx src/lib/portal/mandatePreparation.test.ts src/lib/portal/mandateMonitoring.test.ts
       - name: Commercial register workspace and isolated adapter
-        run: npm test -- src/components/pipeline/BrokerageRegister.test.tsx src/lib/portal/server/brokerageRegisterReviewPort.test.ts
+        run: npm test -- src/components/pipeline/BrokerageRegister.test.tsx src/lib/portal/server/brokerageRegisterReviewPort.test.ts src/lib/portal/server/brokerageRegisterComposition.test.ts
       - name: Net Bito forecast and existing reporting guards
         run: npm test -- src/components/pipeline/BrokerageForecastPlanner.test.tsx src/test/unifiedFeeReporting.test.ts src/test/unifiedFeeReportingSqlGuard.test.ts
       - name: Shared fee schedule and investment calculation regression
