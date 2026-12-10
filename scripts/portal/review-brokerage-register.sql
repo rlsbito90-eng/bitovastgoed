@@ -62,7 +62,7 @@ begin
  is distinct from
  (prior.basis_kind,prior.basis_cents,prior.basis_description,prior.rate_bp,prior.fixed_cents,prior.bito_share_bp,prior.partner_allocations,prior.bid_id,prior.deal_id,prior.exact_terms)
  then raise exception 'Agreement differs from proposal' using errcode='23514';end if;
- if new.bid_id is not null and not exists(select 1 from public.biedingen b where b.id=new.bid_id and b.object_id=s.object_id and b.currency='EUR' and (s.payer_side<>'koper' or b.relatie_id=s.payer_id) and (new.deal_id is null or b.deal_id=new.deal_id) and (new.basis_kind<>'bod' or b.bedrag*100=new.basis_cents))
+ if new.bid_id is not null and not exists(select 1 from public.biedingen b where b.id=new.bid_id and b.object_id=s.object_id and b.currency='EUR' and (s.payer_side<>'koper' or b.relatie_id=s.payer_id) and (new.deal_id is null or b.deal_id=new.deal_id) and (new.basis_kind<>'bod' or b.bedrag::numeric*100=new.basis_cents))
  then raise exception 'Wrong bid scope or basis' using errcode='23514';end if;
  if new.deal_id is not null and not exists(select 1 from public.deals d where d.id=new.deal_id and d.object_id=s.object_id and d.soft_deleted_at is null and not d.is_archived and (s.payer_side<>'koper' or d.relatie_id=s.payer_id))
  then raise exception 'Wrong deal scope' using errcode='23514';end if;

@@ -15,6 +15,14 @@ grant select(id,soft_deleted_at,is_archived) on public.objecten to bito_review_b
 grant select(id,soft_deleted_at) on public.relaties to bito_review_brokerage_writer;
 grant select(id,object_id,relatie_id,deal_id,currency,bedrag) on public.biedingen to bito_review_brokerage_writer;
 grant select(id,object_id,relatie_id,soft_deleted_at,is_archived) on public.deals to bito_review_brokerage_writer;
+-- Explicit source RLS policies are required on the real CRM tables. Column
+-- grants above remain narrower than a table-wide SELECT. Only internal
+-- executors, never a transport or the browser, receive these policies.
+create policy brokerage_review_admin_source on public.user_roles for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(role='admin'::public.app_role);
+create policy brokerage_review_object_source on public.objecten for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(soft_deleted_at is null);
+create policy brokerage_review_relation_source on public.relaties for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(soft_deleted_at is null);
+create policy brokerage_review_deal_source on public.deals for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(soft_deleted_at is null);
+create policy brokerage_review_bid_source on public.biedingen for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(currency='EUR');
 grant select on bito_portal_private.brokerage_streams,bito_portal_private.brokerage_revisions to bito_review_brokerage_reader,bito_review_brokerage_writer;
 grant insert on bito_portal_private.brokerage_streams,bito_portal_private.brokerage_revisions to bito_review_brokerage_writer;
 create policy brokerage_review_select_stream on bito_portal_private.brokerage_streams for select to bito_review_brokerage_reader,bito_review_brokerage_writer using(true);

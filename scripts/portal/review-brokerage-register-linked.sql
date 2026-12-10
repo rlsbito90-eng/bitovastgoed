@@ -5,7 +5,7 @@ do $guard$ begin
  then raise exception 'Wrong brokerage linked review target';end if;
 end $guard$;
 grant select(id,object_id,soft_deleted_at) on public.deals to bito_review_brokerage_reader;
-grant select(id,object_id) on public.biedingen to bito_review_brokerage_reader;
+grant select(id,object_id,currency) on public.biedingen to bito_review_brokerage_reader;
 grant select(id,soft_deleted_at) on public.relaties to bito_review_brokerage_reader;
 create function bito_portal_private.review_brokerage_linked(p_actor uuid,p_scope text,p_target uuid,p_object uuid,p_after uuid)
 returns jsonb language plpgsql stable security definer set search_path=pg_catalog as $fn$
@@ -14,7 +14,7 @@ begin
  or p_target is null or p_scope is null or p_scope not in ('deal','bod','relatie')
  or (p_scope='relatie' and (p_object is not null or not exists(select 1 from public.relaties where id=p_target and soft_deleted_at is null)))
  or (p_scope='deal' and (p_object is null or not exists(select 1 from public.deals where id=p_target and object_id=p_object and soft_deleted_at is null)))
- or (p_scope='bod' and (p_object is null or not exists(select 1 from public.biedingen where id=p_target and object_id=p_object)))
+ or (p_scope='bod' and (p_object is null or not exists(select 1 from public.biedingen where id=p_target and object_id=p_object and currency='EUR')))
  then raise exception 'Brokerage linked access denied' using errcode='42501';end if;
  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.id),'[]'::jsonb) from (
  select s.id,s.object_id,s.payer_id,s.payer_side,r.revision,r.status,r.gross_cents,r.bito_share_bp,r.bid_id,r.deal_id,

@@ -34,6 +34,6 @@ jobs:
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1
           test "$PGDATABASE" = portal_ci
-          { echo 'BEGIN;'; cat scripts/portal/test-brokerage-register-fixture.sql scripts/portal/review-brokerage-register.sql scripts/portal/test-brokerage-register.sql scripts/portal/review-brokerage-register-runtime.sql scripts/portal/test-brokerage-register-runtime.sql scripts/portal/review-brokerage-register-linked.sql scripts/portal/test-brokerage-register-linked.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          { echo 'BEGIN;'; cat scripts/portal/test-brokerage-register-fixture.sql scripts/portal/review-brokerage-register.sql scripts/portal/test-brokerage-register.sql scripts/portal/review-brokerage-register-runtime.sql scripts/portal/test-brokerage-register-runtime.sql scripts/portal/review-brokerage-register-linked.sql scripts/portal/test-brokerage-register-linked.sql scripts/portal/test-brokerage-register-source-rls.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
           test "$(psql -X -Atc "select to_regnamespace('bito_portal_private') is null and to_regclass('public.objecten') is null")" = t
           echo BROKERAGE_REGISTER_ROLLBACK_PASS
