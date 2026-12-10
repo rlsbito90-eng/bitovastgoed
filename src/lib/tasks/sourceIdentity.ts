@@ -7,6 +7,7 @@ export const TASK_SOURCE_KINDS = {
   OFF_MARKET_SIGNAAL: 'off_market_signaal',
   CONTACTMOMENT: 'contactmoment',
   ACQUISITIE: 'acquisitie',
+  BIEDING: 'bieding',
   CONNECT_MANDAAT: 'connect_mandaat',
 } as const;
 
@@ -14,6 +15,7 @@ export const TASK_SOURCE_SLOTS = {
   FOLLOW_UP: 'follow_up',
   VOLGENDE_ACTIE: 'volgende_actie',
   POST_OPVOLGING: 'post_opvolging',
+  GELDIGHEID: 'geldigheid',
   CONNECT_INTERESSE: 'connect_interesse',
   CONNECT_BEZICHTIGING: 'connect_bezichtiging',
   CONNECT_BOD: 'connect_bod',

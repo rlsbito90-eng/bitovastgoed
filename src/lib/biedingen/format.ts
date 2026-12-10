@@ -40,6 +40,23 @@ export function vraagprijsDelta(bedrag?: number | null, vraagprijs?: number | nu
   return { label, tone };
 }
 
+const amsterdamClock = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+function wallClock(d: Date): string { return amsterdamClock.format(d).replace(' ', 'T'); }
+/** Amsterdam contract time; in a repeated fall-back hour use the later occurrence, as Postgres does. */
+export function bidDeadlineInstant(date: string, time: string): number | null {
+  const full = date+'T'+(time.length===5?time+':00':time);
+  const approx=Date.parse(full+'Z');
+  if(!Number.isFinite(approx))return null;
+  const matches=[60,120].map(m=>approx-m*60_000).filter(ms=>wallClock(new Date(ms))===full);
+  return matches.length?Math.max(...matches):null;
+}
+export function fmtBidDeadline(b: Pick<Bieding,'geldigTot'|'geldigTotTijd'>): string {
+  return b.geldigTot ? fmtDate(b.geldigTot)+(b.geldigTotTijd ? ' · '+b.geldigTotTijd.slice(0,5) : ' · tijd onbekend') : '—';
+}
+
 export function dagenTotVerval(b: Pick<Bieding, 'geldigTot'>): number | null {
   if (!b.geldigTot) return null;
   try {
@@ -50,15 +67,14 @@ export function dagenTotVerval(b: Pick<Bieding, 'geldigTot'>): number | null {
 }
 
 
-export function isVerlopen(b: Pick<Bieding, 'geldigTot' | 'status'>) {
+export function isVerlopen(b: Pick<Bieding, 'geldigTot' | 'geldigTotTijd' | 'status'>, now = new Date()) {
   if (!b.geldigTot) return false;
   if (b.status === 'geaccepteerd' || b.status === 'afgewezen' || b.status === 'ingetrokken') return false;
-  try {
-    const d = new Date(b.geldigTot);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return d < today;
-  } catch { return false; }
+  if (b.geldigTotTijd) {
+    const exact = bidDeadlineInstant(b.geldigTot,b.geldigTotTijd.slice(0,8));
+    return exact !== null && exact <= now.getTime();
+  }
+  return b.geldigTot < wallClock(now).slice(0,10);
 }
 
 export function effectieveStatus(b: Bieding) {
