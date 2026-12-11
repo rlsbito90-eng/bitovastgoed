@@ -13,7 +13,7 @@ import { Lock, Unlock, ExternalLink, GitBranch, Building2, Coins } from 'lucide-
 import { Button } from '@/components/ui/button';
 import BrokerageForecastPlanner from './BrokerageForecastPlanner';
 import BrokerageRegister,{type BrokerageRegisterProps} from './BrokerageRegister';
-import {useBrokerageReview} from './BrokerageReviewContext';
+import BrokerageObjectPanel from './BrokerageObjectPanel';
 import { NumberField } from '@/components/ui/number-field';
 import { Input } from '@/components/ui/input';
 import ObjectStatusInline from '@/components/object/ObjectStatusInline';
@@ -34,8 +34,7 @@ export default function ObjectPipelineFaseSectie({ object,commercialRegister }: 
     setObjectPipelineStage, updateObject, getDealsByObject,
   } = useDataStore();
 
-  const review=useBrokerageReview();
-  const register= commercialRegister??(review?{client:review.client,relations:review.relations,...review.choicesForObject(object.id)}:undefined);
+
   const [bezig, setBezig] = useState(false);
   const [feeDirty, setFeeDirty] = useState(false);
 
@@ -98,7 +97,7 @@ export default function ObjectPipelineFaseSectie({ object,commercialRegister }: 
         )}
       </div>
 
-      {register&&<BrokerageRegister {...register} objectId={object.id} askingPrice={object.vraagprijs}/>}
+      {commercialRegister?<BrokerageRegister {...commercialRegister} objectId={object.id} askingPrice={object.vraagprijs} readOnly={!!object.isArchived}/>:<BrokerageObjectPanel objectId={object.id} askingPrice={object.vraagprijs} archived={!!object.isArchived}/>}
       <BrokerageForecastPlanner key={object.id+':'+String(object.vraagprijs??'')} price={object.vraagprijs} disabled={feeLoading||feeSaving||heeftConcreteDeal} hasExisting={forecast.percentage!=null||forecast.bedrag!=null||Boolean(forecast.structuur)} onApply={draft=>{setForecast(draft);setFeeDirty(true);}}/>
       {heeftConcreteDeal&&<p className="text-xs text-muted-foreground">De objectrekenhulp is niet leidend meer; beoordeel de concrete Dealfee afzonderlijk.</p>}
       <div className="grid sm:grid-cols-3 gap-3">

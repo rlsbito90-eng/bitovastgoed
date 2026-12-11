@@ -5,6 +5,7 @@ import CrmDetailNavigationBoundary from '@/components/CrmDetailNavigationBoundar
 import CrmNavigationOriginTracker from '@/components/CrmNavigationOriginTracker';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppLayout from '@/components/AppLayout';
+import BrokerageCrmBoundary from '@/components/pipeline/BrokerageCrmBoundary';
 import QuickTaskCaptureDock from '@/components/tasks/QuickTaskCaptureDock';
 import { SubcategorieProvider } from '@/hooks/useSubcategorieen';
 import { PropertyTaxonomieProvider } from '@/hooks/usePropertyTaxonomie';
@@ -89,6 +90,7 @@ export default function CrmProtectedApp() {
     <SubcategorieProvider>
       <PropertyTaxonomieProvider>
         <DataStoreProvider>
+          <BrokerageCrmBoundary>
           <AcquisitieProvider>
             <VastgoedkansenProvider>
               <Suspense fallback={<RouteFallback />}>
@@ -132,6 +134,7 @@ export default function CrmProtectedApp() {
               </Suspense>
             </VastgoedkansenProvider>
           </AcquisitieProvider>
+          </BrokerageCrmBoundary>
         </DataStoreProvider>
       </PropertyTaxonomieProvider>
     </SubcategorieProvider>
