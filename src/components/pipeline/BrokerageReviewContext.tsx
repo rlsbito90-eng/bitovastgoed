@@ -1,7 +1,23 @@
 import {createContext,useContext,type ReactNode} from 'react';
-import type {BrokerageClient} from '@/lib/portal/brokerageRegisterContract';
+import type {BrokerageClient,BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 import type {BrokerageChoice} from './BrokerageRegister';
-export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
+export type BrokerageUnsavedDraft={payer:string;side:'koper'|'verkoper';payload:BrokeragePayload;partner:string};
+export type BrokerageDraftVault={read:(key:string)=>BrokerageUnsavedDraft|undefined;write:(key:string,draft:BrokerageUnsavedDraft)=>void;drop:(key:string)=>void};
+export function createBrokerageDraftVault(){
+ // Volatile only. No browser storage, tokens, legal evidence or automatic submission.
+ const drafts=new Map<string,BrokerageUnsavedDraft>();
+ const copy=(d:BrokerageUnsavedDraft):BrokerageUnsavedDraft=>({...d,payload:{...d.payload,status:'concept',evidence_reference:null,partner_allocations:d.payload.partner_allocations.map(a=>({...a}))}});
+ return {read:(key:string)=>{const d=drafts.get(key);return d?copy(d):undefined;},write:(key:string,d:BrokerageUnsavedDraft)=>{if(!drafts.has(key)&&drafts.size>=10)drafts.delete(drafts.keys().next().value!);drafts.set(key,copy(d));},drop:(key:string)=>{drafts.delete(key);},clear:()=>drafts.clear()};
+}
+// This claim is only a continuity discriminator for in-memory UX, never authorization.
+export function brokerageSessionContinuity(token:string,subject:string):string|null{
+ try{
+  const parts=token.split('.');if(parts.length!==3)return null;
+  const raw=parts[1].replace(/-/g,'+').replace(/_/g,'/');const payload=JSON.parse(atob(raw.padEnd(Math.ceil(raw.length/4)*4,'=')));
+  return payload.sub===subject&&typeof payload.session_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.session_id)?payload.session_id:null;
+ }catch{return null;}
+}
+export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;draftVault?:BrokerageDraftVault;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
 const Context=createContext<BrokerageContextValue|null>(null);
 /** Explicit test injection only; no root production provider mounted. */
 export function BrokerageReviewProvider({origin,value,children}:{origin:string;value:BrokerageContextValue;children:ReactNode}){
