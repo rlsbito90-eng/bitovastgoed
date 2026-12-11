@@ -19,6 +19,9 @@ export function brokerageSessionContinuity(token:string,subject:string):string|n
 }
 export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;draftVault?:BrokerageDraftVault;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
 const Context=createContext<BrokerageContextValue|null>(null);
+type DirectoryRefresh={status:'loading'|'ready'|'error';refresh:()=>void};
+const RefreshContext=createContext<DirectoryRefresh|null>(null);
+export const useBrokerageDirectoryRefresh=()=>useContext(RefreshContext);
 /** Explicit test injection only; no root production provider mounted. */
 export function BrokerageReviewProvider({origin,value,children}:{origin:string;value:BrokerageContextValue;children:ReactNode}){
  const u=new URL(origin);if(u.origin!==origin||u.protocol!=='https:'||!u.hostname.endsWith('.invalid'))throw Error('Alleen synthetische review');
@@ -27,7 +30,7 @@ export function BrokerageReviewProvider({origin,value,children}:{origin:string;v
 export const useBrokerageReview=()=>useContext(Context);
 
 /** Explicit candidate provider; root release gate remains false. */
-export function BrokerageCandidateProvider({origin,value,children}:{origin:string;value:BrokerageContextValue|null;children:ReactNode}){
+export function BrokerageCandidateProvider({origin,value,children,directoryRefresh=null}:{origin:string;value:BrokerageContextValue|null;children:ReactNode;directoryRefresh?:DirectoryRefresh|null}){
  if(value&&(origin!=='https://bitovastgoed.vercel.app'||value.draftOnly!==true||typeof value.loadBids!=='function'))throw Error('Onjuiste CRM-registerconfiguratie');
- return <Context.Provider value={value}>{children}</Context.Provider>;
+ return <RefreshContext.Provider value={directoryRefresh}><Context.Provider value={value}>{children}</Context.Provider></RefreshContext.Provider>;
 }
