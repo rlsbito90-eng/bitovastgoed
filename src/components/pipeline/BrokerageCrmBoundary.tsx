@@ -1,5 +1,7 @@
-import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useAuth} from '@/hooks/useAuth';
+import {useDataStore} from '@/hooks/useDataStore';
+import {BROKERAGE_DIRECTORY_CHANGED} from '@/lib/portal/brokerageSessionDirectorySignal';
 import {supabase} from '@/integrations/supabase/client';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
@@ -18,11 +20,28 @@ export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
 export function BrokerageCandidateBoundary({children,approved,origin}:{children:ReactNode;approved:boolean;origin:string}){
  const auth=useAuth();
+ const {relaties,objecten,deals}=useDataStore();
+ // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
+ // A primitive signature prevents unrelated edits/re-renders triggering fresh queries.
+ const directorySignal=useMemo(()=>JSON.stringify([
+  relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt]),
+  objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt]),
+  deals.map(d=>[d.id,d.objectId,d.relatieId,d.fase,d.isArchived,d.softDeletedAt])
+ ]),[relaties,objecten,deals]);
+ const [revision,setRevision]=useState(0);
+ const refresh=useCallback(()=>setRevision(r=>r+1),[]);
  const subject=auth.user?.id??'',token=auth.session?.access_token??'';
  const allowed=isBrokerageCandidateUiAllowed({approved,origin,offline:IS_OFFLINE_PREVIEW,admin:auth.isAdmin,hasSession:!!token&&!!subject&&auth.session?.user.id===subject,loading:auth.loading});
  // Identity object is never a React key or persisted; any token/user/role change
  // invalidates old snapshots synchronously, including same-user re-login.
- const scope=useMemo(()=>({allowed,subject,token,origin}),[allowed,subject,token,origin]);
+ useEffect(()=>{
+  if(!allowed)return;
+  const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
+  window.addEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);
+  document.addEventListener('visibilitychange',onVisible);
+  return ()=>{window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);document.removeEventListener('visibilitychange',onVisible);};
+ },[allowed,refresh]);
+ const scope=useMemo(()=>({allowed,subject,token,origin}),[allowed,subject,token,origin,directorySignal,revision]);
  const active=useRef(scope);active.current=scope;
  // Only one uninterrupted admin session can own a vault. Role/subject/session
  // changes or absent continuity claims synchronously erase its contents.
@@ -31,7 +50,7 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
  const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>}>({owner:null,vault:createBrokerageDraftVault()});
  if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault()};}
  const ownedVault=drafts.current.vault;
- const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue}|null>(null);
+ const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue|null}|null>(null);
  useEffect(()=>{
   if(!scope.allowed)return;
   const controller=new AbortController(),signal=controller.signal;
@@ -77,10 +96,10 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
      return brokerageBidChoices(result.data,objectId,options.relations);
     }};
     if(current())setSnapshot({scope,value});
-   }catch{if(current()){ownedVault.clear();setSnapshot(null);}}
+   }catch{if(current()){ownedVault.clear();setSnapshot({scope,value:null});}}
   })();
   return ()=>controller.abort();
  },[scope,ownedVault,vaultOwner]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
- return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null}>{children}</BrokerageCandidateProvider>;
+ return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
 }
