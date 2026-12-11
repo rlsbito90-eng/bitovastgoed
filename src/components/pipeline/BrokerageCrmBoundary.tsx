@@ -5,7 +5,7 @@ import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
 import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
 import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
-import {BrokerageCandidateProvider,type BrokerageContextValue} from './BrokerageReviewContext';
+import {BrokerageCandidateProvider,createBrokerageDraftVault,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const BROKERAGE_CRM_UI_APPROVED=false;
 export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:string;offline:boolean;admin:boolean;hasSession:boolean;loading:boolean}){
@@ -24,6 +24,13 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
  // invalidates old snapshots synchronously, including same-user re-login.
  const scope=useMemo(()=>({allowed,subject,token,origin}),[allowed,subject,token,origin]);
  const active=useRef(scope);active.current=scope;
+ // Only one uninterrupted admin session can own a vault. Role/subject/session
+ // changes or absent continuity claims synchronously erase its contents.
+ const continuity=scope.allowed?brokerageSessionContinuity(scope.token,scope.subject):null;
+ const vaultOwner=continuity?scope.origin+'|'+scope.subject+'|'+continuity:null;
+ const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>}>({owner:null,vault:createBrokerageDraftVault()});
+ if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault()};}
+ const ownedVault=drafts.current.vault;
  const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue}|null>(null);
  useEffect(()=>{
   if(!scope.allowed)return;
@@ -46,7 +53,12 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
     },signal);
     await verify();
     const delegate=maakBrokerageProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
-    const value:BrokerageContextValue={...options,draftOnly:true,client:async(command,requestSignal)=>{
+    const value:BrokerageContextValue={...options,draftOnly:true,
+     draftVault:vaultOwner?{
+      read:key=>current()?ownedVault.read(key):undefined,
+      write:(key,draft)=>{if(current())ownedVault.write(key,draft);},
+      drop:key=>{if(current())ownedVault.drop(key);}
+     }:undefined,client:async(command,requestSignal)=>{
      await verify(requestSignal);
      const result=await delegate(command,requestSignal);
      await verify(requestSignal);
@@ -63,7 +75,7 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
    }catch{if(current())setSnapshot(null);}
   })();
   return ()=>controller.abort();
- },[scope]);
+ },[scope,ownedVault,vaultOwner]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
  return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null}>{children}</BrokerageCandidateProvider>;
 }
