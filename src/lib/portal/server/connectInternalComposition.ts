@@ -20,8 +20,8 @@ export function assertInternalHttpPorts(dbs:InternalHttpDbs){
  if(!dbs||Object.keys(dbs).length!==INTERNAL_HTTP_PORTS.length||INTERNAL_HTTP_PORTS.some(k=>!Object.hasOwn(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(INTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==INTERNAL_HTTP_PORTS.length)throw Error('Missing or shared internal HTTP database port');
 }
 type Config={enabled:boolean;crmOrigin:string;sellerOrigin:string;crmProjectRef:string;externalProjectRef:string;crmPublishableKey:string};
-export type BrokerageInternalPorts={readDb:FreshAdminDb;writeDb:FreshAdminDb};
-type Deps={createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>;brokerageReview?:BrokerageInternalPorts;brokerageProduction?:()=>BrokerageInternalPorts};
+export type BrokerageInternalPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
+type Deps={createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>;brokerageReview?:BrokerageInternalPorts&{writeDb:FreshAdminDb};brokerageProduction?:()=>BrokerageInternalPorts};
 /** Internal composition only. No route registration, credentials or production
  * approval are provided by this module. The separate budget facade must be
  * installed and reviewed before a host can use this composition. */
@@ -39,8 +39,8 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
  function build(){
   const dbs=deps.createDbs();assertInternalHttpPorts(dbs);
   const b=deps.brokerageReview??deps.brokerageProduction?.();
-  if(b&&[b.readDb,b.writeDb].some(db=>Object.values(dbs).includes(db)))throw Error('Shared commercial register transport');
-  const brokerageReview=b?(deps.brokerageProduction?maakBrokerageProductionCandidatePort({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef,...b}):maakBrokerageReviewPort({reviewOrigin:crmOrigin,...b})):undefined;
+  if(b&&[b.readDb,b.writeDb].some(db=>db!==undefined&&Object.values(dbs).includes(db)))throw Error('Shared commercial register transport');
+  const brokerageReview=b?(deps.brokerageProduction?maakBrokerageProductionCandidatePort({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef,...b}):maakBrokerageReviewPort({reviewOrigin:crmOrigin,...deps.brokerageReview!})):undefined;
   const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
   const lookup=maakApplicantLookup(externalIssuer,internalIssuer,deps.lookupApplicant);
   const admin=maakFreshInternalAdminPorts({externalIssuer,accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,lookup});
