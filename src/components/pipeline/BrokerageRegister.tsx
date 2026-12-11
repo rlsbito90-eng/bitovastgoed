@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {brokerageRoundedShare,brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokerageEligibleLinks} from '@/lib/portal/brokerageDossierChoices';
+import type {BrokerageDraftVault} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
 import {commercialFeePresets,suggestedCommercialFeeBp} from '@/lib/courtageStaffel';
 import {brokerageCommand,brokeragePayload,validateBrokerageResult,revisionPayload,type BrokerageClient,type BrokerageCommand,type BrokeragePayload,type BrokerageSummary,type BrokerageRevision} from '@/lib/portal/brokerageRegisterContract';
 export type BrokerageChoice={id:string;label:string;relationId?:string;dealId?:string|null;basisCents?:number|null};
-export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean;readOnly?:boolean};
+export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean;draftVault?:BrokerageDraftVault;readOnly?:boolean};
 const money=(c:number)=> (c/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
 const fmt=(n:number)=>(n/100).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const statusLabels={concept:'Concept',voorgesteld:'Voorgesteld',akkoord_gecontroleerd:'Akkoord gecontroleerd',ingetrokken:'Ingetrokken'};
@@ -19,11 +20,20 @@ function Choice({label,value,choices,onChange,disabled=false}:{label:string;valu
  return <label className="block text-sm">{label}<select aria-label={label} className={field} disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}><option value="">Selecteer</option>{value&&!choices.some(c=>c.id===value)&&<option value={value}>Historische koppeling ({value})</option>}{choices.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>;
 }
 function Editor({scope,summary,current,busy,onSave,onCancel}:{scope:BrokerageRegisterProps;summary:BrokerageSummary|null;current:BrokerageRevision|null;busy:boolean;onSave:(c:BrokerageCommand)=>void;onCancel:()=>void}){
- const [payer,setPayer]=useState(summary?.payer_id??''),[side,setSide]=useState<'koper'|'verkoper'>(summary?.payer_side??'koper');
- const [p,setP]=useState<BrokeragePayload>(()=>current?{...revisionPayload(current),status:'concept',evidence_reference:null,change_reason:''}:initial(scope.askingPrice));
- const [partner,setPartner]=useState(''),[evidence,setEvidence]=useState(''),[confirmed,setConfirmed]=useState(false),[reason,setReason]=useState('');
+ const draftKey=scope.objectId+':'+(summary?summary.id+':'+summary.revision:'new');
+ const vault=scope.draftOnly&&!scope.readOnly?scope.draftVault:undefined;
+ const [restored]=useState(()=>vault?.read(draftKey));
+ const submitted=useRef(false);
+ const [payer,setPayer]=useState(restored?.payer??summary?.payer_id??''),[side,setSide]=useState<'koper'|'verkoper'>(restored?.side??summary?.payer_side??'koper');
+ const [p,setP]=useState<BrokeragePayload>(()=>restored?.payload??(current?{...revisionPayload(current),status:'concept',evidence_reference:null,change_reason:''}:initial(scope.askingPrice)));
+ const [partner,setPartner]=useState(restored?.partner??''),[evidence,setEvidence]=useState(''),[confirmed,setConfirmed]=useState(false),[reason,setReason]=useState('');
  const locked=current?.status==='akkoord_gecontroleerd'||current?.status==='ingetrokken';
  const existing=Boolean(summary);
+ useEffect(()=>{
+  if(!locked&&!submitted.current)vault?.write(draftKey,{payer,side,payload:p,partner});
+ },[vault,draftKey,payer,side,p,partner,locked]);
+ const finish=(command:BrokerageCommand)=>{submitted.current=true;vault?.drop(draftKey);onSave(command);};
+ const discard=()=>{submitted.current=true;vault?.drop(draftKey);onCancel();};
  const build=(payload:BrokeragePayload)=>brokerageCommand.safeParse({actie:'registreren',objectId:scope.objectId,streamId:summary?.id??null,payerId:payer,side,expectedRevision:summary?.revision??0,payload});
  const eligible=brokerageEligibleLinks(side,payer,scope.bids,scope.deals,p.bid_id,p.deal_id);
  const linksValid=(!p.bid_id||eligible.bids.some(b=>b.id===p.bid_id))&&(!p.deal_id||eligible.deals.some(d=>d.id===p.deal_id));
@@ -40,6 +50,7 @@ function Editor({scope,summary,current,busy,onSave,onCancel}:{scope:BrokerageReg
  const dirty=current?JSON.stringify({...p,status:current.status,change_reason:current.change_reason,evidence_reference:current.evidence_reference})!==JSON.stringify(revisionPayload(current)):true;
  return <div className="rounded-md border p-3 space-y-3">
   <h4 className="font-medium">{existing?'Nieuwe conceptversie':'Nieuwe commerciële afspraak'}</h4>
+  {restored&&!locked&&<p role="status" className="text-xs">Onopgeslagen concept hersteld uit deze inlogsessie. Controleer koppelingen en bedragen opnieuw.</p>}
   {locked?<p className="text-sm">Deze afspraak is vergrendeld. Historische versies blijven beschikbaar.</p>:<fieldset disabled={busy} className="space-y-3">
    <Choice label="Betalingsplichtige relatie" value={payer} choices={scope.relations} disabled={existing} onChange={v=>{setPayer(v);patch({bid_id:null,deal_id:null});}}/>
    <label className="block text-sm">Betalingsplichtige zijde<select aria-label="Betalingsplichtige zijde" className={field} disabled={existing} value={side} onChange={e=>{setSide(e.target.value as typeof side);patch({bid_id:null,deal_id:null});}}><option value="koper">Koper</option><option value="verkoper">Verkoper</option></select></label>
@@ -60,15 +71,15 @@ function Editor({scope,summary,current,busy,onSave,onCancel}:{scope:BrokerageReg
    <p className="text-sm">Bito: {fmt(10000-total)}% van totale courtage{gross!==null&&Number.isFinite(gross)&&total<=10000&&total>=0?' · '+money(brokerageRoundedShare(gross,10000-total)):''}</p></div>
    <label className="block text-sm">Exacte voorwaarden<textarea className={field} rows={4} maxLength={12000} value={p.exact_terms??''} onChange={e=>patch({exact_terms:e.target.value||null})}/></label>
    <label className="block text-sm">Reden nieuwe versie<input className={field} maxLength={1000} value={p.change_reason} onChange={e=>patch({change_reason:e.target.value})}/></label>
-   <Button type="button" disabled={!save.success||!canWrite} onClick={()=>{if(save.success)onSave(save.data);}}>Concept registreren</Button>
+   <Button type="button" disabled={!save.success||!canWrite} onClick={()=>{if(save.success)finish(save.data);}}>Concept registreren</Button>
   </fieldset>}
   {!locked&&current&&!dirty&&<fieldset disabled={busy} className="border-t pt-3 space-y-2"><p className="text-sm font-medium">Opgeslagen versie v{current.revision}</p><p className="text-xs">Registreer alleen werkelijk uitgebrachte voorstellen en werkelijk ontvangen akkoorden. Dit verstuurt niets.</p>
    <label className="block text-sm">Reden statuswijziging<input className={field} maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);setConfirmed(false);}}/></label>
-   {current.status==='concept'&&<Button type="button" variant="outline" disabled={!proposal?.success||!canWrite} onClick={()=>{if(proposal?.success)onSave(proposal.data);}}>Voorstel registreren</Button>}
+   {current.status==='concept'&&<Button type="button" variant="outline" disabled={!proposal?.success||!canWrite} onClick={()=>{if(proposal?.success)finish(proposal.data);}}>Voorstel registreren</Button>}
    {current.status==='voorgesteld'&&scope.draftOnly&&<p className="text-xs text-muted-foreground">Definitieve akkoordregistratie nog niet vrijgegeven; bewijs en juridische wijzigingsprocedure worden afzonderlijk ingericht.</p>}
-   {current.status==='voorgesteld'&&!scope.draftOnly&&<><label className="block text-sm">Bewijsreferentie<input className={field} maxLength={500} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}}/></label><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Ik heb het exacte voorstel, de ontvangen instemming en bevoegdheid van de partij gecontroleerd.</label><Button type="button" disabled={!confirmed||!checked?.success||!canWrite} onClick={()=>{if(confirmed&&checked?.success)onSave(checked.data);}}>Gecontroleerd akkoord registreren</Button></>}
+   {current.status==='voorgesteld'&&!scope.draftOnly&&<><label className="block text-sm">Bewijsreferentie<input className={field} maxLength={500} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}}/></label><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Ik heb het exacte voorstel, de ontvangen instemming en bevoegdheid van de partij gecontroleerd.</label><Button type="button" disabled={!confirmed||!checked?.success||!canWrite} onClick={()=>{if(confirmed&&checked?.success)finish(checked.data);}}>Gecontroleerd akkoord registreren</Button></>}
   </fieldset>}
-  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Sluiten</Button>
+  <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={discard}>Sluiten</Button>
  </div>;
 }
 export default function BrokerageRegister(props:BrokerageRegisterProps){
