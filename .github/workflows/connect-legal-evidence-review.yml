@@ -96,6 +96,20 @@ jobs:
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 
+  fictional-browser-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+
       - name: Build isolated fictional commercial register acceptance
         run: npm exec -- vite build --config connect-crm-hosting/brokerage-acceptance/vite.config.mjs && node connect-crm-hosting/brokerage-acceptance/check-build.mjs
 

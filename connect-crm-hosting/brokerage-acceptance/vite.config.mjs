@@ -4,8 +4,12 @@ import {fileURLToPath} from 'node:url';
 import {resolve,relative} from 'node:path';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
-import theme from '../../tailwind.config.ts';
+import loadConfig from 'tailwindcss/loadConfig.js';
 const root=fileURLToPath(new URL('.',import.meta.url)),repo=resolve(root,'../..');
+// Tailwind's own loader handles the existing TypeScript/CommonJS plugin config.
+// Do not bundle the central configuration into Vite's ESM config.
+const theme=loadConfig(resolve(repo,'tailwind.config.ts'));
+if(!theme?.theme?.extend?.colors?.primary||!theme?.plugins?.length)throw Error('Missing CRM theme');
 function isolated(){
  return {name:'fictional-brokerage-isolation',enforce:'pre',
  transform(source,id){if(id.split('?')[0]===resolve(repo,'src/index.css'))return source.replace(/^@import url\(['"]https:\/\/fonts\.googleapis\.com\/[^\n]+;\s*/m,'');},
