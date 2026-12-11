@@ -28,15 +28,16 @@ try{
  await page.getByRole('button',{name:'Afspraken laden'}).click();
  await page.getByText('Geen afspraken geregistreerd.').waitFor();
  await page.getByRole('button',{name:'Nieuwe afspraak'}).click();
- await page.getByLabel('Betalingsplichtige relatie').selectOption('20000000-0000-4000-8000-000000000002');
- await page.getByLabel('Grondslag',{exact:true}).selectOption('bod');
- await page.getByLabel('Gekoppeld bod (optioneel)').selectOption('20000000-0000-4000-8000-000000000005');
- await page.getByLabel('Gekoppelde deal (optioneel)').selectOption('20000000-0000-4000-8000-000000000006');
+ await page.getByRole('combobox',{name:'Betalingsplichtige relatie',exact:true}).selectOption('20000000-0000-4000-8000-000000000002');
+ await page.getByRole('combobox',{name:'Grondslag',exact:true}).selectOption('bod');
+ await page.getByRole('combobox',{name:'Gekoppeld bod (optioneel)',exact:true}).selectOption('20000000-0000-4000-8000-000000000005');
+ await page.getByRole('combobox',{name:'Gekoppelde deal (optioneel)',exact:true}).selectOption('20000000-0000-4000-8000-000000000006');
  await page.getByRole('button',{name:'Staffeladvies 1,5% toepassen'}).click();
  await page.getByLabel('Exacte voorwaarden').fill('Uitsluitend fictief voorstel');
- await page.getByLabel('Samenwerkingspartner toevoegen').selectOption('20000000-0000-4000-8000-000000000004');
+ await page.getByRole('combobox',{name:'Samenwerkingspartner toevoegen',exact:true}).selectOption('20000000-0000-4000-8000-000000000004');
  await page.getByRole('button',{name:'Partner toevoegen'}).click();
  await page.getByLabel('Aandeel partner (%)').fill('40');
+ await page.getByText('Bito: 60%',{exact:false}).waitFor();
  await page.getByRole('button',{name:'Concept registreren'}).click();
  await page.getByRole('button',{name:'Bekijk afspraak en historie'}).click();
  await page.getByText('Versiehistorie').waitFor();
@@ -49,6 +50,8 @@ try{
   await page.getByRole('button',{name:tab,exact:true}).click();
   await page.getByRole('button',{name:'Afspraken bekijken'}).click();
   await page.getByText('Versie 2',{exact:false}).waitFor();
+  assert.match(await page.getByText('Versie 2',{exact:false}).innerText(),/37\.500,00/);
+  assert.match(await page.getByText('Versie 2',{exact:false}).innerText(),/22\.500,00/);
  }
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile horizontal overflow');

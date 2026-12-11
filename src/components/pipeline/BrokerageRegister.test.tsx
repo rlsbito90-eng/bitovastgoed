@@ -20,6 +20,9 @@ describe('commercial register workspace',()=>{
   render(<BrokerageRegister {...props} client={client}/>);
   expect(client).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));
   await screen.findByText('Geen afspraken geregistreerd.');fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
+  expect(screen.getByRole('combobox',{name:'Grondslag',exact:true})).toHaveValue('vraagprijs');
+  expect(screen.getByRole('combobox',{name:'Betalingsplichtige relatie',exact:true})).toBeVisible();
+  expect(screen.getByRole('combobox',{name:'Betalingsplichtige zijde',exact:true})).toHaveValue('koper');
   fireEvent.click(screen.getByRole('button',{name:'Staffeladvies 1,5% toepassen'}));
   expect(screen.getByRole('button',{name:'Concept registreren'})).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Betalingsplichtige relatie'),{target:{value:id(2)}});
