@@ -112,11 +112,14 @@ alter table bito_portal_private.brokerage_revisions force row level security;
 revoke all on bito_portal_private.brokerage_streams,bito_portal_private.brokerage_revisions from public,anon,authenticated,service_role;
 revoke all on function bito_portal_private.check_brokerage_revision(),bito_portal_private.reject_brokerage_mutation() from public,anon,authenticated,service_role;
 
+SET LOCAL createrole_self_grant = '';
 create role bito_connect_exec_brokerage_reader nologin noinherit nosuperuser nobypassrls;
 create role bito_connect_exec_brokerage_writer nologin noinherit nosuperuser nobypassrls;
 create role bito_portal_brokerage_read nologin noinherit nosuperuser nobypassrls;
 create role bito_portal_brokerage_write nologin noinherit nosuperuser nobypassrls;
-grant bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write to current_user with admin true, inherit false, set true;
+-- PostgreSQL 17 automatically grants ADMIN (without SET/INHERIT) to the
+-- creator. A separate self-grant must not regrant ADMIN to that creator.
+grant bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer to current_user with admin false, inherit false, set true granted by current_user;
 grant create on schema bito_portal_private to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer;
 grant usage on schema bito_portal_private to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write;
 grant usage on schema public to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer;
@@ -247,7 +250,8 @@ RESET ROLE;
 -- ADMIN membership PostgreSQL grants to a non-superuser role creator. Remove
 -- SET and INHERIT ability, do not revoke its last administrative grant.
 revoke create on schema bito_portal_private from bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer;
-grant bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write to current_user with admin true, inherit false, set false;
+-- Revoke only the separate temporary self-grant, not the bootstrap ADMIN grant.
+revoke bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer from current_user granted by current_user;
 DO $verify$ BEGIN
  IF (SELECT count(*) FROM bito_portal_private.settings)<>1 OR EXISTS(SELECT 1 FROM bito_portal_private.settings WHERE enabled IS DISTINCT FROM false OR external_issuer IS NOT NULL)
  OR EXISTS(SELECT 1 FROM bito_portal_private.accounts) OR EXISTS(SELECT 1 FROM bito_portal_private.pilot_legal_evidence)

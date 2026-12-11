@@ -37,6 +37,8 @@ const adapted=s=>{assert.ok(s.includes('a7e470ab5a3ef0d05c86ed06363ad9a0'));asse
 const original=read('review-brokerage-register-live-rollback.sql');
 const post=read('review-brokerage-register-live-postcheck.sql');
 console.log(run(adapted(post)));
-const rehearsal=run(adapted(original));assert.match(rehearsal,/BROKERAGE_CLOSED_REHEARSAL_PASS/);assert.match(rehearsal,/ROLLBACK\s*$/);console.log(rehearsal);
+let rehearsal;
+try{rehearsal=run(adapted(original));assert.match(rehearsal,/BROKERAGE_CLOSED_REHEARSAL_PASS/);assert.match(rehearsal,/ROLLBACK\s*$/);console.log(rehearsal);}
+catch(e){const afterFailure=run(adapted(post));assert.match(afterFailure,/BROKERAGE_ROLLBACK_VERIFIED/);console.log('BROKERAGE_FAILED_REHEARSAL_ROLLBACK_VERIFIED',afterFailure);throw e;}
 const result=run(adapted(post));assert.match(result,/BROKERAGE_ROLLBACK_VERIFIED/);console.log(result);
 console.log('BROKERAGE_NON_SUPERUSER_INSTALL_ROLLBACK_PASS');
