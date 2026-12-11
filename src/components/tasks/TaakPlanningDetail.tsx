@@ -55,6 +55,7 @@ export function taskDeadlineLabel(date:string|undefined, time:string|undefined):
 export default function TaakPlanningDetail({
   task,planning,loading,loadError,refreshPlanning,updateTask,
 }:Props){
+  const isBidDeadline=task.sourceKind==='bieding'&&task.sourceSlot==='geldigheid';
   const [editing,setEditing]=useState<EditField>(null);
   const [draftDate,setDraftDate]=useState('');
   const [draftTime,setDraftTime]=useState('');
@@ -78,7 +79,7 @@ export default function TaakPlanningDetail({
   },[task.id]);
 
   const openEdit=(field:EditField)=>{
-    if(!field||busy||loading||!planning||loadError)return;
+    if(!field||busy||loading||!planning||loadError||(isBidDeadline&&field==='deadline'))return;
     setDraftDate(field==='deadline'?(task.deadline||''):(planning.planDatum||''));
     setDraftTime(field==='deadline'?(task.deadlineTijd?.slice(0,5)||''):(planning.planTijd?.slice(0,5)||''));
     setError(null);setEditing(field);
@@ -184,7 +185,7 @@ export default function TaakPlanningDetail({
         <Bell className="h-4 w-4"/>Herinnering
       </label>
       <select id="taak-detail-reminder" aria-label="Herinnering"
-        disabled={!editable||!date||busy} value={!date||(reminder==='at_time'&&!time)?'none':reminder}
+        disabled={isBidDeadline||!editable||!date||busy} value={!date||(reminder==='at_time'&&!time)?'none':reminder}
         onChange={e=>{void changeReminder(e.target.value as WorkReminderMode);}}
         className="h-10 max-w-[60%] min-w-0 rounded-lg border border-transparent bg-transparent px-1 text-right text-sm font-medium text-foreground focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
         <option value="none">Geen</option>
@@ -202,12 +203,13 @@ export default function TaakPlanningDetail({
     </div>
     <div className="border-t border-border/60 pt-2">
       <button type="button" className={rowClass} onClick={()=>openEdit('deadline')}
-        disabled={loading||busy||!planning||Boolean(loadError)} aria-label="Deadline wijzigen">
+        disabled={isBidDeadline||loading||busy||!planning||Boolean(loadError)} aria-label="Deadline wijzigen">
         <span className={labelClass}><Flag className={`h-4 w-4 ${task.deadline&&isTaakTeLaat(task,new Date())?'text-destructive':''}`}/>Deadline</span>
         <span className={`${valueClass} ${task.deadline&&isTaakTeLaat(task,new Date())?'text-destructive':''}`}>
           {taskDeadlineLabel(task.deadline,task.deadlineTijd)}
         </span>
       </button>
+      {isBidDeadline&&<p className="text-xs text-muted-foreground px-1">Biedingsdeadline: wijzig de datum en tijd bij het bod zelf.</p>}
       {editing==='deadline'&&<div className="space-y-3 rounded-xl bg-muted/25 p-3">
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5 text-xs text-muted-foreground">Deadline
@@ -221,6 +223,7 @@ export default function TaakPlanningDetail({
         <EditActions busy={busy} error={error} onCancel={()=>setEditing(null)} onSave={()=>void saveEdit()}/>
       </div>}
     </div>
+    {isBidDeadline&&task.deadline&&!task.deadlineTijd&&<p className="px-1 text-xs text-muted-foreground">Tijd onbekend; exacte meldingen worden pas ingepland na aanvullen.</p>}
     {task.deadline&&<div className="flex min-h-11 items-center justify-between gap-3 px-1">
       <label htmlFor="taak-detail-deadline-reminder" className={labelClass}>
         <Bell className="h-4 w-4"/>Deadlineherinnering
@@ -228,9 +231,9 @@ export default function TaakPlanningDetail({
       <select id="taak-detail-deadline-reminder" value={deadlineReminder} disabled={!deadlineReminderLoaded||busy}
         onChange={e=>{void changeDeadlineReminder(e.target.value as TaskReminderSelection);}}
         className="h-10 max-w-[59%] min-w-0 rounded-lg border border-transparent bg-transparent px-1 text-right text-sm font-medium text-foreground disabled:opacity-60">
-        <option value="default">Standaard</option>
+        <option value="default">{isBidDeadline?'24 uur en 2 uur vooraf':'Standaard'}</option>
         <option value="none">Geen</option>
-        {task.deadlineTijd&&TASK_REMINDER_OFFSETS.map(minutes=><option key={minutes} value={String(minutes)}>{formatReminderOffset(minutes)}</option>)}
+        {!isBidDeadline&&task.deadlineTijd&&TASK_REMINDER_OFFSETS.map(minutes=><option key={minutes} value={String(minutes)}>{formatReminderOffset(minutes)}</option>)}
       </select>
       {deadlineReminderError&&<span className="sr-only" role="alert">{deadlineReminderError}</span>}
     </div>}

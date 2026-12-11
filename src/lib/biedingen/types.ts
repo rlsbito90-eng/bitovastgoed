@@ -87,6 +87,7 @@ export interface Bieding {
   currency: string;
   bieddatum: string;
   geldigTot?: string | null;
+  geldigTotTijd?: string | null;
   status: BiedingStatus;
   offerType: BiedingType;
   /** Indicatief of formeel, expliciet vastgelegd; null is onbekend voor historische biedingen. */

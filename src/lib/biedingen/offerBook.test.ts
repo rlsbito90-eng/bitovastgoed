@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bieding } from './types';
-import { biedRondeLabel, bouwBiedboek } from './offerBook';
+import { biedRondeLabel, bouwBiedboek, biedboekNieuwsteEerst, biedboekMomentenNieuwsteEerst } from './offerBook';
 
 const bod = (patch: Partial<Bieding> = {}): Bieding => ({
   id: 'b1', objectId: 'o1', relatieId: 'r1', bedrag: 475000,
@@ -82,5 +82,34 @@ describe('biedboek als onderhandelingsgesprek', () => {
     ]);
     expect(traject.fase).toBe('afgewezen');
     expect(traject.verschil).toBeNull();
+  });
+});
+
+describe('biedboekpresentatie nieuwste eerst', () => {
+  it('plaatst recent gesloten traject boven ouder open traject zonder de domeinsortering te wijzigen', () => {
+    const input = bouwBiedboek([
+      bod(),
+      bod({id:'b2',relatieId:'r2',bieddatum:'2026-11-06',createdAt:'2026-11-06T09:00:00Z',
+        status:'afgewezen',rejectedAt:'2026-11-06T12:00:00Z'}),
+    ]);
+    expect(input.map(t=>t.relatieId)).toEqual(['r1','r2']);
+    expect(biedboekNieuwsteEerst(input).map(t=>t.relatieId)).toEqual(['r2','r1']);
+    expect(input.map(t=>t.relatieId)).toEqual(['r1','r2']);
+  });
+  it('toont laatste beslissing eerst met oorspronkelijke stapnummers en behoudt de bronvolgorde', () => {
+    const [traject] = bouwBiedboek([
+      bod({status:'afgewezen',rejectedAt:'2026-11-06T13:45:00Z'}),
+      bod({id:'b2',bieddatum:'2026-11-04',createdAt:'2026-11-04T11:00:00Z',
+        richting:'van_verkoper',status:'tegenvoorstel_gedaan',counterOfferToId:'b1'}),
+    ]);
+    const visible = biedboekMomentenNieuwsteEerst(traject.momenten);
+    expect(visible.map(x=>[x.moment.key,x.stapnummer])).toEqual([['b1:afwijzing',3],['b2:bod',2],['b1:bod',1]]);
+    expect(traject.momenten.map(m=>m.key)).toEqual(['b1:bod','b2:bod','b1:afwijzing']);
+    expect(traject.laatste.id).toBe('b2');
+    expect(traject.fase).toBe('afgewezen');
+  });
+  it('gebruikt registratievolgorde voor voorstellen op dezelfde datum', () => {
+    const [traject] = bouwBiedboek([bod({id:'a',createdAt:'2026-11-03T11:00:00Z'}),bod({id:'z',createdAt:'2026-11-03T09:00:00Z'})]);
+    expect(biedboekMomentenNieuwsteEerst(traject.momenten).map(x=>x.moment.bieding.id)).toEqual(['a','z']);
   });
 });
