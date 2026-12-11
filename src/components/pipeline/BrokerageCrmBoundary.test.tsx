@@ -2,8 +2,10 @@
 import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest';
 import {render,screen,act,cleanup,waitFor,fireEvent} from '@testing-library/react';
 import {useState} from 'react';
-import {useBrokerageReview} from './BrokerageReviewContext';
-const mocks=vi.hoisted(()=>({auth:null as any,load:vi.fn(),session:vi.fn(),from:vi.fn(),delegate:vi.fn()}));
+import {BROKERAGE_DIRECTORY_CHANGED} from '@/lib/portal/brokerageSessionDirectorySignal';
+import {useBrokerageReview,useBrokerageDirectoryRefresh} from './BrokerageReviewContext';
+const mocks=vi.hoisted(()=>({auth:null as any,store:{relaties:[],objecten:[],deals:[]} as any,load:vi.fn(),session:vi.fn(),from:vi.fn(),delegate:vi.fn()}));
+vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>mocks.store}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>{if(!mocks.auth)throw Error('Disabled boundary must not read auth');return mocks.auth;}}));
 vi.mock('@/lib/auth/offlinePreview',()=>({IS_OFFLINE_PREVIEW:false}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from,auth:{getSession:mocks.session}}}));
@@ -16,7 +18,7 @@ const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choice
 const deferred=()=>{let resolve!:(v:any)=>void;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 let captured:ReturnType<typeof useBrokerageReview>;
 function Child(){const [count,setCount]=useState(0);captured=useBrokerageReview();return <><button onClick={()=>setCount(c=>c+1)}>CRM {count}</button><span>{captured?.relations[0]?.label??'Register gesloten'}</span></>;}
-beforeEach(()=>{mocks.from.mockImplementation((table:string)=>{if(table!=='user_roles')throw Error('Unexpected table');return {select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth?.isAdmin?[{role:'admin'}]:[],error:null})})})};});});
+beforeEach(()=>{mocks.store={relaties:[],objecten:[],deals:[]};mocks.from.mockImplementation((table:string)=>{if(table!=='user_roles')throw Error('Unexpected table');return {select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth?.isAdmin?[{role:'admin'}]:[],error:null})})})};});});
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
  it('is closed without touching session or datastore',()=>{
@@ -80,5 +82,36 @@ describe('volatile draft continuity',()=>{
   expect(screen.getByText('Register gesloten')).toBeVisible();
   mocks.auth=user('A',token(next,4));v.rerender(view());
   await screen.findByText('Verified directory');expect(captured!.draftVault!.read('object:new')).toBeUndefined();
+ });
+});
+
+describe('directory invalidation',()=>{
+ it('uses CRM changes only as hints, rejects obsolete requests and retains CRM UI state',async()=>{
+  mocks.auth=user('A','token-A');mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+  const delayed=deferred();
+  mocks.load.mockResolvedValueOnce(directory('First verified list')).mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(directory('Newest verified list'));
+  const view=()=> <BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>;
+  const v=render(view());await screen.findByText('First verified list');fireEvent.click(screen.getByRole('button',{name:'CRM 0'}));
+  const old=captured!;
+  mocks.store={...mocks.store,relaties:[{id:'one',bedrijfsnaam:'Unverified datastore label'}]};v.rerender(view());
+  expect(screen.getByText('Register gesloten')).toBeVisible();
+  expect(screen.queryByText('Unverified datastore label')).toBeNull();
+  await waitFor(()=>expect(mocks.load).toHaveBeenCalledTimes(2));
+  await expect(old.client({actie:'lezen',objectId:'20000000-0000-4000-8000-000000000001',after:null})).rejects.toThrow('Sessie gewijzigd');
+  await act(async()=>{window.dispatchEvent(new Event(BROKERAGE_DIRECTORY_CHANGED));});
+  await screen.findByText('Newest verified list');
+  await act(async()=>{delayed.resolve(directory('Obsolete directory'));});
+  expect(screen.queryByText('Obsolete directory')).toBeNull();expect(screen.getByRole('button',{name:'CRM 1'})).toBeVisible();
+  mocks.store={...mocks.store,relaties:[{id:'one',bedrijfsnaam:'Unverified datastore label',notities:'Unrelated change'}]};v.rerender(view());
+  expect(mocks.load).toHaveBeenCalledTimes(3);
+ });
+ it('fails closed when current rights cannot be verified and can retry',async()=>{
+  mocks.auth=user('A','token-A');mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+  mocks.load.mockRejectedValueOnce(Error('directory unavailable')).mockResolvedValueOnce(directory('Recovered list'));
+  function RetryChild(){const status=useBrokerageDirectoryRefresh();return <><Child/><span>{status?.status}</span><button onClick={status?.refresh}>Retry</button></>;}
+  render(<BrokerageCandidateBoundary approved origin={origin}><RetryChild/></BrokerageCandidateBoundary>);
+  await screen.findByText('error');expect(screen.getByText('Register gesloten')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  await screen.findByText('Recovered list');expect(screen.getByText('ready')).toBeVisible();
  });
 });
