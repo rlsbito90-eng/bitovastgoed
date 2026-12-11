@@ -19,6 +19,7 @@ let browser;
 try{
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1280,height:900}});
+ page.setDefaultTimeout(10000);
  const errors=[],external=[];
  page.on('pageerror',e=>errors.push(String(e)));
  page.on('request',r=>{if(!r.url().startsWith(origin+'/'))external.push(r.url());});
@@ -37,7 +38,9 @@ try{
  await page.getByRole('combobox',{name:'Samenwerkingspartner toevoegen',exact:true}).selectOption('20000000-0000-4000-8000-000000000004');
  await page.getByRole('button',{name:'Partner toevoegen'}).click();
  await page.getByLabel('Aandeel partner (%)').fill('40');
+ assert.equal(await page.getByLabel('Aandeel partner (%)').inputValue(),'40');
  await page.getByText('Bito: 60%',{exact:false}).waitFor();
+ assert.match(await page.getByText('Bito: 60%',{exact:false}).innerText(),/22[.]500,00/);
  await page.getByRole('button',{name:'Concept registreren'}).click();
  await page.getByRole('button',{name:'Bekijk afspraak en historie'}).click();
  await page.getByText('Versiehistorie').waitFor();

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {brokerageRoundedShare} from '@/lib/portal/brokerageMoney';
+import {brokerageRoundedShare,brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokerageEligibleLinks} from '@/lib/portal/brokerageDossierChoices';
 import {Button} from '@/components/ui/button';
 import {commercialFeePresets,suggestedCommercialFeeBp} from '@/lib/courtageStaffel';
@@ -10,7 +10,7 @@ const money=(c:number)=> (c/100).toLocaleString('nl-NL',{style:'currency',curren
 const fmt=(n:number)=>(n/100).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const statusLabels={concept:'Concept',voorgesteld:'Voorgesteld',akkoord_gecontroleerd:'Akkoord gecontroleerd',ingetrokken:'Ingetrokken'};
 const field='block w-full rounded-md border bg-background p-2 text-sm';
-const amount=(s:string)=>/^\\d+(?:\\.\\d{0,2})?$/.test(s)?Math.round(Number(s)*100):null;
+const amount=brokerageDecimalInput;
 const text=(s:string)=>s.trim()||null;
 function initial(price:number|null|undefined):BrokeragePayload{
  return {status:'concept',basis_kind:'vraagprijs',basis_cents:price&&Number.isFinite(price)&&price>0?Math.round(price*100):null,basis_description:'Indicatieve vraagprijs',rate_bp:null,fixed_cents:null,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Nieuwe afspraak'};

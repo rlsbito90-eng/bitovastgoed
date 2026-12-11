@@ -2,6 +2,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import BrokerageRegister from './BrokerageRegister';
+import {brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokeragePayload,validateBrokerageResult,type BrokerageClient,type BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 afterEach(cleanup);
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -30,6 +31,32 @@ describe('commercial register workspace',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Concept registreren'}));
   await waitFor(()=>expect(client).toHaveBeenCalledTimes(3));
   expect(client.mock.calls[1][0]).toMatchObject({actie:'registreren',objectId:id(1),payerId:id(2),side:'verkoper',expectedRevision:0,payload:{status:'concept',rate_bp:150,basis_cents:250000000}});
+ });
+ it('parses cents and basis points exactly without accepting extra precision or invalid amounts',()=>{
+  for(const [input,expected] of [['40',4000],['1.75',175],['0.01',1],['2500000',250000000],['10000.25',1000025],['1.',100]] as const)expect(brokerageDecimalInput(input)).toBe(expected);
+  for(const input of ['', 'NaN','-1','1e3','1.234','1,5','1000000000001',' 1'])expect(brokerageDecimalInput(input)).toBeNull();
+ });
+ it('manual percentage, partner share and fixed amount update correctly',async()=>{
+  const client=vi.fn<BrokerageClient>(async c=>c.actie==='registreren'?{actie:c.actie,objectId:c.objectId,streamId:id(4),revision:1}:{actie:'lezen',objectId:c.objectId,items:[]});
+  render(<BrokerageRegister {...props} client={client}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));
+  await screen.findByText('Geen afspraken geregistreerd.');
+  fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
+  fireEvent.change(screen.getByRole('combobox',{name:'Betalingsplichtige relatie',exact:true}),{target:{value:id(2)}});
+  fireEvent.change(screen.getByLabelText('Courtage (%) excl. btw'),{target:{value:'1.75'}});
+  expect(screen.getByLabelText('Courtage (%) excl. btw')).toHaveValue(1.75);
+  fireEvent.change(screen.getByRole('combobox',{name:'Samenwerkingspartner toevoegen',exact:true}),{target:{value:id(3)}});
+  fireEvent.click(screen.getByRole('button',{name:'Partner toevoegen'}));
+  fireEvent.change(screen.getByLabelText('Aandeel partner (%)'),{target:{value:'40'}});
+  expect(screen.getByLabelText('Aandeel partner (%)')).toHaveValue(40);
+  expect(screen.getByText(/Bito: 60%/)).toHaveTextContent(/26[.]250,00/);
+  fireEvent.change(screen.getByRole('combobox',{name:'Grondslag',exact:true}),{target:{value:'vast_bedrag'}});
+  fireEvent.change(screen.getByLabelText('Vaste vergoeding (€ excl. btw)'),{target:{value:'10000.25'}});
+  expect(screen.getByLabelText('Vaste vergoeding (€ excl. btw)')).toHaveValue(10000.25);
+  expect(screen.getByText(/Bito: 60%/)).toHaveTextContent(/6[.]000,15/);
+  fireEvent.click(screen.getByRole('button',{name:'Concept registreren'}));
+  await waitFor(()=>expect(client).toHaveBeenCalledTimes(3));
+  expect(client.mock.calls[1][0]).toMatchObject({actie:'registreren',payload:{fixed_cents:1000025,bito_share_bp:6000,partner_allocations:[{relationId:id(3),shareBp:4000}]}});
  });
  it('shows saved revision history, registers exact saved proposal',async()=>{
   const client=vi.fn<BrokerageClient>(async c=>c.actie==='lezen'?{actie:c.actie,objectId:c.objectId,items:[summary]}:c.actie==='historie'?{actie:c.actie,objectId:c.objectId,streamId:id(4),items:[{...payload,stream_id:id(4),revision:1,gross_cents:1000000,created_by:id(8),created_at:'2026-12-10T12:00:00Z'}]}:{actie:c.actie,objectId:c.objectId,streamId:id(4),revision:2});
