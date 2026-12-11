@@ -50,3 +50,29 @@ export function buildAdresSearchUrl(parts: {
 }): string | null {
   return buildGoogleSearchUrl([parts.adres, parts.postcode, parts.plaats]);
 }
+
+/** Legacy CRM address chip: explicitly launch the installed Google Maps app
+ * on iOS, not a directions request or Apple Maps. Retain the HTTPS alternative
+ * because a web app cannot reliably detect whether Google Maps is installed.
+ */
+export function googleMapsAddressLinks(
+  webUrl: string | null,
+  device: { userAgent: string; maxTouchPoints: number },
+): { primary: string | null; browser: string | null } {
+  if (!webUrl) return { primary: null, browser: null };
+  const ios = /iPhone|iPad|iPod/i.test(device.userAgent) ||
+    (/Macintosh/i.test(device.userAgent) && device.maxTouchPoints > 1);
+  if (!ios) return { primary: webUrl, browser: null };
+
+  const parsed = new URL(webUrl);
+  const query = parsed.searchParams.get('query');
+  if (parsed.origin !== 'https://www.google.com' ||
+      parsed.pathname !== '/maps/search/' ||
+      parsed.searchParams.get('api') !== '1' || !query) {
+    return { primary: webUrl, browser: null };
+  }
+  return {
+    primary: 'comgooglemaps://?q=' + encodeURIComponent(query),
+    browser: webUrl,
+  };
+}
