@@ -4,7 +4,7 @@ import {APPROVED_PRODUCTION_IDENTITY as identity} from './production-boundary.mj
 import {APPROVED_INTERNAL_TARGET,INTERNAL_DB_PORTS,INTERNAL_RELEASE_BRANCH} from './production-internal-db.mjs';
 import {test} from 'node:test';
 import {BROKERAGE_SQL as s,BROKERAGE_ROLES,assertBrokerageProductionQuery as check} from './production-brokerage-queries.mjs';
-import {BROKERAGE_PRODUCTION_APPROVED,createBrokerageProductionDbFactories,validateBrokerageProductionConfigs,runBrokerageProductionCommand} from './production-brokerage-db.mjs';
+import {BROKERAGE_PRODUCTION_APPROVED,BROKERAGE_PRODUCTION_WRITE_APPROVED,createBrokerageProductionDbFactories,validateBrokerageProductionConfigs,runBrokerageProductionCommand} from './production-brokerage-db.mjs';
 import {assertInternalProductionQuery} from './production-internal-db.mjs';
 import {assertProductionQuery} from './production-db.mjs';
 import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
@@ -28,7 +28,7 @@ test('four exact SQL facades and role separation; no generic access or wrong sco
  check('write',s.append,[id(1),id(2),id(4),id(3),'koper',1,JSON.stringify({...payload,status:'voorgesteld',exact_terms:'Exact voorstel'})]);
 });
 test('source gate remains closed even with environment opt-in',()=>{
- assert.equal(BROKERAGE_PRODUCTION_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
+ assert.equal(BROKERAGE_PRODUCTION_APPROVED,false);assert.equal(BROKERAGE_PRODUCTION_WRITE_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
  for(const env of [{BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:'{}'},{BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:'a'.repeat(40)}])assert.throws(()=>createBrokerageProductionDbFactories(env));
 });
 test('transaction proves current AND login role and database, never retries dispatched write',async()=>{
@@ -45,8 +45,14 @@ test('exact canonical target, pinned CA, durable slot and nine distinct password
  const commit='a'.repeat(40);
  const existing=Object.fromEntries(INTERNAL_DB_PORTS.map((k,i)=>[k,'existing-synthetic-'+i+'x'.repeat(32)]));
  const p={read:'read-synthetic-'+'r'.repeat(32),write:'write-synthetic-'+'w'.repeat(32)};
- const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:APPROVED_INTERNAL_TARGET.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:INTERNAL_RELEASE_BRANCH,VERCEL_GIT_COMMIT_SHA:commit,BITO_CONNECT_INTERNAL_EXPECTED_COMMIT:commit,BITO_CONNECT_INTERNAL_ENABLED:'true',BITO_CONNECT_INTERNAL_CRM_REF:identity.crmProjectRef,BITO_CONNECT_INTERNAL_EXTERNAL_REF:identity.externalProjectRef,BITO_CONNECT_INTERNAL_CRM_POOLER_HOST:identity.crmPoolerHost,BITO_CONNECT_INTERNAL_ORIGIN:identity.crmOrigin,BITO_CONNECT_INTERNAL_TRANSPORT_SLOT:'durable-v2',BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true',BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:commit,BITO_CONNECT_INTERNAL_CRM_CA:readFileSync(new URL('./fixtures/supabase-root-2021-ca.pem',import.meta.url),'utf8'),BITO_CONNECT_INTERNAL_PORT_PASSWORDS_V2:JSON.stringify(existing),BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify(p)};
+ const env={VERCEL:'1',VERCEL_ENV:'production',VERCEL_TARGET_ENV:'production',VERCEL_PROJECT_ID:APPROVED_INTERNAL_TARGET.projectId,VERCEL_GIT_PROVIDER:'github',VERCEL_GIT_REPO_OWNER:'rlsbito90-eng',VERCEL_GIT_REPO_SLUG:'bitovastgoed',VERCEL_GIT_COMMIT_REF:INTERNAL_RELEASE_BRANCH,VERCEL_GIT_COMMIT_SHA:commit,BITO_CONNECT_INTERNAL_EXPECTED_COMMIT:commit,BITO_CONNECT_INTERNAL_ENABLED:'true',BITO_CONNECT_INTERNAL_CRM_REF:identity.crmProjectRef,BITO_CONNECT_INTERNAL_EXTERNAL_REF:identity.externalProjectRef,BITO_CONNECT_INTERNAL_CRM_POOLER_HOST:identity.crmPoolerHost,BITO_CONNECT_INTERNAL_ORIGIN:identity.crmOrigin,BITO_CONNECT_INTERNAL_TRANSPORT_SLOT:'durable-v2',BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true',BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'draft-write',BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:commit,BITO_CONNECT_INTERNAL_CRM_CA:readFileSync(new URL('./fixtures/supabase-root-2021-ca.pem',import.meta.url),'utf8'),BITO_CONNECT_INTERNAL_PORT_PASSWORDS_V2:JSON.stringify(existing),BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify(p)};
  const c=validateBrokerageProductionConfigs(env);assert.equal(c.read.user,BROKERAGE_ROLES.read+'.'+identity.crmProjectRef);assert.equal(c.write.user,BROKERAGE_ROLES.write+'.'+identity.crmProjectRef);assert.equal(c.read.port,6543);assert.equal(c.read.host,identity.crmPoolerHost);
  for(const change of [{VERCEL_ENV:'preview'},{VERCEL_PROJECT_ID:'wrong'},{BITO_CONNECT_INTERNAL_TRANSPORT_SLOT:undefined},{BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:'b'.repeat(40)},{BITO_CONNECT_INTERNAL_CRM_CA:'wrong'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({...p,write:p.read})},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({...p,read:existing.account})},{BITO_CONNECT_INTERNAL_PORT_PASSWORDS:'{}'},{BITO_CONNECT_PRODUCTION_PORT_PASSWORDS:'{}'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({...p,extra:'x'.repeat(32)})}])assert.throws(()=>validateBrokerageProductionConfigs({...env,...change}));
+ const reader={...env,BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'read-only',BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({read:p.read})};
+ const only=validateBrokerageProductionConfigs(reader);
+ assert.deepEqual(Object.keys(only),['read']);
+ assert.equal(only.read.user,BROKERAGE_ROLES.read+'.'+identity.crmProjectRef);
+ for(const change of [{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:undefined},{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'auto'},{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'draft-write'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify(p)},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({read:existing.account})}])assert.throws(()=>validateBrokerageProductionConfigs({...reader,...change}));
+ assert.throws(()=>createBrokerageProductionDbFactories(reader));
  assert.throws(()=>createBrokerageProductionDbFactories(env));
 });
