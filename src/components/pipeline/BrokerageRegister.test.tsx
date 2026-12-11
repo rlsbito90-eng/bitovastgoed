@@ -2,6 +2,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import BrokerageRegister from './BrokerageRegister';
+import {createBrokerageDraftVault} from './BrokerageReviewContext';
 import {brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokeragePayload,validateBrokerageResult,type BrokerageClient,type BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 afterEach(cleanup);
@@ -68,4 +69,26 @@ describe('commercial register workspace',()=>{
   await waitFor(()=>expect(client).toHaveBeenCalledTimes(4));
   expect(client.mock.calls[2][0]).toMatchObject({actie:'registreren',streamId:id(4),expectedRevision:1,payload:{...payload,status:'voorgesteld',change_reason:'Voorstel verzonden'}});
  });
+});
+
+it('restores an unsubmitted concept after remount only in its own object, never submits automatically and discards on close',async()=>{
+ const vault=createBrokerageDraftVault();
+ const client=vi.fn<BrokerageClient>(async c=>({actie:'lezen',objectId:c.objectId,items:[]}));
+ const view=(objectId=props.objectId)=><BrokerageRegister {...props} objectId={objectId} client={client} draftOnly draftVault={vault}/>;
+ const enter=async()=>{fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));await screen.findByText('Geen afspraken geregistreerd.');fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));};
+ const first=render(view());await enter();
+ fireEvent.change(screen.getByLabelText('Exacte voorwaarden'),{target:{value:'Private unsaved terms'}});
+ fireEvent.change(screen.getByLabelText('Courtage (%) excl. btw'),{target:{value:'1.75'}});
+ first.unmount();
+ const other=render(view(id(9)));await enter();
+ expect(screen.getByLabelText('Exacte voorwaarden')).toHaveValue('');
+ other.unmount();
+ render(view());await enter();
+ expect(screen.getByLabelText('Exacte voorwaarden')).toHaveValue('Private unsaved terms');
+ expect(screen.getByLabelText('Courtage (%) excl. btw')).toHaveValue(1.75);
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Sluiten'}));
+ expect(vault.read(props.objectId+':new')).toBeUndefined();
+ fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
+ expect(screen.getByLabelText('Exacte voorwaarden')).toHaveValue('');
 });
