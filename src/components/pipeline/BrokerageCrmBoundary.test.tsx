@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/offlinePreview',()=>({IS_OFFLINE_PREVIEW:false}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from,auth:{getSession:mocks.session}}}));
 vi.mock('@/lib/portal/brokerageSessionDirectory',()=>({loadBrokerageDirectory:mocks.load,brokerageDirectoryColumns:{}}));
 vi.mock('@/lib/portal/brokerageRegisterReviewClient',()=>({maakBrokerageProductionCandidateClient:()=>mocks.delegate}));
-import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,isBrokerageCandidateUiAllowed,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
+import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
 const origin='https://bitovastgoed.vercel.app';
 const user=(id:string,token:string,admin=true)=>({user:{id},session:{user:{id},access_token:token},isAdmin:admin,loading:false});
 const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choicesForObject:()=>({bids:[],deals:[]})});
@@ -22,7 +22,7 @@ beforeEach(()=>{mocks.store={relaties:[],objecten:[],deals:[]};mocks.from.mockIm
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
  it('is closed without touching session or datastore',()=>{
-  expect(BROKERAGE_CRM_UI_APPROVED).toBe(false);
+  expect(BROKERAGE_CRM_UI_APPROVED).toBe(false);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(false);
   render(<BrokerageCrmBoundary><span>Bestaand CRM</span></BrokerageCrmBoundary>);
   expect(screen.getByText('Bestaand CRM')).toBeVisible();expect(mocks.session).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();
  });
@@ -67,7 +67,7 @@ describe('volatile draft continuity',()=>{
   mocks.auth=user('A',token(sid,1));
   mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
   mocks.load.mockResolvedValue(directory('Verified directory'));
-  const view=()=> <BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>;
+  const view=()=> <BrokerageCandidateBoundary approved writeApproved origin={origin}><Child/></BrokerageCandidateBoundary>;
   const v=render(view());await screen.findByText('Verified directory');
   const first=captured!.draftVault!;
   const draft={payer:'one',side:'koper' as const,partner:'',payload:{status:'concept' as const,basis_kind:'vraagprijs' as const,basis_cents:10000,basis_description:'Draft',rate_bp:150,fixed_cents:null,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:'Private concept',evidence_reference:null,change_reason:'New'}};
@@ -114,4 +114,13 @@ describe('directory invalidation',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Retry'}));
   await screen.findByText('Recovered list');expect(screen.getByText('ready')).toBeVisible();
  });
+});
+
+it('reader UI supplies no draft vault and rejects registrations before delegation',async()=>{
+ mocks.auth=user('A','token-A');mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ mocks.load.mockResolvedValue(directory('Reader directory'));
+ render(<BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>);
+ await screen.findByText('Reader directory');expect(captured!.readOnly).toBe(true);expect(captured!.draftVault).toBeUndefined();
+ await expect(captured!.client({actie:'registreren'} as any)).rejects.toThrow('Alleen-lezen');
+ expect(mocks.delegate).not.toHaveBeenCalled();
 });
