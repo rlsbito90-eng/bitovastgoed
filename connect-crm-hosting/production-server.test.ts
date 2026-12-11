@@ -17,7 +17,7 @@ const origin=identity.crmOrigin,issuer='https://'+identity.crmProjectRef+'.supab
 const env={BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY:'sb_publishable_synthetic',BITO_CONNECT_INTERNAL_DIRECTORY_SECRET:'sb_secret_synthetic',BITO_CONNECT_INTERNAL_INGRESS_SECRET:'a'.repeat(64)};
 const req=(path:string,cmd:unknown,token='Bearer a.b.c',ip='192.0.2.19')=>new Request(origin+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json','x-vercel-forwarded-for':ip},body:JSON.stringify(cmd)});
 const workspace={ok:true,objectId,concept:null,relatieOpties:[],accountOpties:[]};
-function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false,brokerage=false}={}){
+function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false,brokerage=false,readOnly=false}={}){
  const events:{port:string;sql:string;values:readonly (string|number|boolean|null)[]}[]=[];
  const dbs=Object.fromEntries(INTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{
   assertInternalProductionQuery(port,sql,values);
@@ -41,7 +41,7 @@ function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=fa
  })}])) as InternalHttpDbs;
  const readDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('read',sql,values);events.push({port:'brokerage-read',sql,values});return {rows:[{result:[]}]};})};
  const writeDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('write',sql,values);events.push({port:'brokerage-write',sql,values});return {rows:[{result:{streamId:account,revision:1}}]};})};
- const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage?'durable-v2':'legacy',brokerage?()=>({readDb,writeDb}):undefined);
+ const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage?'durable-v2':'legacy',brokerage?()=>({readDb,...(!readOnly?{writeDb}:{})}):undefined);
  return {server,events,dbs,readDb,writeDb};
 }
 beforeEach(()=>{
@@ -114,6 +114,15 @@ describe('actual production runtime assembly with synthetic verified sessions',(
   expect((await x.server(req('commerciele-afspraken',{...cmd,streamId:account,expectedRevision:2,payload:{...cmd.payload,status:'akkoord_gecontroleerd',exact_terms:'Test akkoord',evidence_reference:'test'}}))).status).toBe(403);
   expect(x.writeDb.query).toHaveBeenCalledTimes(1);
   const old=fixture({brokerage:true,live:false});expect((await old.server(req('commerciele-afspraken',{actie:'lezen',objectId,after:null}))).status).toBe(401);expect(old.readDb.query).not.toHaveBeenCalled();
+ });
+ it('reader-only production candidate accepts scoped reads but denies all registrations without a writer port',async()=>{
+  const x=fixture({brokerage:true,readOnly:true});
+  const read=await x.server(req('commerciele-afspraken',{actie:'lezen',objectId,after:null}));expect(read.status).toBe(200);
+  const cmd={actie:'registreren',objectId,streamId:null,payerId:relatieId,side:'verkoper',expectedRevision:0,payload:{status:'concept',basis_kind:'vast_bedrag',basis_cents:null,basis_description:'Test',rate_bp:null,fixed_cents:10000,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Nieuw'}};
+  expect((await x.server(req('commerciele-afspraken',cmd))).status).toBe(403);
+  expect(x.writeDb.query).not.toHaveBeenCalled();
+  expect(x.events.filter(e=>e.port.startsWith('brokerage')).map(e=>e.sql)).toEqual([BROKERAGE_SQL.list]);
+  expect((await x.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(200);
  });
  it('closed production entry and proof credentials cannot initialize runtime',async()=>{
   expect((await makeProductionCrmEntry({...env,BITO_CONNECT_INTERNAL_ENABLED:'true'})(req('accounts',{actie:'lezen',cursor:null}))).status).toBe(503);
