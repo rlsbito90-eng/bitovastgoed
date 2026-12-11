@@ -44,6 +44,11 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
   void (async()=>{
    try{
     await verify();
+    // AuthProvider keeps old roles visible during token refresh. Require a fresh
+    // RLS-scoped admin result before exposing any recovered concept or directory.
+    const roles=await supabase.from('user_roles').select('role').eq('user_id',scope.subject).abortSignal(signal);
+    await verify();
+    if(roles.error||!roles.data?.some(r=>r.role==='admin'))throw Error('Geen actuele beheerdersrechten');
     const options=await loadBrokerageDirectory(async(table,offset,limit,sig)=>{
      await verify(sig);
      const result=await supabase.from(table as any).select(brokerageDirectoryColumns[table],{count:'exact'}).is('soft_deleted_at',null).order('id',{ascending:true}).range(offset,offset+limit-1).abortSignal(sig);
@@ -72,7 +77,7 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
      return brokerageBidChoices(result.data,objectId,options.relations);
     }};
     if(current())setSnapshot({scope,value});
-   }catch{if(current())setSnapshot(null);}
+   }catch{if(current()){ownedVault.clear();setSnapshot(null);}}
   })();
   return ()=>controller.abort();
  },[scope,ownedVault,vaultOwner]);
