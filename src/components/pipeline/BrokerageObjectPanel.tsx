@@ -21,6 +21,6 @@ function ObjectRegister({objectId,askingPrice,archived,context}:{objectId:string
  const choices=context.choicesForObject(objectId);
  return <div className="space-y-2">
   {context.loadBids&&!archived&&<div className="flex items-center flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>void load()}>{busy?'Biedingen laden…':bids?'Biedingskeuzes vernieuwen':'Biedingen voor dit object laden'}</Button>{error&&<p role="alert" className="text-xs">Biedingskeuzes niet beschikbaar; probeer opnieuw.</p>}{bids&&<span className="text-xs text-muted-foreground">{bids.length} beschikbare biedingen</span>}</div>}
-  <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} draftOnly={context.draftOnly} readOnly={archived}/>
+  <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} draftOnly={context.draftOnly} draftVault={context.draftVault} readOnly={archived}/>
  </div>;
 }
