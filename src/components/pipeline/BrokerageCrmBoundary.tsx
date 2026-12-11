@@ -46,7 +46,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
  const active=useRef(scope);active.current=scope;
  // Only one uninterrupted admin session can own a vault. Role/subject/session
  // changes or absent continuity claims synchronously erase its contents.
- const continuity=scope.allowed?brokerageSessionContinuity(scope.token,scope.subject):null;
+ const continuity=scope.allowed&&scope.writeApproved?brokerageSessionContinuity(scope.token,scope.subject):null;
  const vaultOwner=continuity?scope.origin+'|'+scope.subject+'|'+continuity:null;
  const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>}>({owner:null,vault:createBrokerageDraftVault()});
  if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault()};}
