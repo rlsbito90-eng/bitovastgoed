@@ -4,7 +4,7 @@ import {useBrokerageReview} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
 export default function BrokerageObjectPanel({objectId,askingPrice,archived=false}:{objectId:string;askingPrice?:number|null;archived?:boolean}){
  const context=useBrokerageReview();
- if(!context)return null;
+ if(!context||context.draftVault&&!context.objects.some(o=>o.id===objectId))return null;
  return <ObjectRegister key={objectId} objectId={objectId} askingPrice={askingPrice} archived={archived} context={context}/>;
 }
 function ObjectRegister({objectId,askingPrice,archived,context}:{objectId:string;askingPrice?:number|null;archived:boolean;context:NonNullable<ReturnType<typeof useBrokerageReview>>}){
