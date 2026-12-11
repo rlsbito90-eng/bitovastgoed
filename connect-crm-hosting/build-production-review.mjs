@@ -12,7 +12,7 @@ await mkdir(output,{recursive:true});
 const result=await build({entryPoints:[resolve(here,'production-server.ts')],outfile:resolve(output,'server.mjs'),bundle:true,platform:'node',target:'node22',format:'esm',tsconfig:resolve(here,'tsconfig.json'),alias:{'@':resolve(root,'src')},banner:{js:"import {createRequire as __connectCreateRequire} from 'node:module'; const require=__connectCreateRequire(import.meta.url);"},sourcemap:false,logLevel:'warning',metafile:true});
 assert.ok(Object.keys(result.metafile.inputs).some(x=>x.endsWith('connectInternalComposition.ts')));
 assert.ok(!Object.keys(result.metafile.inputs).some(x=>/connectStagingComposition|hosted-preview|synthetic-legal-acceptance|synthetic-chain-acceptance|connectExternalComposition|production-connection-proof/.test(x)),'Preview/external runtime included');
-const routes=['accounts','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie'];
+const routes=['accounts','commerciele-afspraken','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie'];
 const api=resolve(output,'api/internal/connect');
 await mkdir(api,{recursive:true});
 const bundle=await readFile(resolve(output,'server.mjs'),'utf8');
@@ -31,4 +31,4 @@ const response=await makeProductionCrmEntry(env)(new Request('https://bitovastgo
 assert.equal(response.status,503);
 assert.ok(!touched.some(k=>/PASSWORDS|DIRECTORY_SECRET|INGRESS_SECRET/.test(k)),'Unapproved runtime accessed credentials');
 await writeFile(resolve(output,'manifest.json'),JSON.stringify({reviewOnly:true,releaseApproved:false,routes:routes.map(r=>'/api/internal/connect/'+r),previewDependencies:false,closedStatus:503},null,2)+'\n');
-console.log('PASS: 14 independent closed CRM route wrappers; no preview composition, runtime credential access or embedded canaries');
+console.log('PASS: 15 independent closed CRM route wrappers; no preview composition, runtime credential access or embedded canaries');

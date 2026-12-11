@@ -3,7 +3,7 @@ import {Button} from '@/components/ui/button';
 import {commercialFeePresets,suggestedCommercialFeeBp} from '@/lib/courtageStaffel';
 import {brokerageCommand,brokeragePayload,validateBrokerageResult,revisionPayload,type BrokerageClient,type BrokerageCommand,type BrokeragePayload,type BrokerageSummary,type BrokerageRevision} from '@/lib/portal/brokerageRegisterContract';
 export type BrokerageChoice={id:string;label:string};
-export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null};
+export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean};
 const money=(c:number)=> (c/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
 const fmt=(n:number)=>(n/100).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const statusLabels={concept:'Concept',voorgesteld:'Voorgesteld',akkoord_gecontroleerd:'Akkoord gecontroleerd',ingetrokken:'Ingetrokken'};
@@ -59,7 +59,8 @@ function Editor({scope,summary,current,busy,onSave,onCancel}:{scope:BrokerageReg
   {!locked&&current&&!dirty&&<fieldset disabled={busy} className="border-t pt-3 space-y-2"><p className="text-sm font-medium">Opgeslagen versie v{current.revision}</p><p className="text-xs">Registreer alleen werkelijk uitgebrachte voorstellen en werkelijk ontvangen akkoorden. Dit verstuurt niets.</p>
    <label className="block text-sm">Reden statuswijziging<input className={field} maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);setConfirmed(false);}}/></label>
    {current.status==='concept'&&<Button type="button" variant="outline" disabled={!proposal?.success} onClick={()=>{if(proposal?.success)onSave(proposal.data);}}>Voorstel registreren</Button>}
-   {current.status==='voorgesteld'&&<><label className="block text-sm">Bewijsreferentie<input className={field} maxLength={500} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}}/></label><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Ik heb het exacte voorstel, de ontvangen instemming en bevoegdheid van de partij gecontroleerd.</label><Button type="button" disabled={!confirmed||!checked?.success} onClick={()=>{if(confirmed&&checked?.success)onSave(checked.data);}}>Gecontroleerd akkoord registreren</Button></>}
+   {current.status==='voorgesteld'&&scope.draftOnly&&<p className="text-xs text-muted-foreground">Definitieve akkoordregistratie nog niet vrijgegeven; bewijs en juridische wijzigingsprocedure worden afzonderlijk ingericht.</p>}
+   {current.status==='voorgesteld'&&!scope.draftOnly&&<><label className="block text-sm">Bewijsreferentie<input className={field} maxLength={500} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}}/></label><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Ik heb het exacte voorstel, de ontvangen instemming en bevoegdheid van de partij gecontroleerd.</label><Button type="button" disabled={!confirmed||!checked?.success} onClick={()=>{if(confirmed&&checked?.success)onSave(checked.data);}}>Gecontroleerd akkoord registreren</Button></>}
   </fieldset>}
   <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Sluiten</Button>
  </div>;

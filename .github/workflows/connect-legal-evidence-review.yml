@@ -49,6 +49,11 @@ on:
       - 'portal-server/test-production-legal-proof-queries.mjs'
       - 'connect-hosting/production-server.ts'
       - 'connect-crm-hosting/production-server.ts'
+      - 'connect-crm-hosting/production-server.test.ts'
+      - 'connect-crm-hosting/build-production-review.mjs'
+      - 'connect-crm-hosting/build-combined-hosting-review.mjs'
+      - 'connect-crm-hosting/test-native-production-routes.mjs'
+      - 'api/internal/connect/commerciele-afspraken.js'
 permissions:
   contents: read
 concurrency:
@@ -83,4 +88,4 @@ jobs:
       - name: Shared fee schedule and investment calculation regression
         run: npm test -- src/test/vastgoedrekenen/fees src/test/vastgoedrekenen/saveGuards.test.ts
       - name: Build existing CRM and portal bundles
-        run: npm run build && npm run build:portal
+        run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs

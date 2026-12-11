@@ -4,6 +4,7 @@ const provider=vi.hoisted(()=>({create:vi.fn(),claims:vi.fn(),user:vi.fn(),direc
 vi.mock('@supabase/supabase-js',()=>({createClient:provider.create}));
 import {makeProductionCrmEntry,makeReviewedInternalRuntime} from './production-server';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from '../portal-server/production-boundary.mjs';
+import {BROKERAGE_SQL,assertBrokerageProductionQuery} from '../portal-server/production-brokerage-queries.mjs';
 import {assertInternalProductionQuery} from '../portal-server/production-internal-db.mjs';
 import {INTERNAL_HTTP_PORTS,INTERNAL_BUDGET_SQL,type InternalHttpDbs} from '../src/lib/portal/server/connectInternalComposition';
 import {CRM_LIVE_SESSION_SQL} from '../src/lib/portal/server/identityVerifier';
@@ -16,7 +17,7 @@ const origin=identity.crmOrigin,issuer='https://'+identity.crmProjectRef+'.supab
 const env={BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY:'sb_publishable_synthetic',BITO_CONNECT_INTERNAL_DIRECTORY_SECRET:'sb_secret_synthetic',BITO_CONNECT_INTERNAL_INGRESS_SECRET:'a'.repeat(64)};
 const req=(path:string,cmd:unknown,token='Bearer a.b.c',ip='192.0.2.19')=>new Request(origin+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json','x-vercel-forwarded-for':ip},body:JSON.stringify(cmd)});
 const workspace={ok:true,objectId,concept:null,relatieOpties:[],accountOpties:[]};
-function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false}={}){
+function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false,brokerage=false}={}){
  const events:{port:string;sql:string;values:readonly (string|number|boolean|null)[]}[]=[];
  const dbs=Object.fromEntries(INTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{
   assertInternalProductionQuery(port,sql,values);
@@ -38,8 +39,10 @@ function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=fa
   }
   return {rows:[{result}]};
  })}])) as InternalHttpDbs;
- const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true);
- return {server,events,dbs};
+ const readDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('read',sql,values);events.push({port:'brokerage-read',sql,values});return {rows:[{result:[]}]};})};
+ const writeDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('write',sql,values);events.push({port:'brokerage-write',sql,values});return {rows:[{result:{streamId:account,revision:1}}]};})};
+ const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage?'durable-v2':'legacy',brokerage?()=>({readDb,writeDb}):undefined);
+ return {server,events,dbs,readDb,writeDb};
 }
 beforeEach(()=>{
  vi.resetAllMocks();
@@ -95,6 +98,22 @@ describe('actual production runtime assembly with synthetic verified sessions',(
   expect((await server(req('platform-activering',{actie:'activeren',releaseId:objectId,expectedTermsId:null,hash:'a'.repeat(64),bevestigd:true}))).status).toBe(403);
   expect((await server(req('mandaatlink',{actie:'uitnodigen',objectId,expectedMandate:null,partijId:relatieId,contactId:contactpersoonId,voorwaarden:{object:'Synthetic',vorm:'publicatie',dagen:45,nawerkingMaanden:12,uiterlijkPubliceren:null,tekst:'Synthetic terms',uitzonderingen:'',niveau:'besloten',locatie:'verborgen',media:{fotos:false,documenten:false}},gecontroleerd:true}))).status).toBe(403);
   expect(events.every(e=>[INTERNAL_BUDGET_SQL,CRM_LIVE_SESSION_SQL].includes(e.sql))).toBe(true);
+ });
+ it('new commercial route is absent by default; exact production candidate reuses verified actor and separate ports',async()=>{
+  const base=fixture();expect((await base.server(req('commerciele-afspraken',{actie:'lezen',objectId,after:null}))).status).toBe(404);expect(base.events).toEqual([]);
+  const x=fixture({brokerage:true});
+  const read=await x.server(req('commerciele-afspraken',{actie:'lezen',objectId,after:null}));
+  expect(read.status).toBe(200);expect(await read.json()).toEqual({actie:'lezen',objectId,items:[]});
+  expect(x.events.map(e=>e.sql)).toEqual([INTERNAL_BUDGET_SQL,CRM_LIVE_SESSION_SQL,BROKERAGE_SQL.list]);
+  expect(x.readDb.query).toHaveBeenCalledWith(BROKERAGE_SQL.list,[actor,objectId,null]);
+  const cmd={actie:'registreren',objectId,streamId:null,payerId:relatieId,side:'verkoper',expectedRevision:0,payload:{status:'concept',basis_kind:'vast_bedrag',basis_cents:null,basis_description:'Test',rate_bp:null,fixed_cents:10000,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Nieuw'}};
+  const saved=await x.server(req('commerciele-afspraken',cmd));expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({actie:'registreren',objectId,streamId:account,revision:1});
+  expect(x.writeDb.query).toHaveBeenCalledTimes(1);
+  expect((await x.server(req('commerciele-afspraken',{...cmd,actor:applicant}))).status).toBe(400);
+  expect((await x.server(req('commerciele-afspraken',{...cmd,streamId:account,expectedRevision:2,payload:{...cmd.payload,status:'akkoord_gecontroleerd',exact_terms:'Test akkoord',evidence_reference:'test'}}))).status).toBe(403);
+  expect(x.writeDb.query).toHaveBeenCalledTimes(1);
+  const old=fixture({brokerage:true,live:false});expect((await old.server(req('commerciele-afspraken',{actie:'lezen',objectId,after:null}))).status).toBe(401);expect(old.readDb.query).not.toHaveBeenCalled();
  });
  it('closed production entry and proof credentials cannot initialize runtime',async()=>{
   expect((await makeProductionCrmEntry({...env,BITO_CONNECT_INTERNAL_ENABLED:'true'})(req('accounts',{actie:'lezen',cursor:null}))).status).toBe(503);
