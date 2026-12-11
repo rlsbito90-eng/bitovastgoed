@@ -1,11 +1,11 @@
-// Isolated internal transport candidate. Source gate intentionally false.
+// Owner-authorized reader-only staging candidate. Exact deployment configuration still mandatory.
 import postgres from 'postgres';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from './production-boundary.mjs';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,INTERNAL_DB_PORTS} from './production-internal-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {BROKERAGE_ROLES,assertBrokerageProductionQuery} from './production-brokerage-queries.mjs';
-export const BROKERAGE_PRODUCTION_APPROVED=false;
+export const BROKERAGE_PRODUCTION_APPROVED=true;
 // Separate source approval: opening the reader must never enable the writer.
 export const BROKERAGE_PRODUCTION_WRITE_APPROVED=false;
 const deny=()=>{throw Error('Commercial register production connection not approved');};
