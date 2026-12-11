@@ -56,3 +56,28 @@ describe('commercial CRM UI gate',()=>{
   await act(async()=>{});expect(mocks.load).toHaveBeenCalledTimes(1);
  });
 });
+
+describe('volatile draft continuity',()=>{
+ it('preserves same-session drafts but revokes obsolete clients and clears on re-login and role loss',async()=>{
+  const token=(session_id:string,n:number)=>'e30.'+btoa(JSON.stringify({sub:'A',session_id,n})).replace(/=/g,'')+'.signature';
+  const sid='20000000-0000-4000-8000-000000000001',next='20000000-0000-4000-8000-000000000002';
+  mocks.auth=user('A',token(sid,1));
+  mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+  mocks.load.mockResolvedValue(directory('Verified directory'));
+  const view=()=> <BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>;
+  const v=render(view());await screen.findByText('Verified directory');
+  const first=captured!.draftVault!;
+  const draft={payer:'one',side:'koper' as const,partner:'',payload:{status:'concept' as const,basis_kind:'vraagprijs' as const,basis_cents:10000,basis_description:'Draft',rate_bp:150,fixed_cents:null,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:'Private concept',evidence_reference:null,change_reason:'New'}};
+  first.write('object:new',draft);
+  mocks.auth=user('A',token(sid,2));v.rerender(view());
+  expect(first.read('object:new')).toBeUndefined();
+  await screen.findByText('Verified directory');expect(captured!.draftVault!.read('object:new')).toEqual(draft);
+  mocks.auth=user('A',token(next,3));v.rerender(view());
+  await screen.findByText('Verified directory');expect(captured!.draftVault!.read('object:new')).toBeUndefined();
+  captured!.draftVault!.write('object:new',draft);
+  mocks.auth=user('A',token(next,3),false);v.rerender(view());
+  expect(screen.getByText('Register gesloten')).toBeVisible();
+  mocks.auth=user('A',token(next,4));v.rerender(view());
+  await screen.findByText('Verified directory');expect(captured!.draftVault!.read('object:new')).toBeUndefined();
+ });
+});
