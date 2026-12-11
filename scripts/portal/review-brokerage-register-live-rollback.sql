@@ -116,7 +116,7 @@ create role bito_connect_exec_brokerage_reader nologin noinherit nosuperuser nob
 create role bito_connect_exec_brokerage_writer nologin noinherit nosuperuser nobypassrls;
 create role bito_portal_brokerage_read nologin noinherit nosuperuser nobypassrls;
 create role bito_portal_brokerage_write nologin noinherit nosuperuser nobypassrls;
-grant bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write to current_user with admin option;
+grant bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write to current_user with admin true, inherit false, set true;
 grant create on schema bito_portal_private to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer;
 grant usage on schema bito_portal_private to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer,bito_portal_brokerage_read,bito_portal_brokerage_write;
 grant usage on schema public to bito_connect_exec_brokerage_reader,bito_connect_exec_brokerage_writer;
@@ -203,9 +203,15 @@ end $fn$;
 alter function bito_portal_private.review_brokerage_history(uuid,uuid,uuid,integer) owner to bito_connect_exec_brokerage_reader;
 alter function bito_portal_private.review_brokerage_list(uuid,uuid,uuid) owner to bito_connect_exec_brokerage_reader;
 alter function bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb) owner to bito_connect_exec_brokerage_writer;
-revoke all on function bito_portal_private.review_brokerage_history(uuid,uuid,uuid,integer),bito_portal_private.review_brokerage_list(uuid,uuid,uuid),bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb) from public,anon,authenticated,service_role;
+-- Apply ACLs as the actual function owners, not by implicit inheritance.
+SET LOCAL ROLE bito_connect_exec_brokerage_reader;
+revoke all on function bito_portal_private.review_brokerage_history(uuid,uuid,uuid,integer),bito_portal_private.review_brokerage_list(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function bito_portal_private.review_brokerage_history(uuid,uuid,uuid,integer),bito_portal_private.review_brokerage_list(uuid,uuid,uuid) to bito_portal_brokerage_read;
+RESET ROLE;
+SET LOCAL ROLE bito_connect_exec_brokerage_writer;
+revoke all on function bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb) from public,anon,authenticated,service_role;
 grant execute on function bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb) to bito_portal_brokerage_write;
+RESET ROLE;
 
 grant select(id,object_id,soft_deleted_at) on public.deals to bito_connect_exec_brokerage_reader;
 grant select(id,object_id,currency) on public.biedingen to bito_connect_exec_brokerage_reader;
@@ -232,8 +238,10 @@ begin
  order by s.id limit 50) x);
 end $fn$;
 alter function bito_portal_private.review_brokerage_linked(uuid,text,uuid,uuid,uuid) owner to bito_connect_exec_brokerage_reader;
+SET LOCAL ROLE bito_connect_exec_brokerage_reader;
 revoke all on function bito_portal_private.review_brokerage_linked(uuid,text,uuid,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function bito_portal_private.review_brokerage_linked(uuid,text,uuid,uuid,uuid) to bito_portal_brokerage_read;
+RESET ROLE;
 
 -- Closed installation: no role login, no credentials. Keep only the installer
 -- ADMIN membership PostgreSQL grants to a non-superuser role creator. Remove
