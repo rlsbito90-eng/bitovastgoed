@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {BROKERAGE_SQL as s,BROKERAGE_ROLES,assertBrokerageProductionQuery as check} from './production-brokerage-queries.mjs';
+import {BROKERAGE_PRODUCTION_APPROVED,createBrokerageProductionDbFactories,runBrokerageProductionCommand} from './production-brokerage-db.mjs';
+import {assertInternalProductionQuery} from './production-internal-db.mjs';
+import {assertProductionQuery} from './production-db.mjs';
+import {assertFreshStagingQuery} from './fresh-staging-db.mjs';
+const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const payload={status:'concept',basis_kind:'bod',basis_cents:250000000,basis_description:'Test bod',rate_bp:150,fixed_cents:null,bito_share_bp:5000,partner_allocations:[{relationId:id(5),shareBp:5000}],bid_id:id(6),deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Nieuw'};
+const write=(p=payload)=>[id(1),id(2),null,id(3),'koper',0,JSON.stringify(p)];
+test('four exact SQL facades and role separation; no generic access or wrong scopes',()=>{
+ for(const [sql,v] of [[s.list,[id(1),id(2),null]],[s.history,[id(1),id(2),id(3),null]],[s.linked,[id(1),'deal',id(3),id(2),null]],[s.linked,[id(1),'relatie',id(3),null,null]]]){
+  check('read',sql,v);
+  assert.throws(()=>check('write',sql,v));assert.throws(()=>check('read',sql+';',v));assert.throws(()=>check('read',sql,[...v,null]));
+  assert.throws(()=>check('read',sql,['bad',...v.slice(1)]));
+  assert.throws(()=>assertInternalProductionQuery('history',sql,v,'durable-v2'));
+  assert.throws(()=>assertFreshStagingQuery('history',sql,v));
+  assert.throws(()=>assertProductionQuery('receipt',sql,v,'abcdefghijklmnopqrst'));
+ }
+ assert.throws(()=>check('read',s.linked,[id(1),'relatie',id(3),id(2),null]));
+ assert.throws(()=>check('read',s.linked,[id(1),'bod',id(3),null,null]));
+ check('write',s.append,write());
+ assert.throws(()=>check('read',s.append,write()));
+ for(const p of [{...payload,status:'akkoord_gecontroleerd',evidence_reference:'test'},{...payload,status:'ingetrokken'},{...payload,evidence_reference:'test'},{...payload,actor:id(7)},{...payload,bito_share_bp:4999},{...payload,partner_allocations:[{relationId:id(3),shareBp:5000}]},{...payload,rate_bp:1.5},{...payload,bid_id:null},{...payload,status:'voorgesteld',exact_terms:null}])assert.throws(()=>check('write',s.append,write(p)));
+ check('write',s.append,[id(1),id(2),id(4),id(3),'koper',1,JSON.stringify({...payload,status:'voorgesteld',exact_terms:'Exact voorstel'})]);
+});
+test('source gate remains closed even with environment opt-in',()=>{
+ assert.equal(BROKERAGE_PRODUCTION_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
+ for(const env of [{BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:'{}'},{BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:'a'.repeat(40)}])assert.throws(()=>createBrokerageProductionDbFactories(env));
+});
+test('transaction proves current AND login role and database, never retries dispatched write',async()=>{
+ const events=[];let role='postgres',login='postgres',database='postgres';
+ const begin=async f=>f({unsafe:async(sql,v)=>{events.push(sql);if(sql.includes('current_user'))return [{current_role:role,login_role:login,db:database}];if(sql===s.append)throw Error('unknown outcome');return []}});
+ const run=()=>runBrokerageProductionCommand({kind:'write',statement:s.append,values:write(),begin});
+ await assert.rejects(run());assert.equal(events.includes(s.append),false);
+ role=BROKERAGE_ROLES.write;await assert.rejects(run());assert.equal(events.includes(s.append),false);
+ login=role;database='other';await assert.rejects(run());assert.equal(events.includes(s.append),false);
+ database='postgres';await assert.rejects(run());assert.equal(events.filter(x=>x===s.append).length,1);
+});

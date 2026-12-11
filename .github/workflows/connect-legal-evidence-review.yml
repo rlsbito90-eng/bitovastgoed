@@ -44,6 +44,8 @@ on:
       - 'src/lib/portal/server/pilotPublicationScope*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'
+      - 'portal-server/production-brokerage-queries.mjs'
+      - 'portal-server/test-production-brokerage-queries.mjs'
       - 'portal-server/test-production-legal-proof-queries.mjs'
       - 'connect-hosting/production-server.ts'
       - 'connect-crm-hosting/production-server.ts'
@@ -67,7 +69,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - name: Production-only proof query and role checks
-        run: node --test portal-server/test-production-legal-proof-queries.mjs
+        run: node --test portal-server/test-production-legal-proof-queries.mjs portal-server/test-production-brokerage-queries.mjs
       - name: Synthetic legal evidence and existing PDF regression
         run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofRefPorts.test.ts src/lib/portal/server/pilotRegistrationProofComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts src/lib/portal/server/pilotPublicationScope.test.ts connect-crm-hosting/production-server.test.ts
       - name: Commercial review and existing publication editor regression
