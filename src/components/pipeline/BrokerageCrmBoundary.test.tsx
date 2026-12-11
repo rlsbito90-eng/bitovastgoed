@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import {describe,it,expect,vi,afterEach} from 'vitest';
+import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest';
 import {render,screen,act,cleanup,waitFor,fireEvent} from '@testing-library/react';
 import {useState} from 'react';
 import {useBrokerageReview} from './BrokerageReviewContext';
@@ -16,6 +16,7 @@ const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choice
 const deferred=()=>{let resolve!:(v:any)=>void;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 let captured:ReturnType<typeof useBrokerageReview>;
 function Child(){const [count,setCount]=useState(0);captured=useBrokerageReview();return <><button onClick={()=>setCount(c=>c+1)}>CRM {count}</button><span>{captured?.relations[0]?.label??'Register gesloten'}</span></>;}
+beforeEach(()=>{mocks.from.mockImplementation((table:string)=>{if(table!=='user_roles')throw Error('Unexpected table');return {select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth?.isAdmin?[{role:'admin'}]:[],error:null})})})};});});
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
  it('is closed without touching session or datastore',()=>{
