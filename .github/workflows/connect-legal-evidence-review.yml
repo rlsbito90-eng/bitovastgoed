@@ -97,7 +97,7 @@ jobs:
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 
   fictional-browser-acceptance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
