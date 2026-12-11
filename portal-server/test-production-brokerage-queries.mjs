@@ -27,8 +27,8 @@ test('four exact SQL facades and role separation; no generic access or wrong sco
  for(const p of [{...payload,status:'akkoord_gecontroleerd',evidence_reference:'test'},{...payload,status:'ingetrokken'},{...payload,evidence_reference:'test'},{...payload,actor:id(7)},{...payload,bito_share_bp:4999},{...payload,partner_allocations:[{relationId:id(3),shareBp:5000}]},{...payload,rate_bp:1.5},{...payload,bid_id:null},{...payload,status:'voorgesteld',exact_terms:null}])assert.throws(()=>check('write',s.append,write(p)));
  check('write',s.append,[id(1),id(2),id(4),id(3),'koper',1,JSON.stringify({...payload,status:'voorgesteld',exact_terms:'Exact voorstel'})]);
 });
-test('source gate remains closed even with environment opt-in',()=>{
- assert.equal(BROKERAGE_PRODUCTION_APPROVED,false);assert.equal(BROKERAGE_PRODUCTION_WRITE_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
+test('reader source approval alone cannot enable transport; writer remains closed',()=>{
+ assert.equal(BROKERAGE_PRODUCTION_APPROVED,true);assert.equal(BROKERAGE_PRODUCTION_WRITE_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
  for(const env of [{BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:'{}'},{BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:'a'.repeat(40)}])assert.throws(()=>createBrokerageProductionDbFactories(env));
 });
 test('transaction proves current AND login role and database, never retries dispatched write',async()=>{
@@ -53,6 +53,10 @@ test('exact canonical target, pinned CA, durable slot and nine distinct password
  assert.deepEqual(Object.keys(only),['read']);
  assert.equal(only.read.user,BROKERAGE_ROLES.read+'.'+identity.crmProjectRef);
  for(const change of [{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:undefined},{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'auto'},{BITO_CONNECT_INTERNAL_BROKERAGE_MODE:'draft-write'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify(p)},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:JSON.stringify({read:existing.account})}])assert.throws(()=>validateBrokerageProductionConfigs({...reader,...change}));
- assert.throws(()=>createBrokerageProductionDbFactories(reader));
+ const readerFactory=createBrokerageProductionDbFactories(reader);
+ assert.ok(readerFactory);assert.equal(typeof readerFactory.createDbs,'function');
+ // Factory construction validates configuration without connecting to a database.
+ assert.throws(()=>createBrokerageProductionDbFactories({...reader,VERCEL_ENV:'preview'}));
+ assert.throws(()=>createBrokerageProductionDbFactories({...reader,VERCEL_GIT_COMMIT_REF:'review/unapproved'}));
  assert.throws(()=>createBrokerageProductionDbFactories(env));
 });
