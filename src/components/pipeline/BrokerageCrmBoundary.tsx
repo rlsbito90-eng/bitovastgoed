@@ -10,6 +10,7 @@ import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/bro
 import {BrokerageCandidateProvider,createBrokerageDraftVault,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const BROKERAGE_CRM_UI_APPROVED=false;
+export const BROKERAGE_CRM_WRITE_UI_APPROVED=false;
 export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:string;offline:boolean;admin:boolean;hasSession:boolean;loading:boolean}){
  return args.approved===true&&args.origin==='https://bitovastgoed.vercel.app'&&!args.offline&&args.admin&&args.hasSession&&!args.loading;
 }
@@ -18,7 +19,7 @@ export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
  return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={typeof window==='undefined'?'':window.location.origin}>{children}</BrokerageCandidateBoundary>;
 }
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
-export function BrokerageCandidateBoundary({children,approved,origin}:{children:ReactNode;approved:boolean;origin:string}){
+export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=BROKERAGE_CRM_WRITE_UI_APPROVED}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
  const auth=useAuth();
  const {relaties,objecten,deals}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
@@ -41,7 +42,7 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
   document.addEventListener('visibilitychange',onVisible);
   return ()=>{window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);document.removeEventListener('visibilitychange',onVisible);};
  },[allowed,refresh]);
- const scope=useMemo(()=>({allowed,subject,token,origin}),[allowed,subject,token,origin,directorySignal,revision]);
+ const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved}),[allowed,subject,token,origin,writeApproved,directorySignal,revision]);
  const active=useRef(scope);active.current=scope;
  // Only one uninterrupted admin session can own a vault. Role/subject/session
  // changes or absent continuity claims synchronously erase its contents.
@@ -77,13 +78,14 @@ export function BrokerageCandidateBoundary({children,approved,origin}:{children:
     },signal);
     await verify();
     const delegate=maakBrokerageProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
-    const value:BrokerageContextValue={...options,draftOnly:true,
+    const value:BrokerageContextValue={...options,draftOnly:true,readOnly:!scope.writeApproved,
      draftVault:vaultOwner?{
       read:key=>current()?ownedVault.read(key):undefined,
       write:(key,draft)=>{if(current())ownedVault.write(key,draft);},
       drop:key=>{if(current())ownedVault.drop(key);}
      }:undefined,client:async(command,requestSignal)=>{
      await verify(requestSignal);
+     if(command.actie==='registreren'&&!scope.writeApproved)throw Error('Alleen-lezen');
      const result=await delegate(command,requestSignal);
      await verify(requestSignal);
      return result;
