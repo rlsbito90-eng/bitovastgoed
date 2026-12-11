@@ -13,7 +13,7 @@ export function brokerageDossierChoices(relations:readonly Relation[],objects:re
  const names=new Map(relationChoices.map(r=>[r.id,r.label]));
  const objectChoices=sorted(objects.filter(o=>!o.softDeletedAt&&id.safeParse(o.id).success).map(o=>({id:o.id,label:[o.adres||o.titel,o.plaats].filter(Boolean).join(', ')||o.id})));
  const objectMap=new Map(objects.filter(o=>!o.softDeletedAt&&!o.isArchived).map(o=>[o.id,o]));
- return {relations:relationChoices,objects:objectChoices,choicesForObject:(objectId:string)=>({bids:[],deals:objectMap.has(objectId)?sorted(deals.filter(d=>d.objectId===objectId&&!d.softDeletedAt&&!d.isArchived&&names.has(d.relatieId)&&id.safeParse(d.id).success).map(d=>({id:d.id,label:names.get(d.relatieId)+' · '+d.fase.replaceAll('_',' '),relationId:d.relatieId})):[]})};
+ return {relations:relationChoices,objects:objectChoices,choicesForObject:(objectId:string)=>({bids:[],deals:objectMap.has(objectId)?sorted(deals.filter(d=>d.objectId===objectId&&!d.softDeletedAt&&!d.isArchived&&names.has(d.relatieId)&&id.safeParse(d.id).success).map(d=>({id:d.id,label:names.get(d.relatieId)+' · '+d.fase.replaceAll('_',' '),relationId:d.relatieId}))):[]})};
 }
 export const brokerageBidRows=z.array(z.object({id,object_id:id,relatie_id:id,deal_id:id.nullable(),bedrag:z.number().int().safe().nullable(),currency:z.literal('EUR'),bieddatum:z.string(),status:z.string()}).strict()).max(500);
 export function brokerageBidChoices(raw:unknown,objectId:string,relations:readonly BrokerageChoice[]):BrokerageChoice[]{

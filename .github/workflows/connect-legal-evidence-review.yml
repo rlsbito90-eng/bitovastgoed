@@ -29,6 +29,8 @@ on:
       - 'src/components/pipeline/BrokerageCrmBoundary*'
       - 'src/components/pipeline/BrokerageObjectPanel.tsx'
       - 'src/lib/portal/brokerageDossierChoices*'
+      - 'src/lib/portal/brokerageMoney.ts'
+      - 'connect-crm-hosting/brokerage-acceptance/**'
       - 'src/CrmProtectedApp.tsx'
       - 'src/components/pipeline/BrokerageLinkedPanel*'
       - 'src/pages/DealDetailPage.tsx'
@@ -86,10 +88,13 @@ jobs:
       - name: Seller fee draft and internal split tests
         run: npm test -- src/components/portal/ConnectSellerFeePlanning.test.tsx src/lib/portal/mandatePreparation.test.ts src/lib/portal/mandateMonitoring.test.ts
       - name: Commercial register workspace and isolated adapter
-        run: npm test -- src/components/pipeline/BrokerageRegister.test.tsx src/components/pipeline/BrokerageLinkedPanel.test.tsx src/components/pipeline/BrokerageCrmBoundary.test.tsx src/lib/portal/brokerageDossierChoices.test.ts src/lib/portal/server/brokerageRegisterReviewPort.test.ts src/lib/portal/server/brokerageRegisterComposition.test.ts
+        run: npm test -- src/components/pipeline/BrokerageRegister.test.tsx src/components/pipeline/BrokerageLinkedPanel.test.tsx src/components/pipeline/BrokerageCrmBoundary.test.tsx src/lib/portal/brokerageDossierChoices.test.ts connect-crm-hosting/brokerage-acceptance/fixture.test.ts src/lib/portal/server/brokerageRegisterReviewPort.test.ts src/lib/portal/server/brokerageRegisterComposition.test.ts
       - name: Net Bito forecast and existing reporting guards
         run: npm test -- src/components/pipeline/BrokerageForecastPlanner.test.tsx src/test/unifiedFeeReporting.test.ts src/test/unifiedFeeReportingSqlGuard.test.ts
       - name: Shared fee schedule and investment calculation regression
         run: npm test -- src/test/vastgoedrekenen/fees src/test/vastgoedrekenen/saveGuards.test.ts
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
+
+      - name: Build isolated fictional commercial register acceptance
+        run: npm exec -- vite build --config connect-crm-hosting/brokerage-acceptance/vite.config.mjs && node connect-crm-hosting/brokerage-acceptance/check-build.mjs
