@@ -54,3 +54,22 @@ assert.ok(installed.includes('a7e470ab5a3ef0d05c86ed06363ad9a0'));
 const installedCheck=run(installed.replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy));
 assert.match(installedCheck,/BROKERAGE_CLOSED_INSTALL_VERIFIED/);console.log(installedCheck);
 console.log('BROKERAGE_NON_SUPERUSER_COMMITTED_INSTALL_PASS');
+
+const hardening=read('review-brokerage-register-draft-only-rollback.sql').replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy);
+const snapshot=()=>run("select md5(prosrc||coalesce(proacl::text,'')) from pg_proc where oid='bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb)'::regprocedure; select rolname||':'||rolcanlogin||':'||rolconnlimit||':'||coalesce(rolvaliduntil::text,'NULL') from pg_roles where rolname in ('bito_portal_brokerage_read','bito_portal_brokerage_write') order by rolname;");
+const beforeHardening=snapshot();
+assert.match(hardening,/ROLLBACK;\s*$/);
+const marker="SELECT 'BROKERAGE_DRAFT_ONLY_REHEARSAL_PASS' AS result;";
+assert.ok(hardening.includes(marker));
+const rehearsalHardening=hardening.replace(marker,"SAVEPOINT fixture_only;\n"+read('test-brokerage-register-draft-only.sql')+"\nROLLBACK TO SAVEPOINT fixture_only;\n"+marker);
+try{
+ const output=run(rehearsalHardening);
+ assert.match(output,/BROKERAGE_DIRECT_TRANSPORT_DRAFT_ONLY_PASS/);
+ assert.match(output,/BROKERAGE_DRAFT_ONLY_REHEARSAL_PASS/);
+ assert.match(output,/ROLLBACK\s*$/);
+ console.log(output);
+}finally{
+ assert.equal(snapshot(),beforeHardening,'Hardening rollback changed source, ACL or role attributes');
+ assert.match(run(installed.replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy)),/BROKERAGE_CLOSED_INSTALL_VERIFIED/);
+}
+console.log('BROKERAGE_DRAFT_ONLY_NONSUPERUSER_ROLLBACK_VERIFIED');
