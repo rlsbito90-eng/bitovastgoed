@@ -1,10 +1,10 @@
-import {useMemo,useRef,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useAuth} from '@/hooks/useAuth';
-import {useDataStore} from '@/hooks/useDataStore';
 import {supabase} from '@/integrations/supabase/client';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
-import {brokerageDossierChoices,brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
+import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
+import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
 import {BrokerageCandidateProvider,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const BROKERAGE_CRM_UI_APPROVED=false;
@@ -12,37 +12,58 @@ export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:stri
  return args.approved===true&&args.origin==='https://bitovastgoed.vercel.app'&&!args.offline&&args.admin&&args.hasSession&&!args.loading;
 }
 export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
- // Do not mount any additional hooks or make requests in the closed release.
  if(!BROKERAGE_CRM_UI_APPROVED)return <>{children}</>;
- return <CandidateBoundary>{children}</CandidateBoundary>;
+ return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={typeof window==='undefined'?'':window.location.origin}>{children}</BrokerageCandidateBoundary>;
 }
-function CandidateBoundary({children}:{children:ReactNode}){
- const auth=useAuth(),store=useDataStore();
- const origin=typeof window==='undefined'?'':window.location.origin;
- const allowed=isBrokerageCandidateUiAllowed({approved:BROKERAGE_CRM_UI_APPROVED,origin,offline:IS_OFFLINE_PREVIEW,admin:auth.isAdmin,hasSession:!!auth.session&&auth.session.user.id===auth.user?.id,loading:auth.loading||store.loading});
- const subject=auth.user?.id??'';
- if(!allowed)return <>{children}</>;
- return <Active key={subject} subject={subject} origin={origin}>{children}</Active>;
-}
-function Active({children,subject,origin}:{children:ReactNode;subject:string;origin:string}){
- const {relaties,objecten,deals}=useDataStore(),auth=useAuth();
- const active=useRef(auth);active.current=auth;
- const client=useMemo(()=>maakBrokerageProductionCandidateClient(origin,async()=>{
-  if(!active.current.isAdmin||active.current.user?.id!==subject)return null;
-  const {data,error}=await supabase.auth.getSession();
-  if(error||data.session?.user.id!==subject||!active.current.isAdmin||active.current.user?.id!==subject)return null;
-  return data.session.access_token;
- }),[origin,subject]);
- const options=useMemo(()=>brokerageDossierChoices(relaties,objecten,deals),[relaties,objecten,deals]);
- const value=useMemo<BrokerageContextValue>(()=>({...options,client,draftOnly:true,loadBids:async(objectId,signal)=>{
-  if(signal.aborted||!active.current.isAdmin||active.current.user?.id!==subject||!options.objects.some(o=>o.id===objectId))throw Error('Geen toegang tot object');
-  const {data,error}=await supabase.auth.getSession();
-  if(error||data.session?.user.id!==subject||signal.aborted||!active.current.isAdmin||active.current.user?.id!==subject)throw Error('Geen sessie');
-  // Existing CRM user/RLS; no private table access or service-role key.
-  // Request one extra row so a truncated list is never presented as complete.
-  const result=await supabase.from('biedingen' as any).select('id,object_id,relatie_id,deal_id,bedrag,currency,bieddatum,status').eq('object_id',objectId).eq('currency','EUR').order('bieddatum',{ascending:false}).order('id',{ascending:false}).limit(501).abortSignal(signal);
-  if(result.error||signal.aborted||!active.current.isAdmin||active.current.user?.id!==subject)throw Error('Biedingen niet beschikbaar');
-  return brokerageBidChoices(result.data,objectId,options.relations);
- }}),[options,client,subject]);
- return <BrokerageCandidateProvider origin={origin} value={value}>{children}</BrokerageCandidateProvider>;
+// Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
+export function BrokerageCandidateBoundary({children,approved,origin}:{children:ReactNode;approved:boolean;origin:string}){
+ const auth=useAuth();
+ const subject=auth.user?.id??'',token=auth.session?.access_token??'';
+ const allowed=isBrokerageCandidateUiAllowed({approved,origin,offline:IS_OFFLINE_PREVIEW,admin:auth.isAdmin,hasSession:!!token&&!!subject&&auth.session?.user.id===subject,loading:auth.loading});
+ // Identity object is never a React key or persisted; any token/user/role change
+ // invalidates old snapshots synchronously, including same-user re-login.
+ const scope=useMemo(()=>({allowed,subject,token,origin}),[allowed,subject,token,origin]);
+ const active=useRef(scope);active.current=scope;
+ const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue}|null>(null);
+ useEffect(()=>{
+  if(!scope.allowed)return;
+  const controller=new AbortController(),signal=controller.signal;
+  const current=(requestSignal?:AbortSignal)=>active.current===scope&&!signal.aborted&&!requestSignal?.aborted;
+  const verify=async(requestSignal?:AbortSignal)=>{
+   if(!current(requestSignal))throw Error('Sessie gewijzigd');
+   const {data,error}=await supabase.auth.getSession();
+   if(error||data.session?.user.id!==scope.subject||data.session.access_token!==scope.token||!current(requestSignal))throw Error('Sessie gewijzigd');
+  };
+  void (async()=>{
+   try{
+    await verify();
+    const options=await loadBrokerageDirectory(async(table,offset,limit,sig)=>{
+     await verify(sig);
+     const result=await supabase.from(table as any).select(brokerageDirectoryColumns[table],{count:'exact'}).is('soft_deleted_at',null).order('id',{ascending:true}).range(offset,offset+limit-1).abortSignal(sig);
+     await verify(sig);
+     if(result.error)throw Error('Dossiers niet beschikbaar');
+     return {data:result.data,count:result.count};
+    },signal);
+    await verify();
+    const delegate=maakBrokerageProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
+    const value:BrokerageContextValue={...options,draftOnly:true,client:async(command,requestSignal)=>{
+     await verify(requestSignal);
+     const result=await delegate(command,requestSignal);
+     await verify(requestSignal);
+     return result;
+    },loadBids:async(objectId,requestSignal)=>{
+     if(!options.objects.some(o=>o.id===objectId))throw Error('Geen toegang tot object');
+     await verify(requestSignal);
+     const result=await supabase.from('biedingen' as any).select('id,object_id,relatie_id,deal_id,bedrag,currency,bieddatum,status',{count:'exact'}).eq('object_id',objectId).eq('currency','EUR').order('bieddatum',{ascending:false}).order('id',{ascending:false}).limit(501).abortSignal(requestSignal);
+     await verify(requestSignal);
+     if(result.error||!Array.isArray(result.data)||result.count!==result.data.length)throw Error('Biedingen niet beschikbaar');
+     return brokerageBidChoices(result.data,objectId,options.relations);
+    }};
+    if(current())setSnapshot({scope,value});
+   }catch{if(current())setSnapshot(null);}
+  })();
+  return ()=>controller.abort();
+ },[scope]);
+ // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
+ return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null}>{children}</BrokerageCandidateProvider>;
 }

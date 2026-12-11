@@ -11,7 +11,7 @@ export function BrokerageReviewProvider({origin,value,children}:{origin:string;v
 export const useBrokerageReview=()=>useContext(Context);
 
 /** Explicit candidate provider; root release gate remains false. */
-export function BrokerageCandidateProvider({origin,value,children}:{origin:string;value:BrokerageContextValue;children:ReactNode}){
- if(origin!=='https://bitovastgoed.vercel.app'||value.draftOnly!==true||typeof value.loadBids!=='function')throw Error('Onjuiste CRM-registerconfiguratie');
+export function BrokerageCandidateProvider({origin,value,children}:{origin:string;value:BrokerageContextValue|null;children:ReactNode}){
+ if(value&&(origin!=='https://bitovastgoed.vercel.app'||value.draftOnly!==true||typeof value.loadBids!=='function'))throw Error('Onjuiste CRM-registerconfiguratie');
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
