@@ -21,8 +21,8 @@ function Child(){const [count,setCount]=useState(0);captured=useBrokerageReview(
 beforeEach(()=>{mocks.store={relaties:[],objecten:[],deals:[]};mocks.from.mockImplementation((table:string)=>{if(table!=='user_roles')throw Error('Unexpected table');return {select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth?.isAdmin?[{role:'admin'}]:[],error:null})})})};});});
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
- it('is closed without touching session or datastore',()=>{
-  expect(BROKERAGE_CRM_UI_APPROVED).toBe(false);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(false);
+ it('reader candidate remains hidden on noncanonical origins without touching auth or datastore',()=>{
+  expect(BROKERAGE_CRM_UI_APPROVED).toBe(true);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(false);
   render(<BrokerageCrmBoundary><span>Bestaand CRM</span></BrokerageCrmBoundary>);
   expect(screen.getByText('Bestaand CRM')).toBeVisible();expect(mocks.session).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();
  });
