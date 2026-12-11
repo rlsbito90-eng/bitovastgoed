@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import { notifyBrokerageDirectoryChanged } from '@/lib/portal/brokerageSessionDirectorySignal';
 import { supabase } from '@/integrations/supabase/client';
 import type { Bieding, BiedingStatus } from '@/lib/biedingen/types';
 import { biedingFromDb, biedingToDb } from '@/lib/biedingen/db';
@@ -129,6 +130,7 @@ export function useBiedingen(scope: Scope) {
       .maybeSingle();
     if (error) throw error;
     const created = biedingFromDb(data);
+    notifyBrokerageDirectoryChanged();
     await syncKandidaatVeilig(created);
     await logSystemContactMoment({
       type: 'bod_ontvangen',
@@ -151,6 +153,7 @@ export function useBiedingen(scope: Scope) {
       .maybeSingle();
     if (error) throw error;
     const updated = biedingFromDb(data);
+    notifyBrokerageDirectoryChanged();
     await syncKandidaatVeilig(updated);
     if (patch.status) {
       await logSystemContactMoment({
@@ -168,6 +171,7 @@ export function useBiedingen(scope: Scope) {
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase.from('biedingen' as any).delete().eq('id', id);
     if (error) throw error;
+    notifyBrokerageDirectoryChanged();
     await fetch();
   }, [fetch]);
 
@@ -199,6 +203,7 @@ export function useBiedingen(scope: Scope) {
     });
     if (error) throw error;
 
+    notifyBrokerageDirectoryChanged();
     await syncKandidaatVeilig({ ...bieding, status: 'geaccepteerd' });
 
     const row = Array.isArray(data) ? data[0] : data;
