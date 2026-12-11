@@ -98,3 +98,15 @@ jobs:
 
       - name: Build isolated fictional commercial register acceptance
         run: npm exec -- vite build --config connect-crm-hosting/brokerage-acceptance/vite.config.mjs && node connect-crm-hosting/brokerage-acceptance/check-build.mjs
+
+      - name: Browser acceptance with network denied
+        run: |
+          npm exec -- playwright install --with-deps chromium
+          node connect-crm-hosting/brokerage-acceptance/browser-check.mjs
+      - name: Retain tested static fixture (no credentials or real data)
+        uses: actions/upload-artifact@v4
+        with:
+          name: brokerage-fictional-acceptance
+          path: connect-crm-hosting/brokerage-acceptance/dist/
+          if-no-files-found: error
+          retention-days: 7
