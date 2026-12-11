@@ -29,6 +29,13 @@ on:
       - 'src/components/pipeline/BrokerageCrmBoundary*'
       - 'src/components/pipeline/BrokerageObjectPanel*'
       - 'src/hooks/useBiedingen.tsx'
+      - 'src/hooks/useDataStore.tsx'
+      - 'src/lib/biedingen/**'
+      - 'src/lib/maps*'
+      - 'src/pages/ObjectDetailPage.tsx'
+      - 'src/components/biedingen/**'
+      - 'src/test/bidDeadline*'
+      - 'supabase/functions/notification-push-send/**'
       - 'src/lib/portal/brokerageDossierChoices*'
       - 'src/lib/portal/brokerageSessionDirectory*'
       - 'src/lib/portal/brokerageMoney.ts'
@@ -95,6 +102,8 @@ jobs:
         run: npm test -- src/components/pipeline/BrokerageForecastPlanner.test.tsx src/test/unifiedFeeReporting.test.ts src/test/unifiedFeeReportingSqlGuard.test.ts
       - name: Shared fee schedule and investment calculation regression
         run: npm test -- src/test/vastgoedrekenen/fees src/test/vastgoedrekenen/saveGuards.test.ts
+      - name: Preserve current CRM Maps and bid deadline regressions
+        run: npm test -- src/lib/maps.test.ts src/test/bidDeadlineIntegration.test.ts src/test/bidDeadlinePushPolicy.test.ts src/lib/biedingen/offerBook.test.ts
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 
