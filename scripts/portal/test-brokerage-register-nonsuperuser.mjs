@@ -73,3 +73,29 @@ try{
  assert.match(run(installed.replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy)),/BROKERAGE_CLOSED_INSTALL_VERIFIED/);
 }
 console.log('BROKERAGE_DRAFT_ONLY_NONSUPERUSER_ROLLBACK_VERIFIED');
+
+const committedHardeningSource=read('review-brokerage-register-draft-only-install.sql');
+const rollbackHardeningSource=read('review-brokerage-register-draft-only-rollback.sql');
+const rollbackTail="SELECT 'BROKERAGE_DRAFT_ONLY_REHEARSAL_PASS' AS result;\nROLLBACK;\n";
+const commitTail="COMMIT;\nSELECT 'BROKERAGE_DRAFT_ONLY_CLOSED_COMMITTED' AS result;\n";
+assert.ok(rollbackHardeningSource.endsWith(rollbackTail));
+assert.ok(committedHardeningSource.endsWith(commitTail));
+assert.equal(committedHardeningSource.slice(committedHardeningSource.indexOf('BEGIN;'),-commitTail.length),rollbackHardeningSource.slice(rollbackHardeningSource.indexOf('BEGIN;'),-rollbackTail.length),'Committed transaction differs from accepted rollback transaction');
+const independentHardening=read('review-brokerage-register-draft-only-install-postcheck.sql').replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy);
+assert.ok(independentHardening.includes('BEGIN READ ONLY;'));
+const unaffected=()=>run("select md5(string_agg(p.oid::text||':'||pg_get_functiondef(p.oid)||':'||coalesce(p.proacl::text,'NULL')||':'||p.proowner::text,E'\\n' order by p.oid)) from pg_proc p where p.pronamespace='bito_portal_private'::regnamespace and p.oid<>'bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb)'::regprocedure; select md5(string_agg(to_jsonb(r)::text,E'\\n' order by rolname)) from pg_roles r where (rolname like 'bito_portal_%' or rolname like 'bito_connect_exec_%') and rolname not in ('bito_portal_brokerage_read','bito_portal_brokerage_write'); select md5(string_agg(to_jsonb(m)::text,E'\\n' order by m.roleid,m.member,m.grantor)) from pg_auth_members m; select md5(string_agg(to_jsonb(p)::text,E'\\n' order by schemaname,tablename,policyname)) from pg_policies p where schemaname='bito_portal_private' or schemaname='public' and tablename in ('objecten','relaties','deals','biedingen','user_roles'); select md5(coalesce(nspacl::text,'NULL')) from pg_namespace where nspname='bito_portal_private'; select proowner::text||':'||coalesce(proacl::text,'NULL') from pg_proc where oid='bito_portal_private.review_brokerage_append(uuid,uuid,uuid,uuid,text,integer,jsonb)'::regprocedure;");
+const unaffectedBefore=unaffected();
+const permanent=run(committedHardeningSource.replaceAll('a7e470ab5a3ef0d05c86ed06363ad9a0',policy));
+assert.match(permanent,/COMMIT\nBROKERAGE_DRAFT_ONLY_CLOSED_COMMITTED\s*$/);console.log(permanent);
+assert.match(run(independentHardening),/BROKERAGE_DRAFT_ONLY_CLOSED_VERIFIED/);
+assert.equal(unaffected(),unaffectedBefore,'Unrelated private functions, policies, memberships, roles, schema or append ACL changed');
+const afterPermanent=snapshot();
+assert.notEqual(afterPermanent,beforeHardening);
+const directAfterCommit=run("BEGIN;\n"+read('test-brokerage-register-draft-only.sql')+"\nROLLBACK;");
+assert.match(directAfterCommit,/BROKERAGE_DIRECT_TRANSPORT_DRAFT_ONLY_PASS/);
+assert.match(directAfterCommit,/ROLLBACK\s*$/);
+assert.equal(snapshot(),afterPermanent,'Fixture rollback changed committed hardening');
+assert.equal(unaffected(),unaffectedBefore);
+const finalCheck=run(independentHardening);
+assert.match(finalCheck,/BROKERAGE_DRAFT_ONLY_CLOSED_VERIFIED/);console.log(finalCheck);
+console.log('BROKERAGE_DRAFT_ONLY_NONSUPERUSER_COMMITTED_VERIFIED');
