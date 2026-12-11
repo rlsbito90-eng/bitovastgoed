@@ -162,3 +162,16 @@ export function bouwBiedboek(items: Bieding[]): BiedboekTraject[] {
     return b.momenten[b.momenten.length - 1].sorteertijd - a.momenten[a.momenten.length - 1].sorteertijd;
   });
 }
+
+/** Presentatie: nieuwste activiteit eerst, onafhankelijk van open/gesloten.
+ *  Laat de chronologische domeinarrays en onderhandelingspositie intact. */
+export function biedboekNieuwsteEerst(trajecten: readonly BiedboekTraject[]): BiedboekTraject[] {
+  return [...trajecten].sort((a,b) =>
+    (b.momenten[b.momenten.length-1]?.sorteertijd ?? 0) -
+    (a.momenten[a.momenten.length-1]?.sorteertijd ?? 0) || a.key.localeCompare(b.key));
+}
+
+/** Keer alleen de weergave om; stapnummer blijft chronologisch. */
+export function biedboekMomentenNieuwsteEerst(momenten: readonly BiedboekMoment[]) {
+  return momenten.map((moment,index)=>({moment,stapnummer:index+1})).reverse();
+}

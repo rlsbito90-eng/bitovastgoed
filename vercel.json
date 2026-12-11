@@ -12,7 +12,8 @@
       "feature/crm-partijprofiel-a13": false,
       "feature/crm-relaties-eenmalige-invoer-a14": false,
       "feat/investeerdersportal-fundering": false,
-      "integration/connect-crm-20261208": false
+      "integration/connect-crm-20261208": false,
+      "review/connect-legal-evidence-20261210": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",

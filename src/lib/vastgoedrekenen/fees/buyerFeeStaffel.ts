@@ -1,18 +1,19 @@
 // Bito Vastgoed aankoopfee-staffel (quickscan-default).
 //
 // Schijven zonder overlap:
-//   - basis t/m € 1.000.000           → 2,0% ex. btw
-//   - basis € 1.000.001 – € 3.000.000 → 1,5% ex. btw
-//   - basis vanaf € 3.000.001         → 1,0% ex. btw
+//   - basis onder € 1.000.000         → 2,0% ex. btw
+//   - basis vanaf € 1m tot onder € 5m → 1,5% ex. btw
+//   - basis vanaf € 5.000.000         → 1,0% ex. btw
 //
 // Pure functions, geen side effects. Schrijft niet naar de DB.
 
 import type { Scenario } from '../types';
+import {suggestedCommercialFeeBp} from '../../courtageStaffel';
 
 export type BuyerFeeTier = {
   /** Inclusieve onderkant van de schijf in euro's. */
   minInclusive: number;
-  /** Inclusieve bovenkant van de schijf in euro's (null = oneindig). */
+  /** Inclusieve bovenkant voor bedragen in eurocenten (null = oneindig). */
   maxInclusive: number | null;
   /** Percentage ex. btw. */
   pctExVat: number;
@@ -21,21 +22,16 @@ export type BuyerFeeTier = {
 };
 
 export const BITO_BUYER_FEE_TIERS: BuyerFeeTier[] = [
-  { minInclusive: 0, maxInclusive: 1_000_000, pctExVat: 2.0, label: 't/m € 1.000.000 — 2,0%' },
-  { minInclusive: 1_000_001, maxInclusive: 3_000_000, pctExVat: 1.5, label: '€ 1.000.001 – € 3.000.000 — 1,5%' },
-  { minInclusive: 3_000_001, maxInclusive: null, pctExVat: 1.0, label: 'vanaf € 3.000.001 — 1,0%' },
+  { minInclusive: 0, maxInclusive: 999_999.99, pctExVat: 2.0, label: 'onder € 1.000.000 — 2,0%' },
+  { minInclusive: 1_000_000, maxInclusive: 4_999_999.99, pctExVat: 1.5, label: 'vanaf € 1 mln tot € 5 mln — 1,5%' },
+  { minInclusive: 5_000_000, maxInclusive: null, pctExVat: 1.0, label: 'vanaf € 5.000.000 — 1,0%' },
 ];
 
 export const DEFAULT_BUYER_FEE_VAT_PCT = 21;
 
 export function selectBuyerFeeTier(basis: number): BuyerFeeTier {
-  const b = Math.max(0, Math.round(Number(basis ?? 0)));
-  for (const t of BITO_BUYER_FEE_TIERS) {
-    const okMin = b >= t.minInclusive;
-    const okMax = t.maxInclusive == null || b <= t.maxInclusive;
-    if (okMin && okMax) return t;
-  }
-  return BITO_BUYER_FEE_TIERS[BITO_BUYER_FEE_TIERS.length - 1];
+  const bp = suggestedCommercialFeeBp(basis) ?? 200;
+  return BITO_BUYER_FEE_TIERS.find(t => t.pctExVat * 100 === bp)!;
 }
 
 export type BuyerFeeBasisSource = 'beoogde_aankoopprijs' | 'vraagprijs' | 'ontbreekt';
@@ -51,9 +47,9 @@ export function resolveBuyerFeeBasis(scenario: Pick<Scenario, 'purchase_price' |
   source: BuyerFeeBasisSource;
 } {
   const purchase = Number(scenario.purchase_price ?? 0);
-  if (purchase > 0) return { basis: purchase, source: 'beoogde_aankoopprijs' };
+  if (Number.isFinite(purchase) && purchase > 0) return { basis: purchase, source: 'beoogde_aankoopprijs' };
   const asking = Number(scenario.asking_price ?? 0);
-  if (asking > 0) return { basis: asking, source: 'vraagprijs' };
+  if (Number.isFinite(asking) && asking > 0) return { basis: asking, source: 'vraagprijs' };
   return { basis: 0, source: 'ontbreekt' };
 }
 

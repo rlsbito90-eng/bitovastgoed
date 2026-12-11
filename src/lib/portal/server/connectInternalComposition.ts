@@ -1,3 +1,5 @@
+import {maakBrokerageReviewPort,maakBrokerageProductionCandidatePort} from './brokerageRegisterReviewPort';
+import {maakInternalRegistrationProofReview,assertSyntheticProofReviewOrigin,assertProductionProofTarget,maakInternalRegistrationProofProduction,type RegistrationProofMode} from './pilotRegistrationProofReview';
 import {maakFreshInternalAdminPorts,maakFreshWorkspacePort,maakFreshFollowupPort,type FreshAdminDb} from './freshAdminPorts';
 import {maakFreshInternalHistoryPorts} from './freshHistoryPorts';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
@@ -18,23 +20,32 @@ export function assertInternalHttpPorts(dbs:InternalHttpDbs){
  if(!dbs||Object.keys(dbs).length!==INTERNAL_HTTP_PORTS.length||INTERNAL_HTTP_PORTS.some(k=>!Object.hasOwn(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(INTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==INTERNAL_HTTP_PORTS.length)throw Error('Missing or shared internal HTTP database port');
 }
 type Config={enabled:boolean;crmOrigin:string;sellerOrigin:string;crmProjectRef:string;externalProjectRef:string;crmPublishableKey:string};
-type Deps={createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>};
+export type BrokerageInternalPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
+type Deps={createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>;brokerageReview?:BrokerageInternalPorts&{writeDb:FreshAdminDb};brokerageProduction?:()=>BrokerageInternalPorts};
 /** Internal composition only. No route registration, credentials or production
  * approval are provided by this module. The separate budget facade must be
  * installed and reviewed before a host can use this composition. */
-export function maakCompleteFreshInternalComposition(config:Config,deps:Deps){
+export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,reviewRegistrationProofs?:RegistrationProofMode){
  if(typeof window!=='undefined')throw Error('Server only');
  if(config.enabled!==true)return async(_r:Request)=>reject(503);
  const {crmOrigin,sellerOrigin,crmProjectRef,externalProjectRef,crmPublishableKey}=config;
+ if(deps.brokerageProduction){if(deps.brokerageReview||reviewRegistrationProofs!=='production-candidate')throw Error('Invalid production brokerage composition');assertProductionProofTarget({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef});}
+ if(deps.brokerageReview){assertSyntheticProofReviewOrigin(crmOrigin);assertSyntheticProofReviewOrigin(sellerOrigin);}
+ if(reviewRegistrationProofs===true){assertSyntheticProofReviewOrigin(crmOrigin);assertSyntheticProofReviewOrigin(sellerOrigin);}
+ if(reviewRegistrationProofs==='production-candidate')assertProductionProofTarget({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef});
  if(!isOrigin(crmOrigin)||!isOrigin(sellerOrigin)||crmOrigin===sellerOrigin||!ref.test(crmProjectRef)||!ref.test(externalProjectRef)||crmProjectRef===externalProjectRef||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(crmPublishableKey)||typeof deps.createDbs!=='function'||typeof deps.lookupApplicant!=='function'||typeof deps.trustedClientKey!=='function')throw Error('Invalid internal CRM configuration');
  const internalIssuer='https://'+crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+externalProjectRef+'.supabase.co/auth/v1';
  let handlers:{internal:ReturnType<typeof maakInternalPublicationHttp>;contact:ReturnType<typeof maakContactControlHttp>}|undefined;
  function build(){
   const dbs=deps.createDbs();assertInternalHttpPorts(dbs);
+  const b=deps.brokerageReview??deps.brokerageProduction?.();
+  if(b&&[b.readDb,b.writeDb].some(db=>db!==undefined&&Object.values(dbs).includes(db)))throw Error('Shared commercial register transport');
+  const brokerageReview=b?(deps.brokerageProduction?maakBrokerageProductionCandidatePort({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef,...b}):maakBrokerageReviewPort({reviewOrigin:crmOrigin,...deps.brokerageReview!})):undefined;
   const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
   const lookup=maakApplicantLookup(externalIssuer,internalIssuer,deps.lookupApplicant);
   const admin=maakFreshInternalAdminPorts({externalIssuer,accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,lookup});
   const history=maakFreshInternalHistoryPorts({historyDb:dbs.history});
+  const proofReview=reviewRegistrationProofs===true?maakInternalRegistrationProofReview({origin:crmOrigin,historyDb:dbs.history}):reviewRegistrationProofs==='production-candidate'?maakInternalRegistrationProofProduction({historyDb:dbs.history}):{};
   const allowRequest=async(r:Request)=>{
    try{
     const key=await deps.trustedClientKey(r);
@@ -46,7 +57,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps){
   const shared={origin:crmOrigin,internalIssuer,externalIssuer,verify,allowRequest};
   const blocked=()=>{throw Object.assign(Error('Separate release authorization required'),{code:'42501'});};
   return {
-   internal:maakInternalPublicationHttp({...shared,...admin.legal,
+   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
     // Legal document activation and creation of external mandate links require
     // separate release review; reading these workspaces is still supported.
     platformActivation:(actor,cmd)=>cmd.actie==='lezen'?admin.legal.platformActivation(actor,cmd):blocked(),
@@ -60,7 +71,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps){
  return async(r:Request)=>{
   try{
    const u=new URL(r.url);
-   if(u.origin!==crmOrigin||u.search||u.hash||!paths.has(u.pathname))return reject(404);
+   if(u.origin!==crmOrigin||u.search||u.hash||(!paths.has(u.pathname)&&!((deps.brokerageReview||deps.brokerageProduction)&&u.pathname==='/api/internal/connect/commerciele-afspraken')))return reject(404);
    if(r.method!=='POST')return reject(405);
    if(r.headers.get('Origin')!==crmOrigin)return reject(403);
    if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(r.headers.get('Authorization')??'')||(r.headers.get('Authorization')??'').length>8199)return reject(401);

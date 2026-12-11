@@ -1,8 +1,9 @@
 // Production CRM entry. The approved target and edge review remain independent
 // source-controlled gates. The runtime assembly is tested with synthetic ports.
 import {createClient} from '@supabase/supabase-js';
-import {maakCompleteFreshInternalComposition,type InternalHttpDbs} from '../src/lib/portal/server/connectInternalComposition';
+import {maakCompleteFreshInternalComposition,type InternalHttpDbs,type BrokerageInternalPorts} from '../src/lib/portal/server/connectInternalComposition';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,createInternalProductionDbFactories} from '../portal-server/production-internal-db.mjs';
+import {createBrokerageProductionDbFactories} from '../portal-server/production-brokerage-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
 import {productionEdgeReview} from '../portal-server/internal-production-edge-review.mjs';
@@ -15,7 +16,8 @@ const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,header
 // documented edge header behavior supports this adapter. Before promotion,
 // the final exact Production deployment must pass the same six cases.
 const APPROVED_INTERNAL_EDGE=true;
-export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean){
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts){
+ if(brokerageProduction&&slot!=='durable-v2')throw Error('Commercial register requires durable-v2');
  if(!edgeVerified||release.crmOrigin!==APPROVED_PRODUCTION_IDENTITY.crmOrigin||release.crmProjectRef!==APPROVED_PRODUCTION_IDENTITY.crmProjectRef||release.externalProjectRef!==APPROVED_PRODUCTION_IDENTITY.externalProjectRef)throw Error('Invalid internal runtime identity');
  const crmKey=env.BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY??'';
  const directorySecret=env.BITO_CONNECT_INTERNAL_DIRECTORY_SECRET??'';
@@ -26,14 +28,15 @@ export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()
   global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
  });
  return maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
-  createDbs,
+  createDbs,brokerageProduction,
   lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
   trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
- });
+ },slot==='durable-v2'?'production-candidate':undefined);
 }
 export function makeProductionCrmEntry(env:Env){
  let handle:((r:Request)=>Promise<Response>)|undefined;
  let releaseIdentity:string|undefined;
+ let brokerageHandle:((r:Request)=>Promise<Response>)|undefined;
  return async(r:Request)=>{
   try{
    const diagnostic=productionEdgeReview(env,r);
@@ -42,9 +45,20 @@ export function makeProductionCrmEntry(env:Env){
    if(!APPROVED_INTERNAL_EDGE)return unavailable();
    const current=JSON.stringify(release);
    if(releaseIdentity&&releaseIdentity!==current)return unavailable();
+   // A bad commercial configuration must not interrupt existing CRM routes.
+   if(new URL(r.url).pathname==='/api/internal/connect/commerciele-afspraken'){
+    if(!brokerageHandle){
+     const brokerage=createBrokerageProductionDbFactories(env);
+     if(!brokerage)return unavailable();
+     const factories=createInternalProductionDbFactories(env);
+     brokerageHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,()=>{const p=brokerage.createDbs();return {readDb:p.read,writeDb:p.write};});
+     releaseIdentity=current;
+    }
+    return await brokerageHandle(r);
+   }
    if(!handle){
     const factories=createInternalProductionDbFactories(env);
-    handle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE);
+    handle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot);
     releaseIdentity=current;
    }
    return await handle(r);

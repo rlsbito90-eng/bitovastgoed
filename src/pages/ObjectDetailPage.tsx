@@ -98,7 +98,7 @@ import DossierProgress, { type DossierAnchor } from '@/components/object/Dossier
 import Timeline from '@/components/contactmoment/Timeline';
 import KadasterGebiedsdataKaart from '@/components/object/kadaster/KadasterGebiedsdataKaart';
 import KadasterOpgeslagenKaart from '@/components/object/kadaster/KadasterOpgeslagenKaart';
-import { buildMapsUrl } from '@/lib/maps';
+import { buildMapsUrl, googleMapsAddressLinks } from '@/lib/maps';
 import { useKadasterDataRecords } from '@/hooks/useKadasterDataRecords';
 import { useKadasterDocumentenForObject } from '@/hooks/useKadasterDocumenten';
 import { getObjectIntegriteitVoorObject } from '@/lib/objecten/objectIntegriteit';
@@ -235,7 +235,8 @@ function HeaderChip({
     return (
       <a
         href={href}
-        target="_self"
+        target={href.startsWith("comgooglemaps://") ? "_self" : "_blank"}
+        rel="noopener noreferrer"
         title={title}
         className={`${cls} hover:text-foreground hover:border-accent/60 hover:bg-background/80 transition-colors cursor-pointer min-h-[28px]`}
       >
@@ -1126,6 +1127,10 @@ export default function ObjectDetailPage() {
     plaats: object.plaats ?? object.publiekeRegio,
     provincie: object.provincie,
   });
+  const mapsLinks = googleMapsAddressLinks(mapsUrl, {
+    userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    maxTouchPoints: typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
+  });
 
   return (
     <div className="page-shell-detail">
@@ -1281,11 +1286,18 @@ export default function ObjectDetailPage() {
             <div className="flex items-center gap-1.5 flex-wrap mt-2.5">
               <HeaderChip
                 icon={MapPin}
-                href={mapsUrl ?? undefined}
-                title={mapsUrl ? 'Start route in je kaartapp' : undefined}
+                href={mapsLinks.primary ?? undefined}
+                title={mapsLinks.primary ? 'Open in Google Maps' : undefined}
               >
                 {locatieLabel}
               </HeaderChip>
+              {mapsLinks.browser && (
+                <a href={mapsLinks.browser} target="_blank" rel="noopener noreferrer"
+                  className="text-[11px] text-muted-foreground hover:text-foreground underline"
+                  title="Open de locatie in Google Maps via de webbrowser">
+                  Kaart in browser
+                </a>
+              )}
               <HeaderChip icon={Building2}>{propertyTypeLabel}</HeaderChip>
 
               {object.crmObjectnummer && <HeaderChip>{object.crmObjectnummer}</HeaderChip>}

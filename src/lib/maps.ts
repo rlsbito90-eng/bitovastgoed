@@ -1,8 +1,6 @@
 /**
- * Bouwt een route-URL uit losse adresvelden.
- * Op iPhone/iPad opent de locatie direct in Apple Kaarten, dat standaard
- * beschikbaar is op iOS. Op andere apparaten opent Google Maps met dezelfde
- * bestemming. Beide URLs werken ook als browserfallback.
+ * Bouwt een Google Maps zoek-URL uit losse adresvelden.
+ * Opent de locatiekaart in plaats van direct een route te starten.
  */
 export function buildMapsUrl(parts: {
   adres?: string | null;
@@ -26,16 +24,8 @@ export function buildMapsUrl(parts: {
     land,
   ].filter((s): s is string => !!s && s.length > 0);
 
-  const destination = encodeURIComponent(segments.join(', '));
-  const isAppleMobile = typeof navigator !== 'undefined' &&
-    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-
-  if (isAppleMobile) {
-    return `https://maps.apple.com/?daddr=${destination}`;
-  }
-
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&dir_action=navigate`;
+  const query = encodeURIComponent(segments.join(', '));
+  return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
 /**
@@ -59,4 +49,30 @@ export function buildAdresSearchUrl(parts: {
   plaats?: string | null;
 }): string | null {
   return buildGoogleSearchUrl([parts.adres, parts.postcode, parts.plaats]);
+}
+
+/** Legacy CRM address chip: explicitly launch the installed Google Maps app
+ * on iOS, not a directions request or Apple Maps. Retain the HTTPS alternative
+ * because a web app cannot reliably detect whether Google Maps is installed.
+ */
+export function googleMapsAddressLinks(
+  webUrl: string | null,
+  device: { userAgent: string; maxTouchPoints: number },
+): { primary: string | null; browser: string | null } {
+  if (!webUrl) return { primary: null, browser: null };
+  const ios = /iPhone|iPad|iPod/i.test(device.userAgent) ||
+    (/Macintosh/i.test(device.userAgent) && device.maxTouchPoints > 1);
+  if (!ios) return { primary: webUrl, browser: null };
+
+  const parsed = new URL(webUrl);
+  const query = parsed.searchParams.get('query');
+  if (parsed.origin !== 'https://www.google.com' ||
+      parsed.pathname !== '/maps/search/' ||
+      parsed.searchParams.get('api') !== '1' || !query) {
+    return { primary: webUrl, browser: null };
+  }
+  return {
+    primary: 'comgooglemaps://?q=' + encodeURIComponent(query),
+    browser: webUrl,
+  };
 }

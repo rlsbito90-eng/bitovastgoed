@@ -11,6 +11,7 @@ export const biedingFromDb = (r: any): Bieding => ({
   currency: r.currency ?? 'EUR',
   bieddatum: r.bieddatum,
   geldigTot: r.geldig_tot ?? null,
+  geldigTotTijd: r.geldig_tot_tijd ?? null,
   status: r.status,
   offerType: r.offer_type,
   bodKarakter: r.bod_karakter ?? null,
@@ -53,6 +54,8 @@ export const biedingToDb = (b: Partial<Bieding>) => {
   if (b.currency !== undefined) o.currency = b.currency;
   if (b.bieddatum !== undefined) o.bieddatum = b.bieddatum;
   if (b.geldigTot !== undefined) o.geldig_tot = b.geldigTot || null;
+  if (b.geldigTot === null || b.geldigTot === '') o.geldig_tot_tijd = null;
+  else if (b.geldigTotTijd !== undefined) o.geldig_tot_tijd = b.geldigTotTijd || null;
   if (b.status !== undefined) o.status = b.status;
   if (b.offerType !== undefined) o.offer_type = b.offerType;
   if (b.bodKarakter !== undefined) o.bod_karakter = b.bodKarakter ?? null;

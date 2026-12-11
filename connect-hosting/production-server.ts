@@ -53,7 +53,7 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents);
+    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate');
     cached={identity,handler};
    }
    return cached.handler(request);

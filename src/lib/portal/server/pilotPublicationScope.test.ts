@@ -6,6 +6,8 @@ import {V1_PAGE_SQL,V1_DETAIL_SQL,V1_BROCHURE_SQL,V1_MEDIA_SQL} from './versione
 import {V1_ACTION_SQL} from './agreementHttp';
 import {FRESH_TERMS_SQL} from './freshTermsPorts';
 import {FRESH_OWN_RECEIPTS_SQL} from './freshHistoryPorts';
+import {OWN_PILOT_REFS_SQL} from './pilotRegistrationProofRefPorts';
+import {OWN_PILOT_PROOF_SQL} from './pilotRegistrationProofPorts';
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',version='33333333-3333-4333-8333-333333333333';
 const identity=['issuer','subject','email'],hash='a'.repeat(64);
 function setup(){
@@ -51,5 +53,18 @@ describe('single-publication pilot transport boundary',()=>{
   x.mock('offer').mockImplementationOnce(async()=>{x.close();return {rows:[{item:{id,revision:2}}]}});
   await expect(x.ports.offer.query(V1_PAGE_SQL,[...identity,null,25])).rejects.toThrow();
   await expect(x.ports.action.query(V1_ACTION_SQL,[...identity,JSON.stringify({actie:'interesse',id,revision:2})])).rejects.toThrow();expect(x.mock('action')).not.toHaveBeenCalled();
+ });
+});
+
+describe('platform registration evidence inside pilot boundary',()=>{
+ it('passes only linked metadata, rejects substituted reference and closed policy',async()=>{
+  const x=setup(),ref={bewijs:version,ndaBewijs:id,datum:'2026-12-10T00:00:00Z',termsVersion:1,privacyVersion:1};
+  x.mock('receipt').mockResolvedValueOnce({rows:[{result:[ref]}]});
+  expect(await x.ports.receipt.query(OWN_PILOT_REFS_SQL,[...identity,id])).toEqual({rows:[{result:[ref]}]});
+  x.mock('receipt').mockResolvedValueOnce({rows:[{result:[{...ref,ndaBewijs:other}]}]});
+  await expect(x.ports.receipt.query(OWN_PILOT_REFS_SQL,[...identity,id])).rejects.toThrow();
+  x.mock('receipt').mockResolvedValueOnce({rows:[{result:{proof:{},documents:{}}}]});
+  await expect(x.ports.receipt.query(OWN_PILOT_PROOF_SQL,[...identity,version])).rejects.toThrow();
+  x.close();await expect(x.ports.receipt.query(OWN_PILOT_REFS_SQL,[...identity,id])).rejects.toThrow();
  });
 });

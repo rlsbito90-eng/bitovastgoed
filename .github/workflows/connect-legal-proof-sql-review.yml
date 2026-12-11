@@ -1,0 +1,67 @@
+name: Connect historical proof SQL review
+on:
+  push:
+    branches: [review/connect-legal-evidence-20261210]
+    paths: ['scripts/portal/review-pilot-proof*.sql','scripts/portal/test-pilot-proof*.sql','.github/workflows/connect-legal-proof-sql-review.yml']
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: portal_ci_connect_bootstrap
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U portal_ci_connect_bootstrap -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate rollback package exact reviewed body
+        run: node scripts/portal/check-pilot-proof-rollback-package.mjs
+      - name: Validate permanent closed package against accepted rollback bytes
+        run: node scripts/portal/check-pilot-proof-live-install-package.mjs
+      - name: Create restricted disposable installer
+        env:
+          PGUSER: portal_ci_connect_bootstrap
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $guard$ begin
+          if current_database()<>'portal_ci' or current_user<>'portal_ci_connect_bootstrap' or not exists(select 1 from pg_roles where rolname=current_user and oid=10 and rolsuper) or exists(select 1 from pg_roles where rolname='postgres') then raise exception 'Wrong disposable bootstrap'; end if;
+          end $guard$;
+          create role postgres login nosuperuser createrole bypassrls password 'disposable_ci_only';
+          alter database portal_ci owner to postgres;
+          SQL
+      - name: Rehearse exact core with synthetic records in transaction
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = portal_ci
+          test "$PGUSER" = postgres
+          test -z "${PGSERVICE:-}${PGSERVICEFILE:-}${PGHOSTADDR:-}${PGOPTIONS:-}"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-pilot-legal-storage-fixture.sql
+          { echo 'BEGIN;'; cat scripts/portal/review-pilot-legal-storage-core.sql scripts/portal/test-pilot-proof-fixture.sql scripts/portal/review-pilot-proof-scope.sql scripts/portal/review-pilot-proof-refs.sql scripts/portal/test-pilot-proof-scope.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          test "$(psql -X -Atc "select to_regclass('bito_portal_private.pilot_legal_evidence') is null and not exists(select 1 from pg_roles where rolname='bito_connect_exec_pilot_legal_reader') and not exists(select 1 from bito_portal_private.accounts)")" = t
+          echo PILOT_PROOF_SCOPE_ROLLBACK_PASS
+          { echo 'BEGIN;'; cat scripts/portal/review-pilot-legal-storage-core.sql scripts/portal/test-pilot-proof-production-shaped-fixture.sql scripts/portal/review-pilot-proof-production-shaped.sql scripts/portal/test-pilot-proof-production-shaped.sql; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          test "$(psql -X -Atc "select to_regclass('bito_portal_private.pilot_legal_evidence') is null and not exists(select 1 from pg_roles where rolname in ('bito_connect_exec_pilot_legal_reader','bito_portal_receipt_reader','bito_portal_v2_history')) and not exists(select 1 from bito_portal_private.accounts)")" = t
+          echo PILOT_PROOF_PRODUCTION_SHAPED_ROLLBACK_PASS

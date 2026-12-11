@@ -1,6 +1,7 @@
 // Separate production DB adapter. Does not change staging's target validation.
 // No login is created, no database connection is made by importing this file.
 import postgres from 'postgres';
+import {isOwnProofQuery,assertOwnProofQuery} from './production-legal-proof-queries.mjs';
 import {X509Certificate} from 'node:crypto';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {APPROVED_PRODUCTION_TARGETS,validateProductionRelease} from './production-boundary.mjs';
@@ -43,7 +44,8 @@ export function assertProductionQuery(kind,statement,values,externalProjectRef){
   if(statement!==ACTIVATION_SQL||!Array.isArray(values)||values.length!==1||values[0]!=='https://'+externalProjectRef+'.supabase.co/auth/v1')deny();
  }else if(kind==='onboarding'&&statement===PILOT_ONBOARDING_SQL){
   if(!Array.isArray(values)||values.length!==3||values[0]!=='https://'+externalProjectRef+'.supabase.co/auth/v1'||typeof values[1]!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(values[1])||typeof values[2]!=='string'||Buffer.byteLength(values[2])>8192)deny();
- }else assertFreshStagingQuery(kind,statement,values);
+ }else if(isOwnProofQuery(statement)){assertOwnProofQuery(kind,statement,values,externalProjectRef);}
+ else assertFreshStagingQuery(kind,statement,values);
 }
 // Same transaction verifies effective and login roles before a fixed command.
 // No generic query, no retries after command dispatch, no cross-role fallback.

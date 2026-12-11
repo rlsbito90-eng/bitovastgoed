@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState, useEffect, useRef, type ReactNode } 
 import { Card, CardHeader } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { commercialFeePresets } from '@/lib/courtageStaffel';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Trash2, Plus, Save, CheckCircle2, RotateCw, ListChecks } from 'lucide-react';
@@ -1236,6 +1237,8 @@ export default function ScenarioEditor(props: Props) {
                           </>
                         ) : null}
                       </div>
+                      <p className="text-[11px] text-muted-foreground">Automatische staffel (10-12-2026): onder € 1 mln 2%, vanaf € 1 mln tot onder € 5 mln 1,5%, vanaf € 5 mln 1%. Automatische scenario’s herberekenen met de actuele staffel. Handmatige afspraken blijven leidend.</p>
+                      <div className="flex flex-wrap gap-1" aria-label="Aankoopfee snelkeuzes">{commercialFeePresets.map(({bp})=><Button key={bp} type="button" size="sm" variant={feeMethod==='manual'&&s.buyer_fee_amount==null&&s.buyer_fee_percentage===bp/100?'default':'outline'} onClick={()=>{const zeros=new Set(manualZeroSet);zeros.delete('buyer_fee_percentage');zeros.delete('buyer_fee_amount');patch({buyer_fee_method:'manual',buyer_fee_percentage:bp/100,buyer_fee_amount:null,manual_zero_fields:Array.from(zeros)} as Partial<Scenario>);}}>{(bp/100).toLocaleString('nl-NL')}%</Button>)}</div>
                       {feeMethod !== 'staffel' && (
                         <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setFeeMethod('staffel')}>
                           Herstel Bito-staffel

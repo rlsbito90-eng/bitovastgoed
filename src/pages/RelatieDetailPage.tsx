@@ -1,4 +1,5 @@
 import { BEZICHTIGINGEN_V1_ENABLED,bezichtigingenHref } from '@/lib/bezichtigingen/feature';
+import BrokerageLinkedPanel from '@/components/pipeline/BrokerageLinkedPanel';
 import HandelsnamenPanel from '@/components/relatie/HandelsnamenPanel';
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
@@ -391,6 +392,7 @@ export default function RelatieDetailPage() {
           {BEZICHTIGINGEN_V1_ENABLED&&<Link className="text-sm underline" to={bezichtigingenHref({relatie:relatie.id})}>Bezichtigingen van deze relatie</Link>}
           {showConnectHistory&&(CONNECT_NAVIGATION_V2?<ConnectRelationLink relationId={relatie.id}/>:<Suspense fallback={null}><ConnectRelationAgreements key={relatie.id+':'+auth.user?.id} relationId={relatie.id}/></Suspense>)}
 
+          <BrokerageLinkedPanel scope="relatie" targetId={relatie.id} objectId={null}/>
           {/* OFF-MARKET SIGNALEN */}
           <OffMarketSignalenSectie relatieId={relatie.id} />
 

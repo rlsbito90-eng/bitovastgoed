@@ -25,6 +25,7 @@ import GeenActieBadge, { isVerlopen } from '@/components/GeenActieBadge';
 
 import DealObjectenSectie from '@/components/deal/DealObjectenSectie';
 import BiedingenSection from '@/components/biedingen/BiedingenSection';
+import BrokerageLinkedPanel from '@/components/pipeline/BrokerageLinkedPanel';
 import DealAcceptedConditions from '@/components/deal/DealAcceptedConditions';
 
 import DealMarktwaardeReadOnly from '@/components/deal/DealMarktwaardeReadOnly';
@@ -288,6 +289,7 @@ export default function DealDetailPage() {
             </section>
           )}
 
+          <BrokerageLinkedPanel scope="deal" targetId={deal.id} objectId={deal.objectId}/>
           {/* PROCES / DD */}
           {(deal.ddStatus || deal.notaris || deal.bank || deal.tegenpartijMakelaar) && (
             <section className="section-card p-5 sm:p-6 space-y-4">

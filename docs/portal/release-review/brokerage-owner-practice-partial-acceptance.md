@@ -1,0 +1,7 @@
+# Owner practice acceptance — 11 December 2026
+Reviewed fixture from a528a3f8f8dfd163e4bb96b3c36824c292e2e813, CI 48769455418. Owner explicitly approved 11 of 12 checklist items:
+- Open commercial agreements; create agreement; select payer; link bid and deal; apply fee rate; add partner; verify split and amounts.
+- Register concept and proposal; view revision history; assess usability and design.
+Outstanding: viewing agreements from linked dossiers. No additional remarks supplied. This is not a reported specific error and not complete owner acceptance.
+Automated browser test already passed linked bid, deal, buyer, partner read paths with same revision and fees. Manual retest: keep fixture open after registering the proposal, switch via top tabs Bieding, Deal, Koper and Partner; click Afspraken bekijken in each. Expect version 2, total EUR 37,500 and Bito EUR 22,500 for the sample; partner shows 40%. Seller has no linked agreement if only buyer-side agreement was registered. Do not reload or reset before testing because fixture is in-memory. If any panel is empty or unavailable, capture exact tab and visible message. Demo navigation back via its object-dossier link is not implemented by the tab-based fixture; use Object tab instead. Do not infer this is the reason for the unapproved item.
+All production gates stay closed. No activation, deployment or write to CRM data. No need to repeat accepted steps except as required to recreate the fictional session.

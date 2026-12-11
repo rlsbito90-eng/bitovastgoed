@@ -1,3 +1,4 @@
+import {maakOwnRegistrationProofReview,assertSyntheticProofReviewOrigin,assertProductionProofTarget,maakOwnRegistrationProofProduction,type RegistrationProofMode} from './pilotRegistrationProofReview';
 import {maakPilotOnboardingHttp} from './pilotOnboardingHttp';
 import type {PilotLegalDocuments} from '../../../../portal/pilotLegalContract';
 import {maakConnectRateLimit} from './connectRateLimit';
@@ -28,9 +29,11 @@ const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,head
  * release boundary and authoritative activation on every request.
  * Uses the existing verified V1 adapters. No internal CRM/admin/worker port,
  * generic query, legacy fallback, or notification dispatch is included. */
-export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments){
+export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments,reviewRegistrationProofs?:RegistrationProofMode){
  if(typeof window!=='undefined'||!ref.test(config.crmProjectRef)||!ref.test(config.externalProjectRef)||config.crmProjectRef===config.externalProjectRef||!validOrigin(config.crmOrigin)||!validOrigin(config.portalOrigin)||config.crmOrigin===config.portalOrigin)throw Error('Invalid external composition targets');
  assertExternalHttpPorts(dbs);
+ if(reviewRegistrationProofs===true){assertSyntheticProofReviewOrigin(config.portalOrigin);assertSyntheticProofReviewOrigin(config.crmOrigin);if(!pilotDocuments||typeof authorizeIdentity!=='function')throw Error('Restricted pilot proof review required');}
+ if(reviewRegistrationProofs==='production-candidate'){assertProductionProofTarget(config);if(!pilotDocuments||typeof authorizeIdentity!=='function')throw Error('Restricted production pilot required');}
  const internalIssuer='https://'+config.crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.externalProjectRef+'.supabase.co/auth/v1';
  const verifyProvider=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.externalPublishableKey,sessionActive:maakLiveSessionCheck(dbs.session,externalIssuer)});
  // Apply the host's additional identity restriction after signature, verified
@@ -53,7 +56,8 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
  const protect=(handler:(r:Request)=>Promise<Response>)=>protectConnectAccess(handler,verify,externalIssuer,live,allowRequest);
  const offers=maakVersionedOfferHttp({...deps,db:dbs.offer});
  const legal=maakFreshTermsPorts({externalIssuer,lookup,termsDb:dbs.terms,onboardingDb:dbs.onboarding});
- const terms=maakVersionedTermsHttp({...deps,...legal,receipts:maakFreshOwnReceiptPort({externalIssuer,lookup,receiptDb:dbs.receipt})});
+ const proofReview=reviewRegistrationProofs===true?maakOwnRegistrationProofReview({origin:config.portalOrigin,externalIssuer,lookup,receiptDb:dbs.receipt}):reviewRegistrationProofs==='production-candidate'?maakOwnRegistrationProofProduction({externalIssuer,lookup,receiptDb:dbs.receipt}):{};
+ const terms=maakVersionedTermsHttp({...deps,...legal,...proofReview,receipts:maakFreshOwnReceiptPort({externalIssuer,lookup,receiptDb:dbs.receipt})});
  const protectedTerms=protect(terms);
  const registration=pilotDocuments?maakPilotOnboardingHttp({...deps,documents:pilotDocuments,db:dbs.onboarding}):terms;
  const handlers=new Map<string,(r:Request)=>Promise<Response>>([

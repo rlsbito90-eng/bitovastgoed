@@ -678,6 +678,9 @@ const dealToDb = (d: Partial<Deal>) => cleanPayload({
 
 const taakFromDb = (t: any): Taak => ({
   id: t.id,
+  sourceKind: t.source_kind ?? undefined,
+  sourceId: t.source_id ?? undefined,
+  sourceSlot: t.source_slot ?? undefined,
   titel: t.titel ?? '',
   relatieId: t.relatie_id ?? undefined,
   dealId: t.deal_id ?? undefined,

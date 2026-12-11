@@ -48,6 +48,6 @@ export function compareConditions(before: Bieding, after: Bieding): ConditionCom
   add('Levering', delivery(before), delivery(after));
   const deposit = (b: Bieding) => [b.waarborgsomBedrag == null ? null : fmtEur(b.waarborgsomBedrag), b.waarborgsomPct == null ? null : b.waarborgsomPct.toLocaleString('nl-NL') + '%'].filter(Boolean).join(' · ') || null;
   add('Waarborgsom', deposit(before), deposit(after));
-  add('Geldigheid voorstel', date(before.geldigTot), date(after.geldigTot));
+  add('Geldigheid voorstel', [date(before.geldigTot),before.geldigTotTijd?.slice(0,5)].filter(Boolean).join(' · '), [date(after.geldigTot),after.geldigTotTijd?.slice(0,5)].filter(Boolean).join(' · '));
   return rows;
 }
