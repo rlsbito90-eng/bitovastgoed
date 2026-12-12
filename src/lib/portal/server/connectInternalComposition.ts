@@ -76,7 +76,8 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
  return async(r:Request)=>{
   try{
    const u=new URL(r.url);
-   if(u.origin!==crmOrigin||u.search||u.hash||(!paths.has(u.pathname)&&!((deps.brokerageReview||deps.brokerageProduction)&&u.pathname==='/api/internal/connect/commerciele-afspraken') )&&!(deps.roleDraftReview&&u.pathname==='/api/internal/connect/bemiddelingsrol')))return reject(404);
+   const allowedPath=paths.has(u.pathname)||!!((deps.brokerageReview||deps.brokerageProduction)&&u.pathname==='/api/internal/connect/commerciele-afspraken')||!!(deps.roleDraftReview&&u.pathname==='/api/internal/connect/bemiddelingsrol');
+   if(u.origin!==crmOrigin||u.search||u.hash||!allowedPath)return reject(404);
    if(r.method!=='POST')return reject(405);
    if(r.headers.get('Origin')!==crmOrigin)return reject(403);
    if(!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/i.test(r.headers.get('Authorization')??'')||(r.headers.get('Authorization')??'').length>8199)return reject(401);
