@@ -6,6 +6,6 @@ if(process.env.VERCEL_ENV!=='preview'||!/^bitovastgoed-[a-z0-9-]+-bitovastgoed\.
 if(version!=='0.25.12')throw Error('Unexpected esbuild version');
 const entry='api/mobile-matching/directory.mjs';
 const output='api/mobile-matching/.directory-preview-bundle.mjs';
-await build({entryPoints:[entry],outfile:output,bundle:true,platform:'node',format:'esm',target:'node22',alias:{'@':resolve('src')},logLevel:'info'});
+await build({entryPoints:[entry],outfile:output,bundle:true,platform:'node',format:'esm',target:'node22',external:['pg'],alias:{'@':resolve('src')},logLevel:'info'});
 renameSync(output,entry);
-console.log('PASS: closed-production, first-page-only matching preview ESM bundled');
+console.log('PASS: closed-production matching preview ESM bundled; transaction read remains explicitly gated');
