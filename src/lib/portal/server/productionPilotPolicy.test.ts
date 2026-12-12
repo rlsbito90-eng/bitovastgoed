@@ -13,6 +13,9 @@ describe('time-bounded external production pilot',()=>{
 
 it('requires exactly one explicit publication and positive release revision',()=>{
  const p=readProductionPilotPolicy(env,issuer,now)!;
+ expect(p.allowsPublicationId(other,now)).toBe(true);
+ expect(p.allowsPublicationId(subject,now)).toBe(false);
+ expect(p.allowsPublicationId(other,Date.parse(end))).toBe(false);
  expect(p.allowsPublication(other,2,now)).toBe(true);
  expect(p.allowsPublication(subject,2,now)).toBe(false);
  expect(p.allowsPublication(other,3,now)).toBe(false);
