@@ -62,6 +62,10 @@ on:
       - 'src/lib/portal/server/pilotOnboardingHttp*'
       - 'src/lib/portal/legalDraftBundle*'
       - 'src/lib/portal/brokerageRolePolicyReview*'
+      - 'src/lib/portal/brokerageRoleDraftContract*'
+      - 'src/components/pipeline/BrokerageRoleDraftPanel*'
+      - 'src/lib/portal/agreementTemplates*'
+      - 'scripts/portal/*brokerage-role-draft-schema.sql'
       - 'src/components/portal/ConnectTemplateAdmin*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'
@@ -101,7 +105,7 @@ jobs:
       - name: Local legal concept import and existing document editor safety
         run: npm test -- src/lib/portal/legalDraftBundle.test.ts src/components/portal/ConnectTemplateAdminImport.test.tsx src/lib/portal/agreementTemplates.test.ts
       - name: Exclusive one-sided brokerage policy review
-        run: npm test -- src/lib/portal/brokerageRolePolicyReview.test.ts
+        run: npm test -- src/lib/portal/brokerageRolePolicyReview.test.ts src/components/pipeline/BrokerageRoleDraftPanel.test.tsx
       - name: Combined restricted external investor journey
         run: npm test -- src/lib/portal/server/productionPilotPolicy.test.ts src/lib/portal/server/externalPilotJourney.test.ts src/lib/portal/server/pilotOnboardingHttp.test.ts portal/PilotRegistrationLegal.test.tsx portal/RegistrationNda.test.tsx
       - name: Commercial review and existing publication editor regression
@@ -147,3 +151,34 @@ jobs:
           path: connect-crm-hosting/brokerage-acceptance/dist/
           if-no-files-found: error
           retention-days: 7
+
+  role-draft-schema-rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: portal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d portal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: portal_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rehearse new document kinds and scoped role draft in disposable PostgreSQL only
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-draft-schema.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
