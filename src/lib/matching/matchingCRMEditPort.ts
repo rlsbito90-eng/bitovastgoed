@@ -5,6 +5,7 @@
 import {MatchingCRMReadBridge,type MatchingCRMContextPort} from './matchingCRMReadBridge';
 import {MatchingDenied,MatchingStale,type MatchingPorts} from './matchingReadService';
 import {decodeMatchingSource,sourceRevision,uuid} from './matchingSourceAdapter';
+import type {V2Correction} from './matchingV2CorrectionOverlay';
 import type {V2WeightRecord} from './matchingV2WeightStore';
 import type {EditTransaction,MatchingEditPort,Route} from './matchingEditService';
 import {previewMatching,type Policy} from './matchingPolicy';
@@ -15,6 +16,8 @@ export interface AuthorizedMatchingTransaction {
  sessionId?:string;
  queryV2Source?(objectId:string):Promise<{base:unknown;extended:unknown}>;
  readV2Weights?():Promise<V2WeightRecord>;
+ readV2Corrections?(objectId:string,allowed:ReadonlySet<string>):Promise<ReadonlyMap<string,V2Correction>>;
+ appendV2Correction?(record:V2Correction,expected:string|null,allowed:ReadonlySet<string>):Promise<V2Correction>;
  readV2WeightVersion?(id:string):Promise<V2WeightRecord>;
  activateV2Weights?(input:{expected:string;weights:unknown;reason:string;restoredFrom:string|null}):Promise<V2WeightRecord>;
  isolation:'serializable';

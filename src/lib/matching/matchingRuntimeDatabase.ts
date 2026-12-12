@@ -7,6 +7,7 @@ import {decodeMatchingSource,sourceRevision,uuid} from './matchingSourceAdapter'
 import {selectMatchingSettings,type Policy} from './matchingPolicy';
 import type {Context} from './matchingCRMReadBridge';
 import {readV2WeightHead,readV2WeightVersion,saveV2WeightRevision} from './matchingV2WeightStore';
+import {readV2CorrectionHeads,appendV2Correction} from './matchingV2CorrectionStore';
 import {loadV2RuntimeSource} from './matchingV2RuntimeSource';
 import type {AssessmentRecord} from './matchingHistory';
 export interface RuntimeConnection {
@@ -73,6 +74,11 @@ export function createRuntimeDatabase(pool:RuntimePool,auth:RuntimeAuth):Authori
      const extended=await loadV2RuntimeSource(db,base,id);
      source={id,raw:base,revision:await sourceRevision(base)};
      return {base,extended};
+    },
+    async readV2Corrections(id,allowed){if(!source||source.id!==id)throw Error('authorized source required');await switchRole('bito_matching_runtime');return readV2CorrectionHeads(db,context.actorId,id,allowed);},
+    async appendV2Correction(record,expected,allowed){
+     if(mode!=='write'||!source||source.id!==record.object_id||record.actor_id!==context.actorId||record.id!==context.requestId||record.recorded_at!==context.asOf||linked||appended||decided||policyActivated)throw Error('correction denied');
+     await switchRole('bito_matching_runtime');appended=true;return appendV2Correction(db,record,expected,allowed);
     },
     async readV2Weights(){if(!source)throw Error('authorized source required');await switchRole('bito_matching_runtime');return readV2WeightHead(db);},
     async readV2WeightVersion(id){if(!source)throw Error('authorized source required');await switchRole('bito_matching_runtime');return readV2WeightVersion(db,id);},

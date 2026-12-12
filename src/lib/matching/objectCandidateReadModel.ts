@@ -4,6 +4,7 @@
 import type { ObjectVastgoed } from '@/data/mock-data';
 import type { Rendementscriterium } from '@/hooks/useRelatieMatchingData';
 import type { ObjectBesluiten } from '@/hooks/useObjectMatchBesluiten';
+import {correctionKey,projectV2Correction,type V2Correction,type CorrectionOverlay} from './matchingV2CorrectionOverlay';
 import type {SupplementalComparison} from './matchingExtendedHttpsSource';
 import {projectR2WeightedReview,compareR2WeightedReview,type R2WeightedReview} from './matchingR2WeightedReview';
 import {compareWeightedR2,type R2RankingSettings} from './matchingR2RankingSettings';
@@ -23,6 +24,7 @@ export interface ObjectCandidateReadInput {
   excludedSellerRelations?:ReadonlySet<string>; // Derived server-side from authorized object/contact links.
   weightedReview?:true; // Explicit opt-in; preview only.
   previewWeights?:Readonly<Record<string,number>>; // Temporary validated server-side simulation only.
+  correctionContext?:{actorId:string;policyRevision:string;sourceRevision:string;heads:ReadonlyMap<string,V2Correction>};
   supplementalReview?:ReadonlyMap<string,readonly SupplementalComparison[]>; // Authorized V2 profile IDs only.
 }
 
@@ -32,15 +34,18 @@ export interface ObjectCandidateReadInput {
  * Not itself an authorization or mutation boundary. */
 export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,perRelatie:ReadonlyMap<string,readonly Rendementscriterium[]>) {
     const compare=(a:ReturnType<typeof bepaalMatchBewijskwaliteit>,b:ReturnType<typeof bepaalMatchBewijskwaliteit>)=>props.rankingSettings?compareWeightedR2(a,b,props.rankingSettings):vergelijkMatchBewijs(a,b);
-    type RankedRoute={kwaliteit:ReturnType<typeof bepaalMatchBewijskwaliteit>;weighted?:R2WeightedReview};
-    const compareRoutes=(a:RankedRoute,b:RankedRoute)=>a.weighted&&b.weighted?compareR2WeightedReview(a.weighted,b.weighted)||compare(a.kwaliteit,b.kwaliteit):compare(a.kwaliteit,b.kwaliteit);
+    type RankedRoute={kwaliteit:ReturnType<typeof bepaalMatchBewijskwaliteit>;weighted?:R2WeightedReview;correction?:CorrectionOverlay};
+    const adjusted=(r:RankedRoute)=>r.weighted&&r.correction&&!r.correction.requires_review&&r.correction.effective_score!==null?{...r.weighted,score:r.correction.effective_score,positive:r.correction.effective_score*r.weighted.knownWeight/100}:r.weighted;
+    const compareRoutes=(a:RankedRoute,b:RankedRoute)=>a.weighted&&b.weighted?compareR2WeightedReview(adjusted(a)!,adjusted(b)!)||compare(a.kwaliteit,b.kwaliteit):compare(a.kwaliteit,b.kwaliteit);
     const beoordeel=(relatieId:string,route:ProfielRoute)=>{
       const rendement=beoordeelObjectRendement(props.object,perRelatie.get(relatieId)??[],route.zoekprofielId);
       const kwaliteit=bepaalMatchBewijskwaliteit(route,rendement);
       const supplemental=props.supplementalReview===undefined?undefined:route.zoekprofielId===null?[]:props.supplementalReview.get(route.zoekprofielId);
       if(props.supplementalReview&&route.zoekprofielId!==null&&supplemental===undefined)throw Error('missing authorized supplemental profile');
       const weighted=props.weightedReview?projectR2WeightedReview(kwaliteit,route,supplemental,props.previewWeights):undefined;
-      return {route,rendement,prioriteit:bepaalVoorstelPrioriteit(route,rendement,props.object),kwaliteit,weighted};
+      const ctx=props.correctionContext;
+      const correction=ctx?projectV2Correction(ctx.heads.get(correctionKey(relatieId,route.zoekprofielId)),{objectId:props.object.id,relationId:relatieId,profileId:route.zoekprofielId,actorId:ctx.actorId,policyRevision:ctx.policyRevision,sourceRevision:ctx.sourceRevision},weighted):undefined;
+      return {route,rendement,prioriteit:bepaalVoorstelPrioriteit(route,rendement,props.object),kwaliteit,weighted,correction};
     };
     const excluded=props.excludedSellerRelations;
     const berekend=maakKandidaatVoorstellen(props.object,props.relaties,props.zoekprofielen,
@@ -57,7 +62,7 @@ export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,p
         const routes=allowedRoutes.map(r=>beoordeel(p.relatieId,r)).sort((a,b)=>
           rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compareRoutes(a,b));
         const beste=routes[0];
-        return [{...p,alleRoutes:allowedRoutes,besteRoute:beste.route,rendement:beste.rendement,prioriteit:beste.prioriteit,kwaliteit:beste.kwaliteit,weighted:beste.weighted,financieleRoutes:routes,aandachtNodig:beste.route.kwalificatie!=='passend'}];
+        return [{...p,alleRoutes:allowedRoutes,besteRoute:beste.route,rendement:beste.rendement,prioriteit:beste.prioriteit,kwaliteit:beste.kwaliteit,weighted:beste.weighted,correction:beste.correction,financieleRoutes:routes,aandachtNodig:beste.route.kwalificatie!=='passend'}];
       }).sort((a,b)=>{
         const voorkeur=Number(props.besluiten[b.relatieId]?.status==='interessant')-
           Number(props.besluiten[a.relatieId]?.status==='interessant');

@@ -133,7 +133,7 @@ export class MatchingReadService {
     const {access,source}=await this.authorizedSource(bearer,q.object_id);
     if(!source.input.weightedReview||source.input.supplementalReview===undefined)throw new MatchingDenied('simulation unavailable');
     const before=this.buildSnapshot(source,access,q.object_id,this.ports.newId());
-    const after=this.buildSnapshot({...source,input:{...source.input,previewWeights:weights}},access,q.object_id,this.ports.newId());
+    const after=this.buildSnapshot({...source,input:{...source.input,previewWeights:weights,correctionContext:undefined}},access,q.object_id,this.ports.newId());
     const originals=new Map(before.rows.map((r,i)=>[r.relatieId,{r,rank:i+1}]));
     if(after.rows.length!==before.rows.length||after.rows.some(r=>!originals.has(r.relatieId)))throw new MatchingStale('candidate scope changed');
     const rows=after.rows.slice(0,25).map((r,i)=>{
@@ -162,7 +162,7 @@ export class MatchingReadService {
     const routes=(result.beoordeling?.financieleRoutes??[]).map(r=>({
       profile_id:r.route.zoekprofielId,profile:r.route.naam,priority:r.prioriteit,qualification:r.route.kwalificatie,
       evidence:r.route.toelichting.matcht,review:r.route.toelichting.controleer,differences:r.route.toelichting.afwijkend,
-      yield_status:r.rendement.status,yield_explanation:r.rendement.uitleg,
+      yield_status:r.rendement.status,yield_explanation:r.rendement.uitleg,...(r.correction?{score_correction:r.correction}:{}),
       ...(source.input.weightedReview?{weighted_review:r.weighted??projectR2WeightedReview(r.kwaliteit,r.route)}:{}),
       quality:r.kwaliteit?{criteria:r.kwaliteit.onderdelen,matching:r.kwaliteit.passend,
         different:r.kwaliteit.afwijkend,assessed:r.kwaliteit.beoordeeld,total:r.kwaliteit.totaal,fit:r.kwaliteit.aansluiting}:null

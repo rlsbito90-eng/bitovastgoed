@@ -7,6 +7,7 @@ import {bepaalObjectAanbiederRelaties} from './objectAanbiederUitsluiting';
 import {validatePreviewWeights} from './bitoStandardScoringReview.mjs';
 import {MatchingReadService,MatchingDenied,MatchingStale} from './matchingReadService';
 import type {MatchingSnapshotTicket} from './matchingSnapshotTicket';
+import {correctionKey,type V2Correction} from './matchingV2CorrectionOverlay';
 import {previewV2Decision,previewV2Correction} from './matchingV2WorkflowPreview';
 import {beoordeelHandmatigGeselecteerdeRelatie} from './objectCandidateReadModel';
 import {maakKandidaatConcept} from './rolMandaatAdapter';
@@ -19,7 +20,7 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
   if(!enabled)throw new MatchingDenied('V2 commands closed');
   if(!obj(raw)||!exact(raw,'action,query')||!obj(raw.query))throw new MatchingStale('invalid command');
   const q=raw.query,action=raw.action;
-  if(!uuid(q.object_id)||!['settings','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction'].includes(String(action)))throw new MatchingStale('invalid command');
+  if(!uuid(q.object_id)||!['settings','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction','prepare_correction','commit_correction'].includes(String(action)))throw new MatchingStale('invalid command');
   const id=q.object_id,commit=String(action).startsWith('commit_');
   return db.transaction(bearer,commit?'write':'read',async tx=>{
    if(tx.role!=='authenticated'||tx.isolation!=='serializable'||!uuid(tx.context.actorId)||!uuid(tx.sessionId)||!tx.queryV2Source||!tx.readV2Weights)throw new MatchingDenied('transaction unavailable');
@@ -28,11 +29,17 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
    if(source.actor!==tx.context.actorId)throw new MatchingDenied('actor changed');
    const policy=await tx.readV2Weights();
    source.input={...source.input,weightedReview:true,previewWeights:policy.weights,supplementalReview:new Map([...v.profiles].map(([p,profile])=>[p,compareRecordedSupplemental(v.object,profile)])),excludedSellerRelations:bepaalObjectAanbiederRelaties(source.input.object,source.input.relaties,source.contacts)};
-   const baseRevision=await sourceRevision(base),revision=await sourceRevision({extended,policy});
+   const baseRevision=await sourceRevision(base),evidenceRevision=await sourceRevision({extended,policy});
+   const eligible=source.input.relaties.filter(r=>!r.softDeletedAt&&!source.input.excludedSellerRelations?.has(r.id));
+   const eligibleIds=new Set(eligible.map(r=>r.id));
+   const allowed=new Set([...eligible.map(r=>correctionKey(r.id,null)),...source.input.zoekprofielen.filter(p=>eligibleIds.has(p.relatieId)).map(p=>correctionKey(p.relatieId,p.id))]);
+   const heads=tx.readV2Corrections?await tx.readV2Corrections(id,allowed):new Map<string,V2Correction>();
+   source.input.correctionContext={actorId:tx.context.actorId,policyRevision:policy.revision,sourceRevision:evidenceRevision,heads};
+   const revision=await sourceRevision({evidenceRevision,heads:[...heads.values()].sort((a,b)=>a.id.localeCompare(b.id))});
    const scope=async(purpose:string,payload:unknown)=>({userId:tx.context.actorId,objectId:id,revision:await sourceRevision({purpose,session:tx.sessionId,revision,payload})});
    const confirm=async(purpose:string,payload:unknown)=>{
     const binding=await scope(purpose,payload);
-    if(!commit)return ticket.issue(binding,Date.now());
+    if(!commit){const issued=await ticket.issue(binding,Date.now());return {ticket:issued.id,expires:issued.expires};}
     if(q.confirmed!==true||typeof q.ticket!=='string'||await ticket.verify(q.ticket,binding,Date.now())===null)throw new MatchingStale('confirmation expired or changed');
     return null;
    };
@@ -51,6 +58,17 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
     return {...simulation,expected_policy:policy.revision,global_effect:true,...confirmation,write_enabled:!!tx.activateV2Weights};
    }
    if(action==='preview_correction')return previewV2Correction(source,q,revision);
+   if(action==='prepare_correction'||action==='commit_correction'){
+    if(!fields('object_id,relation_id,profile_id,score,reason,expected_head')||!(q.expected_head===null||uuid(q.expected_head))||!tx.readV2Corrections)throw new MatchingStale('invalid correction command');
+    const p=previewV2Correction(source,{object_id:id,relation_id:q.relation_id,profile_id:q.profile_id,score:q.score,reason:q.reason},revision);
+    const key=correctionKey(p.relation_id,p.profile_id),head=heads.get(key);
+    if(!allowed.has(key)||(head?.id??null)!==q.expected_head||p.coverage===null||head?.proposed_score===p.proposed_score&&head.source_revision===evidenceRevision)throw new MatchingStale('correction changed');
+    const confirmation=await confirm('correction',{...p,expected_head:q.expected_head});
+    if(!commit)return {...p,...confirmation,expected_head:q.expected_head,write_enabled:!!tx.appendV2Correction};
+    if(!tx.appendV2Correction)throw new MatchingDenied('write closed');
+    const record:V2Correction={id:tx.context.requestId,previous_id:head?.id??null,object_id:id,relation_id:p.relation_id,profile_id:p.profile_id,actor_id:tx.context.actorId,policy_revision:policy.revision,source_revision:evidenceRevision,original_score:p.original_score,proposed_score:p.proposed_score,coverage:p.coverage,qualification:p.qualification,reason:p.reason,recorded_at:tx.context.asOf};
+    return {outcome:'confirmed',correction:await tx.appendV2Correction(record,record.previous_id,allowed)};
+   }
    if(action==='prepare_decisions'||action==='commit_decisions'){
     if(!fields('object_id,relation_ids,status,reason'))throw new MatchingStale('invalid decisions');
     const p=previewV2Decision(source,{object_id:id,relation_ids:q.relation_ids,status:q.status,reason:q.reason},revision);
