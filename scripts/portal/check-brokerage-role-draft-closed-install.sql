@@ -120,5 +120,42 @@ SELECT
  IF actual IS DISTINCT FROM '{"writer_invariant":"4152932898dcf5f714c6d9d53c395a62","other_portal_roles":"c46631df395466579684203fe749e88e","memberships":"795cbb8090ef1e4f2aa5f1d7def84609","policies":"71b896a55921c867d0d6c336da9beeed","private_functions":"5a4134398f153be61c3795ea0fdefb9a","private_relation_rights":"d699e8177f6871a2f06c48ce1445461a","private_schema_rights":"5729cba2812e2a5820a0574b77716102"}'::jsonb THEN RAISE EXCEPTION 'Existing security fingerprints differ (after)'; END IF;
 END $after$;
 
+DO $sourcecheck$ BEGIN
+ IF (SELECT prosrc FROM pg_proc WHERE oid='bito_portal_private.review_brokerage_role_draft_read(uuid,uuid)'::regprocedure) IS DISTINCT FROM $rolebody$
+DECLARE r bito_portal_private.brokerage_role_drafts%ROWTYPE;
+BEGIN
+ IF p_actor IS NULL OR NOT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=p_actor AND role::text='admin')
+ OR p_object IS NULL OR NOT EXISTS(SELECT 1 FROM public.objecten WHERE id=p_object AND soft_deleted_at IS NULL)
+ THEN RAISE EXCEPTION 'Role draft access denied' USING ERRCODE='42501'; END IF;
+ SELECT * INTO r FROM bito_portal_private.brokerage_role_drafts WHERE object_id=p_object ORDER BY revision DESC LIMIT 1;
+ IF NOT FOUND THEN RETURN jsonb_build_object('objectId',p_object,'revision',0,'proposedSide','onbekend','sellerId',NULL,'changeReason',NULL,'status','niet_ingesteld'); END IF;
+ RETURN jsonb_build_object('objectId',p_object,'revision',r.revision,'proposedSide',r.proposed_side,'sellerId',r.seller_id,'changeReason',r.change_reason,'status','concept');
+END $rolebody$
+ OR (SELECT prosrc FROM pg_proc WHERE oid='bito_portal_private.review_brokerage_role_draft_append(uuid,uuid,integer,text,uuid,text)'::regprocedure) IS DISTINCT FROM $rolebody$
+DECLARE actual integer; o public.objecten%ROWTYPE;
+BEGIN
+ IF p_actor IS NULL OR NOT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=p_actor AND role::text='admin')
+ OR p_object IS NULL THEN RAISE EXCEPTION 'Role draft access denied' USING ERRCODE='42501'; END IF;
+ IF p_expected IS NULL OR p_expected NOT BETWEEN 0 AND 2147483645
+ OR p_side IS NULL OR p_side NOT IN ('onbekend','koper','verkoper')
+ OR ((p_side='onbekend') IS DISTINCT FROM (p_seller IS NULL))
+ OR p_reason IS NULL OR p_reason<>trim(p_reason) OR length(p_reason) NOT BETWEEN 1 AND 1000
+ THEN RAISE EXCEPTION 'Invalid role draft' USING ERRCODE='22023'; END IF;
+ -- Serializes revision creation; recheck current object relationship under row lock.
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_object::text,78220));
+ SELECT * INTO o FROM public.objecten WHERE id=p_object AND soft_deleted_at IS NULL AND NOT is_archived FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Role draft access denied' USING ERRCODE='42501'; END IF;
+ IF p_seller IS NOT NULL AND (
+   (p_seller IS DISTINCT FROM o.verkoper_relatie_id AND p_seller IS DISTINCT FROM o.eigenaar_relatie_id)
+   OR NOT EXISTS(SELECT 1 FROM public.relaties WHERE id=p_seller AND soft_deleted_at IS NULL)
+ ) THEN RAISE EXCEPTION 'Seller relationship not current' USING ERRCODE='42501'; END IF;
+ SELECT coalesce(max(revision),0) INTO actual FROM bito_portal_private.brokerage_role_drafts WHERE object_id=p_object;
+ IF actual<>p_expected THEN RAISE EXCEPTION 'Role draft revision conflict' USING ERRCODE='40001'; END IF;
+ INSERT INTO bito_portal_private.brokerage_role_drafts(object_id,revision,proposed_side,seller_id,change_reason,created_by)
+ VALUES(p_object,actual+1,p_side,p_seller,p_reason,p_actor);
+ RETURN bito_portal_private.review_brokerage_role_draft_read(p_actor,p_object);
+END $rolebody$
+ THEN RAISE EXCEPTION 'Installed role draft function source differs'; END IF;
+END $sourcecheck$;
 SELECT 'BROKERAGE_ROLE_DRAFT_CLOSED_INSTALL_VERIFIED' AS result;
 COMMIT;
