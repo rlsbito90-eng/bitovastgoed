@@ -12,8 +12,10 @@ type WeightIntent=WeightSimulation&WithTicket&{expected_policy:string;global_eff
 type LinkIntent=DirectoryIntent&WithTicket;
 type RejectionIntent=DecisionIntent&WithTicket;
 type ScoreIntent=Omit<CorrectionPreview,'write_enabled'>&WithTicket&{expected_head:string|null};
-type Intent=WeightIntent|LinkIntent|RejectionIntent|ScoreIntent;
-type Confirmation={confirmed:boolean;globalEffect?:boolean;manualOverride?:boolean;sharedRelations?:string[]};
+export type V2CommandIntent=WeightIntent|LinkIntent|RejectionIntent|ScoreIntent;
+type Intent=V2CommandIntent;
+export type V2Confirmation={confirmed:boolean;globalEffect?:boolean;manualOverride?:boolean;sharedRelations?:string[]};
+type Confirmation=V2Confirmation;
 const invalid=()=>new DirectoryReview('Matchingvoorstel niet geldig. Vernieuw het dossier.');
 const uncertain=()=>new DirectoryUncertain('Opslag niet bevestigd. Controleer het dossier; niet opnieuw uitvoeren.');
 const obj=(x:unknown):x is Dict=>!!x&&typeof x==='object'&&!Array.isArray(x);
