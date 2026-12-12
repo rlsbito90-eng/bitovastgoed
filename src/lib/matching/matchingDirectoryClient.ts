@@ -13,10 +13,11 @@ export type RankingWeights=Record<typeof rankingFamilies[number],number>;
 export type RankingSettings={policy_revision:string;settings_revision:string;weights:RankingWeights;effective_weights:RankingWeights;minimum:number;write_enabled:boolean};
 export type RankingPreview={object_id:string;policy_revision:string;weights:RankingWeights;preview:{relation_id:string;company:string;before_rank:number;after_rank:number}[];total:number;ticket:string;expires:number;persisted:false;global_effect:true;all_existing_exceptions_require_review:true};
 export type DirectoryReceipt=DirectoryRoute&{outcome:'confirmed';id:string;updated_at:string};
+export type SupplementalReview={id:string;status:'aansluiting'|'afwijking'|'onbekend'|'niet_ingevuld'};
 export type WeightedReview={score:number|null;coverage:number|null;positive:number;knownWeight:number;provisional:true};
-export type DirectoryRow={rank:number;relation_id:string;profile_id:string|null;company:string;profile:string;priority:string;qualification:string;shortlisted:boolean;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;weighted_review?:WeightedReview};
-export type DirectoryPage={engine:'r2-object-read-v1';snapshot_id:string;object_id:string;page:number;total:number;complete:true;more:boolean;rows:DirectoryRow[]};
-export type DirectoryAssessment={engine:'r2-manual-assessment-v1';object_id:string;relation_id:string;status:string;already_linked:boolean;decision:unknown;read_only:true;routes:{profile_id:string|null;profile:string;priority:string;qualification:string;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;quality:unknown;weighted_review?:WeightedReview}[]};
+export type DirectoryRow={rank:number;relation_id:string;profile_id:string|null;company:string;profile:string;priority:string;qualification:string;shortlisted:boolean;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;weighted_review?:WeightedReview;supplemental_review?:SupplementalReview[]};
+export type DirectoryPage={engine:'r2-object-read-v1';snapshot_id:string;object_id:string;page:number;total:number;complete:true;more:boolean;source_version?:'v2';rows:DirectoryRow[]};
+export type DirectoryAssessment={engine:'r2-manual-assessment-v1';object_id:string;relation_id:string;status:string;already_linked:boolean;decision:unknown;read_only:true;source_version?:'v2';routes:{profile_id:string|null;profile:string;priority:string;qualification:string;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;quality:unknown;weighted_review?:WeightedReview;supplemental_review?:SupplementalReview[]}[]};
 const obj=(x:unknown):x is Dict=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const str=(x:unknown,n=16000):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=n&&!x.includes('\0');
@@ -27,6 +28,8 @@ const validRoute=(r:DirectoryRoute)=>uuid(r.object_id)&&uuid(r.relation_id)&&(r.
 const qualify=(x:unknown)=>['passend','te_verifieren','afwijkend','onvoldoende'].includes(String(x));
 const percent=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100;
 const weighted=(v:unknown)=>v===undefined||obj(v)&&v.provisional===true&&(v.score===null||percent(v.score))&&(v.coverage===null||percent(v.coverage))&&percent(v.positive)&&percent(v.knownWeight)&&Number(v.positive)<=Number(v.knownWeight);
+const supplemental=(v:unknown)=>Array.isArray(v)&&(v.length===0||v.length===6)&&new Set(v.map(x=>obj(x)?x.id:null)).size===v.length&&v.every(x=>obj(x)&&exact(x,'id,status')&&['bouwjaar','energielabel','verhuurstatus','leegstand','oppervlakte','walt'].includes(String(x.id))&&['aansluiting','afwijking','onbekend','niet_ingevuld'].includes(String(x.status)));
+const sourceOK=(v:Dict,rows:unknown[])=>v.source_version===undefined?rows.every(r=>obj(r)&&r.supplemental_review===undefined):v.source_version==='v2'&&rows.every(r=>obj(r)&&supplemental(r.supplemental_review)&&(r.profile_id===null?(r.supplemental_review as unknown[]).length===0:(r.supplemental_review as unknown[]).length===6));
 const evidence=(x:Dict)=>weighted(x.weighted_review)&&texts(x.evidence,100)&&texts(x.review,100)&&texts(x.differences,100)&&str(x.yield_status,100)&&str(x.yield_explanation)&&str(x.priority,100)&&qualify(x.qualification)&&str(x.profile,250)&&(x.profile_id===null||uuid(x.profile_id));
 export class DirectoryReview extends Error {}
 export class DirectoryUncertain extends Error {}
@@ -63,7 +66,7 @@ export function createMatchingDirectoryClient(config:{enabled:boolean;linkEnable
    if(!Number.isSafeInteger(page)||page<1||page>2000||(snapshot_id!==null&&!uuid(snapshot_id))||(page!==1&&snapshot_id===null))throw invalid();
    const q:MatchingPageQuery={object_id:objectId,page,snapshot_id};
    const v=await send('read',q);
-   if(!obj(v)||v.engine!=='r2-object-read-v1'||v.object_id!==objectId||v.page!==page||!uuid(v.snapshot_id)||(snapshot_id!==null&&v.snapshot_id!==snapshot_id)||v.complete!==true||typeof v.total!=='number'||!Number.isSafeInteger(v.total)||v.total<0||v.total>50000||!Array.isArray(v.rows))throw invalid();
+   if(!obj(v)||v.engine!=='r2-object-read-v1'||v.object_id!==objectId||v.page!==page||!uuid(v.snapshot_id)||(snapshot_id!==null&&v.snapshot_id!==snapshot_id)||v.complete!==true||typeof v.total!=='number'||!Number.isSafeInteger(v.total)||v.total<0||v.total>50000||!Array.isArray(v.rows)||!sourceOK(v,v.rows))throw invalid();
    const offset=(page-1)*25;
    if((page>1&&offset>=v.total)||v.rows.length!==Math.min(25,Math.max(0,v.total-offset))||v.more!==(offset+v.rows.length<v.total)||v.rows.some((r,i)=>!obj(r)||r.rank!==offset+i+1||!uuid(r.relation_id)||!str(r.company,250)||typeof r.shortlisted!=='boolean'||!evidence(r))||new Set(v.rows.map(r=>r.relation_id)).size!==v.rows.length)throw invalid();
    return v as unknown as DirectoryPage;
@@ -71,7 +74,7 @@ export function createMatchingDirectoryClient(config:{enabled:boolean;linkEnable
   async assess(relation_id:string):Promise<DirectoryAssessment>{
    if(!uuid(relation_id))throw invalid();
    const v=await send('assess',{object_id:objectId,relation_id});
-   if(!obj(v)||v.engine!=='r2-manual-assessment-v1'||v.object_id!==objectId||v.relation_id!==relation_id||v.read_only!==true||!str(v.status,100)||typeof v.already_linked!=='boolean'||!Array.isArray(v.routes)||v.routes.length>200||v.routes.some(r=>!obj(r)||!evidence(r)))throw invalid();
+   if(!obj(v)||v.engine!=='r2-manual-assessment-v1'||v.object_id!==objectId||v.relation_id!==relation_id||v.read_only!==true||!str(v.status,100)||typeof v.already_linked!=='boolean'||!Array.isArray(v.routes)||!sourceOK(v,v.routes)||v.routes.length>200||v.routes.some(r=>!obj(r)||!evidence(r)))throw invalid();
    return v as unknown as DirectoryAssessment;
   },
   async prepare(r:DirectoryRoute):Promise<DirectoryIntent>{
