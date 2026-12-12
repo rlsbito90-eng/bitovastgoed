@@ -99,10 +99,11 @@ BEGIN
 END $fn$;
 CREATE FUNCTION bito_portal_private.review_role_assert_action(p_object uuid,p_buyer uuid,p_action text) RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
-DECLARE refs jsonb; c record; at_time timestamptz:=clock_timestamp();
+DECLARE refs jsonb; c record; at_time timestamptz;
 BEGIN
  IF p_action IS NULL OR p_action NOT IN ('publication','bid') OR ((p_action='bid') IS DISTINCT FROM (p_buyer IS NOT NULL)) THEN RAISE EXCEPTION 'invalid_role_action' USING ERRCODE='42501'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(p_object::text,78220));
+ at_time:=clock_timestamp();
  refs:=bito_portal_private.review_role_required_refs(p_object,at_time);
  SELECT * INTO c FROM bito_portal_private.brokerage_role_confirmations WHERE object_id=p_object ORDER BY confirmed_at DESC,id DESC LIMIT 1;
  IF NOT FOUND OR (to_jsonb(c)-'id'-'confirmed_by'-'confirmed_at') IS DISTINCT FROM refs OR c.confirmed_at>at_time THEN RAISE EXCEPTION 'role_confirmation_required' USING ERRCODE='42501'; END IF;
