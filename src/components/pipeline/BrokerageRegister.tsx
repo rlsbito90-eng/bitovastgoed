@@ -89,13 +89,14 @@ function Register(props:BrokerageRegisterProps){
  const {objectId,client}=props;
  const [items,setItems]=useState<BrokerageSummary[]|null>(null),[history,setHistory]=useState<BrokerageRevision[]>([]),[selected,setSelected]=useState<BrokerageSummary|null>(null),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[unknown,setUnknown]=useState(false);
  const [reviewReady,setReviewReady]=useState(false);
+ const [receipt,setReceipt]=useState<{streamId:string;revision:number}|null>(null);
  const ref=useRef<AbortController|null>(null),lock=useRef(false);
  const writeState=props.writeReview?.state(objectId)??null;
  const writeBlocked=unknown||writeState!==null;
- useEffect(()=>{setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);setReviewReady(false);lock.current=false;return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};},[client,objectId]);
+ useEffect(()=>{setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);setReviewReady(false);setReceipt(null);lock.current=false;return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};},[client,objectId]);
  async function run(c:BrokerageCommand){
   if(lock.current||(c.actie==='registreren'&&(props.readOnly||unknown||props.writeReview?.state(objectId))))return;
-  if(c.actie==='registreren')setReviewReady(false);
+  if(c.actie==='registreren'){setReviewReady(false);setReceipt(null);}
   lock.current=true;const ctrl=new AbortController();ref.current=ctrl;setBusy(true);setError('');
   try{
    const r=validateBrokerageResult(c,await client(c,ctrl.signal));if(ctrl.signal.aborted)return;
@@ -103,7 +104,20 @@ function Register(props:BrokerageRegisterProps){
    if(r.actie==='historie'){setHistory(r.items);setEditing(true);}
    if(r.actie==='registreren'){
     setEditing(false);setSelected(null);setHistory([]);setItems(null);
-    const list={actie:'lezen' as const,objectId,after:null};const next=validateBrokerageResult(list,await client(list,ctrl.signal));if(!ctrl.signal.aborted&&next.actie==='lezen')setItems(next.items);
+    const list={actie:'lezen' as const,objectId,after:null};const next=validateBrokerageResult(list,await client(list,ctrl.signal));if(ctrl.signal.aborted)return;
+     if(c.actie!=='registreren'||next.actie!=='lezen')throw Error('Registratie niet bevestigd');
+     // A short first page must include the saved stream. A full page can
+     // legitimately omit it; follow the cursor until found, bounded to 20 pages.
+     let page=next.items,match=page.find(s=>s.id===r.streamId),pages=1;
+     while(!match&&page.length===50&&pages<20&&page[49].id<r.streamId){
+      const command={...list,after:page[49].id};
+      const result=validateBrokerageResult(command,await client(command,ctrl.signal));
+      if(ctrl.signal.aborted)return;
+      if(result.actie!=='lezen')throw Error('Registratie niet bevestigd');
+      page=result.items;match=page.find(s=>s.id===r.streamId);pages++;
+     }
+     if(!match||match.revision!==r.revision||match.payer_id!==c.payerId||match.payer_side!==c.side||match.status!==c.payload.status||match.bito_share_bp!==c.payload.bito_share_bp)throw Error('Opgeslagen afspraak niet gevonden');
+     setItems(next.items);setReceipt({streamId:r.streamId,revision:r.revision});
    }
   }catch{if(!ctrl.signal.aborted){setError(c.actie==='registreren'?'Registratie of nacontrole niet bevestigd. Vernieuw eerst; niet opnieuw indienen.':'Commerciële afspraken niet beschikbaar.');if(c.actie==='registreren'){setUnknown(true);setEditing(false);setItems(null);setSelected(null);setHistory([]);}}}
   finally{if(ref.current===ctrl){lock.current=false;setBusy(false);}}
@@ -117,6 +131,7 @@ function Register(props:BrokerageRegisterProps){
   {writeState==='pending'&&<p role="status" className="text-sm">Eerdere registratie nog in behandeling. Laad de afspraken opnieuw zodra deze is afgerond.</p>}
   {writeState==='uncertain'&&<div role="alert" className="space-y-2 text-sm"><p>Uitkomst van eerdere registratie onzeker. Laad de afspraken opnieuw en controleer de versiehistorie voordat je verdergaat. Dien niet zomaar dezelfde afspraak opnieuw in.</p>{reviewReady&&items&&<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>{if(props.writeReview?.acknowledge(objectId)){setReviewReady(false);setUnknown(false);}}}>Eerdere registratie gecontroleerd</Button>}</div>}
   {busy&&<p role="status">Commerciële afspraken verwerken…</p>}{error&&<p role="alert" className="text-sm">{error}</p>}
+  {receipt&&<p role="status" className="text-xs break-all">Registratie teruggelezen: versie {receipt.revision} · referentie {receipt.streamId}</p>}
   {items?.length===0&&<p className="text-sm">Geen afspraken geregistreerd.</p>}
   {items?.map(s=><div key={s.id} className="border-t pt-2 space-y-1 text-sm"><p className="font-medium">{scopeLabel(props.relations,s.payer_id)} · {s.payer_side} · {statusLabels[s.status]}</p><p>Versie {s.revision} · Totale fee {money(s.gross_cents)} · Bito {money(brokerageRoundedShare(s.gross_cents,s.bito_share_bp))} excl. btw</p><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>open(s)}>Bekijk afspraak en historie</Button></div>)}
   {items?.length===50&&<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>load(items[49].id)}>Volgende afspraken</Button>}
