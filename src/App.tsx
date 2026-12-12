@@ -18,6 +18,7 @@ const PreviewAuthBridgePage = lazy(() => import('@/pages/PreviewAuthBridgePage')
 const OAuthConsentPage = lazy(() => import('@/pages/OAuthConsentPage'));
 const CrmProtectedApp = lazy(() => import('@/CrmProtectedApp'));
 const MatchingHttpsSessionReview = lazy(() => import('@/pages/review/MatchingHttpsSessionReview'));
+const MatchingReadPilot = lazy(() => import('@/pages/review/MatchingReadPilot'));
 
 function RouteFallback() {
   return (
@@ -42,7 +43,7 @@ const App = () => (
               <Route path="/auth/herstel" element={IS_OFFLINE_PREVIEW ? <Navigate to="/" replace /> : <AuthRecoveryPage />} />
               <Route path="/.lovable/oauth/consent" element={<OAuthConsentPage />} />
               {isBitoPreviewOrigin(window.location.origin) && !IS_OFFLINE_PREVIEW && (
-                <Route path="/review/matching-https-session" element={<ProtectedRoute vereistAdmin><MatchingHttpsSessionReview /></ProtectedRoute>} />
+                <><Route path="/review/matching-https-session" element={<ProtectedRoute vereistAdmin><MatchingHttpsSessionReview /></ProtectedRoute>} /><Route path="/review/matching-read" element={<ProtectedRoute vereistAdmin><MatchingReadPilot /></ProtectedRoute>} /></>
               )}
               <Route
                 path="*"

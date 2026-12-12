@@ -1,4 +1,4 @@
-import type { CrmObjectInput, CrmRelatieInput } from './rolMandaatAdapter';
+import type { CrmObjectInput, CrmRelatieInput } from './rolMandaatAdapter.js';
 
 /**
  * Match uitsluitend op de rol binnen dit specifieke object, niet op het

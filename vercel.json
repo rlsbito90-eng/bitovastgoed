@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/((?!api/internal/connect).*)",
+      "source": "/((?!api(?:/|$)).*)",
       "destination": "/index.html"
     }
   ],
@@ -16,5 +16,5 @@
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",
-  "buildCommand": "npm run build && node connect-crm-hosting/build-production-review.mjs"
+  "buildCommand": "npm run build && node connect-crm-hosting/build-production-review.mjs && node scripts/review/build-matching-read-preview.mjs"
 }

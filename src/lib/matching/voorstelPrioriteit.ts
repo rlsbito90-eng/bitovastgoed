@@ -1,5 +1,5 @@
-import type { CrmObjectInput, ProfielRoute } from './rolMandaatAdapter';
-import type { RendementsOordeel } from './rendementsOordeel';
+import type { CrmObjectInput, ProfielRoute } from './rolMandaatAdapter.js';
+import type { RendementsOordeel } from './rendementsOordeel.js';
 
 /** De zichtbare status is een indicatie, geen kanspercentage of automatische knock-out. */
 export type VoorstelPrioriteit = 'kansrijk'|'controleren'|'niet_aanbevolen';

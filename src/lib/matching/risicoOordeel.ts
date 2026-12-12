@@ -1,4 +1,4 @@
-import { RISICO_CATEGORIEEN, type Risicovoorkeur } from '../relaties/risicovoorkeuren';
+import { RISICO_CATEGORIEEN, type Risicovoorkeur } from '../relaties/risicovoorkeuren.js';
 
 export interface ObjectRisicoInput {
   leegstandPct?: number | null;

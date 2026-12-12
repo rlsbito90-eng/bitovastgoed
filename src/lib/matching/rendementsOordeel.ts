@@ -1,4 +1,4 @@
-import type { Rendementscriterium } from '@/hooks/useRelatieMatchingData';
+import type { Rendementscriterium } from '../../hooks/useRelatieMatchingData.js';
 
 /** Financiële toetsing is indicatief totdat de objectberekening en de
  * gehanteerde rendementsdefinities daadwerkelijk zijn geverifieerd.

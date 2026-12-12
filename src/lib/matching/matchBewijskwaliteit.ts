@@ -1,5 +1,5 @@
-import type { ProfielRoute, MatchCriteriumStatus } from './rolMandaatAdapter';
-import type { RendementsOordeel } from './rendementsOordeel';
+import type { ProfielRoute, MatchCriteriumStatus } from './rolMandaatAdapter.js';
+import type { RendementsOordeel } from './rendementsOordeel.js';
 
 export const MATCH_ONDERDELEN = ['vastgoed','strategie','locatie','budget','rendement'] as const;
 export type MatchOnderdeel=typeof MATCH_ONDERDELEN[number];

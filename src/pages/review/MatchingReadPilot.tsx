@@ -1,0 +1,59 @@
+// REVIEW ONLY: central matching computation; no write, no settings, no paging.
+import {useEffect,useState} from 'react';
+import {supabase} from '@/integrations/supabase/client';
+import {isBitoPreviewOrigin} from '@/lib/auth/previewSso';
+import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
+import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment} from '@/lib/matching/matchingDirectoryClient';
+type ObjectChoice={id:string;adres:string|null;plaats:string|null};
+const labels:Record<string,string>={passend:'Passend',te_verifieren:'Te verifiëren',afwijkend:'Afwijkend',onvoldoende:'Onvoldoende'};
+export default function MatchingReadPilot(){
+ const [objects,setObjects]=useState<ObjectChoice[]>([]),[id,setId]=useState('');
+ const [page,setPage]=useState<DirectoryPage|null>(null),[assessment,setAssessment]=useState<DirectoryAssessment|null>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[elapsed,setElapsed]=useState(0);
+ const allowed=isBitoPreviewOrigin(window.location.origin)&&!IS_OFFLINE_PREVIEW&&import.meta.env.VITE_SUPABASE_URL==='https://vyjocdlwfxrblusfngfq.supabase.co';
+ useEffect(()=>{let mounted=true;if(!allowed)return;
+  void(async()=>{try{const r=await supabase.from('objecten').select('id,adres,plaats').is('soft_deleted_at',null).order('adres').limit(200);
+   if(!mounted)return;if(r.error)throw Error('objects');setObjects(r.data??[]);
+  }catch{if(mounted)setError('Objecten konden niet worden opgehaald.');}})();
+  return()=>{mounted=false;};
+ },[allowed]);
+ function client(){return createMatchingDirectoryClient({enabled:allowed,objectId:id,linkEnabled:false,decisionEnabled:false,rankingAdminEnabled:false,
+  getBearer:async()=>{const r=await supabase.auth.getSession();return r.error?null:r.data.session?.access_token??null;},
+  // Same-origin Vercel protection cookie; end-user Supabase bearer stays in Authorization.
+  fetcher:(input,init)=>fetch(input,{...init,credentials:'same-origin'})
+ });}
+ async function load(){
+  if(!id||busy||!allowed)return;setBusy(true);setError('');setPage(null);setAssessment(null);
+  const started=performance.now();
+  try{const p=await client().read();setPage(p);setElapsed(Math.round(performance.now()-started));}
+  catch{setError('Matching niet beschikbaar of bron gewijzigd. Vernieuw de lijst.');}
+  finally{setBusy(false);}
+ }
+ async function assess(relationId:string){
+  if(busy||!allowed||!page?.rows.some(r=>r.relation_id===relationId))return;setBusy(true);setError('');setAssessment(null);
+  try{setAssessment(await client().assess(relationId));}catch{setError('Beoordeling niet beschikbaar. Vernieuw het dossier.');}
+  finally{setBusy(false);}
+ }
+ const explanation=(title:string,items:string[])=><div><h4 className="font-medium text-sm">{title}</h4>{items.length?<ul className="list-disc pl-5 text-sm space-y-1">{items.map((s,i)=><li key={i}>{s}</li>)}</ul>:<p className="text-sm text-muted-foreground">Geen</p>}</div>;
+ return <main className="min-h-screen bg-background text-foreground p-4 md:p-8"><section className="max-w-4xl mx-auto space-y-5">
+ <p className="text-sm text-muted-foreground">Bito CRM · Besloten matchingpilot · Alleen lezen</p>
+ <h1 className="text-2xl font-semibold">Centrale kopersmatching</h1>
+ <p className="text-sm text-muted-foreground">De centrale server berekent de rangorde met actuele CRM-bronnen. Deze proef toont maximaal 25 resultaten per object. Koppelen, afwijzen, rangschikkingsinstellingen en vervolgpagina’s zijn uitgeschakeld.</p>
+ {!allowed?<p role="alert">Onjuiste omgeving. Test gesloten.</p>:<div className="rounded-lg border p-4 space-y-3">
+ <label htmlFor="review-object" className="block text-sm font-medium">Selecteer object</label>
+ <select id="review-object" className="w-full rounded-md border bg-background p-2" value={id} disabled={busy} onChange={e=>{setId(e.target.value);setPage(null);setAssessment(null);setError('');}}>
+ <option value="">Kies een dossier</option>{objects.map(o=><option key={o.id} value={o.id}>{[o.adres,o.plaats].filter(Boolean).join(', ')||'Object zonder adres'}</option>)}</select>
+ <button className="rounded-md bg-primary text-primary-foreground px-4 py-2 disabled:opacity-50" disabled={!id||busy} onClick={()=>void load()}>{busy?'Bezig…':'Bereken matches'}</button>
+ </div>}
+ {error&&<p role="alert" className="rounded-md border p-3">{error}</p>}
+ {page&&<><p className="text-sm font-medium">{page.total} resultaten · {page.rows.length} getoond · {elapsed} ms</p>
+ <p className="text-xs text-muted-foreground">Rangorde en kwalificatie zijn de bestaande ongewogen matchinglogica; geen ingestelde gewogen score of aankoopadvies.</p>
+ {page.rows.map(r=><article key={r.relation_id} className="rounded-lg border p-4 space-y-3">
+ <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{r.rank}. {r.company}</p><p className="text-sm text-muted-foreground">{r.profile} · {r.priority}</p></div><span className="text-sm">{labels[r.qualification]??r.qualification}</span></div>
+ {explanation('Aansluiting',r.evidence)}{explanation('Te controleren',r.review)}{explanation('Afwijkingen',r.differences)}
+ <p className="text-sm"><strong>Rendement:</strong> {r.yield_explanation}</p>
+ <button className="rounded-md border px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={()=>void assess(r.relation_id)}>Bekijk individuele beoordeling</button>
+ {assessment?.relation_id===r.relation_id&&<div className="border-t pt-3 space-y-3"><h3 className="font-medium">Individuele beoordeling</h3><p className="text-sm">{assessment.status} · {assessment.already_linked?'Reeds gekoppeld':'Niet gekoppeld'}</p>{assessment.routes.map((v,i)=><section key={i} className="rounded-md border p-3 space-y-2"><p className="font-medium">{v.profile} · {labels[v.qualification]??v.qualification}</p>{explanation('Aansluiting',v.evidence)}{explanation('Te controleren',v.review)}{explanation('Afwijkingen',v.differences)}<p className="text-sm">{v.yield_explanation}</p></section>)}</div>}
+ </article>)}</>}
+ </section></main>;
+}
