@@ -124,3 +124,46 @@ it('reader UI supplies no draft vault and rejects registrations before delegatio
  await expect(captured!.client({actie:'registreren'} as any)).rejects.toThrow('Alleen-lezen');
  expect(mocks.delegate).not.toHaveBeenCalled();
 });
+
+it('fences an in-flight write across directory refresh, and only explicit reconciliation releases an uncertain object',async()=>{
+ const token='e30.'+btoa(JSON.stringify({sub:'A',session_id:'20000000-0000-4000-8000-000000000001'})).replace(/=/g,'')+'.signature';
+ const objectId='20000000-0000-4000-8000-000000000002',other='20000000-0000-4000-8000-000000000003';
+ mocks.auth=user('A',token);
+ mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ mocks.load.mockResolvedValue(directory('Verified writer directory'));
+ const pending=deferred();mocks.delegate.mockReturnValueOnce(pending.promise);
+ render(<BrokerageCandidateBoundary approved writeApproved origin={origin}><Child/></BrokerageCandidateBoundary>);
+ await screen.findByText('Verified writer directory');
+ const original=captured!;
+ const command={actie:'registreren',objectId} as any;
+ const result=original.client(command).then(()=>null,e=>e);
+ await waitFor(()=>expect(mocks.delegate).toHaveBeenCalledTimes(1));
+ expect(original.writeReview?.state(objectId)).toBe('pending');
+ await act(async()=>{window.dispatchEvent(new Event(BROKERAGE_DIRECTORY_CHANGED));});
+ await screen.findByText('Verified writer directory');
+ expect(captured!.writeReview?.state(objectId)).toBe('pending');
+ expect(captured!.writeReview?.state(other)).toBeNull();
+ expect(captured!.writeReview?.acknowledge(objectId)).toBe(false);
+ await expect(captured!.client(command)).rejects.toThrow('Controleer eerdere registratie eerst');
+ await act(async()=>{pending.resolve({actie:'registreren'});});
+ expect(await result).toBeInstanceOf(Error);
+ expect(captured!.writeReview?.state(objectId)).toBe('uncertain');
+ await expect(captured!.client(command)).rejects.toThrow('Controleer eerdere registratie eerst');
+ expect(mocks.delegate).toHaveBeenCalledTimes(1);
+ expect(captured!.writeReview?.acknowledge(objectId)).toBe(true);
+ expect(captured!.writeReview?.state(objectId)).toBeNull();
+ mocks.delegate.mockResolvedValueOnce({actie:'registreren'});
+ await captured!.client(command);
+ expect(mocks.delegate).toHaveBeenCalledTimes(2);
+ expect(captured!.writeReview?.state(objectId)).toBeNull();
+});
+it('writer candidate without uninterrupted session identity stays read-only',async()=>{
+ mocks.auth=user('A','token-without-continuity');
+ mocks.session.mockResolvedValue({data:{session:mocks.auth.session},error:null});
+ mocks.load.mockResolvedValue(directory('Reader fallback'));
+ render(<BrokerageCandidateBoundary approved writeApproved origin={origin}><Child/></BrokerageCandidateBoundary>);
+ await screen.findByText('Reader fallback');
+ expect(captured!.readOnly).toBe(true);expect(captured!.writeReview).toBeUndefined();
+ await expect(captured!.client({actie:'registreren'} as any)).rejects.toThrow('Alleen-lezen');
+ expect(mocks.delegate).not.toHaveBeenCalled();
+});
