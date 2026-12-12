@@ -27,8 +27,8 @@ test('four exact SQL facades and role separation; no generic access or wrong sco
  for(const p of [{...payload,status:'akkoord_gecontroleerd',evidence_reference:'test'},{...payload,status:'ingetrokken'},{...payload,evidence_reference:'test'},{...payload,actor:id(7)},{...payload,bito_share_bp:4999},{...payload,partner_allocations:[{relationId:id(3),shareBp:5000}]},{...payload,rate_bp:1.5},{...payload,bid_id:null},{...payload,status:'voorgesteld',exact_terms:null}])assert.throws(()=>check('write',s.append,write(p)));
  check('write',s.append,[id(1),id(2),id(4),id(3),'koper',1,JSON.stringify({...payload,status:'voorgesteld',exact_terms:'Exact voorstel'})]);
 });
-test('reader source approval alone cannot enable transport; writer remains closed',()=>{
- assert.equal(BROKERAGE_PRODUCTION_APPROVED,true);assert.equal(BROKERAGE_PRODUCTION_WRITE_APPROVED,false);assert.equal(createBrokerageProductionDbFactories({}),null);
+test('source approval alone cannot enable either transport; exact deployment configuration required',()=>{
+ assert.equal(BROKERAGE_PRODUCTION_APPROVED,true);assert.equal(BROKERAGE_PRODUCTION_WRITE_APPROVED,true);assert.equal(createBrokerageProductionDbFactories({}),null);
  for(const env of [{BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED:'true'},{BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS:'{}'},{BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT:'a'.repeat(40)},{BITO_CONNECT_INTERNAL_BROKERAGE_WRITER_PASSWORD:'w'.repeat(64)}])assert.throws(()=>createBrokerageProductionDbFactories(env));
 });
 test('transaction proves current AND login role and database, never retries dispatched write',async()=>{
@@ -58,5 +58,7 @@ test('exact canonical target, pinned CA, durable slot and nine distinct password
  // Factory construction validates configuration without connecting to a database.
  assert.throws(()=>createBrokerageProductionDbFactories({...reader,VERCEL_ENV:'preview'}));
  assert.throws(()=>createBrokerageProductionDbFactories({...reader,VERCEL_GIT_COMMIT_REF:'review/unapproved'}));
- assert.throws(()=>createBrokerageProductionDbFactories(env));
+ const writerFactory=createBrokerageProductionDbFactories(env);assert.ok(writerFactory);assert.equal(typeof writerFactory.createDbs,'function');
+ assert.throws(()=>createBrokerageProductionDbFactories({...env,BITO_CONNECT_INTERNAL_BROKERAGE_WRITER_PASSWORD:undefined}));
+ assert.throws(()=>createBrokerageProductionDbFactories({...env,VERCEL_ENV:'preview'}));
 });
