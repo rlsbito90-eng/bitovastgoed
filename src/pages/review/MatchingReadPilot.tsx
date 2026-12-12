@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {supabase} from '@/integrations/supabase/client';
 import {isBitoPreviewOrigin} from '@/lib/auth/previewSso';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
-import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment} from '@/lib/matching/matchingDirectoryClient';
+import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment,type WeightedReview} from '@/lib/matching/matchingDirectoryClient';
 type ObjectChoice={id:string;adres:string|null;plaats:string|null};
 const labels:Record<string,string>={passend:'Passend',te_verifieren:'Te verifiëren',afwijkend:'Afwijkend',onvoldoende:'Onvoldoende'};
 export default function MatchingReadPilot(){
@@ -34,6 +34,7 @@ export default function MatchingReadPilot(){
   try{setAssessment(await client().assess(relationId));}catch{setError('Beoordeling niet beschikbaar. Vernieuw het dossier.');}
   finally{setBusy(false);}
  }
+ const weighted=(v:WeightedReview|undefined)=>v?<div className="rounded-md border p-3 flex flex-wrap gap-6"><div><p className="text-xs text-muted-foreground">Voorlopige matchscore</p><p className="text-xl font-semibold">{v.score===null?'—':v.score+'%'}</p></div><div><p className="text-xs text-muted-foreground">Bewijsdekking</p><p className="text-xl font-semibold">{v.coverage===null?'—':v.coverage+'%'}</p></div></div>:<p className="text-xs text-muted-foreground">Gewogen beoordeling niet beschikbaar.</p>;
  const explanation=(title:string,items:string[])=><div><h4 className="font-medium text-sm">{title}</h4>{items.length?<ul className="list-disc pl-5 text-sm space-y-1">{items.map((s,i)=><li key={i}>{s}</li>)}</ul>:<p className="text-sm text-muted-foreground">Geen</p>}</div>;
  return <main className="min-h-screen bg-background text-foreground p-4 md:p-8"><section className="max-w-4xl mx-auto space-y-5">
  <p className="text-sm text-muted-foreground">Bito CRM · Besloten matchingpilot · Alleen lezen</p>
@@ -47,13 +48,13 @@ export default function MatchingReadPilot(){
  </div>}
  {error&&<p role="alert" className="rounded-md border p-3">{error}</p>}
  {page&&<><p className="text-sm font-medium">{page.total} resultaten · {page.rows.length} getoond · {elapsed} ms</p>
- <p className="text-xs text-muted-foreground">Rangorde en kwalificatie zijn de bestaande ongewogen matchinglogica; geen ingestelde gewogen score of aankoopadvies.</p>
+ <p className="text-xs text-muted-foreground">Voorlopige weging: locatie 30%, vastgoedtype 20%, strategie 20%, budget 15%, rendement 10%. Aanvullende objectcriteria (5%) zijn nog niet aangesloten. Afwijkingen tellen voorlopig als nul punten; de bestaande kwalificatie blijft leidend.</p>
  {page.rows.map(r=><article key={r.relation_id} className="rounded-lg border p-4 space-y-3">
  <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{r.rank}. {r.company}</p><p className="text-sm text-muted-foreground">{r.profile} · {r.priority}</p></div><span className="text-sm">{labels[r.qualification]??r.qualification}</span></div>
- {explanation('Aansluiting',r.evidence)}{explanation('Te controleren',r.review)}{explanation('Afwijkingen',r.differences)}
+ {weighted(r.weighted_review)}{explanation('Aansluiting',r.evidence)}{explanation('Te controleren',r.review)}{explanation('Afwijkingen',r.differences)}
  <p className="text-sm"><strong>Rendement:</strong> {r.yield_explanation}</p>
  <button className="rounded-md border px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={()=>void assess(r.relation_id)}>Bekijk individuele beoordeling</button>
- {assessment?.relation_id===r.relation_id&&<div className="border-t pt-3 space-y-3"><h3 className="font-medium">Individuele beoordeling</h3><p className="text-sm">{assessment.status} · {assessment.already_linked?'Reeds gekoppeld':'Niet gekoppeld'}</p>{assessment.routes.map((v,i)=><section key={i} className="rounded-md border p-3 space-y-2"><p className="font-medium">{v.profile} · {labels[v.qualification]??v.qualification}</p>{explanation('Aansluiting',v.evidence)}{explanation('Te controleren',v.review)}{explanation('Afwijkingen',v.differences)}<p className="text-sm">{v.yield_explanation}</p></section>)}</div>}
+ {assessment?.relation_id===r.relation_id&&<div className="border-t pt-3 space-y-3"><h3 className="font-medium">Individuele beoordeling</h3><p className="text-sm">{assessment.status} · {assessment.already_linked?'Reeds gekoppeld':'Niet gekoppeld'}</p>{assessment.routes.map((v,i)=><section key={i} className="rounded-md border p-3 space-y-2"><p className="font-medium">{v.profile} · {labels[v.qualification]??v.qualification}</p>{weighted(v.weighted_review)}{explanation('Aansluiting',v.evidence)}{explanation('Te controleren',v.review)}{explanation('Afwijkingen',v.differences)}<p className="text-sm">{v.yield_explanation}</p></section>)}</div>}
  </article>)}</>}
  </section></main>;
 }
