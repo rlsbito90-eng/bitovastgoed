@@ -19,11 +19,25 @@ function ObjectRegister({objectId,askingPrice,archived,context,refreshDirectory}
   void context.loadBids(objectId,ctrl.signal).then(rows=>{if(!ctrl.signal.aborted)setBids(rows);}).catch(()=>{if(!ctrl.signal.aborted)setError(true);}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
   return ()=>ctrl.abort();
  },[context.loadBids,objectId,archived,revision]);
+ const role=context.roleDraftReview;
+ const [sellerSnapshot,setSellerSnapshot]=useState<{objectId:string;loader:NonNullable<typeof role>['loadSellers'];archived:boolean;sellers:readonly BrokerageChoice[]}|null>(null);
+ const [sellerError,setSellerError]=useState(false),[sellerRevision,setSellerRevision]=useState(0);
+ useEffect(()=>{
+  setSellerSnapshot(null);setSellerError(false);
+  if(!role?.loadSellers)return;
+  const ctrl=new AbortController(),loader=role.loadSellers;
+  void loader(objectId,ctrl.signal).then(result=>{if(!ctrl.signal.aborted)setSellerSnapshot({objectId,loader,...result});}).catch(()=>{if(!ctrl.signal.aborted)setSellerError(true);});
+  return ()=>ctrl.abort();
+ },[role?.loadSellers,objectId,sellerRevision]);
+ const sellerReady=!!sellerSnapshot&&sellerSnapshot.objectId===objectId&&sellerSnapshot.loader===role?.loadSellers;
  const choices=context.choicesForObject(objectId);
  return <div className="space-y-2">
   {refreshDirectory&&<Button type="button" size="sm" variant="outline" onClick={refreshDirectory}>Dossierkeuzes vernieuwen</Button>}
   {context.loadBids&&!archived&&<div className="flex items-center flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>setRevision(r=>r+1)}>{busy?'Biedingen laden…':bids?'Biedingskeuzes vernieuwen':'Biedingen voor dit object laden'}</Button>{error&&<p role="alert" className="text-xs">Biedingskeuzes niet beschikbaar; probeer opnieuw.</p>}{bids&&<span className="text-xs text-muted-foreground">{bids.length} beschikbare biedingen</span>}</div>}
-  {context.roleDraftReview&&<BrokerageRoleDraftPanel objectId={objectId} askingPrice={askingPrice??null} sellers={context.roleDraftReview.sellersForObject(objectId)} client={context.roleDraftReview.client} readOnly={archived||context.roleDraftReview.readOnly===true}/>}
+  {role&&<>
+   {role.loadSellers&&!sellerReady&&<p className="text-xs" role="status">{sellerError?'Verkopende partij niet beschikbaar.':'Verkopende partij laden…'} {sellerError&&<Button size="sm" variant="outline" type="button" onClick={()=>setSellerRevision(r=>r+1)}>Opnieuw proberen</Button>}</p>}
+   <BrokerageRoleDraftPanel objectId={objectId} askingPrice={askingPrice??null} sellers={role.loadSellers?(sellerReady?sellerSnapshot!.sellers:[]):(role.sellersForObject?.(objectId)??[])} client={role.client} readOnly={archived||role.readOnly===true||!!role.loadSellers&&(!sellerReady||sellerSnapshot!.archived)}/>
+  </>}
   <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} draftOnly={context.draftOnly} draftVault={context.draftVault} writeReview={context.writeReview} readOnly={archived||context.readOnly===true}/>
  </div>;
 }

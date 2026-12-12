@@ -3,6 +3,13 @@ import {roleDraftCommand,validateRoleDraftResult,type RoleDraftClient} from './b
 export function maakRoleDraftReviewClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch=fetch):RoleDraftClient{
  const u=new URL(origin);
  if(u.origin!==origin||u.protocol!=='https:'||!u.hostname.endsWith('.invalid'))throw Error('Alleen synthetische review');
+ return makeClient(origin,token,send);
+}
+export function maakRoleDraftProductionCandidateClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch=fetch):RoleDraftClient{
+ if(origin!=='https://bitovastgoed.vercel.app')throw Error('Onjuiste CRM-omgeving');
+ return makeClient(origin,token,send);
+}
+function makeClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch):RoleDraftClient{
  return async(command,signal)=>{
   const c=roleDraftCommand.parse(command),t=await token();
   if(!t||signal?.aborted)throw Error('Geen interne sessie');

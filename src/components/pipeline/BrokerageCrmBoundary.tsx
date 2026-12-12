@@ -4,11 +4,19 @@ import {useDataStore} from '@/hooks/useDataStore';
 import {BROKERAGE_DIRECTORY_CHANGED} from '@/lib/portal/brokerageSessionDirectorySignal';
 import {supabase} from '@/integrations/supabase/client';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
+import {maakRoleDraftProductionCandidateClient} from '@/lib/portal/brokerageRoleDraftReviewClient';
+import {ROLE_SELLER_COLUMNS,roleSellerChoices} from '@/lib/portal/brokerageRoleSellerChoices';
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
 import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
 import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
 import {BrokerageCandidateProvider,createBrokerageDraftVault,createBrokerageWriteFence,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
+export const ROLE_SESSION_CRM_UI_APPROVED=false;
+export const ROLE_SESSION_CRM_WRITE_UI_APPROVED=false;
+type RoleMode='closed'|'read-only'|'draft-write';
+export function roleSessionUiMode(enabled:unknown,write:unknown):RoleMode{
+ return ROLE_SESSION_CRM_UI_APPROVED&&enabled==='true'?(ROLE_SESSION_CRM_WRITE_UI_APPROVED&&write==='true'?'draft-write':'read-only'):'closed';
+}
 export const BROKERAGE_CRM_UI_APPROVED=true;
 export const BROKERAGE_CRM_WRITE_UI_APPROVED=true;
 export const isBrokerageWriterUiEnabled=(value:unknown)=>BROKERAGE_CRM_WRITE_UI_APPROVED&&value==='true';
@@ -18,17 +26,17 @@ export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:stri
 export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
  const origin=typeof window==='undefined'?'':window.location.origin;
  if(!BROKERAGE_CRM_UI_APPROVED||origin!=='https://bitovastgoed.vercel.app'||IS_OFFLINE_PREVIEW)return <>{children}</>;
- return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
+ return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)} roleMode={roleSessionUiMode(import.meta.env.VITE_CONNECT_ROLE_SESSION_ENABLED,import.meta.env.VITE_CONNECT_ROLE_SESSION_DRAFT_WRITE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
 }
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
-export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
+export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false,roleMode='closed'}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean;roleMode?:RoleMode}){
  const auth=useAuth();
  const {relaties,objecten,deals}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
  // A primitive signature prevents unrelated edits/re-renders triggering fresh queries.
  const directorySignal=useMemo(()=>JSON.stringify([
   relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt]),
-  objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt]),
+  objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt,(o as any).verkoperRelatieId,(o as any).eigenaarRelatieId]),
   deals.map(d=>[d.id,d.objectId,d.relatieId,d.fase,d.isArchived,d.softDeletedAt])
  ]),[relaties,objecten,deals]);
  const [revision,setRevision]=useState(0);
@@ -44,15 +52,15 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
   document.addEventListener('visibilitychange',onVisible);
   return ()=>{window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);document.removeEventListener('visibilitychange',onVisible);};
  },[allowed,refresh]);
- const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved}),[allowed,subject,token,origin,writeApproved,directorySignal,revision]);
+ const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved,roleMode}),[allowed,subject,token,origin,writeApproved,roleMode,directorySignal,revision]);
  const active=useRef(scope);active.current=scope;
  // Only one uninterrupted admin session can own a vault. Role/subject/session
  // changes or absent continuity claims synchronously erase its contents.
- const continuity=scope.allowed&&scope.writeApproved?brokerageSessionContinuity(scope.token,scope.subject):null;
+ const continuity=scope.allowed&&(scope.writeApproved||scope.roleMode==='draft-write')?brokerageSessionContinuity(scope.token,scope.subject):null;
  const vaultOwner=continuity?scope.origin+'|'+scope.subject+'|'+continuity:null;
- const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>;fence:ReturnType<typeof createBrokerageWriteFence>}>({owner:null,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence()});
- if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence()};}
- const ownedVault=drafts.current.vault,ownedFence=drafts.current.fence;
+ const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>;fence:ReturnType<typeof createBrokerageWriteFence>;roleFence:ReturnType<typeof createBrokerageWriteFence>}>({owner:null,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence(),roleFence:createBrokerageWriteFence()});
+ if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence(),roleFence:createBrokerageWriteFence()};}
+ const ownedVault=drafts.current.vault,ownedFence=drafts.current.fence,roleFence=drafts.current.roleFence;
  const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue|null}|null>(null);
  useEffect(()=>{
   if(!scope.allowed)return;
@@ -108,11 +116,39 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
      if(result.error||!Array.isArray(result.data)||result.count!==result.data.length)throw Error('Biedingen niet beschikbaar');
      return brokerageBidChoices(result.data,objectId,options.relations);
     }};
+    if(scope.roleMode!=='closed'){
+     const roleDelegate=maakRoleDraftProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
+     value.roleDraftReview={readOnly:scope.roleMode!=='draft-write'||!vaultOwner,
+      loadSellers:async(objectId,requestSignal)=>{
+       if(!options.objects.some(o=>o.id===objectId))throw Error('Geen toegang tot object');
+       await verify(requestSignal);
+       const result=await supabase.from('objecten').select(ROLE_SELLER_COLUMNS).eq('id',objectId).is('soft_deleted_at',null).abortSignal(requestSignal);
+       await verify(requestSignal);
+       if(result.error)throw Error('Verkopende partij niet beschikbaar');
+       return roleSellerChoices(result.data,objectId,options.relations);
+      },client:async(command,requestSignal)=>{
+       await verify(requestSignal);
+       if(!options.objects.some(o=>o.id===command.objectId))throw Error('Geen toegang tot object');
+       if(command.actie==='lezen'){
+        if(roleFence.state(command.objectId)==='pending')throw Error('Registratie nog in behandeling');
+        const result=await roleDelegate(command,requestSignal);
+        await verify(requestSignal);
+        roleFence.acknowledge(command.objectId);
+        return result;
+       }
+       if(scope.roleMode!=='draft-write'||!vaultOwner)throw Error('Alleen-lezen');
+       const ticket=roleFence.begin(command.objectId);let confirmed=false;
+       try{
+        const result=await roleDelegate(command,requestSignal);
+        await verify(requestSignal);confirmed=true;return result;
+       }finally{roleFence.finish(command.objectId,ticket,confirmed);}
+      }};
+    }
     if(current())setSnapshot({scope,value});
    }catch{if(current()){ownedVault.clear();setSnapshot({scope,value:null});}}
   })();
   return ()=>controller.abort();
- },[scope,ownedVault,ownedFence,vaultOwner]);
+ },[scope,ownedVault,ownedFence,roleFence,vaultOwner]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
- return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
+ return <BrokerageCandidateProvider roleCandidate={roleMode!=='closed'} origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
 }

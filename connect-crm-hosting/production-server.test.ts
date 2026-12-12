@@ -4,6 +4,7 @@ const provider=vi.hoisted(()=>({create:vi.fn(),claims:vi.fn(),user:vi.fn(),direc
 vi.mock('@supabase/supabase-js',()=>({createClient:provider.create}));
 import {makeProductionCrmEntry,makeReviewedInternalRuntime} from './production-server';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from '../portal-server/production-boundary.mjs';
+import {ROLE_SESSION_SQL,assertRoleSessionQuery} from '../portal-server/production-role-session-queries.mjs';
 import {BROKERAGE_SQL,assertBrokerageProductionQuery} from '../portal-server/production-brokerage-queries.mjs';
 import {assertInternalProductionQuery} from '../portal-server/production-internal-db.mjs';
 import {INTERNAL_HTTP_PORTS,INTERNAL_BUDGET_SQL,type InternalHttpDbs} from '../src/lib/portal/server/connectInternalComposition';
@@ -17,7 +18,7 @@ const origin=identity.crmOrigin,issuer='https://'+identity.crmProjectRef+'.supab
 const env={BITO_CONNECT_INTERNAL_CRM_PUBLISHABLE_KEY:'sb_publishable_synthetic',BITO_CONNECT_INTERNAL_DIRECTORY_SECRET:'sb_secret_synthetic',BITO_CONNECT_INTERNAL_INGRESS_SECRET:'a'.repeat(64)};
 const req=(path:string,cmd:unknown,token='Bearer a.b.c',ip='192.0.2.19')=>new Request(origin+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:origin,Authorization:token,'Content-Type':'application/json','x-vercel-forwarded-for':ip},body:JSON.stringify(cmd)});
 const workspace={ok:true,objectId,concept:null,relatieOpties:[],accountOpties:[]};
-function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false,brokerage=false,readOnly=false}={}){
+function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=false,brokerage=false,readOnly=false,roleDraft=false,staleRole=false,sharedRole=false}={}){
  const events:{port:string;sql:string;values:readonly (string|number|boolean|null)[]}[]=[];
  const dbs=Object.fromEntries(INTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{
   assertInternalProductionQuery(port,sql,values);
@@ -42,8 +43,12 @@ function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=fa
  let savedRevision:Record<string,unknown>|null=null;
  const readDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('read',sql,values);events.push({port:'brokerage-read',sql,values});return {rows:[{result:sql===BROKERAGE_SQL.history&&savedRevision?[savedRevision]:[]}]};})};
  const writeDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('write',sql,values);events.push({port:'brokerage-write',sql,values});savedRevision={...JSON.parse(String(values[6])),stream_id:account,revision:1,gross_cents:10000,created_by:actor,created_at:'2026-12-12T12:00:00Z'};return {rows:[{result:{streamId:account,revision:1}}]};})};
- const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage?'durable-v2':'legacy',brokerage?()=>({readDb,...(!readOnly?{writeDb}:{})}):undefined);
- return {server,events,dbs,readDb,writeDb};
+ const empty={objectId,revision:0,proposedSide:'onbekend',sellerId:null,changeReason:null,status:'niet_ingesteld'};
+ let roleResult:Record<string,unknown>=empty;
+ const roleRead={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertRoleSessionQuery('read',sql,values);events.push({port:'role-read',sql,values});expect(values).toEqual([actor,session,objectId]);return {rows:[{result:staleRole?empty:roleResult}]};})};
+ const roleWrite={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertRoleSessionQuery('write',sql,values);events.push({port:'role-write',sql,values});expect(values.slice(0,3)).toEqual([actor,session,objectId]);roleResult={objectId,revision:Number(values[3])+1,proposedSide:values[4],sellerId:values[5],changeReason:values[6],status:'concept'};return {rows:[{result:roleResult}]};})};
+ const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage||roleDraft?'durable-v2':'legacy',brokerage?()=>({readDb,...(!readOnly?{writeDb}:{})}):undefined,roleDraft?()=>({readDb:sharedRole?dbs.history:roleRead,...(!readOnly?{writeDb:roleWrite}:{})}):undefined);
+ return {server,events,dbs,readDb,writeDb,roleRead,roleWrite};
 }
 beforeEach(()=>{
  vi.resetAllMocks();
@@ -125,6 +130,21 @@ describe('actual production runtime assembly with synthetic verified sessions',(
   expect(x.writeDb.query).not.toHaveBeenCalled();
   expect(x.events.filter(e=>e.port.startsWith('brokerage')).map(e=>e.sql)).toEqual([BROKERAGE_SQL.list]);
   expect((await x.server(req('publicatie',{actie:'lezen',objectId}))).status).toBe(200);
+ });
+ it('isolated role candidate uses verified session, strict concept command and independent readback',async()=>{
+  const read={actie:'lezen',objectId},cmd={actie:'concept_registreren',objectId,expectedRevision:0,proposedSide:'koper',sellerId:relatieId,changeReason:'Kosteloze publicatie'};
+  const base=fixture();expect((await base.server(req('bemiddelingsrol',read))).status).toBe(404);
+  const x=fixture({roleDraft:true});expect((await x.server(req('publicatie',read))).status).toBe(404);
+  expect((await x.server(req('bemiddelingsrol',read))).status).toBe(200);
+  const saved=await x.server(req('bemiddelingsrol',cmd));expect(saved.status).toBe(200);expect(await saved.json()).toMatchObject({revision:1,status:'concept',proposedSide:'koper'});
+  expect(x.roleWrite.query).toHaveBeenCalledExactlyOnceWith(ROLE_SESSION_SQL.append,[actor,session,objectId,0,'koper',relatieId,cmd.changeReason]);
+  expect(x.roleRead.query).toHaveBeenLastCalledWith(ROLE_SESSION_SQL.read,[actor,session,objectId]);
+  for(const p of [{sessionId:applicant},{actor:applicant},{status:'bevestigd'},{proposedSide:'beide'}])expect((await x.server(req('bemiddelingsrol',{...cmd,...p}))).status).toBe(400);
+  expect(x.roleWrite.query).toHaveBeenCalledTimes(1);
+  const revoked=fixture({roleDraft:true,live:false});expect((await revoked.server(req('bemiddelingsrol',cmd))).status).toBe(401);expect(revoked.roleWrite.query).not.toHaveBeenCalled();
+  const ro=fixture({roleDraft:true,readOnly:true});expect((await ro.server(req('bemiddelingsrol',cmd))).status).toBe(403);expect(ro.roleWrite.query).not.toHaveBeenCalled();
+  const stale=fixture({roleDraft:true,staleRole:true});expect((await stale.server(req('bemiddelingsrol',cmd))).status).toBe(503);expect(stale.roleWrite.query).toHaveBeenCalledTimes(1);
+  const shared=fixture({roleDraft:true,sharedRole:true});expect((await shared.server(req('bemiddelingsrol',read))).status).toBe(503);expect(shared.roleRead.query).not.toHaveBeenCalled();
  });
  it('closed production entry and proof credentials cannot initialize runtime',async()=>{
   expect((await makeProductionCrmEntry({...env,BITO_CONNECT_INTERNAL_ENABLED:'true'})(req('accounts',{actie:'lezen',cursor:null}))).status).toBe(503);

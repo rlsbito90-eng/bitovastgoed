@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { VerifiedPortalIdentity } from '../accountToegang';
 import type {RegistrationQuery} from './accountStatusDb';
 
-type VerifiedUser = { issuer:string; subject:string; emailVerified:boolean };
+export type VerifiedUser = VerifiedPortalIdentity & { readonly sessionId?:string };
 /** Must use the current external provider's authoritative session store, never JWT claims alone. */
 export type LiveSessionCheck=(issuer:string,subject:string,sessionId:string)=>Promise<boolean>;
 interface AuthProof {
@@ -40,7 +40,8 @@ function maakProviderSessionCheck(db:RegistrationQuery,externalIssuer:string,sql
 /** Only a trusted server may instantiate this. The proof adapter MUST verify
  * the JWT signature against the configured issuer, and retrieve the current user.
  * Neither user_metadata nor app_metadata is accepted as CRM authorization. */
-export function maakIdentityVerifier(issuer:string,proof:AuthProof,now=()=>Date.now()){
+export function maakIdentityVerifier(issuer:string,proof:AuthProof,now=()=>Date.now(),includeSession=false){
+ if(includeSession&&typeof proof.sessionActive!=='function')throw Error('Live session verification required');
  return async(token:string):Promise<VerifiedUser|null>=>{
   try{
    if(!issuerPattern.test(issuer)||typeof token!=='string'||token.length>8192||!tokenPattern.test(token))return null;
@@ -56,11 +57,11 @@ export function maakIdentityVerifier(issuer:string,proof:AuthProof,now=()=>Date.
    if(user.banned_until!=null&&(typeof user.banned_until!=='string'||!Number.isFinite(Date.parse(user.banned_until))||Date.parse(user.banned_until)>now()))return null;
    if(proof.sessionActive&&await proof.sessionActive(issuer,claims.sub,claims.session_id)!==true)return null;
    if(claims.exp<=now()/1000)return null;
-   return {issuer,subject:claims.sub,emailVerified:true};
+   return {issuer,subject:claims.sub,emailVerified:true,...(includeSession?{sessionId:claims.session_id}:{})};
   }catch{return null;}
  };
 }
-export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKey:string;sessionActive?:LiveSessionCheck}):((token:string)=>Promise<VerifiedPortalIdentity|null>){
+export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKey:string;sessionActive?:LiveSessionCheck;includeSession?:boolean}):((token:string)=>Promise<VerifiedUser|null>){
  if(!issuerPattern.test(config.issuer)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey))
   throw new Error('Ongeldige server-authconfiguratie');
  const client=createClient(config.issuer.slice(0,-'/auth/v1'.length),config.publishableKey,{
@@ -71,5 +72,5 @@ export function maakSupabaseIdentityVerifier(config:{issuer:string;publishableKe
   sessionActive:config.sessionActive,
   async claims(token){const {data,error}=await client.auth.getClaims(token);return error?null:data?.claims??null;},
   async user(token){const {data,error}=await client.auth.getUser(token);return error?null:data.user;},
- });
+ },()=>Date.now(),config.includeSession===true);
 }

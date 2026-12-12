@@ -57,6 +57,17 @@ describe('server identity verifier',()=>{
   expect(await verify(token)).toBeNull();
   expect(sessionActive).toHaveBeenCalledTimes(3);
  });
+ it('exposes session identity only with opt-in authoritative session verification',async()=>{
+  const sessionActive=vi.fn(async()=>true);
+  const proof={claims:async()=>claims,user:async()=>user,sessionActive};
+  const verify=maakIdentityVerifier(issuer,proof,now,true);
+  expect(await verify(token)).toEqual({issuer,subject:sub,emailVerified:true,sessionId:session});
+  expect(sessionActive).toHaveBeenCalledWith(issuer,sub,session);
+  sessionActive.mockResolvedValue(false);
+  expect(await verify(token)).toBeNull();
+  expect(()=>maakIdentityVerifier(issuer,{claims:proof.claims,user:proof.user},now,true)).toThrow('Live session verification required');
+  expect(await maakIdentityVerifier(issuer,{...proof,claims:async()=>({...claims,session_id:null})},now,true)(token)).toBeNull();
+ });
  it('never sends unverified session claims to the current session store',async()=>{
   const sessionActive=vi.fn(async()=>true);
   const verify=maakIdentityVerifier(issuer,{claims:async()=>({...claims,session_id:'invalid'}),user:async()=>user,sessionActive},now);
