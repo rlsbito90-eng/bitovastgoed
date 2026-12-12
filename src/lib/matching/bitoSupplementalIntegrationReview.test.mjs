@@ -1,0 +1,36 @@
+import {describe,it,expect} from 'vitest';
+import {projectR2WeightedReview,compareR2WeightedReview} from './matchingR2WeightedReview';
+import {supplementalWeightDetails} from './bitoSupplementalWeightReview.mjs';
+import {berekenObjectKandidaatReadModel,beoordeelHandmatigGeselecteerdeRelatie} from './objectCandidateReadModel';
+import {projectMobileMatching} from './mobileMatchingProjection';
+const quality={onderdelen:{locatie:'passend',vastgoed:'passend',strategie:'passend',budget:'passend',rendement:'passend'},passend:5,afwijkend:0,beoordeeld:5,totaal:5,aansluiting:100};
+const route={kwalificatie:'passend'};
+const ids=['bouwjaar','energielabel','verhuurstatus','leegstand','oppervlakte','walt'];
+const make=(values={})=>ids.map(id=>({id,status:values[id]??'niet_ingevuld'}));
+const score=(values)=>projectR2WeightedReview(quality,route,make(values));
+describe('approved supplemental weight preview',()=>{
+ it('preserves V1 when not enabled',()=>{const r=projectR2WeightedReview(quality,route);expect(r.coverage).toBe(95);expect(r.supplementalPoints).toBeUndefined();});
+ it('caps all matching preferences at five points',()=>{const r=score({bouwjaar:'aansluiting',energielabel:'aansluiting',verhuurstatus:'aansluiting',leegstand:'aansluiting'});expect(r).toMatchObject({score:100,coverage:100,positive:100,supplementalPoints:5});});
+ it('gives two and a half for any evaluated preference conflict',()=>{const r=score({bouwjaar:'aansluiting',energielabel:'afwijking'});expect(r).toMatchObject({score:98,coverage:100,positive:97.5,supplementalPoints:2.5,legacyQualification:'passend'});});
+ it('does not reward blank criteria or general routes',()=>{expect(score({})).toMatchObject({score:100,coverage:95,supplementalPoints:null});expect(projectR2WeightedReview(quality,route,[]).supplementalPoints).toBeNull();});
+ it('leaves whole group unknown if any configured preference remains unknown',()=>{expect(score({bouwjaar:'aansluiting',oppervlakte:'onbekend'})).toMatchObject({coverage:95,supplementalPoints:null});});
+ it('does not invent hard requirements from recorded preferences',()=>{expect(supplementalWeightDetails(make({bouwjaar:'afwijking'}),'recorded_preferences_preview')[0].importance).toBe('voorkeur');});
+ it('rejects premature area or WALT comparison',()=>{expect(()=>score({oppervlakte:'aansluiting'})).toThrow();expect(()=>score({walt:'afwijking'})).toThrow();});
+ it('rejects incomplete or duplicate evidence',()=>{expect(()=>projectR2WeightedReview(quality,route,make().slice(1))).toThrow();expect(()=>projectR2WeightedReview(quality,route,[...make().slice(1),make()[1]])).toThrow();});
+ it('ranks equally qualified matches by weighted positive evidence',()=>{expect(compareR2WeightedReview(score({bouwjaar:'aansluiting'}),score({bouwjaar:'afwijking'}))).toBeLessThan(0);});
+ it('uses the same calculated score for ranking, wire projection and manual assessment while keeping sellers excluded',()=>{
+  const oid='11111111-1111-4111-8111-111111111111',a='22222222-2222-4222-8222-222222222222',b='33333333-3333-4333-8333-333333333333',s='44444444-4444-4444-8444-444444444444',pa='55555555-5555-4555-8555-555555555555',pb='66666666-6666-4666-8666-666666666666';
+  const relation=id=>({id,bedrijfsnaam:'Relatie '+id,commercialRoles:['koper'],assetClasses:['residentieel'],regio:['Amsterdam']});
+  const profile=(id,relatieId)=>({id,relatieId,status:'actief',naam:'Zoekprofiel',typeVastgoed:['residentieel'],regio:['Amsterdam'],budgetMax:500000});
+  const input={object:{id:oid,status:'beschikbaar',type:'residentieel',plaats:'Amsterdam',vraagprijs:300000,verkoperRelatieId:s},relaties:[relation(b),relation(a),relation(s)],zoekprofielen:[profile(pa,a),profile(pb,b)],reedsGekoppeld:new Set(),besluiten:{},excludedSellerRelations:new Set([s]),weightedReview:true,supplementalReview:new Map([[pa,make({bouwjaar:'aansluiting'})],[pb,make({bouwjaar:'afwijking'})]])};
+  const rows=berekenObjectKandidaatReadModel(input,new Map());
+  expect(rows.map(r=>r.relatieId)).toEqual([a,b]);
+  expect(rows[0].besteRoute.zoekprofielId).toBe(pa);
+  expect(rows[0].weighted.supplementalPoints).toBe(5);
+  const assessment=beoordeelHandmatigGeselecteerdeRelatie(input,new Map(),a);
+  expect(assessment.beoordeling.weighted).toEqual(rows[0].weighted);
+  const wire=projectMobileMatching({id:'77777777-7777-4777-8777-777777777777',objectId:oid,complete:true,rows,names:new Map([[a,'A'],[b,'B']]),decisions:{},weightedReview:true},{object_id:oid,page:1,snapshot_id:null});
+  expect(wire.rows[0].weighted_review).toEqual(rows[0].weighted);
+  expect(beoordeelHandmatigGeselecteerdeRelatie(input,new Map(),s).beoordeling).toBeNull();
+ });
+});

@@ -45,7 +45,7 @@ export function projectMobileMatching(snapshot:MatchingSnapshot,query:MatchingPa
       shortlisted:snapshot.decisions[p.relatieId]?.status==='interessant',
       evidence:texts(route.toelichting.matcht),review:texts(route.toelichting.controleer),
       differences:texts(route.toelichting.afwijkend),yield_status:p.rendement.status,
-      yield_explanation:label(p.rendement.uitleg,16000),...(snapshot.weightedReview?{weighted_review:projectR2WeightedReview(p.kwaliteit,route)}:{})};
+      yield_explanation:label(p.rendement.uitleg,16000),...(snapshot.weightedReview?{weighted_review:p.weighted??projectR2WeightedReview(p.kwaliteit,route)}:{})};
   });
   const result = {engine:MATCH_ENGINE,snapshot_id:snapshot.id,object_id:query.object_id,page:query.page,total,
     complete:true,more:offset+rows.length<total,rows};

@@ -1,4 +1,4 @@
-// REVIEW ONLY: not imported by the accepted V2 preview or production.
+// REVIEW ONLY: enabled in the separate V2 supplemental-weight preview; not production.
 // V2 practical acceptance (reported by Ramysh, all ten items passed) retained.
 // Proposed policy: explicitly opt into using recorded structured criteria as
 // provisional preferences only, never as confirmed hard requirements.
@@ -7,7 +7,7 @@
 // applicable or matched. Its family map caps all supplemental evidence at 5.
 // Unknown configured criteria prevent the group from being treated as complete.
 // Area and WALT cannot become comparable without validated measurement basis.
-// This policy requires commercial approval and separate preview integration.
+// Commercially approved for the separate read-only preview. Explicit hard requirements remain outside this provisional source.
 export function supplementalWeightDetails(comparisons,policy){
  if(policy!=="recorded_preferences_preview")return [];
  if(!Array.isArray(comparisons))throw Error("invalid supplemental evidence");

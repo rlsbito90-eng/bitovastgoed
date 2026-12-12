@@ -59,7 +59,7 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
    extended=sourceVersion==='v2'?decodeExtendedMatchingSource(rawSource,id):null;
    const source=extended?extended.source:decodeMatchingSource(rawSource,id);
    // This branch is build-gated to isolated previews; original source remains intact.
-   source.input={...source.input,weightedReview:true,excludedSellerRelations:bepaalObjectAanbiederRelaties(source.input.object,source.input.relaties,source.contacts)};
+   source.input={...source.input,weightedReview:true,...(extended?{supplementalReview:new Map([...extended.profiles].map(([id,profile])=>[id,compareRecordedSupplemental(extended!.object,profile)]))}:{}),excludedSellerRelations:bepaalObjectAanbiederRelaties(source.input.object,source.input.relaties,source.contacts)};
    if(source.actor!==c.actorId)throw new MatchingDenied('actor changed');
    const revision=await sourceRevision(rawSource);
    if(firstRevision!==null&&firstRevision!==revision)throw new MatchingStale('source changed');

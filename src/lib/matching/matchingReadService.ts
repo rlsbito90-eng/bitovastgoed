@@ -138,7 +138,7 @@ export class MatchingReadService {
       profile_id:r.route.zoekprofielId,profile:r.route.naam,priority:r.prioriteit,qualification:r.route.kwalificatie,
       evidence:r.route.toelichting.matcht,review:r.route.toelichting.controleer,differences:r.route.toelichting.afwijkend,
       yield_status:r.rendement.status,yield_explanation:r.rendement.uitleg,
-      ...(source.input.weightedReview?{weighted_review:projectR2WeightedReview(r.kwaliteit,r.route)}:{}),
+      ...(source.input.weightedReview?{weighted_review:r.weighted??projectR2WeightedReview(r.kwaliteit,r.route)}:{}),
       quality:r.kwaliteit?{criteria:r.kwaliteit.onderdelen,matching:r.kwaliteit.passend,
         different:r.kwaliteit.afwijkend,assessed:r.kwaliteit.beoordeeld,total:r.kwaliteit.totaal,fit:r.kwaliteit.aansluiting}:null
     }));
