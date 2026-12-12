@@ -9,6 +9,19 @@ export function createBrokerageDraftVault(){
  const copy=(d:BrokerageUnsavedDraft):BrokerageUnsavedDraft=>({...d,payload:{...d.payload,status:'concept',evidence_reference:null,partner_allocations:d.payload.partner_allocations.map(a=>({...a}))}});
  return {read:(key:string)=>{const d=drafts.get(key);return d?copy(d):undefined;},write:(key:string,d:BrokerageUnsavedDraft)=>{if(!drafts.has(key)&&drafts.size>=10)drafts.delete(drafts.keys().next().value!);drafts.set(key,copy(d));},drop:(key:string)=>{drafts.delete(key);},clear:()=>drafts.clear()};
 }
+// One unresolved command per object and uninterrupted login session. This is
+// an in-memory safety fence, not durable idempotency or an authorization check.
+export type BrokerageWriteState='pending'|'uncertain'|null;
+export type BrokerageWriteReview={state:(objectId:string)=>BrokerageWriteState;acknowledge:(objectId:string)=>boolean};
+export function createBrokerageWriteFence(){
+ const entries=new Map<string,{ticket:object;state:'pending'|'uncertain'}>();
+ return {
+  state:(id:string):BrokerageWriteState=>entries.get(id)?.state??null,
+  begin:(id:string)=>{if(entries.has(id)||entries.size>=100)throw Error('Controleer eerdere registratie eerst');const ticket={};entries.set(id,{ticket,state:'pending'});return ticket;},
+  finish:(id:string,ticket:object,confirmed:boolean)=>{if(entries.get(id)?.ticket!==ticket)return;if(confirmed)entries.delete(id);else entries.set(id,{ticket,state:'uncertain'});},
+  acknowledge:(id:string)=>{if(entries.get(id)?.state!=='uncertain')return false;entries.delete(id);return true;}
+ };
+}
 // This claim is only a continuity discriminator for in-memory UX, never authorization.
 export function brokerageSessionContinuity(token:string,subject:string):string|null{
  try{
@@ -17,7 +30,7 @@ export function brokerageSessionContinuity(token:string,subject:string):string|n
   return payload.sub===subject&&typeof payload.session_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.session_id)?payload.session_id:null;
  }catch{return null;}
 }
-export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
+export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
 const Context=createContext<BrokerageContextValue|null>(null);
 type DirectoryRefresh={status:'loading'|'ready'|'error';refresh:()=>void};
 const RefreshContext=createContext<DirectoryRefresh|null>(null);
