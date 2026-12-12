@@ -128,6 +128,8 @@ it('shows exact saved version and reference only when the separate list matches 
  fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
  fireEvent.change(screen.getByLabelText('Betalingsplichtige relatie'),{target:{value:id(2)}});
  fireEvent.change(screen.getByLabelText('Betalingsplichtige zijde'),{target:{value:'verkoper'}});
+ fireEvent.click(screen.getByRole('button',{name:'Staffeladvies 1,5% toepassen'}));
+ expect(screen.getByRole('button',{name:'Concept registreren'})).toBeEnabled();
  fireEvent.click(screen.getByRole('button',{name:'Concept registreren'}));
  expect(await screen.findByText(/Registratie teruggelezen: versie 1/)).toHaveTextContent(id(4));
  expect(client.mock.calls.filter(([c])=>c.actie==='registreren')).toHaveLength(1);
