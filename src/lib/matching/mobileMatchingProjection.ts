@@ -1,6 +1,7 @@
 // V84.3B: shared wire projection candidate. Pure read-only; NOT an HTTP handler.
 // Only an authorized snapshot provider may issue this projection.
 import type { berekenObjectKandidaatReadModel, ObjectCandidateReadInput } from './objectCandidateReadModel';
+import {projectR2WeightedReview} from './matchingR2WeightedReview';
 export const MATCH_ENGINE = 'r2-object-read-v1';
 export const PAGE_SIZE = 25;
 const uuid = (s:unknown):s is string => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -11,7 +12,7 @@ export type MatchingSnapshot = {
   // required for all later pages. Never use a client-supplied complete flag.
   id:string; objectId:string; complete:boolean;
   rows:readonly Row[]; names:ReadonlyMap<string,string>;
-  decisions:ObjectCandidateReadInput['besluiten'];
+  decisions:ObjectCandidateReadInput['besluiten']; weightedReview?:true;
 };
 function label(value:string,maximum:number):string {
   const clean=value.trim();
@@ -44,7 +45,7 @@ export function projectMobileMatching(snapshot:MatchingSnapshot,query:MatchingPa
       shortlisted:snapshot.decisions[p.relatieId]?.status==='interessant',
       evidence:texts(route.toelichting.matcht),review:texts(route.toelichting.controleer),
       differences:texts(route.toelichting.afwijkend),yield_status:p.rendement.status,
-      yield_explanation:label(p.rendement.uitleg,16000)};
+      yield_explanation:label(p.rendement.uitleg,16000),...(snapshot.weightedReview?{weighted_review:projectR2WeightedReview(p.kwaliteit,route)}:{})};
   });
   const result = {engine:MATCH_ENGINE,snapshot_id:snapshot.id,object_id:query.object_id,page:query.page,total,
     complete:true,more:offset+rows.length<total,rows};
