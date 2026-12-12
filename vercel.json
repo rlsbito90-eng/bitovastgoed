@@ -16,5 +16,5 @@
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",
-  "buildCommand": "npm run build && node connect-crm-hosting/build-production-review.mjs && node scripts/review/build-matching-read-preview.mjs"
+  "buildCommand": "node -e \"if(process.env.VERCEL_ENV!=='preview'||!/^bitovastgoed-[a-z0-9-]+-bitovastgoed\\\\.vercel\\\\.app$/.test(process.env.VERCEL_URL||''))process.exit(1)\" && npm test -- src/lib/matching/bitoStandardScoringReview.test.mjs src/lib/matching/bitoSellerIdentityReview.test.mjs && npm run build && node connect-crm-hosting/build-production-review.mjs && node scripts/review/build-matching-read-preview.mjs"
 }
