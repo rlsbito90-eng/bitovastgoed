@@ -13,9 +13,10 @@ export type RankingWeights=Record<typeof rankingFamilies[number],number>;
 export type RankingSettings={policy_revision:string;settings_revision:string;weights:RankingWeights;effective_weights:RankingWeights;minimum:number;write_enabled:boolean};
 export type RankingPreview={object_id:string;policy_revision:string;weights:RankingWeights;preview:{relation_id:string;company:string;before_rank:number;after_rank:number}[];total:number;ticket:string;expires:number;persisted:false;global_effect:true;all_existing_exceptions_require_review:true};
 export type DirectoryReceipt=DirectoryRoute&{outcome:'confirmed';id:string;updated_at:string};
-export type DirectoryRow={rank:number;relation_id:string;profile_id:string|null;company:string;profile:string;priority:string;qualification:string;shortlisted:boolean;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string};
+export type WeightedReview={score:number|null;coverage:number|null;positive:number;knownWeight:number;provisional:true};
+export type DirectoryRow={rank:number;relation_id:string;profile_id:string|null;company:string;profile:string;priority:string;qualification:string;shortlisted:boolean;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;weighted_review?:WeightedReview};
 export type DirectoryPage={engine:'r2-object-read-v1';snapshot_id:string;object_id:string;page:number;total:number;complete:true;more:boolean;rows:DirectoryRow[]};
-export type DirectoryAssessment={engine:'r2-manual-assessment-v1';object_id:string;relation_id:string;status:string;already_linked:boolean;decision:unknown;read_only:true;routes:{profile_id:string|null;profile:string;priority:string;qualification:string;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;quality:unknown}[]};
+export type DirectoryAssessment={engine:'r2-manual-assessment-v1';object_id:string;relation_id:string;status:string;already_linked:boolean;decision:unknown;read_only:true;routes:{profile_id:string|null;profile:string;priority:string;qualification:string;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;quality:unknown;weighted_review?:WeightedReview}[]};
 const obj=(x:unknown):x is Dict=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const str=(x:unknown,n=16000):x is string=>typeof x==='string'&&x.trim().length>0&&x.length<=n&&!x.includes('\0');
@@ -24,7 +25,9 @@ const exact=(x:Dict,keys:string)=>Object.keys(x).sort().join(',')===keys.split('
 const route=(x:Dict,r:DirectoryRoute)=>x.object_id===r.object_id&&x.relation_id===r.relation_id&&x.profile_id===r.profile_id;
 const validRoute=(r:DirectoryRoute)=>uuid(r.object_id)&&uuid(r.relation_id)&&(r.profile_id===null||uuid(r.profile_id));
 const qualify=(x:unknown)=>['passend','te_verifieren','afwijkend','onvoldoende'].includes(String(x));
-const evidence=(x:Dict)=>texts(x.evidence,100)&&texts(x.review,100)&&texts(x.differences,100)&&str(x.yield_status,100)&&str(x.yield_explanation)&&str(x.priority,100)&&qualify(x.qualification)&&str(x.profile,250)&&(x.profile_id===null||uuid(x.profile_id));
+const percent=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100;
+const weighted=(v:unknown)=>v===undefined||obj(v)&&v.provisional===true&&(v.score===null||percent(v.score))&&(v.coverage===null||percent(v.coverage))&&percent(v.positive)&&percent(v.knownWeight)&&Number(v.positive)<=Number(v.knownWeight);
+const evidence=(x:Dict)=>weighted(x.weighted_review)&&texts(x.evidence,100)&&texts(x.review,100)&&texts(x.differences,100)&&str(x.yield_status,100)&&str(x.yield_explanation)&&str(x.priority,100)&&qualify(x.qualification)&&str(x.profile,250)&&(x.profile_id===null||uuid(x.profile_id));
 export class DirectoryReview extends Error {}
 export class DirectoryUncertain extends Error {}
 const invalid=()=>new DirectoryReview('Matching niet geverifieerd. Vernieuw het dossier.');
