@@ -3,16 +3,15 @@ import {roleDraftCommand,validateRoleDraftResult,type RoleDraftCommand} from '..
 import type {FreshAdminDb} from './freshAdminPorts';
 import {assertSyntheticProofReviewOrigin} from './pilotRegistrationProofReview';
 
-export const ROLE_DRAFT_REVIEW_SQL=Object.freeze({
- read:'select bito_portal_private.role_transport_session_read($1::uuid,$2::uuid,$3::uuid) as result',
- append:'select bito_portal_private.role_transport_session_append($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text,$6::uuid,$7::text) as result'
-});
+import {ROLE_SESSION_SQL,assertRoleSessionQuery} from '../../../../portal-server/production-role-session-queries.mjs';
+export const ROLE_DRAFT_REVIEW_SQL=ROLE_SESSION_SQL;
 export type RoleDraftReviewPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
 /** Review-only: exact restricted transport facade; no credential discovery, public API, or production port. */
 export function maakRoleDraftReviewPort(deps:RoleDraftReviewPorts&{origin:string}){
  assertSyntheticProofReviewOrigin(deps.origin);
  if(typeof window!=='undefined'||typeof deps.readDb?.query!=='function'||deps.readDb===deps.writeDb||(deps.writeDb!==undefined&&typeof deps.writeDb.query!=='function'))throw Error('Missing isolated role draft review ports');
  async function call(db:FreshAdminDb,statement:string,values:readonly (string|number|null)[]){
+  assertRoleSessionQuery(db===deps.readDb?'read':'write',statement,values);
   const {rows}=await db.query(statement,values);
   if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||Object.keys(rows[0]).length!==1||!('result' in rows[0]))throw Error('Invalid role draft response');
   return rows[0].result;
