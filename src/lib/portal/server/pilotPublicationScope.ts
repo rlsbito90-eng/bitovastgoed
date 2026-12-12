@@ -15,7 +15,7 @@ import {agreementRequest,lockedPage} from '../../../../portal/agreementContract'
 import {activityPage} from '../../../../portal/activityContract';
 import {objectTermsCommand,platformTermsCommand} from '../../../../portal/versionedTermsContract';
 import {receiptRows} from '../../../../portal/receiptContract';
-type Policy={allowsPublication:(id:unknown,revision:unknown)=>boolean};
+type Policy={allowsPublicationId:(id:unknown)=>boolean;allowsPublication:(id:unknown,revision:unknown)=>boolean};
 const deny=()=>{throw Object.assign(Error('terms_not_available'),{code:'42501'});};
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const result=(rows:unknown[])=>{if(rows.length!==1||!record(rows[0])||!('result' in rows[0]))return deny();return rows[0].result;};
@@ -40,6 +40,7 @@ export function scopePilotPublication(dbs:ExternalHttpDbs,readPolicy:()=>Policy|
     return {rows:matching};
    }
    if(sql===V1_DETAIL_SQL){
+    if(!active().allowsPublicationId(v[3]))return {rows:[]};
     const {rows}=await run(); // detail SQL returns the authoritative release revision
     if(rows.length===0||(rows.length===1&&record(rows[0])&&rows[0].item===null))return {rows:[]};
     if(rows.length!==1||!record(rows[0])||!record(rows[0].item))return deny();

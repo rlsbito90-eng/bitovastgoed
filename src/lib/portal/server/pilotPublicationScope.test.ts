@@ -13,7 +13,7 @@ const identity=['issuer','subject','email'],hash='a'.repeat(64);
 function setup(){
  let open=true;
  const db=Object.fromEntries(EXTERNAL_HTTP_PORTS.map(k=>[k,{query:vi.fn(async(_s:string,_v:readonly unknown[]):Promise<{rows:unknown[]} >=>({rows:[]}))}])) as unknown as ExternalHttpDbs;
- const ports=scopePilotPublication(db,()=>open?{allowsPublication:(i,r)=>i===id&&r===2}:null);
+ const ports=scopePilotPublication(db,()=>open?{allowsPublicationId:i=>i===id,allowsPublication:(i,r)=>i===id&&r===2}:null);
  const mock=(port:keyof ExternalHttpDbs)=>vi.mocked(db[port].query);
  return {ports,mock,close(){open=false}};
 }
@@ -23,8 +23,10 @@ describe('single-publication pilot transport boundary',()=>{
   x.mock('offer').mockResolvedValueOnce({rows:[{item:outside},{item:stale},{item}]});
   expect(await x.ports.offer.query(V1_PAGE_SQL,[...identity,null,25])).toEqual({rows:[{item}]});
   expect(await x.ports.offer.query(V1_PAGE_SQL,[...identity,other,25])).toEqual({rows:[]});
-  x.mock('offer').mockResolvedValueOnce({rows:[{item:outside}]});
   expect(await x.ports.offer.query(V1_DETAIL_SQL,[...identity,other])).toEqual({rows:[]});
+  expect(x.mock('offer')).toHaveBeenCalledTimes(1);
+  x.mock('offer').mockResolvedValueOnce({rows:[{item:outside}]});
+  expect(await x.ports.offer.query(V1_DETAIL_SQL,[...identity,id])).toEqual({rows:[]});
   x.mock('offer').mockResolvedValueOnce({rows:[{item:stale}]});
   expect(await x.ports.offer.query(V1_DETAIL_SQL,[...identity,id])).toEqual({rows:[]});
   x.mock('offer').mockResolvedValueOnce({rows:[{item}]});

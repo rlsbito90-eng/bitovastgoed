@@ -20,7 +20,9 @@ export function readProductionPilotPolicy(env:Env,externalIssuer:string,now=Date
  const revision=Number(revisionText);
  const invited=new Set<string>(values);
  const current=(at:number)=>Number.isFinite(at)&&at>=starts&&at<expires;
- return Object.freeze({allowsPublication(id:unknown,rev:unknown,at=Date.now()){
+ return Object.freeze({allowsPublicationId(id:unknown,at=Date.now()){
+  return current(at)&&id===publicationId;
+ },allowsPublication(id:unknown,rev:unknown,at=Date.now()){
   return current(at)&&id===publicationId&&rev===revision;
  },allows(identity:VerifiedPortalIdentity,at=Date.now()){
   return current(at)&&identity.issuer===externalIssuer&&identity.emailVerified===true&&invited.has(identity.subject);
