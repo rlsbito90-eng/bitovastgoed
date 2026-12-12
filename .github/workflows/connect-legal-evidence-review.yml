@@ -70,6 +70,7 @@ on:
       - 'src/components/pipeline/BrokerageRoleDraftPanel*'
       - 'src/lib/portal/agreementTemplates*'
       - 'scripts/portal/*brokerage-role-draft-schema.sql'
+      - 'scripts/portal/*brokerage-role-draft-production-rollback.*'
       - 'src/components/portal/ConnectTemplateAdmin*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'
@@ -182,6 +183,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate exact rollback-only production rehearsal package without connecting to production
+        run: node --test scripts/portal/test-brokerage-role-draft-production-rollback.mjs
       - name: Rehearse new document kinds and scoped role draft in disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-draft-schema.sql
         env:
