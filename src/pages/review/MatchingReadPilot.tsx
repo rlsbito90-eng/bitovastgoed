@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {supabase} from '@/integrations/supabase/client';
 import {isBitoPreviewOrigin} from '@/lib/auth/previewSso';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
-import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment,type WeightedReview,type SupplementalReview,simulationDefaults,type SimulationWeights,type WeightSimulation,type DirectoryIntent,type DecisionIntent,type CorrectionPreview,type DirectoryRow} from '@/lib/matching/matchingDirectoryClient';
+import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment,type WeightedReview,type SupplementalReview,simulationDefaults,type SimulationWeights,type WeightSimulation,type DirectoryIntent,type DecisionIntent,type CorrectionPreview,type DirectoryRow,type ScoreCorrection} from '@/lib/matching/matchingDirectoryClient';
 type ObjectChoice={id:string;adres:string|null;plaats:string|null};
 const labels:Record<string,string>={passend:'Passend',te_verifieren:'Te verifiëren',afwijkend:'Afwijkend',onvoldoende:'Onvoldoende'};
 export default function MatchingReadPilot(){
@@ -29,7 +29,7 @@ export default function MatchingReadPilot(){
  async function load(){
   if(!id||busy||!allowed)return;setBusy(true);setError('');setPage(null);setAssessment(null);setSimulation(null);clearWorkflow();
   const started=performance.now();
-  try{const p=await client().read();setPage(p);setElapsed(Math.round(performance.now()-started));}
+  try{const p=await client().read();setPage(p);if(p.active_weights)setWeights({...p.active_weights});setElapsed(Math.round(performance.now()-started));}
   catch{setError('Matching niet beschikbaar of bron gewijzigd. Vernieuw de lijst.');}
   finally{setBusy(false);}
  }
@@ -58,7 +58,8 @@ export default function MatchingReadPilot(){
   try{setAssessment(await client().assess(relationId));}catch{setError('Beoordeling niet beschikbaar. Vernieuw het dossier.');}
   finally{setBusy(false);}
  }
- const weighted=(v:WeightedReview|undefined)=>v?<div className="rounded-md border p-3 flex flex-wrap gap-6"><div><p className="text-xs text-muted-foreground">Voorlopige matchscore</p><p className="text-xl font-semibold">{v.score===null?'—':v.score+'%'}</p></div><div><p className="text-xs text-muted-foreground">Bewijsdekking</p><p className="text-xl font-semibold">{v.coverage===null?'—':v.coverage+'%'}</p></div>{v.supplementalPoints!==undefined&&<div><p className="text-xs text-muted-foreground">Aanvullende punten</p><p className="text-xl font-semibold">{v.supplementalPoints===null?'—':v.supplementalPoints.toLocaleString('nl-NL')+' / 5'}</p></div>}</div>:<p className="text-xs text-muted-foreground">Gewogen beoordeling niet beschikbaar.</p>;
+ const weighted=(v:WeightedReview|undefined)=>v?<div className="rounded-md border p-3 flex flex-wrap gap-6"><div><p className="text-xs text-muted-foreground">Voorlopige matchscore</p><p className="text-xl font-semibold">{v.score===null?'—':v.score+'%'}</p></div><div><p className="text-xs text-muted-foreground">Bewijsdekking</p><p className="text-xl font-semibold">{v.coverage===null?'—':v.coverage+'%'}</p></div>{v.supplementalPoints!==undefined&&<div><p className="text-xs text-muted-foreground">Aanvullende punten</p><p className="text-xl font-semibold">{v.supplementalPoints===null?'—':v.supplementalPoints.toLocaleString('nl-NL')+' / '+(page?.active_weights?.aanvullend??5)}</p></div>}</div>:<p className="text-xs text-muted-foreground">Gewogen beoordeling niet beschikbaar.</p>;
+ const correction=(value:ScoreCorrection|undefined)=>value?<div className="rounded border p-3 text-sm space-y-1"><p className="font-medium">Handmatige scorecorrectie</p><p>Oorspronkelijk {value.original_score}% · Correctie {value.proposed_score}% · Actief {value.effective_score??'—'}{value.effective_score===null?'':'%'}</p><p>{value.reason}</p>{value.requires_review&&<p className="font-medium">Opnieuw beoordelen: bron of instellingen gewijzigd.</p>}</div>:null;
  const supplemental=(values:SupplementalReview[]|undefined)=>values?<div className="rounded-md border p-3 space-y-2"><p className="font-medium text-sm">Aanvullende objectcriteria — indicatieve vergelijking</p><p className="text-xs text-muted-foreground">Ingevulde criteria tellen voorlopig als voorkeuren. Onbekende waarden leveren geen bewijs op; oppervlaktebasis en WALT moeten worden bevestigd.</p>{values.length?<ul className="text-sm space-y-1">{values.map(v=><li key={v.id} className="flex justify-between gap-2"><span>{({bouwjaar:'Bouwjaar',energielabel:'Energielabel',verhuurstatus:'Verhuurstatus',leegstand:'Leegstand',oppervlakte:'Oppervlakte',walt:'WALT'} as Record<string,string>)[v.id]}</span><span>{({aansluiting:'Sluit aan',afwijking:'Wijkt af',onbekend:'Onbekend',niet_ingevuld:'Niet ingevuld'})[v.status]}</span></li>)}</ul>:<p className="text-xs">Geen afzonderlijk zoekprofiel.</p>}</div>:null;
  const explanation=(title:string,items:string[])=><div><h4 className="font-medium text-sm">{title}</h4>{items.length?<ul className="list-disc pl-5 text-sm space-y-1">{items.map((s,i)=><li key={i}>{s}</li>)}</ul>:<p className="text-sm text-muted-foreground">Geen</p>}</div>;
  return <main className="min-h-screen bg-background text-foreground p-4 md:p-8"><section className="max-w-4xl mx-auto space-y-5">
@@ -84,7 +85,7 @@ export default function MatchingReadPilot(){
  {page.rows.map(r=><article key={r.relation_id} className="rounded-lg border p-4 space-y-3">
  <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{r.rank}. {r.company}</p><p className="text-sm text-muted-foreground">{r.profile} · {r.priority}</p></div><span className="text-sm">{labels[r.qualification]??r.qualification}</span></div>
  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(r.relation_id)} disabled={busy} onChange={e=>{setSelected(s=>e.target.checked?[...s,r.relation_id]:s.filter(v=>v!==r.relation_id));setDecisionPreview(null);}}/>Selecteren voor bulkafwijzing</label>
- {weighted(r.weighted_review)}{supplemental(r.supplemental_review)}{explanation('Aansluiting',r.evidence)}{explanation('Te controleren',r.review)}{explanation('Afwijkingen',r.differences)}
+ {weighted(r.weighted_review)}{correction(r.score_correction)}{supplemental(r.supplemental_review)}{explanation('Aansluiting',r.evidence)}{explanation('Te controleren',r.review)}{explanation('Afwijkingen',r.differences)}
  <p className="text-sm"><strong>Rendement:</strong> {r.yield_explanation}</p>
  <button className="rounded-md border px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={()=>void assess(r.relation_id)}>Bekijk individuele beoordeling</button>
  <div className="flex flex-wrap gap-2"><button disabled={busy} className="rounded border px-3 py-2 text-sm" onClick={()=>void prepareLink(r)}>Koppeling voorbereiden</button><button disabled={busy||r.weighted_review?.score==null} className="rounded border px-3 py-2 text-sm disabled:opacity-50" onClick={()=>{setCorrectionRow(r);setCorrectionScore(String(r.weighted_review?.score??''));setCorrectionReason('');setCorrectionPreview(null);}}>Scorecorrectie voorbereiden</button></div>

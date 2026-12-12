@@ -97,18 +97,19 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
     if(commit){if(!tx.decideCandidates)throw new MatchingDenied('write closed');return tx.decideCandidates({objectId:id,relationIds:p.relation_ids,revision:baseRevision,status:p.status as 'interessant'|'afgewezen',reason:p.reason as string|null});}
     return {...p,...confirmation,write_enabled:writeEnabled&&!!tx.decideCandidates};
    }
-   if(!fields('object_id,relation_id,profile_id,manual_override,shared_relations')||!uuid(q.relation_id)||!(q.profile_id===null||uuid(q.profile_id))||typeof q.manual_override!=='boolean'||!Array.isArray(q.shared_relations)||q.shared_relations.length>200||!q.shared_relations.every(uuid)||new Set(q.shared_relations).size!==q.shared_relations.length)throw new MatchingStale('invalid link');
+   if(!fields(commit?'object_id,relation_id,profile_id,manual_override,shared_relations':'object_id,relation_id,profile_id')||!uuid(q.relation_id)||!(q.profile_id===null||uuid(q.profile_id))||(commit&&(typeof q.manual_override!=='boolean'||!Array.isArray(q.shared_relations)||q.shared_relations.length>200||!q.shared_relations.every(uuid)||new Set(q.shared_relations).size!==q.shared_relations.length)))throw new MatchingStale('invalid link');
    const relation=q.relation_id,profile=q.profile_id as string|null;
    const a=beoordeelHandmatigGeselecteerdeRelatie(source.input,source.criteria,relation);
    const m=a.beoordeling,r=m?.financieleRoutes.find(r=>r.route.zoekprofielId===profile);
    if(!m||!r||a.reedsGekoppeld||a.besluit==='afgewezen'||source.input.excludedSellerRelations?.has(relation))throw new MatchingStale('candidate changed');
    const h=maakKandidaatConcept(source.input.object,m,r.route.key,{handmatigeAfwijking:true});
    const shared=[...new Set(vindDubbelePersoonSelecties([relation],source.activeLinked,maakEenduidigePersoonIndex(source.contacts)).flat().filter(i=>i!==relation))].sort();
-   if(!h.ok||shared.length>200||shared.some(i=>!source.names.has(i))||q.manual_override!==(r.route.kwalificatie==='afwijkend')||!eq([...q.shared_relations].sort(),shared))throw new MatchingStale('link review changed');
+   const needsOverride=r.route.kwalificatie==='afwijkend';
+   if(!h.ok||shared.length>200||shared.some(i=>!source.names.has(i))||(commit&&(q.manual_override!==needsOverride||!eq([...(q.shared_relations as string[])].sort(),shared))))throw new MatchingStale('link review changed');
    const payload={objectId:id,relationId:relation,profileId:profile,revision:baseRevision,sharedRelations:shared};
-   const confirmation=await confirm('link',{...payload,manual_override:q.manual_override});
+   const confirmation=await confirm('link',{...payload,manual_override:needsOverride});
    if(commit){if(!tx.linkCandidate)throw new MatchingDenied('write closed');return tx.linkCandidate(payload);}
-   return {...payload,...confirmation,write_enabled:writeEnabled&&!!tx.linkCandidate,read_only:true,controls:h.concept.controles};
+   return {object_id:id,relation_id:relation,profile_id:profile,revision,qualification:r.route.kwalificatie,manual_override_required:needsOverride,shared_relations:shared.map(i=>({id:i,name:source.names.get(i)!})),...confirmation,write_enabled:writeEnabled&&!!tx.linkCandidate,read_only:true,controls:h.concept.controles};
   });
  };
 }
