@@ -4,6 +4,7 @@
 import type { ObjectVastgoed } from '@/data/mock-data';
 import type { Rendementscriterium } from '@/hooks/useRelatieMatchingData';
 import type { ObjectBesluiten } from '@/hooks/useObjectMatchBesluiten';
+import {projectR2WeightedReview,compareR2WeightedReview} from './matchingR2WeightedReview';
 import {compareWeightedR2,type R2RankingSettings} from './matchingR2RankingSettings';
 import { bepaalMatchBewijskwaliteit, vergelijkMatchBewijs } from './matchBewijskwaliteit';
 import { beoordeelObjectRendement } from './rendementsOordeel';
@@ -18,6 +19,7 @@ export interface ObjectCandidateReadInput {
   reedsGekoppeld: ReadonlySet<string>;
   besluiten: ObjectBesluiten;
   rankingSettings?:R2RankingSettings;
+  weightedReview?:true; // Explicit opt-in; preview only.
 }
 
 /** Exact extracted ranking from KandidaatVoorstellenR2, no policy changes.
@@ -26,6 +28,7 @@ export interface ObjectCandidateReadInput {
  * Not itself an authorization or mutation boundary. */
 export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,perRelatie:ReadonlyMap<string,readonly Rendementscriterium[]>) {
     const compare=(a:ReturnType<typeof bepaalMatchBewijskwaliteit>,b:ReturnType<typeof bepaalMatchBewijskwaliteit>)=>props.rankingSettings?compareWeightedR2(a,b,props.rankingSettings):vergelijkMatchBewijs(a,b);
+    const compareRoutes=(a:{kwaliteit:ReturnType<typeof bepaalMatchBewijskwaliteit>;route:ProfielRoute},b:{kwaliteit:ReturnType<typeof bepaalMatchBewijskwaliteit>;route:ProfielRoute})=>props.weightedReview?compareR2WeightedReview(projectR2WeightedReview(a.kwaliteit,a.route),projectR2WeightedReview(b.kwaliteit,b.route))||compare(a.kwaliteit,b.kwaliteit):compare(a.kwaliteit,b.kwaliteit);
     const beoordeel=(relatieId:string,route:ProfielRoute)=>{
       const rendement=beoordeelObjectRendement(props.object,perRelatie.get(relatieId)??[],route.zoekprofielId);
       return {route,rendement,prioriteit:bepaalVoorstelPrioriteit(route,rendement,props.object),kwaliteit:bepaalMatchBewijskwaliteit(route,rendement)};
@@ -39,14 +42,14 @@ export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,p
       .map(p=>{
         // De onderbouwde zoekroute heeft voorrang boven alleen een ruwe kwalificatie.
         const routes=p.alleRoutes.map(r=>beoordeel(p.relatieId,r)).sort((a,b)=>
-          rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compare(a.kwaliteit,b.kwaliteit));
+          rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compareRoutes(a,b));
         const beste=routes[0]??beoordeel(p.relatieId,p.besteRoute);
         return {...p,besteRoute:beste.route,rendement:beste.rendement,prioriteit:beste.prioriteit,kwaliteit:beste.kwaliteit,financieleRoutes:routes};
       }).sort((a,b)=>{
         const voorkeur=Number(props.besluiten[b.relatieId]?.status==='interessant')-
           Number(props.besluiten[a.relatieId]?.status==='interessant');
         if(voorkeur)return voorkeur;
-        return rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compare(a.kwaliteit,b.kwaliteit);
+        return rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compareRoutes({kwaliteit:a.kwaliteit,route:a.besteRoute},{kwaliteit:b.kwaliteit,route:b.besteRoute});
       });
 }
 
