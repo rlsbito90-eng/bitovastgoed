@@ -10,17 +10,18 @@ import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/bro
 import {BrokerageCandidateProvider,createBrokerageDraftVault,createBrokerageWriteFence,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const BROKERAGE_CRM_UI_APPROVED=true;
-export const BROKERAGE_CRM_WRITE_UI_APPROVED=false;
+export const BROKERAGE_CRM_WRITE_UI_APPROVED=true;
+export const isBrokerageWriterUiEnabled=(value:unknown)=>BROKERAGE_CRM_WRITE_UI_APPROVED&&value==='true';
 export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:string;offline:boolean;admin:boolean;hasSession:boolean;loading:boolean}){
  return args.approved===true&&args.origin==='https://bitovastgoed.vercel.app'&&!args.offline&&args.admin&&args.hasSession&&!args.loading;
 }
 export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
  const origin=typeof window==='undefined'?'':window.location.origin;
  if(!BROKERAGE_CRM_UI_APPROVED||origin!=='https://bitovastgoed.vercel.app'||IS_OFFLINE_PREVIEW)return <>{children}</>;
- return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin}>{children}</BrokerageCandidateBoundary>;
+ return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
 }
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
-export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=BROKERAGE_CRM_WRITE_UI_APPROVED}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
+export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
  const auth=useAuth();
  const {relaties,objecten,deals}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
