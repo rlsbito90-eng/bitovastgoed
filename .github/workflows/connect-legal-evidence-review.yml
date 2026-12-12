@@ -72,6 +72,7 @@ on:
       - 'scripts/portal/*brokerage-role-draft-schema.sql'
       - 'scripts/portal/*brokerage-role-transport.sql'
       - 'scripts/portal/*brokerage-role-session-transport.sql'
+      - 'scripts/portal/*brokerage-role-session-compatible.sql'
       - 'scripts/portal/*brokerage-role-draft-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-closed-install.*'
       - 'scripts/portal/install-brokerage-role-draft-closed.sql'
@@ -201,5 +202,9 @@ jobs:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
       - name: Test session-bound role transport with actual database session predicate
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-transport.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Validate production-compatible ownership transfer and session transport ACLs
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-compatible.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
