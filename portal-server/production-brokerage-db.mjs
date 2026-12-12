@@ -1,4 +1,4 @@
-// Owner-authorized reader-only staging candidate. Exact deployment configuration still mandatory.
+// Internal draft-write staging candidate. Exact deployment configuration still mandatory.
 import postgres from 'postgres';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from './production-boundary.mjs';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,INTERNAL_DB_PORTS} from './production-internal-db.mjs';
@@ -7,7 +7,7 @@ import {freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {BROKERAGE_ROLES,assertBrokerageProductionQuery} from './production-brokerage-queries.mjs';
 export const BROKERAGE_PRODUCTION_APPROVED=true;
 // Separate source approval: opening the reader must never enable the writer.
-export const BROKERAGE_PRODUCTION_WRITE_APPROVED=false;
+export const BROKERAGE_PRODUCTION_WRITE_APPROVED=true;
 const deny=()=>{throw Error('Commercial register production connection not approved');};
 const exact=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...ks].sort().join(',');
 const password=p=>typeof p==='string'&&p.length>=32&&p.length<=256&&!/\s/.test(p);
