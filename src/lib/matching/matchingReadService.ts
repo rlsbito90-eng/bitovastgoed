@@ -131,7 +131,7 @@ export class MatchingReadService {
     let weights:Readonly<Record<string,number>>;
     try{weights=validatePreviewWeights(q.weights);}catch{throw new MatchingStale('invalid weights');}
     const {access,source}=await this.authorizedSource(bearer,q.object_id);
-    if(!source.input.weightedReview||source.input.supplementalReview===undefined||source.input.previewWeights!==undefined)throw new MatchingDenied('simulation unavailable');
+    if(!source.input.weightedReview||source.input.supplementalReview===undefined)throw new MatchingDenied('simulation unavailable');
     const before=this.buildSnapshot(source,access,q.object_id,this.ports.newId());
     const after=this.buildSnapshot({...source,input:{...source.input,previewWeights:weights}},access,q.object_id,this.ports.newId());
     const originals=new Map(before.rows.map((r,i)=>[r.relatieId,{r,rank:i+1}]));

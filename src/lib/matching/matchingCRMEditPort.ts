@@ -5,12 +5,18 @@
 import {MatchingCRMReadBridge,type MatchingCRMContextPort} from './matchingCRMReadBridge';
 import {MatchingDenied,MatchingStale,type MatchingPorts} from './matchingReadService';
 import {decodeMatchingSource,sourceRevision,uuid} from './matchingSourceAdapter';
+import type {V2WeightRecord} from './matchingV2WeightStore';
 import type {EditTransaction,MatchingEditPort,Route} from './matchingEditService';
 import {previewMatching,type Policy} from './matchingPolicy';
 type Append=Parameters<EditTransaction['append']>[0];
 type Context=EditTransaction['context'];
 export interface AuthorizedMatchingTransaction {
  context:Context;
+ sessionId?:string;
+ queryV2Source?(objectId:string):Promise<{base:unknown;extended:unknown}>;
+ readV2Weights?():Promise<V2WeightRecord>;
+ readV2WeightVersion?(id:string):Promise<V2WeightRecord>;
+ activateV2Weights?(input:{expected:string;weights:unknown;reason:string;restoredFrom:string|null}):Promise<V2WeightRecord>;
  isolation:'serializable';
  role:'authenticated';
  // This must execute on the SAME connection/transaction as history storage.

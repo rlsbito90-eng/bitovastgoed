@@ -6,6 +6,8 @@ import type {AuthorizedMatchingDatabase} from './matchingCRMEditPort';
 import {decodeMatchingSource,sourceRevision,uuid} from './matchingSourceAdapter';
 import {selectMatchingSettings,type Policy} from './matchingPolicy';
 import type {Context} from './matchingCRMReadBridge';
+import {readV2WeightHead,readV2WeightVersion,saveV2WeightRevision} from './matchingV2WeightStore';
+import {loadV2RuntimeSource} from './matchingV2RuntimeSource';
 import type {AssessmentRecord} from './matchingHistory';
 export interface RuntimeConnection {
  query(sql:string,params?:readonly unknown[]):Promise<{rows:Record<string,unknown>[]}>;
@@ -61,7 +63,24 @@ export function createRuntimeDatabase(pool:RuntimePool,auth:RuntimeAuth):Authori
    let scopeCache:{scope:Context['scope'];contextId:string;headId:string|null;revision:string;canWrite:boolean}|null=null;
    let appended=false,linked=false,decided=false,policyActivated=false;
    const result=await fn({
-    context,isolation:'serializable',role:'authenticated',
+    context,sessionId:verified.sessionId,isolation:'serializable',role:'authenticated',
+    async queryV2Source(id){
+     if(!uuid(id)||(source&&source.id!==id))throw Error('invalid scope');
+     await switchRole('authenticated');
+     const r=await db.query(SOURCE,[id]);
+     if(r.rows.length!==1)throw Error('source unavailable');
+     const base=r.rows[0].source;if(decodeMatchingSource(base,id).actor!==context.actorId)throw Error('actor changed');
+     const extended=await loadV2RuntimeSource(db,base,id);
+     source={id,raw:base,revision:await sourceRevision(base)};
+     return {base,extended};
+    },
+    async readV2Weights(){if(!source)throw Error('authorized source required');await switchRole('bito_matching_runtime');return readV2WeightHead(db);},
+    async readV2WeightVersion(id){if(!source)throw Error('authorized source required');await switchRole('bito_matching_runtime');return readV2WeightVersion(db,id);},
+    async activateV2Weights(input){
+     if(mode!=='write'||!source||linked||appended||decided||policyActivated)throw Error('policy activation denied');
+     await switchRole('bito_matching_runtime');policyActivated=true;
+     return saveV2WeightRevision(db,context.actorId,context.requestId,input);
+    },
     async querySource(sql,params){
      if(sql!==SOURCE||params.length!==1||!uuid(params[0])||(source&&source.id!==params[0]))throw Error('invalid source query');
      await switchRole('authenticated');
@@ -104,7 +123,7 @@ export function createRuntimeDatabase(pool:RuntimePool,auth:RuntimeAuth):Authori
      return receipt;
     },
     async decideCandidates(input){
-     if(mode!=='write'||linked||appended||decided||!source||source.id!==input.objectId||source.revision!==input.revision||
+     if(mode!=='write'||linked||appended||decided||policyActivated||!source||source.id!==input.objectId||source.revision!==input.revision||
        !Array.isArray(input.relationIds)||input.relationIds.length<1||input.relationIds.length>25||!input.relationIds.every(uuid)||new Set(input.relationIds).size!==input.relationIds.length||
        !(input.status==='interessant'&&input.reason===null||input.status==='afgewezen'&&typeof input.reason==='string'&&['type','locatie','budget','rendement','strategie','huursituatie','staat','overig'].includes(input.reason)))throw Error('decision denied');
      await switchRole('authenticated');
