@@ -64,6 +64,8 @@ on:
       - 'src/lib/portal/brokerageRolePolicyReview*'
       - 'src/lib/portal/brokerageRoleDraftContract*'
       - 'src/lib/portal/brokerageRoleDraftReviewClient*'
+      - 'src/lib/portal/brokerageRoleSellerChoices*'
+      - 'api/internal/connect/bemiddelingsrol.js'
       - 'src/lib/portal/server/brokerageRoleDraftReviewPort*'
       - 'src/lib/portal/server/identityVerifier*'
       - 'portal-server/*production-role-session-*.mjs'
@@ -123,7 +125,7 @@ jobs:
       - name: Local legal concept import and existing document editor safety
         run: npm test -- src/lib/portal/legalDraftBundle.test.ts src/components/portal/ConnectTemplateAdminImport.test.tsx src/lib/portal/agreementTemplates.test.ts
       - name: Exclusive one-sided brokerage policy review
-        run: npm test -- src/lib/portal/brokerageRolePolicyReview.test.ts src/components/pipeline/BrokerageRoleDraftPanel.test.tsx
+        run: npm test -- src/lib/portal/brokerageRolePolicyReview.test.ts src/lib/portal/brokerageRoleSellerChoices.test.ts src/components/pipeline/BrokerageRoleDraftPanel.test.tsx
       - name: Combined restricted external investor journey
         run: npm test -- src/lib/portal/server/productionPilotPolicy.test.ts src/lib/portal/server/externalPilotJourney.test.ts src/lib/portal/server/pilotOnboardingHttp.test.ts portal/PilotRegistrationLegal.test.tsx portal/RegistrationNda.test.tsx
       - name: Commercial review and existing publication editor regression
