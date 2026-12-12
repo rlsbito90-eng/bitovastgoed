@@ -21,6 +21,6 @@ export function isOfflinePreviewMode(args: {
 }
 
 export const IS_OFFLINE_PREVIEW = isOfflinePreviewMode({
-  flag: import.meta.env.VITE_NOLOGIN_PREVIEW,
+  flag: 'false', // REVIEW ONLY: real CRM session required; never promote this branch.
   origin: typeof window === 'undefined' ? '' : window.location.origin,
 });
