@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {brokerageCommand,validateBrokerageResult,type BrokerageCommand} from '../brokerageRegisterContract';
+import {brokerageCommand,validateBrokerageResult,revisionPayload,type BrokerageCommand,type BrokeragePayload} from '../brokerageRegisterContract';
 import type {FreshAdminDb} from './freshAdminPorts';
 import {BROKERAGE_SQL,assertBrokerageProductionQuery} from '../../../../portal-server/production-brokerage-queries.mjs';
 import {assertProductionProofTarget} from './pilotRegistrationProofReview';
@@ -38,7 +38,21 @@ function makePort(deps:Ports,production:boolean){
   const raw=rows[0].result;
   if(c.actie==='registreren'){
    const v=z.object({streamId:z.string().uuid(),revision:z.number().int().positive()}).strict().parse(raw);
-   return validateBrokerageResult(c,{actie:c.actie,objectId:c.objectId,...v});
+   const acknowledged=validateBrokerageResult(c,{actie:c.actie,objectId:c.objectId,...v});
+   if(production){
+    // Append has already returned from its committed transaction. Independently
+    // read the exact stream through the reader role before reporting success.
+    // Never replay the append: a missing/mismatched readback is uncertain.
+    const historyCommand={actie:'historie' as const,objectId:c.objectId,streamId:v.streamId,before:null};
+    const check=await dispatch('read',BROKERAGE_REVIEW_SQL.history,[a,c.objectId,v.streamId,null]);
+    if(check.rows.length!==1||!check.rows[0]||typeof check.rows[0]!=='object'||!('result' in check.rows[0]))throw Error('Registratie niet onafhankelijk bevestigd');
+    const history=validateBrokerageResult(historyCommand,{actie:'historie',objectId:c.objectId,streamId:v.streamId,items:check.rows[0].result});
+    if(history.actie!=='historie')throw Error('Registratie niet onafhankelijk bevestigd');
+    const saved=history.items.find(item=>item.revision===v.revision);
+    const canonical=(p:BrokeragePayload)=>JSON.stringify({...p,partner_allocations:[...p.partner_allocations].sort((x,y)=>x.relationId.localeCompare(y.relationId))});
+    if(!saved||saved.created_by!==a||canonical(revisionPayload(saved))!==canonical(c.payload))throw Error('Registratie niet onafhankelijk bevestigd');
+   }
+   return acknowledged;
   }
   if(c.actie==='gekoppeld')return validateBrokerageResult(c,{actie:c.actie,objectId:c.objectId,scope:c.scope,targetId:c.targetId,items:raw});
   return validateBrokerageResult(c,{actie:c.actie,objectId:c.objectId,...(c.actie==='historie'?{streamId:c.streamId}:{}),items:raw});

@@ -1,4 +1,5 @@
 import {createContext,useContext,type ReactNode} from 'react';
+import type {RoleDraftClient} from '@/lib/portal/brokerageRoleDraftContract';
 import type {BrokerageClient,BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 import type {BrokerageChoice} from './BrokerageRegister';
 export type BrokerageUnsavedDraft={payer:string;side:'koper'|'verkoper';payload:BrokeragePayload;partner:string};
@@ -30,7 +31,7 @@ export function brokerageSessionContinuity(token:string,subject:string):string|n
   return payload.sub===subject&&typeof payload.session_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.session_id)?payload.session_id:null;
  }catch{return null;}
 }
-export type BrokerageContextValue={client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
+export type BrokerageContextValue={roleDraftReview?:{client:RoleDraftClient;sellersForObject:(objectId:string)=>readonly BrokerageChoice[];readOnly?:boolean};client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
 const Context=createContext<BrokerageContextValue|null>(null);
 type DirectoryRefresh={status:'loading'|'ready'|'error';refresh:()=>void};
 const RefreshContext=createContext<DirectoryRefresh|null>(null);
@@ -44,6 +45,7 @@ export const useBrokerageReview=()=>useContext(Context);
 
 /** Explicit candidate provider; root release gate remains false. */
 export function BrokerageCandidateProvider({origin,value,children,directoryRefresh=null}:{origin:string;value:BrokerageContextValue|null;children:ReactNode;directoryRefresh?:DirectoryRefresh|null}){
+ if(value?.roleDraftReview)throw Error('Bemiddelingsrol uitsluitend in synthetische review');
  if(value&&(origin!=='https://bitovastgoed.vercel.app'||value.draftOnly!==true||typeof value.loadBids!=='function'))throw Error('Onjuiste CRM-registerconfiguratie');
  return <RefreshContext.Provider value={directoryRefresh}><Context.Provider value={value}>{children}</Context.Provider></RefreshContext.Provider>;
 }

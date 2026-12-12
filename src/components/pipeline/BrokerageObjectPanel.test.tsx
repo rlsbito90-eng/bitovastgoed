@@ -25,3 +25,21 @@ describe('commercial object directory choices',()=>{
   await waitFor(()=>expect(fresh).toHaveBeenCalledTimes(2));
  });
 });
+
+it('mounts role concept in the same object panel, without writing or inferring the commercial fee',async()=>{
+ const seller='20000000-0000-4000-8000-000000000002';
+ const roleClient=vi.fn().mockResolvedValue({objectId:id,revision:0,proposedSide:'onbekend',sellerId:null,changeReason:null,status:'niet_ingesteld'});
+ const commercial=vi.fn().mockResolvedValue({actie:'lezen',objectId:id,items:[]});
+ const sellersForObject=vi.fn().mockReturnValue([{id:seller,label:'Fictieve verkoper'}]);
+ const context:BrokerageContextValue={client:commercial,relations:[],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,roleDraftReview:{client:roleClient,sellersForObject}};
+ render(<BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id} askingPrice={1500000}/></BrokerageReviewProvider>);
+ expect(screen.getByText('Bemiddelingsrol & courtage')).toBeVisible();
+ expect(screen.getByText('Commerciële afspraken')).toBeVisible();
+ expect(sellersForObject).toHaveBeenCalledWith(id);
+ fireEvent.click(screen.getByRole('button',{name:'Rol laden'}));await screen.findByText('Nog niet ingesteld');
+ fireEvent.click(screen.getByRole('radio',{name:/Kopersbemiddeling/}));
+ expect(screen.getByText('Staffeladvies: 1,5% excl. btw')).toBeVisible();
+ expect(commercial).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));await screen.findByText('Geen afspraken geregistreerd.');
+ expect(commercial).toHaveBeenCalledTimes(1);expect(roleClient).toHaveBeenCalledTimes(1);
+});

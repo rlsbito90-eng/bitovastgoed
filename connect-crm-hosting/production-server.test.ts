@@ -39,8 +39,9 @@ function fixture({live=true,wrongScope=false,denyBudget=false,denyPublication=fa
   }
   return {rows:[{result}]};
  })}])) as InternalHttpDbs;
- const readDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('read',sql,values);events.push({port:'brokerage-read',sql,values});return {rows:[{result:[]}]};})};
- const writeDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('write',sql,values);events.push({port:'brokerage-write',sql,values});return {rows:[{result:{streamId:account,revision:1}}]};})};
+ let savedRevision:Record<string,unknown>|null=null;
+ const readDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('read',sql,values);events.push({port:'brokerage-read',sql,values});return {rows:[{result:sql===BROKERAGE_SQL.history&&savedRevision?[savedRevision]:[]}]};})};
+ const writeDb={query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{assertBrokerageProductionQuery('write',sql,values);events.push({port:'brokerage-write',sql,values});savedRevision={...JSON.parse(String(values[6])),stream_id:account,revision:1,gross_cents:10000,created_by:actor,created_at:'2026-12-12T12:00:00Z'};return {rows:[{result:{streamId:account,revision:1}}]};})};
  const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,brokerage?'durable-v2':'legacy',brokerage?()=>({readDb,...(!readOnly?{writeDb}:{})}):undefined);
  return {server,events,dbs,readDb,writeDb};
 }
@@ -110,6 +111,7 @@ describe('actual production runtime assembly with synthetic verified sessions',(
   const saved=await x.server(req('commerciele-afspraken',cmd));expect(saved.status).toBe(200);
   expect(await saved.json()).toEqual({actie:'registreren',objectId,streamId:account,revision:1});
   expect(x.writeDb.query).toHaveBeenCalledTimes(1);
+  expect(x.readDb.query).toHaveBeenCalledWith(BROKERAGE_SQL.history,[actor,objectId,account,null]);
   expect((await x.server(req('commerciele-afspraken',{...cmd,actor:applicant}))).status).toBe(400);
   expect((await x.server(req('commerciele-afspraken',{...cmd,streamId:account,expectedRevision:2,payload:{...cmd.payload,status:'akkoord_gecontroleerd',exact_terms:'Test akkoord',evidence_reference:'test'}}))).status).toBe(403);
   expect(x.writeDb.query).toHaveBeenCalledTimes(1);

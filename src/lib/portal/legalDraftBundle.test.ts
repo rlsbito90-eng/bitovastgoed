@@ -19,3 +19,14 @@ describe('local concept bundle',()=>{
   expect(()=>parseLegalDraftBundle(' '.repeat(LEGAL_DRAFT_BUNDLE_MAX_BYTES+1))).toThrow();
  });
 });
+
+it('supports all sixteen catalog documents including the separate seller instruction and seller fee',async()=>{
+ const {templateCatalog}=await import('./agreementTemplateClient');
+ expect(templateCatalog).toHaveLength(16);
+ const documents=templateCatalog.map(c=>({key:c.key,kind:c.kind,language:c.language,title:c.title,text:'Fictieve concepttekst'}));
+ const parsed=parseLegalDraftBundle(JSON.stringify({...bundle,documents}));
+ expect(parsed.documents).toHaveLength(16);
+ expect(importedDraftFor(parsed,'seller_engagement_nl')?.kind).toBe('seller_engagement');
+ expect(importedDraftFor(parsed,'seller_fee_nl')?.kind).toBe('seller_fee');
+ expect(importedDraftFor(parsed,'seller_mandate_nl')?.kind).toBe('seller_mandate');
+});

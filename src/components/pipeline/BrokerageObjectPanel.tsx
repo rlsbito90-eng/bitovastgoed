@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react';
+import BrokerageRoleDraftPanel from './BrokerageRoleDraftPanel';
 import BrokerageRegister,{type BrokerageChoice} from './BrokerageRegister';
 import {useBrokerageReview,useBrokerageDirectoryRefresh} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
@@ -22,6 +23,7 @@ function ObjectRegister({objectId,askingPrice,archived,context,refreshDirectory}
  return <div className="space-y-2">
   {refreshDirectory&&<Button type="button" size="sm" variant="outline" onClick={refreshDirectory}>Dossierkeuzes vernieuwen</Button>}
   {context.loadBids&&!archived&&<div className="flex items-center flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>setRevision(r=>r+1)}>{busy?'Biedingen laden…':bids?'Biedingskeuzes vernieuwen':'Biedingen voor dit object laden'}</Button>{error&&<p role="alert" className="text-xs">Biedingskeuzes niet beschikbaar; probeer opnieuw.</p>}{bids&&<span className="text-xs text-muted-foreground">{bids.length} beschikbare biedingen</span>}</div>}
+  {context.roleDraftReview&&<BrokerageRoleDraftPanel objectId={objectId} askingPrice={askingPrice??null} sellers={context.roleDraftReview.sellersForObject(objectId)} client={context.roleDraftReview.client} readOnly={archived||context.roleDraftReview.readOnly===true}/>}
   <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} draftOnly={context.draftOnly} draftVault={context.draftVault} writeReview={context.writeReview} readOnly={archived||context.readOnly===true}/>
  </div>;
 }

@@ -1,11 +1,13 @@
 import {z} from 'zod';
-export const templateKinds=['platform_nda','object_nda_clause','buyer_fee','seller_mandate','terms_of_use','privacy_notice','intermediary_agreement'] as const;
+export const templateKinds=['platform_nda','object_nda_clause','buyer_fee','seller_mandate','terms_of_use','privacy_notice','intermediary_agreement','seller_engagement','seller_fee'] as const;
 export type TemplateKind=typeof templateKinds[number];
 export const templateLabels:Record<TemplateKind,string>={
  platform_nda:'Algemene geheimhoudingsovereenkomst',
  object_nda_clause:'Aanvullende NDA-clausule',
  buyer_fee:'Koperfee-overeenkomst',
- seller_mandate:'Verkopersmandaat',
+ seller_mandate:'Verkopersmandaat / publicatietoestemming',
+ seller_engagement:'Verkoopbemiddelingsovereenkomst',
+ seller_fee:'Verkoperscourtageovereenkomst',
  terms_of_use:'Gebruiksvoorwaarden',
  privacy_notice:'Privacyverklaring',
  intermediary_agreement:'Samenwerkingsovereenkomst tussenpersonen'

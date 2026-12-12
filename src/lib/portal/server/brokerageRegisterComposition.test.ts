@@ -2,6 +2,9 @@
 import {describe,it,expect,vi} from 'vitest';
 import {maakCompleteFreshInternalComposition,INTERNAL_HTTP_PORTS,type InternalHttpDbs} from './connectInternalComposition';
 import {CRM_LIVE_SESSION_SQL} from './identityVerifier';
+import {ROLE_DRAFT_REVIEW_SQL} from './brokerageRoleDraftReviewPort';
+import {maakRoleDraftReviewClient} from '../brokerageRoleDraftReviewClient';
+import type {RoleDraftResult,RoleDraftCommand} from '../brokerageRoleDraftContract';
 import {BROKERAGE_REVIEW_SQL} from './brokerageRegisterReviewPort';
 import {maakBrokerageReviewClient} from '../brokerageRegisterReviewClient';
 import type {BrokerageCommand} from '../brokerageRegisterContract';
@@ -75,5 +78,75 @@ describe('authenticated synthetic commercial register composition',()=>{
   expect(()=>maakCompleteFreshInternalComposition({...config,crmOrigin:'https://crm.example.com'},x.deps)).toThrow();
   const server=maakCompleteFreshInternalComposition(config,{...x.deps,brokerageReview:{readDb:x.dbs.history,writeDb:x.writeDb}});
   expect((await server(new Request(origin+'/api/internal/connect/commerciele-afspraken',{method:'POST',headers:{Origin:origin,Authorization:'Bearer crm.a.b','Content-Type':'application/json'},body:JSON.stringify(list)}))).status).toBe(503);
+ });
+});
+
+describe('role draft through the authenticated internal review composition',()=>{
+ const empty:RoleDraftResult={objectId,revision:0,proposedSide:'onbekend',sellerId:null,changeReason:null,status:'niet_ingesteld'};
+ const choice={actie:'concept_registreren',objectId,expectedRevision:0,proposedSide:'koper',sellerId:id(3),changeReason:'Fictieve kosteloze publicatie'} as const satisfies RoleDraftCommand;
+ function setupRole({readOnly=false,staleRead=false}={}){
+  const base=setup();
+  let current=empty,permitted=true,readFailed=false;
+  const check=(values:readonly unknown[])=>{if(!permitted||values[0]!==actor||values[1]!==objectId)throw Object.assign(Error('denied'),{code:'42501'});};
+  const readDb={query:vi.fn(async(sql:string,values:readonly unknown[])=>{
+   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.read||values.length!==2||readFailed)throw Error('unexpected role read');return {rows:[{result:staleRead?empty:current}]};
+  })};
+  const writeDb={query:vi.fn(async(sql:string,values:readonly unknown[])=>{
+   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.append||values.length!==6)throw Error('unexpected role append');
+   if(values[2]!==current.revision)throw Object.assign(Error('stale'),{code:'40001'});
+   if(values[4]!==id(3)&&values[3]!=='onbekend')throw Object.assign(Error('seller mismatch'),{code:'42501'});
+   current={objectId,revision:current.revision+1,proposedSide:values[3] as RoleDraftResult['proposedSide'],sellerId:values[4] as string|null,changeReason:values[5] as string,status:'concept'};
+   return {rows:[{result:current}]};
+  })};
+  const deps={...base.deps,roleDraftReview:{readDb,...(!readOnly?{writeDb}:{})}};
+  const server=maakCompleteFreshInternalComposition(config,deps);
+  const raw=(body:unknown,token='crm.a.b',requestOrigin=origin)=>server(new Request(origin+'/api/internal/connect/bemiddelingsrol',{method:'POST',headers:{Origin:requestOrigin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+  const send=(async(input,init)=>{const h=new Headers(init?.headers);h.set('Origin',origin);return server(new Request(input,{...init,headers:h}));}) as typeof fetch;
+  const client=maakRoleDraftReviewClient(origin,async()=>'crm.a.b',send);
+  return {...base,server,raw,client,roleRead:readDb,roleWrite:writeDb,roleDeps:deps,setPermitted:(v:boolean)=>{permitted=v;},setReadFailed:(v:boolean)=>{readFailed=v;}};
+ }
+ it('registers only role concept and independently reads it; commercial register remains separate',async()=>{
+  const x=setupRole();
+  expect(await x.client({actie:'lezen',objectId})).toEqual(empty);
+  expect(await x.client(choice)).toEqual({...empty,revision:1,proposedSide:'koper',sellerId:id(3),changeReason:choice.changeReason,status:'concept'});
+  expect(x.roleWrite.query).toHaveBeenCalledExactlyOnceWith(ROLE_DRAFT_REVIEW_SQL.append,[actor,objectId,0,'koper',id(3),choice.changeReason]);
+  expect(x.roleRead.query).toHaveBeenCalledTimes(2);
+  expect(x.roleRead.query).toHaveBeenLastCalledWith(ROLE_DRAFT_REVIEW_SQL.read,[actor,objectId]);
+  expect(x.writeDb.query).not.toHaveBeenCalled();
+  expect(await x.client({actie:'lezen',objectId})).toMatchObject({revision:1});
+  expect((await x.raw(choice)).status).toBe(409);
+  expect((await x.raw({...choice,expectedRevision:1,proposedSide:'verkoper'})).status).toBe(200);
+  expect(await x.client({actie:'lezen',objectId})).toMatchObject({revision:2,proposedSide:'verkoper',status:'concept'});
+  expect(await x.server(new Request(origin+'/api/internal/connect/commerciele-afspraken',{method:'POST',headers:{Origin:origin,Authorization:'Bearer crm.a.b','Content-Type':'application/json'},body:JSON.stringify(list)}))).toHaveProperty('status',200);
+ });
+ it('rejects spoofed actor, missing/revoked session, other origin, budget, party or object, and missing writer',async()=>{
+  const x=setupRole();
+  expect((await x.raw(choice,'ext.a.b')).status).toBe(401);
+  expect((await x.raw(choice,'crm.a.b','https://other.invalid')).status).toBe(403);
+  x.setSession(false);expect((await x.raw(choice)).status).toBe(401);x.setSession(true);
+  x.setBudget(false);expect((await x.raw(choice)).status).toBe(429);x.setBudget(true);
+  for(const body of [{...choice,actor:id(9)},{...choice,proposedSide:'beide'},{...choice,status:'bevestigd'}])expect((await x.raw(body)).status).toBe(400);
+  expect(x.roleWrite.query).not.toHaveBeenCalled();
+  x.setPermitted(false);expect((await x.raw(choice)).status).toBe(403);x.setPermitted(true);
+  expect((await x.raw({...choice,objectId:id(9)})).status).toBe(403);
+  expect((await x.raw({...choice,sellerId:id(9)})).status).toBe(403);
+  const ro=setupRole({readOnly:true});expect((await ro.raw(choice)).status).toBe(403);expect(ro.roleWrite.query).not.toHaveBeenCalled();
+ });
+ it('fails closed on absent readback and never retries append',async()=>{
+  const x=setupRole({staleRead:true});expect((await x.raw(choice)).status).toBe(503);
+  expect(x.roleWrite.query).toHaveBeenCalledTimes(1);expect(x.roleRead.query).toHaveBeenCalledTimes(1);
+  const y=setupRole();y.setReadFailed(true);expect((await y.raw(choice)).status).toBe(503);expect(y.roleWrite.query).toHaveBeenCalledTimes(1);
+ });
+ it('keeps route absent by default and prevents production or shared-port configuration',async()=>{
+  const x=setupRole(),base=maakCompleteFreshInternalComposition(config,x.deps);
+  const request=()=>new Request(origin+'/api/internal/connect/bemiddelingsrol',{method:'POST',headers:{Origin:origin,Authorization:'Bearer crm.a.b','Content-Type':'application/json'},body:JSON.stringify(choice)});
+  expect((await base(request())).status).toBe(404);
+  expect(()=>maakRoleDraftReviewClient('https://bitovastgoed.vercel.app',async()=>null)).toThrow();
+  expect(()=>maakCompleteFreshInternalComposition({...config,crmOrigin:'https://bitovastgoed.vercel.app'},x.roleDeps)).toThrow();
+  expect(()=>maakCompleteFreshInternalComposition(config,x.roleDeps,'production-candidate')).toThrow();
+  for(const roleDraftReview of [{readDb:x.dbs.history,writeDb:x.roleWrite},{readDb:x.readDb,writeDb:x.roleWrite},{readDb:x.roleRead,writeDb:x.roleRead}]){
+   const shared=maakCompleteFreshInternalComposition(config,{...x.roleDeps,roleDraftReview});
+   expect((await shared(request())).status).toBe(503);
+  }
  });
 });
