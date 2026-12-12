@@ -46,7 +46,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const role=deps.roleDraftReview;
   if(role&&[role.readDb,role.writeDb].some(db=>db!==undefined&&[...Object.values(dbs),b?.readDb,b?.writeDb].includes(db)))throw Error('Shared role draft transport');
   const roleDraftReview=role?maakRoleDraftReviewPort({origin:crmOrigin,...role}):undefined;
-  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer)});
+  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer),includeSession:!!roleDraftReview});
   const lookup=maakApplicantLookup(externalIssuer,internalIssuer,deps.lookupApplicant);
   const admin=maakFreshInternalAdminPorts({externalIssuer,accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,lookup});
   const history=maakFreshInternalHistoryPorts({historyDb:dbs.history});
