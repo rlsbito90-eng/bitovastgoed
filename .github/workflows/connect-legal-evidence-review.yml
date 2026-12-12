@@ -75,6 +75,9 @@ on:
       - 'scripts/portal/*brokerage-role-session-compatible.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper-rollback.*'
+      - 'scripts/portal/*brokerage-role-session-closed-install.*'
+      - 'scripts/portal/install-brokerage-role-session-closed.sql'
+      - 'scripts/portal/*brokerage-role-session-existing-security.*'
       - 'scripts/portal/*brokerage-role-session-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-closed-install.*'
@@ -217,5 +220,11 @@ jobs:
         run: node --test scripts/portal/test-brokerage-role-session-nonsuper-rollback.mjs
       - name: Reproduce production 0LP01 and validate non-superuser correction
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-nonsuper.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Validate closed permanent transport package against successful production rehearsal
+        run: node --test scripts/portal/test-brokerage-role-session-closed-install.mjs
+      - name: Validate existing-security projection and detect unintended grants
+        run: node scripts/portal/test-brokerage-role-session-existing-security.mjs
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
