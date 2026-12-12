@@ -23,3 +23,26 @@ it('production candidate port requires exact reviewed target and denies legal st
  await expect(run(id(2),{actie:'registreren',objectId:id(1),streamId:id(4),payerId:id(3),side:'koper',expectedRevision:2,payload:{status:'akkoord_gecontroleerd',basis_kind:'vast_bedrag',basis_cents:null,basis_description:'Test',rate_bp:null,fixed_cents:10000,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:'Test akkoord',evidence_reference:'Test',change_reason:'Test'}})).rejects.toThrow();
  expect(writeDb.query).not.toHaveBeenCalled();
 });
+
+it('production append only acknowledges the exact persisted revision; never retries on empty or altered readback',async()=>{
+ const identity=(await import('../../../../portal-server/production-boundary.mjs')).APPROVED_PRODUCTION_IDENTITY;
+ const actor=id(2),objectId=id(1),streamId=id(4);
+ const payload={status:'concept' as const,basis_kind:'vast_bedrag' as const,basis_cents:null,basis_description:'Test',rate_bp:null,fixed_cents:10000,bito_share_bp:10000,partner_allocations:[],bid_id:null,deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Test'};
+ const cmd={actie:'registreren' as const,objectId,streamId:null,payerId:id(3),side:'koper' as const,expectedRevision:0,payload};
+ const row={...payload,stream_id:streamId,revision:1,gross_cents:10000,created_by:actor,created_at:'2026-12-12T12:00:00Z'};
+ const readDb={query:vi.fn(async()=>({rows:[{result:[row] as unknown[]}]}))};
+ const writeDb={query:vi.fn(async()=>({rows:[{result:{streamId,revision:1}}]}))};
+ const run=maakBrokerageProductionCandidatePort({...identity,readDb,writeDb});
+ await expect(run(actor,cmd)).resolves.toEqual({actie:'registreren',objectId,streamId,revision:1});
+ expect(readDb.query).toHaveBeenLastCalledWith(BROKERAGE_REVIEW_SQL.history,[actor,objectId,streamId,null]);
+ for(const rows of [[],[{...row,created_by:id(8)}],[{...row,fixed_cents:20000}],[{...row,revision:2}]]){
+  readDb.query.mockResolvedValueOnce({rows:[{result:rows}]});
+  const writes=writeDb.query.mock.calls.length;
+  await expect(run(actor,cmd)).rejects.toThrow('Registratie niet onafhankelijk bevestigd');
+  expect(writeDb.query).toHaveBeenCalledTimes(writes+1);
+ }
+ readDb.query.mockRejectedValueOnce(Error('readback unavailable'));
+ const writes=writeDb.query.mock.calls.length;
+ await expect(run(actor,cmd)).rejects.toThrow();
+ expect(writeDb.query).toHaveBeenCalledTimes(writes+1);
+});
