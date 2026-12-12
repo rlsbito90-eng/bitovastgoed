@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {roleDraftCommand,validateRoleDraftResult,type RoleDraftCommand} from '../brokerageRoleDraftContract';
 import type {FreshAdminDb} from './freshAdminPorts';
-import {assertSyntheticProofReviewOrigin} from './pilotRegistrationProofReview';
+import {assertSyntheticProofReviewOrigin,assertProductionProofTarget} from './pilotRegistrationProofReview';
 
 import {ROLE_SESSION_SQL,assertRoleSessionQuery} from '../../../../portal-server/production-role-session-queries.mjs';
 export const ROLE_DRAFT_REVIEW_SQL=ROLE_SESSION_SQL;
@@ -9,6 +9,13 @@ export type RoleDraftReviewPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
 /** Review-only: exact restricted transport facade; no credential discovery, public API, or production port. */
 export function maakRoleDraftReviewPort(deps:RoleDraftReviewPorts&{origin:string}){
  assertSyntheticProofReviewOrigin(deps.origin);
+ return makePort(deps);
+}
+export function maakRoleDraftProductionCandidatePort(deps:RoleDraftReviewPorts&{crmOrigin:string;portalOrigin:string;crmProjectRef:string;externalProjectRef:string}){
+ assertProductionProofTarget(deps);
+ return makePort(deps);
+}
+function makePort(deps:RoleDraftReviewPorts){
  if(typeof window!=='undefined'||typeof deps.readDb?.query!=='function'||deps.readDb===deps.writeDb||(deps.writeDb!==undefined&&typeof deps.writeDb.query!=='function'))throw Error('Missing isolated role draft review ports');
  async function call(db:FreshAdminDb,statement:string,values:readonly (string|number|null)[]){
   assertRoleSessionQuery(db===deps.readDb?'read':'write',statement,values);
