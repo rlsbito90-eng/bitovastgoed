@@ -8,6 +8,8 @@ import type {Rendementscriterium} from '@/hooks/useRelatieMatchingData';
 import {maakKandidaatConcept} from './rolMandaatAdapter';
 import {maakEenduidigePersoonIndex,vindDubbelePersoonSelecties} from '@/lib/relaties/ondernemingsKoppelingen';
 
+import {projectR2WeightedReview} from './matchingR2WeightedReview';
+
 type Access = {userId:string; scopeRevision:string};
 type Source = {input:ObjectCandidateReadInput; criteria:ReadonlyMap<string,readonly Rendementscriterium[]>; names:ReadonlyMap<string,string>; complete:boolean; scopeRevision:string;
   contacts?:readonly {id:string;relatieId:string;persoonId?:string|null}[];activeLinked?:readonly string[]};
@@ -70,7 +72,7 @@ export class MatchingReadService {
           (c.zoekprofielId!==null&&profileOwners.get(c.zoekprofielId)!==id))))throw new MatchingStale('invalid source');
       // Keep results private to this process and detached from mutable source data.
       const rows=structuredClone(berekenObjectKandidaatReadModel(source.input,source.criteria));
-      const snapshot:MatchingSnapshot={id,objectId:objectId,complete:true,rows,names:new Map(source.names),decisions:structuredClone(source.input.besluiten)};
+      const snapshot:MatchingSnapshot={id,objectId:objectId,complete:true,rows,names:new Map(source.names),decisions:structuredClone(source.input.besluiten),weightedReview:source.input.weightedReview};
       return snapshot;
   }
   private async reconstruct(access:Access,source:Source,objectId:string,id:string|null):Promise<Stored> {
@@ -136,6 +138,7 @@ export class MatchingReadService {
       profile_id:r.route.zoekprofielId,profile:r.route.naam,priority:r.prioriteit,qualification:r.route.kwalificatie,
       evidence:r.route.toelichting.matcht,review:r.route.toelichting.controleer,differences:r.route.toelichting.afwijkend,
       yield_status:r.rendement.status,yield_explanation:r.rendement.uitleg,
+      ...(source.input.weightedReview?{weighted_review:projectR2WeightedReview(r.kwaliteit,r.route)}:{}),
       quality:r.kwaliteit?{criteria:r.kwaliteit.onderdelen,matching:r.kwaliteit.passend,
         different:r.kwaliteit.afwijkend,assessed:r.kwaliteit.beoordeeld,total:r.kwaliteit.totaal,fit:r.kwaliteit.aansluiting}:null
     }));
