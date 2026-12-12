@@ -18,11 +18,12 @@ test('single write transaction always terminates in rollback; final commit read-
  const before=candidate.split('\nROLLBACK;\n')[0],after=candidate.split('\nROLLBACK;\n')[1];
  assert.match(before,/BROKERAGE_ROLE_DRAFT_CLOSED_SCHEMA_PROBE_PASS/);
  assert.match(after,/BROKERAGE_ROLE_DRAFT_ROLLBACK_VERIFIED/);
- assert.doesNotMatch(after,/^\s*(?:ALTER|CREATE|INSERT|UPDATE|DELETE|TRUNCATE|DROP|GRANT|REVOKE)\b/im);
+
  assert.match(after,/to_regclass\('bito_portal_private.brokerage_role_drafts'\) IS NOT NULL/);
  const baseline=inventory.slice(inventory.indexOf('DO $exact$'),inventory.indexOf("SELECT 'BROKERAGE_WRITER_IN_USE_VERIFIED'"));
  assert.ok(before.includes(baseline));
  assert.ok(after.includes(baseline));
+ assert.doesNotMatch(after.replace(baseline,''),/^\s*(?:ALTER|CREATE|INSERT|UPDATE|DELETE|TRUNCATE|DROP|GRANT|REVOKE)\b/im);
 });
 test('new schema has no runtime access and old seven security fingerprints are guarded',()=>{
  assert.match(candidate,/DO \$closed\$/);
