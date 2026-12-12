@@ -61,6 +61,7 @@ on:
       - 'src/lib/portal/server/externalPilotJourney.test.ts'
       - 'src/lib/portal/server/pilotOnboardingHttp*'
       - 'src/lib/portal/legalDraftBundle*'
+      - 'src/lib/portal/brokerageRolePolicyReview*'
       - 'src/components/portal/ConnectTemplateAdmin*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'
@@ -99,6 +100,8 @@ jobs:
         run: npm test -- portal/RegistrationProofLinks.test.tsx src/lib/portal/receiptPresentation.test.ts src/lib/portal/server/pilotRegistrationProofPdf.test.tsx src/lib/portal/server/pilotRegistrationProofPorts.test.ts src/lib/portal/server/pilotRegistrationProofRefPorts.test.ts src/lib/portal/server/pilotRegistrationProofComposition.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/connectInternalComposition.test.ts src/lib/portal/server/pilotRegistrationProofHttp.test.ts src/lib/portal/server/versionedTermsHttp.test.ts src/lib/portal/server/agreementPdf.test.tsx src/lib/portal/server/pilotLegalRelease.test.ts src/lib/portal/server/pilotPublicationScope.test.ts connect-crm-hosting/production-server.test.ts
       - name: Local legal concept import and existing document editor safety
         run: npm test -- src/lib/portal/legalDraftBundle.test.ts src/components/portal/ConnectTemplateAdminImport.test.tsx src/lib/portal/agreementTemplates.test.ts
+      - name: Exclusive one-sided brokerage policy review
+        run: npm test -- src/lib/portal/brokerageRolePolicyReview.test.ts
       - name: Combined restricted external investor journey
         run: npm test -- src/lib/portal/server/productionPilotPolicy.test.ts src/lib/portal/server/externalPilotJourney.test.ts src/lib/portal/server/pilotOnboardingHttp.test.ts portal/PilotRegistrationLegal.test.tsx portal/RegistrationNda.test.tsx
       - name: Commercial review and existing publication editor regression
