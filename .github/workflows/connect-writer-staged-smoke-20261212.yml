@@ -1,0 +1,45 @@
+name: Connect draft writer staged boundary
+on:
+  push:
+    branches: [review/connect-legal-evidence-20261210]
+    paths: ['.github/workflows/connect-writer-staged-smoke-20261212.yml']
+permissions: {}
+jobs:
+  staged-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check staged candidate edge and origin boundary without credentials
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error,concurrent.futures
+          staged='https://bitovastgoed-prvvhmd79-bitovastgoed.vercel.app'
+          live='https://bitovastgoed.vercel.app'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          def request(base,path,method='GET',origin=None,extra=None):
+              headers={'Origin':origin or base,'Accept':'application/json','Content-Type':'application/json'}
+              headers.update(extra or {})
+              req=urllib.request.Request(base+path,method=method,headers=headers,data=b'{}' if method=='POST' else None)
+              opener=urllib.request.build_opener(NoRedirect())
+              try:
+                  with opener.open(req,timeout=12) as res: return res.status,res.headers,res.read(2_000_000)
+              except urllib.error.HTTPError as e: return e.code,e.headers,e.read(8192)
+          samples=[{}, {'x-vercel-forwarded-for':'192.0.2.19'}, {'x-forwarded-for':'198.51.100.27'}, {'x-vercel-forwarded-for':'203.0.113.31','x-forwarded-for':'198.51.100.27','x-real-ip':'192.0.2.19','Forwarded':'for=192.0.2.19'}, {'x-vercel-forwarded-for':'2001:db8::19'}, {'x-vercel-forwarded-for':'192.0.2.19, 198.51.100.27'}]
+          for i,headers in enumerate(samples,1):
+              code,h,body=request(staged,'/api/internal/connect/accounts?edge-review=1',extra=headers)
+              assert code==200 and json.loads(body)=={'ok':True,'validSingle':True,'sampleReflected':False,'sampleContained':False,'forwardedMatches':True} and 'no-store' in h.get('Cache-Control',''),('staged edge',i,code)
+              print('PASS staged edge',i,flush=True)
+          for route in ['accounts','commerciele-afspraken']:
+              code,h,body=request(staged,'/api/internal/connect/'+route,'POST')
+              assert code==404 and json.loads(body)=={'ok':False} and 'no-store' in h.get('Cache-Control',''),('staged origin',route,code)
+              print('PASS staged origin denied',route,flush=True)
+              code,h,body=request(live,'/api/internal/connect/'+route,'POST')
+              assert code==401 and json.loads(body)=={'ok':False} and 'no-store' in h.get('Cache-Control',''),('live anonymous',route,code)
+              print('PASS live anonymous denied',route,flush=True)
+          for path in ['/objecten','/relaties','/taken','/connect']:
+              code,h,body=request(live,path)
+              assert code==200 and b'id="root"' in body,('live shell',path,code)
+              print('PASS live shell',path,flush=True)
+          print('CONNECT_WRITER_STAGED_BOUNDARY_PASS')
+          PY
