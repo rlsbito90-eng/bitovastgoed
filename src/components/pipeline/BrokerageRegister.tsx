@@ -122,7 +122,7 @@ function Register(props:BrokerageRegisterProps){
   }catch{if(!ctrl.signal.aborted){setError(c.actie==='registreren'?'Registratie of nacontrole niet bevestigd. Vernieuw eerst; niet opnieuw indienen.':'Commerciële afspraken niet beschikbaar.');if(c.actie==='registreren'){setUnknown(true);setEditing(false);setItems(null);setSelected(null);setHistory([]);}}}
   finally{if(ref.current===ctrl){lock.current=false;setBusy(false);}}
  }
- function load(after:string|null){setEditing(false);setHistory([]);setSelected(null);void run({actie:'lezen',objectId,after});}
+ function load(after:string|null){setReceipt(null);setEditing(false);setHistory([]);setSelected(null);void run({actie:'lezen',objectId,after});}
  function open(s:BrokerageSummary,before:number|null=null){setSelected(s);setHistory([]);setEditing(false);void run({actie:'historie',objectId,streamId:s.id,before});}
  const current=selected&&history[0]?.revision===selected.revision?history[0]:null;
  return <section className="rounded-md border p-3 space-y-3 min-w-0" aria-label="Commerciële afspraken">
