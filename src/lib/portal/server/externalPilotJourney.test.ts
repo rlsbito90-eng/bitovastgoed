@@ -5,10 +5,17 @@ vi.mock('@supabase/supabase-js',()=>({createClient:provider.create}));
 import {maakCompleteFreshExternalComposition,EXTERNAL_HTTP_PORTS,type ExternalHttpDbs} from './connectExternalComposition';
 import {assertProductionQuery} from '../../../../portal-server/production-db.mjs';
 import {readProductionPilotPolicy} from './productionPilotPolicy';
+import {scopePilotPublication} from './pilotPublicationScope';
+import {legalDocumentReferences} from '../../../../portal/pilotLegalContract';
+import {createHash} from 'node:crypto';
 const externalRef='zyxwvutsrqponmlkjihg',crmRef='abcdefghijklmnopqrst',origin='https://connect.example.invalid',issuer='https://'+externalRef+'.supabase.co/auth/v1';
 const subject='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333',version='44444444-4444-4444-8444-444444444444',proof='55555555-5555-4555-8555-555555555555',other='66666666-6666-4666-8666-666666666666';
 const hash='a'.repeat(64),date='2026-12-09T12:00:00.000Z',party={naam:'Test Beleggingen B.V.',adres:'Fictieve straat 1',land:'Nederland',registratienummer:'TEST',vertegenwoordiger:'Testpersoon'};
 const offer={id,revision:1,titel:'Fictieve bedrijfsruimte',regio:'Testregio',vastgoedtype:'Bedrijfsruimte',samenvatting:'Uitsluitend testgegevens',vraagprijs:500000,jaarhuur:40000,oppervlakte:250,verhuursituatie:null,strategie:null,presentatie:{adres:'Fictieve straat 1',media:[]},brochureBeschikbaar:true,privateCanary:'never-project'};
+const doc=(releaseId:string,text:string)=>({releaseId,version:1,hash:createHash('sha256').update(text,'utf8').digest('hex'),title:'Fictieve review',text});
+const documents={terms:doc(version,'Fictieve platformvoorwaarden'),privacy:doc(other,'Fictieve privacy-informatie')};
+const refs=legalDocumentReferences(documents);
+const legalProof={...refs,bewijs:other,ndaBewijs:proof,datum:date,termsAccepted:true};
 const req=(path:string,body?:unknown)=>new Request(origin+path,{method:'POST',headers:{Origin:origin,Authorization:'Bearer a.b.c',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
 beforeEach(()=>{
  vi.resetAllMocks();
@@ -23,8 +30,8 @@ beforeEach(()=>{
   throw Error('Unexpected provider configuration');
  });
 });
-function setup(){
- let approved=false,liveSession=true,feeAccepted=false,ndaAccepted=false,platformAccepted=false,registered=false,invite=true;
+function setup(combined=false){
+ let approved=false,liveSession=true,feeAccepted=false,ndaAccepted=false,platformAccepted=false,registered=false,invite=true,pilotOpen=true;
  const events:{port:string;sql:string;values:readonly any[]}[]=[];
  const dbs=Object.fromEntries(EXTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly any[])=>{
   assertProductionQuery(port,sql,values,externalRef);events.push({port,sql,values});
@@ -35,7 +42,8 @@ function setup(){
   if(port==='live')return {rows:[{allowed:approved}]};
   if(port==='onboarding'){
    const c=JSON.parse(values[2]);if(c.actie==='bevestigen')registered=true;
-   return {rows:[{result:{accountRevision:0,versie:version,nummer:1,hash,tekst:'Synthetische NDA',geldigTot:null,toegang:false,status:registered?'registratieakkoord':'akkoord_verplicht',bewijs:registered?proof:null,datum:registered?date:null,partij:registered?party:null}}]};
+   const nda={accountRevision:0,versie:version,nummer:1,hash,tekst:'Synthetische NDA',geldigTot:null,toegang:false,status:registered?'registratieakkoord':'akkoord_verplicht',bewijs:registered?proof:null,datum:registered?date:null,partij:registered?party:null};
+   return {rows:[{result:combined?{nda,legal:registered?legalProof:null}:nda}]};
   }
   if(port==='terms'){
    const c=JSON.parse(values[4]),kind=values[3];
@@ -61,8 +69,12 @@ function setup(){
   if(port==='preferences')return {rows:[{result:{accountRevision:1,version:0,nieuwAanbod:false,weekoverzicht:false}}]};
   throw Error('Unexpected port');
  })}])) as ExternalHttpDbs;
- const server=maakCompleteFreshExternalComposition({crmProjectRef:crmRef,externalProjectRef:externalRef,crmOrigin:'https://crm.example.invalid',portalOrigin:origin,externalPublishableKey:'sb_publishable_synthetic',externalSecret:'sb_secret_synthetic'},dbs,async()=>hash,identity=>invite&&identity.subject===subject);
- return {server,events,approve(){approved=true},revoke(){approved=false},expireSession(){liveSession=false},removeInvite(){invite=false}};
+ const policyEnv={BITO_CONNECT_PRODUCTION_PILOT_ENABLED:'true',BITO_CONNECT_PRODUCTION_PILOT_STARTS_AT:'2026-12-09T00:00:00.000Z',BITO_CONNECT_PRODUCTION_PILOT_EXPIRES_AT:'2026-12-20T00:00:00.000Z',BITO_CONNECT_PRODUCTION_PILOT_SUBJECTS:JSON.stringify([subject]),BITO_CONNECT_PRODUCTION_PILOT_PUBLICATION_ID:id,BITO_CONNECT_PRODUCTION_PILOT_PUBLICATION_REVISION:'1'};
+ const policy=()=>pilotOpen?readProductionPilotPolicy(policyEnv,issuer,Date.parse(date)):null;
+ // Inject the exact production publication policy at a fixed synthetic clock.
+ const scoped=combined?scopePilotPublication(dbs,()=>{const p=policy();return p?{allowsPublicationId:i=>p.allowsPublicationId(i,Date.parse(date)),allowsPublication:(i,r)=>p.allowsPublication(i,r,Date.parse(date))}:null}):dbs;
+ const server=maakCompleteFreshExternalComposition({crmProjectRef:crmRef,externalProjectRef:externalRef,crmOrigin:'https://crm.example.invalid',portalOrigin:origin,externalPublishableKey:'sb_publishable_synthetic',externalSecret:'sb_secret_synthetic'},scoped,async()=>hash,identity=>invite&&(combined?policy()?.allows(identity,Date.parse(date))===true:identity.subject===subject),combined?documents:undefined);
+ return {server,events,approve(){approved=true},revoke(){approved=false},expireSession(){liveSession=false},removeInvite(){invite=false},closePilot(){pilotOpen=false}};
 }
 describe('closed synthetic external journey using real HTTP composition',()=>{
  it('registration, approval, versioned NDA, scoped offer, fee-gated viewing and bid, revocation',async()=>{
@@ -95,4 +107,37 @@ describe('closed synthetic external journey using real HTTP composition',()=>{
   expect(new Set(x.events.map(e=>e.port))).toEqual(new Set(EXTERNAL_HTTP_PORTS.filter(k=>k!=='seller')));
  });
  it('uninvited verified session cannot create a registration or reach domain SQL',async()=>{const x=setup();x.removeInvite();for(const path of ['account/status','aanbod','akkoorden/registratie','voorkeuren'])expect((await x.server(req('/api/portal/'+path))).status).toBe(401);expect(x.events.every(e=>['session','budget'].includes(e.port))).toBe(true)});
+});
+
+it('combined invite-only pilot: current legal snapshots, exact publication, fee gate and expiry in one composition',async()=>{
+ const x=setup(true);
+ const post=(path:string,body?:unknown)=>x.server(req('/api/portal/'+path,body));
+ const nda={actie:'bevestigen',versie:version,hash,accountRevision:0,partij:party,bevoegd:true,akkoord:true};
+ const command={actie:'bevestigen',nda,legal:{...refs,termsAccepted:true}};
+ expect((await post('aanbod')).status).toBe(403);
+ expect((await post('akkoorden/registratie',nda)).status).toBe(400);
+ expect((await post('akkoorden/registratie',{...command,legal:{...command.legal,terms:{...refs.terms,hash:'b'.repeat(64)}}})).status).toBe(409);
+ expect(x.events.filter(e=>e.port==='onboarding')).toHaveLength(0);
+ const receipt=await post('akkoorden/registratie',command);expect(receipt.status).toBe(200);expect(await receipt.json()).toMatchObject({nda:{status:'registratieakkoord',toegang:false},legal:legalProof});
+ x.approve();
+ expect((await post('akkoorden/platform',{actie:'bevestigen',versie:version,hash,bevoegd:true,akkoord:true})).status).toBe(200);
+ const listing=await post('aanbod');expect(listing.status).toBe(200);expect((await listing.json()).items).toHaveLength(1);
+ const count=()=>x.events.filter(e=>['offer','action','terms'].includes(e.port)).length;
+ const before=count();
+ expect((await post('aanbod/detail?id='+other)).status).toBe(404);
+ expect((await post('aanbod/brochure?id='+id+'&revision=2')).status).not.toBe(200);
+ expect((await post('voorwaarden',{actie:'interesse',id:other,revision:1})).status).not.toBe(200);
+ expect(count()).toBe(before);
+ expect((await post('akkoorden/object',{actie:'bevestigen',id,revision:1,soort:'object_nda',versie:version,hash,bevoegd:true,akkoord:true})).status).toBe(200);
+ expect((await post('aanbod/detail?id='+id)).status).toBe(200);
+ const bid={actie:'bod',id,revision:1,requestId:other,bevestigd:true,bod:{bedrag:475000,karakter:'indicatief',kosten:'kk',financiering:'ja',dd:'ja',geldigTot:'2026-12-20',levering:null,voorwaarden:'Synthetisch'}};
+ expect(await(await post('voorwaarden',bid)).json()).toMatchObject({status:'fee_verplicht',bewijs:null});
+ expect((await post('akkoorden/object',{actie:'bevestigen',id,revision:1,soort:'buyer_fee',versie:version,hash,bevoegd:true,akkoord:true})).status).toBe(200);
+ expect(await(await post('voorwaarden',bid)).json()).toMatchObject({status:'toegestaan',bewijs:proof});
+ x.revoke();expect((await post('aanbod')).status).toBe(403);
+ x.approve();x.closePilot();
+ const last=x.events.filter(e=>!['budget','session'].includes(e.port)).length;
+ expect((await post('aanbod')).status).toBe(401);
+ expect((await post('akkoorden/registratie',{actie:'lezen'})).status).toBe(401);
+ expect(x.events.filter(e=>!['budget','session'].includes(e.port))).toHaveLength(last);
 });
