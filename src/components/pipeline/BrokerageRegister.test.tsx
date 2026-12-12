@@ -32,6 +32,9 @@ describe('commercial register workspace',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Concept registreren'}));
   await waitFor(()=>expect(client).toHaveBeenCalledTimes(3));
   expect(client.mock.calls[1][0]).toMatchObject({actie:'registreren',objectId:id(1),payerId:id(2),side:'verkoper',expectedRevision:0,payload:{status:'concept',rate_bp:150,basis_cents:250000000}});
+  expect(await screen.findByRole('alert')).toHaveTextContent('Registratie of nacontrole niet bevestigd');
+  expect(screen.queryByText(/Registratie teruggelezen/)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Nieuwe afspraak'})).toBeNull();
  });
  it('parses cents and basis points exactly without accepting extra precision or invalid amounts',()=>{
   for(const [input,expected] of [['40',4000],['1.75',175],['0.01',1],['2500000',250000000],['10000.25',1000025],['1.',100]] as const)expect(brokerageDecimalInput(input)).toBe(expected);
@@ -111,4 +114,22 @@ it('requires a fresh read and explicit review of uncertain submission even after
  fireEvent.click(await screen.findByRole('button',{name:'Eerdere registratie gecontroleerd'}));
  expect(screen.getByRole('button',{name:'Nieuwe afspraak'})).toBeVisible();
  expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+});
+
+it('shows exact saved version and reference only when the separate list matches the registration',async()=>{
+ let saved=false;
+ const client=vi.fn<BrokerageClient>(async c=>{
+  if(c.actie==='registreren'){saved=true;return {actie:c.actie,objectId:c.objectId,streamId:id(4),revision:1};}
+  return {actie:'lezen',objectId:c.objectId,items:saved?[{...summary,gross_cents:3750000}]:[]};
+ });
+ render(<BrokerageRegister {...props} client={client}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));
+ await screen.findByText('Geen afspraken geregistreerd.');
+ fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
+ fireEvent.change(screen.getByLabelText('Betalingsplichtige relatie'),{target:{value:id(2)}});
+ fireEvent.change(screen.getByLabelText('Betalingsplichtige zijde'),{target:{value:'verkoper'}});
+ fireEvent.click(screen.getByRole('button',{name:'Concept registreren'}));
+ expect(await screen.findByText(/Registratie teruggelezen: versie 1/)).toHaveTextContent(id(4));
+ expect(client.mock.calls.filter(([c])=>c.actie==='registreren')).toHaveLength(1);
+ expect(screen.queryByText('Geen afspraken geregistreerd.')).toBeNull();
 });
