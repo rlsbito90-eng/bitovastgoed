@@ -7,6 +7,7 @@ import type {MatchingSnapshotTicket} from './matchingSnapshotTicket';
 import {beoordeelHandmatigGeselecteerdeRelatie} from './objectCandidateReadModel';
 import {maakKandidaatConcept} from './rolMandaatAdapter';
 import {maakEenduidigePersoonIndex,vindDubbelePersoonSelecties} from '@/lib/relaties/ondernemingsKoppelingen';
+import {bepaalObjectAanbiederRelaties} from './objectAanbiederUitsluiting';
 export const crmApiBase='https://vyjocdlwfxrblusfngfq.supabase.co';
 const issuer=crmApiBase+'/auth/v1';
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -53,7 +54,7 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
    const rawSource=await boundedJSON(r,9*1024*1024);
    const source=decodeMatchingSource(rawSource,id);
    // This branch is build-gated to isolated previews; original source remains intact.
-   source.input={...source.input,weightedReview:true};
+   source.input={...source.input,weightedReview:true,excludedSellerRelations:bepaalObjectAanbiederRelaties(source.input.object,source.input.relaties,source.contacts)};
    if(source.actor!==c.actorId)throw new MatchingDenied('actor changed');
    const revision=await sourceRevision(rawSource);
    if(firstRevision!==null&&firstRevision!==revision)throw new MatchingStale('source changed');
