@@ -99,13 +99,15 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
    if(!snapshot||!obj(result))throw new MatchingStale('extended source unavailable');
    const key=action==='read'?'rows':'routes';
    const entries=result[key];if(!Array.isArray(entries))throw new MatchingStale('invalid directory');
-   return {...result,source_version:'v2', [key]:entries.map(row=>{
+   const response={...result,source_version:'v2', [key]:entries.map(row=>{
     if(!obj(row))throw new MatchingStale('invalid directory row');
     const p=row.profile_id===null?undefined:snapshot.profiles.get(String(row.profile_id));
     const relationId=action==='read'?row.relation_id:result.relation_id;
     if(row.profile_id!==null&&(!p||p.relatie_id!==relationId))throw new MatchingStale('invalid extended scope');
     return {...row,supplemental_review:compareRecordedSupplemental(snapshot.object,p)};
    })};
+   if(new TextEncoder().encode(JSON.stringify(response)).byteLength>1048576)throw new MatchingStale('extended response too large');
+   return response;
   }
   return result;
  };
