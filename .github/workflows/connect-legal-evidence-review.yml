@@ -79,6 +79,7 @@ on:
       - 'scripts/portal/*brokerage-role-session-transport.sql'
       - 'scripts/portal/*brokerage-role-session-compatible.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper.sql'
+      - 'scripts/portal/*brokerage-role-evidence-schema.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper-rollback.*'
       - 'scripts/portal/*brokerage-role-session-closed-install.*'
       - 'scripts/portal/install-brokerage-role-session-closed.sql'
@@ -225,6 +226,10 @@ jobs:
         run: node --test scripts/portal/test-brokerage-role-session-nonsuper-rollback.mjs
       - name: Reproduce production 0LP01 and validate non-superuser correction
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-nonsuper.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Validate closed append-only legal evidence schema
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-evidence-schema.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
       - name: Validate closed permanent transport package against successful production rehearsal
