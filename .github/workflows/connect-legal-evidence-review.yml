@@ -74,6 +74,7 @@ on:
       - 'scripts/portal/*brokerage-role-session-transport.sql'
       - 'scripts/portal/*brokerage-role-session-compatible.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper.sql'
+      - 'scripts/portal/*brokerage-role-session-nonsuper-rollback.*'
       - 'scripts/portal/*brokerage-role-session-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-closed-install.*'
@@ -212,6 +213,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-compatible.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Validate corrected non-superuser rollback-only production package
+        run: node --test scripts/portal/test-brokerage-role-session-nonsuper-rollback.mjs
       - name: Reproduce production 0LP01 and validate non-superuser correction
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-session-nonsuper.sql
         env:
