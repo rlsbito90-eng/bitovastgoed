@@ -4,11 +4,11 @@ import type {FreshAdminDb} from './freshAdminPorts';
 import {assertSyntheticProofReviewOrigin} from './pilotRegistrationProofReview';
 
 export const ROLE_DRAFT_REVIEW_SQL=Object.freeze({
- read:'select bito_portal_private.review_brokerage_role_draft_read($1::uuid,$2::uuid) as result',
- append:'select bito_portal_private.review_brokerage_role_draft_append($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid,$6::text) as result'
+ read:'select bito_portal_private.role_transport_review_read($1::uuid,$2::uuid) as result',
+ append:'select bito_portal_private.role_transport_review_append($1::uuid,$2::uuid,$3::integer,$4::text,$5::uuid,$6::text) as result'
 });
 export type RoleDraftReviewPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
-/** Review-only: no credential discovery, public API, or production port. */
+/** Review-only: exact restricted transport facade; no credential discovery, public API, or production port. */
 export function maakRoleDraftReviewPort(deps:RoleDraftReviewPorts&{origin:string}){
  assertSyntheticProofReviewOrigin(deps.origin);
  if(typeof window!=='undefined'||typeof deps.readDb?.query!=='function'||deps.readDb===deps.writeDb||(deps.writeDb!==undefined&&typeof deps.writeDb.query!=='function'))throw Error('Missing isolated role draft review ports');
