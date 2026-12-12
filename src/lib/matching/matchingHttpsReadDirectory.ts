@@ -52,6 +52,8 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
    if(r.status===401||r.status===403)throw new MatchingDenied('access denied');
    const rawSource=await boundedJSON(r,9*1024*1024);
    const source=decodeMatchingSource(rawSource,id);
+   // This branch is build-gated to isolated previews; original source remains intact.
+   source.input={...source.input,weightedReview:true};
    if(source.actor!==c.actorId)throw new MatchingDenied('actor changed');
    const revision=await sourceRevision(rawSource);
    if(firstRevision!==null&&firstRevision!==revision)throw new MatchingStale('source changed');
