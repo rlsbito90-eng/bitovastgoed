@@ -8,6 +8,7 @@ import {beoordeelHandmatigGeselecteerdeRelatie} from './objectCandidateReadModel
 import {maakKandidaatConcept} from './rolMandaatAdapter';
 import {maakEenduidigePersoonIndex,vindDubbelePersoonSelecties} from '@/lib/relaties/ondernemingsKoppelingen';
 import {bepaalObjectAanbiederRelaties} from './objectAanbiederUitsluiting';
+import {decodeExtendedMatchingSource,compareRecordedSupplemental} from './matchingExtendedHttpsSource';
 export const crmApiBase='https://vyjocdlwfxrblusfngfq.supabase.co';
 const issuer=crmApiBase+'/auth/v1';
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -29,9 +30,11 @@ async function boundedJSON(r:Response,limit:number):Promise<unknown>{
  finally{reader.releaseLock();}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
 }
-export function createHttpsMatchingDirectory(config:{publishableKey:string;ticket:MatchingSnapshotTicket;fetcher?:typeof fetch}){
+export function createHttpsMatchingDirectory(config:{publishableKey:string;ticket:MatchingSnapshotTicket;fetcher?:typeof fetch;sourceVersion?:'v1'|'v2'}){
  if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey))throw Error('publishable key required');
  const fetcher=config.fetcher??fetch;
+ const sourceVersion=config.sourceVersion??'v1';
+ if(!['v1','v2'].includes(sourceVersion))throw Error('invalid source version');
  async function user(token:string,c:VerifiedSession){
   const r=await fetcher(issuer+'/user',{method:'GET',headers:{apikey:config.publishableKey,Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)});
   if(!r.ok)throw new MatchingDenied('access denied');
@@ -47,12 +50,14 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
   const c=claims(bearer);if(!c)throw new MatchingDenied('access denied');
   await user(bearer,c);
   let firstRevision:string|null=null;
+  let extended:ReturnType<typeof decodeExtendedMatchingSource>|null=null;
   const fresh=async(token:string,objectId:string)=>{
    if(token!==bearer||objectId!==id||c.expiresAt<=Date.now())throw new MatchingDenied('access denied');
-   const r=await fetcher(crmApiBase+'/rest/v1/rpc/bito_matching_https_source_v1',{method:'POST',headers:{apikey:config.publishableKey,Authorization:'Bearer '+bearer,'Content-Type':'application/json',Accept:'application/json','Content-Profile':'public','Accept-Profile':'public'},body:JSON.stringify({p_object_id:id}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+   const r=await fetcher(crmApiBase+'/rest/v1/rpc/bito_matching_https_source_'+sourceVersion,{method:'POST',headers:{apikey:config.publishableKey,Authorization:'Bearer '+bearer,'Content-Type':'application/json',Accept:'application/json','Content-Profile':'public','Accept-Profile':'public'},body:JSON.stringify({p_object_id:id}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
    if(r.status===401||r.status===403)throw new MatchingDenied('access denied');
    const rawSource=await boundedJSON(r,9*1024*1024);
-   const source=decodeMatchingSource(rawSource,id);
+   extended=sourceVersion==='v2'?decodeExtendedMatchingSource(rawSource,id):null;
+   const source=extended?extended.source:decodeMatchingSource(rawSource,id);
    // This branch is build-gated to isolated previews; original source remains intact.
    source.input={...source.input,weightedReview:true,excludedSellerRelations:bepaalObjectAanbiederRelaties(source.input.object,source.input.relaties,source.contacts)};
    if(source.actor!==c.actorId)throw new MatchingDenied('actor changed');
@@ -89,6 +94,19 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
   // returning; prepare_link explicitly does likewise. Final Auth verification
   // never grants a right absent from the source RPC.
   await user(bearer,c);
+  if(sourceVersion==='v2'&&(action==='read'||action==='assess')){
+   const snapshot=extended as ReturnType<typeof decodeExtendedMatchingSource>|null;
+   if(!snapshot||!obj(result))throw new MatchingStale('extended source unavailable');
+   const key=action==='read'?'rows':'routes';
+   const entries=result[key];if(!Array.isArray(entries))throw new MatchingStale('invalid directory');
+   return {...result,source_version:'v2', [key]:entries.map(row=>{
+    if(!obj(row))throw new MatchingStale('invalid directory row');
+    const p=row.profile_id===null?undefined:snapshot.profiles.get(String(row.profile_id));
+    const relationId=action==='read'?row.relation_id:result.relation_id;
+    if(row.profile_id!==null&&(!p||p.relatie_id!==relationId))throw new MatchingStale('invalid extended scope');
+    return {...row,supplemental_review:compareRecordedSupplemental(snapshot.object,p)};
+   })};
+  }
   return result;
  };
 }
