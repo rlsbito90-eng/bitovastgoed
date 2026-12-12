@@ -59,6 +59,13 @@ function linksForSave(selected:TaskLinkSelection){
 
 export default function TaakDetailPage(){
   const {id}=useParams<{id:string}>();
+  const {search}=useLocation();
+  const mode=new URLSearchParams(search).get('snel')==='1'?'snel':'detail';
+  return <TaakDetailContent key={(id??'')+':'+mode}/>;
+}
+
+function TaakDetailContent(){
+  const {id}=useParams<{id:string}>();
   const navigate=useNavigate();
   const location=useLocation();
   const {
@@ -69,7 +76,9 @@ export default function TaakDetailPage(){
   const returnLabel=returnContext?.label??'Taken';
   const taak=useMemo(()=>taken.find(t=>t.id===id)??null,[taken,id]);
 
+  const snel=new URLSearchParams(location.search).get('snel')==='1';
   const [editOpen,setEditOpen]=useState(false);
+  const [snelPlanningOpen,setSnelPlanningOpen]=useState(false);
   const [afrondenOpen,setAfrondenOpen]=useState(false);
   const [contactRefresh,setContactRefresh]=useState(0);
   const [verwijderOpen,setVerwijderOpen]=useState(false);
@@ -120,7 +129,7 @@ export default function TaakDetailPage(){
   if(!taak){
     return <div className="page-shell max-w-3xl space-y-4">
       <Button variant="ghost" onClick={()=>navigate(returnPad)}><ArrowLeft className="mr-2 h-4 w-4"/>Terug naar {returnLabel}</Button>
-      <p className="py-8 text-center text-sm text-muted-foreground">Taak niet gevonden.</p>
+      <p className="py-8 text-center text-sm text-muted-foreground">{loading?'Taak wordt geladen…':'Taak niet gevonden.'}</p>
     </div>;
   }
 
@@ -195,6 +204,33 @@ export default function TaakDetailPage(){
       href:signaalId?`/off-market/${signaalId}`:null,
     },
   };
+
+  // Pushdeeplink gebruikt dezelfde afhandeling en rechten als het normale taakdetail.
+  if(snel){
+    const afgesloten=taak.status==='afgerond'||taak.status==='geannuleerd';
+    return <div className="page-shell mx-auto max-w-md space-y-4 pb-10">
+      <Button variant="ghost" onClick={()=>navigate('/taken')}><ArrowLeft className="mr-2 h-4 w-4"/>Taken</Button>
+      <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Snelle afhandeling</p>
+        <h1 className="text-xl font-semibold leading-tight">{taak.titel}</h1>
+        <div className="flex flex-wrap gap-2"><TaakStatusBadge status={taak.status}/><PrioriteitBadge prioriteit={taak.prioriteit}/></div>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          {Object.entries(linksView).filter(([,v])=>v.naam).map(([kind,v])=><p key={kind}>{v.naam}</p>)}
+          {taak.deadline&&<p>Deadline: {taak.deadline}</p>}
+        </div>
+        {afgesloten?<p role="status" className="text-sm text-muted-foreground">Deze taak is al afgesloten.</p>:
+          <div className="grid gap-2">
+            <Button className="min-h-12" onClick={()=>setAfrondenOpen(true)}><CheckCircle2 className="mr-2 h-4 w-4"/>Taak afronden</Button>
+            <p className="text-xs text-muted-foreground">Bij afronden kun je ook een contactmoment registreren.</p>
+            <Button variant="outline" className="min-h-12" onClick={()=>setSnelPlanningOpen(v=>!v)}>{snelPlanningOpen?'Planning sluiten':'Opnieuw inplannen'}</Button>
+          </div>}
+        {!afgesloten&&snelPlanningOpen&&<TaakPlanningDetail task={taak} planning={planning} loading={planningLoading}
+          loadError={planningError} refreshPlanning={loadPlanning} updateTask={patch=>updateTaak(taak.id,patch)}/>}
+        <Button variant="ghost" className="min-h-11 w-full" onClick={()=>navigate('/taken/'+taak.id,{replace:true})}>Volledig taakdetail openen <ExternalLink className="ml-2 h-4 w-4"/></Button>
+      </section>
+      <TaakAfrondenDialog key={taak.id} open={afrondenOpen} onOpenChange={setAfrondenOpen} taak={afrondenOpen?taak:null}/>
+    </div>;
+  }
 
   return <div className="page-shell mx-auto max-w-3xl space-y-4 pb-10">
     <header className="flex items-center justify-between gap-2">
