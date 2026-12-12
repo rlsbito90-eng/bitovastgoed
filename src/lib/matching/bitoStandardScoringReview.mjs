@@ -3,7 +3,13 @@
 // Transaction form and risk remain informational unless a hard rule conflicts or is unverified.
 export const weights=Object.freeze({"locatie":30,"vastgoed":20,"strategie":20,"budget":15,"rendement":10,"aanvullend":5,"financiering":0,"transactiesnelheid":0});
 const familyMap=Object.freeze({"locatie":"locatie","vastgoed":"vastgoed","strategie":"strategie","budget":"budget","rendement":"rendement","objectkenmerken":"aanvullend","eigendom":"aanvullend","planologie":"aanvullend","verhuur":"aanvullend","financiering":"financiering","transactiesnelheid":"transactiesnelheid","transactievorm":null,"risico":null});
-export function assessBitoStandard(details) {
+// Financing and speed have no verified live source in this preview.
+export function validatePreviewWeights(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join(',')!==Object.keys(weights).sort().join(',')||Object.keys(weights).some(k=>!Number.isInteger(value[k])||value[k]<0||value[k]>100)||Object.values(value).reduce((a,b)=>a+b,0)!==100||value.financiering!==0||value.transactiesnelheid!==0||Object.values(value).filter(v=>v>0).length<3)throw Error('invalid preview weights');
+ return Object.freeze(Object.fromEntries(Object.keys(weights).map(k=>[k,value[k]])));
+}
+export function assessBitoStandard(details,customWeights=weights) {
+ const activeWeights=validatePreviewWeights(customWeights);
  if(!Array.isArray(details)) throw Error("invalid matching evidence");
  const seen=new Set();
  for(const d of details){
@@ -13,7 +19,7 @@ export function assessBitoStandard(details) {
  }
  const hardConflicts=details.filter(d=>d.importance==="hard"&&d.status==="afwijkend").map(d=>d.id);
  const unknownHard=details.filter(d=>d.importance==="hard"&&d.status==="onbekend").map(d=>d.id);
- const groups=Object.entries(weights).map(([group,weight])=>{
+ const groups=Object.entries(activeWeights).map(([group,weight])=>{
   const all=details.filter(d=>familyMap[d.family]===group);
   const relevant=all.filter(d=>d.status!=="niet_van_toepassing");
   const hard=relevant.some(d=>d.importance==="hard"&&d.status==="afwijkend");

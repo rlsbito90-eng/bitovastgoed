@@ -35,7 +35,7 @@ export function createHttpsReadEndpoint(config:{enabled:boolean;sourceVersion?:'
        const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
        raw=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
       }catch{return reply({error:'invalid_request'},400);}finally{reader.releaseLock();}
-      if(!raw||typeof raw!=='object'||Array.isArray(raw)||!['read','assess'].includes(String((raw as Record<string,unknown>).action)))return reply({error:'access_denied'},403);
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)||!['read','assess',...(config.sourceVersion==='v2'?['simulate_weights']:[])].includes(String((raw as Record<string,unknown>).action)))return reply({error:'access_denied'},403);
       const command=raw as Record<string,unknown>;
       if(command.action==='read'){
        const q=command.query as Record<string,unknown>|null;

@@ -13,6 +13,9 @@ export type RankingWeights=Record<typeof rankingFamilies[number],number>;
 export type RankingSettings={policy_revision:string;settings_revision:string;weights:RankingWeights;effective_weights:RankingWeights;minimum:number;write_enabled:boolean};
 export type RankingPreview={object_id:string;policy_revision:string;weights:RankingWeights;preview:{relation_id:string;company:string;before_rank:number;after_rank:number}[];total:number;ticket:string;expires:number;persisted:false;global_effect:true;all_existing_exceptions_require_review:true};
 export type DirectoryReceipt=DirectoryRoute&{outcome:'confirmed';id:string;updated_at:string};
+export type SimulationWeights=Record<'locatie'|'vastgoed'|'strategie'|'budget'|'rendement'|'aanvullend'|'financiering'|'transactiesnelheid',number>;
+export const simulationDefaults:SimulationWeights={locatie:30,vastgoed:20,strategie:20,budget:15,rendement:10,aanvullend:5,financiering:0,transactiesnelheid:0};
+export type WeightSimulation={object_id:string;weights:SimulationWeights;total:number;persisted:false;read_only:true;rows:{relation_id:string;company:string;before_rank:number;after_rank:number;before_score:number|null;after_score:number|null;before_coverage:number|null;after_coverage:number|null;profile_changed:boolean}[]};
 export type SupplementalReview={id:string;status:'aansluiting'|'afwijking'|'onbekend'|'niet_ingevuld'};
 export type WeightedReview={score:number|null;coverage:number|null;positive:number;knownWeight:number;supplementalPoints?:number|null;provisional:true};
 export type DirectoryRow={rank:number;relation_id:string;profile_id:string|null;company:string;profile:string;priority:string;qualification:string;shortlisted:boolean;evidence:string[];review:string[];differences:string[];yield_status:string;yield_explanation:string;weighted_review?:WeightedReview;supplemental_review?:SupplementalReview[]};
@@ -70,6 +73,13 @@ export function createMatchingDirectoryClient(config:{enabled:boolean;linkEnable
    const offset=(page-1)*25;
    if((page>1&&offset>=v.total)||v.rows.length!==Math.min(25,Math.max(0,v.total-offset))||v.more!==(offset+v.rows.length<v.total)||v.rows.some((r,i)=>!obj(r)||r.rank!==offset+i+1||!uuid(r.relation_id)||!str(r.company,250)||typeof r.shortlisted!=='boolean'||!evidence(r))||new Set(v.rows.map(r=>r.relation_id)).size!==v.rows.length)throw invalid();
    return v as unknown as DirectoryPage;
+  },
+  async simulateWeights(weights:SimulationWeights):Promise<WeightSimulation>{
+   const keys=Object.keys(simulationDefaults) as (keyof SimulationWeights)[];
+   if(!config.enabled||keys.some(k=>!Number.isInteger(weights[k])||weights[k]<0||weights[k]>100)||keys.reduce((s,k)=>s+weights[k],0)!==100||weights.financiering!==0||weights.transactiesnelheid!==0||keys.filter(k=>weights[k]>0).length<3)throw invalid();
+   const v=await send('simulate_weights',{object_id:objectId,weights});
+   if(!obj(v)||!exact(v,'object_id,weights,total,rows,persisted,read_only')||v.object_id!==objectId||v.persisted!==false||v.read_only!==true||!obj(v.weights)||!exact(v.weights,keys.join(','))||keys.some(k=>(v.weights as Dict)[k]!==weights[k])||typeof v.total!=='number'||!Number.isSafeInteger(v.total)||v.total<0||v.total>50000||!Array.isArray(v.rows)||v.rows.length!==Math.min(25,v.total)||new Set(v.rows.map(r=>obj(r)?r.relation_id:null)).size!==v.rows.length||v.rows.some((r,i)=>!obj(r)||!exact(r,'relation_id,company,before_rank,after_rank,before_score,after_score,before_coverage,after_coverage,profile_changed')||!uuid(r.relation_id)||!str(r.company,250)||r.after_rank!==i+1||typeof r.before_rank!=='number'||!Number.isSafeInteger(r.before_rank)||r.before_rank<1||r.before_rank>(v.total as number)||typeof r.profile_changed!=='boolean'||[r.before_score,r.after_score,r.before_coverage,r.after_coverage].some(x=>x!==null&&!percent(x))))throw invalid();
+   return v as unknown as WeightSimulation;
   },
   async assess(relation_id:string):Promise<DirectoryAssessment>{
    if(!uuid(relation_id))throw invalid();

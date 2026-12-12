@@ -8,6 +8,7 @@ import type {Rendementscriterium} from '@/hooks/useRelatieMatchingData';
 import {maakKandidaatConcept} from './rolMandaatAdapter';
 import {maakEenduidigePersoonIndex,vindDubbelePersoonSelecties} from '@/lib/relaties/ondernemingsKoppelingen';
 
+import {validatePreviewWeights} from './bitoStandardScoringReview.mjs';
 import {projectR2WeightedReview} from './matchingR2WeightedReview';
 
 type Access = {userId:string; scopeRevision:string};
@@ -121,6 +122,30 @@ export class MatchingReadService {
       this.snapshots.set(stored.snapshot.id,stored);
     }
     return result;
+  }
+  // Simulation only, full ranking from one authorized snapshot; no persistence or ticket for writes.
+  async simulateWeights(bearer:string,raw:unknown){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new MatchingStale('invalid simulation');
+    const q=raw as {object_id:string;weights:unknown};
+    if(Object.keys(q).sort().join(',')!=='object_id,weights'||!uuid(q.object_id))throw new MatchingStale('invalid simulation');
+    let weights:Readonly<Record<string,number>>;
+    try{weights=validatePreviewWeights(q.weights);}catch{throw new MatchingStale('invalid weights');}
+    const {access,source}=await this.authorizedSource(bearer,q.object_id);
+    if(!source.input.weightedReview||source.input.supplementalReview===undefined||source.input.previewWeights!==undefined)throw new MatchingDenied('simulation unavailable');
+    const before=this.buildSnapshot(source,access,q.object_id,this.ports.newId());
+    const after=this.buildSnapshot({...source,input:{...source.input,previewWeights:weights}},access,q.object_id,this.ports.newId());
+    const originals=new Map(before.rows.map((r,i)=>[r.relatieId,{r,rank:i+1}]));
+    if(after.rows.length!==before.rows.length||after.rows.some(r=>!originals.has(r.relatieId)))throw new MatchingStale('candidate scope changed');
+    const rows=after.rows.slice(0,25).map((r,i)=>{
+      const original=originals.get(r.relatieId)!;
+      if(!r.weighted||!original.r.weighted)throw new MatchingStale('score unavailable');
+      const company=source.names.get(r.relatieId);
+      if(!company||company.length>250)throw new MatchingStale('invalid name');
+      return {relation_id:r.relatieId,company,before_rank:original.rank,after_rank:i+1,before_score:original.r.weighted.score,after_score:r.weighted.score,before_coverage:original.r.weighted.coverage,after_coverage:r.weighted.coverage,profile_changed:original.r.besteRoute.zoekprofielId!==r.besteRoute.zoekprofielId};
+    });
+    const check=await this.access(bearer,q.object_id);
+    if(check.userId!==access.userId||check.scopeRevision!==access.scopeRevision)throw new MatchingStale('source changed');
+    return {object_id:q.object_id,weights,total:after.rows.length,rows,persisted:false,read_only:true};
   }
   // A diagnostic for a manually selected party, not a link authorization.
   async assess(bearer:string,raw:unknown) {

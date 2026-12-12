@@ -7,13 +7,13 @@ import {supplementalWeightDetails} from './bitoSupplementalWeightReview.mjs';
 import type {SupplementalComparison} from './matchingExtendedHttpsSource';
 import type {MatchBewijskwaliteit} from './matchBewijskwaliteit';
 import type {ProfielRoute} from './rolMandaatAdapter';
-export function projectR2WeightedReview(quality:MatchBewijskwaliteit|null, route:Pick<ProfielRoute,'kwalificatie'>,supplemental?:readonly SupplementalComparison[]){
+export function projectR2WeightedReview(quality:MatchBewijskwaliteit|null, route:Pick<ProfielRoute,'kwalificatie'>,supplemental?:readonly SupplementalComparison[],previewWeights?:Readonly<Record<string,number>>){
  const details=(['locatie','vastgoed','strategie','budget','rendement'] as const).map(family=>{
   const v=quality?.onderdelen[family];
   return {id:family,family,status:v==='passend'?'passend':v==='afwijkend'?'afwijkend':'onbekend',
    importance:v==='afwijkend'?'hard':v==='passend'?'voorkeur':'onbekend'};
  });
- const result=assessBitoStandard([...details,...(supplemental===undefined?[]:supplementalWeightDetails(supplemental,'recorded_preferences_preview'))]);
+ const result=assessBitoStandard([...details,...(supplemental===undefined?[]:supplementalWeightDetails(supplemental,'recorded_preferences_preview'))],previewWeights);
  const extra=result.groups.find((g:{group:string})=>g.group==='aanvullend');
  return {score:result.score as number|null,coverage:result.coverage as number|null,
   positive:result.positive as number,knownWeight:result.knownWeight as number,

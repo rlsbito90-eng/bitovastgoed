@@ -44,7 +44,7 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
  return async(bearer:string,raw:unknown)=>{
   if(!obj(raw)||Object.keys(raw).sort().join(',')!=='action,query'||!obj(raw.query))throw new MatchingStale('invalid request');
   const action=raw.action,q=raw.query;
-  if(!['read','assess','selection','prepare_link'].includes(String(action)))throw new MatchingDenied('read-only pilot');
+  if(!['read','assess','selection','prepare_link','simulate_weights'].includes(String(action)))throw new MatchingDenied('read-only pilot');
   if(!uuid(q.object_id))throw new MatchingStale('invalid scope');
   const id=q.object_id;
   const c=claims(bearer);if(!c)throw new MatchingDenied('access denied');
@@ -73,7 +73,8 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
     newId:()=>crypto.randomUUID(),now:()=>Date.now()};
   const service=new MatchingReadService(ports,config.ticket);
   let result:unknown;
-  if(action==='read')result=await service.read(bearer,q);
+  if(action==='simulate_weights'){if(sourceVersion!=='v2')throw new MatchingDenied('simulation unavailable');result=await service.simulateWeights(bearer,q);}
+  else if(action==='read')result=await service.read(bearer,q);
   else if(action==='assess')result=await service.assess(bearer,q);
   else if(action==='selection')result=await service.prepareSelection(bearer,q);
   else{

@@ -22,6 +22,7 @@ export interface ObjectCandidateReadInput {
   rankingSettings?:R2RankingSettings;
   excludedSellerRelations?:ReadonlySet<string>; // Derived server-side from authorized object/contact links.
   weightedReview?:true; // Explicit opt-in; preview only.
+  previewWeights?:Readonly<Record<string,number>>; // Temporary validated server-side simulation only.
   supplementalReview?:ReadonlyMap<string,readonly SupplementalComparison[]>; // Authorized V2 profile IDs only.
 }
 
@@ -38,7 +39,7 @@ export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,p
       const kwaliteit=bepaalMatchBewijskwaliteit(route,rendement);
       const supplemental=props.supplementalReview===undefined?undefined:route.zoekprofielId===null?[]:props.supplementalReview.get(route.zoekprofielId);
       if(props.supplementalReview&&route.zoekprofielId!==null&&supplemental===undefined)throw Error('missing authorized supplemental profile');
-      const weighted=props.weightedReview?projectR2WeightedReview(kwaliteit,route,supplemental):undefined;
+      const weighted=props.weightedReview?projectR2WeightedReview(kwaliteit,route,supplemental,props.previewWeights):undefined;
       return {route,rendement,prioriteit:bepaalVoorstelPrioriteit(route,rendement,props.object),kwaliteit,weighted};
     };
     const excluded=props.excludedSellerRelations;

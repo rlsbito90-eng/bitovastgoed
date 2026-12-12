@@ -3,12 +3,14 @@ import {useEffect,useState} from 'react';
 import {supabase} from '@/integrations/supabase/client';
 import {isBitoPreviewOrigin} from '@/lib/auth/previewSso';
 import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
-import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment,type WeightedReview,type SupplementalReview} from '@/lib/matching/matchingDirectoryClient';
+import {createMatchingDirectoryClient,type DirectoryPage,type DirectoryAssessment,type WeightedReview,type SupplementalReview,simulationDefaults,type SimulationWeights,type WeightSimulation} from '@/lib/matching/matchingDirectoryClient';
 type ObjectChoice={id:string;adres:string|null;plaats:string|null};
 const labels:Record<string,string>={passend:'Passend',te_verifieren:'Te verifiëren',afwijkend:'Afwijkend',onvoldoende:'Onvoldoende'};
 export default function MatchingReadPilot(){
  const [objects,setObjects]=useState<ObjectChoice[]>([]),[id,setId]=useState('');
  const [page,setPage]=useState<DirectoryPage|null>(null),[assessment,setAssessment]=useState<DirectoryAssessment|null>(null);
+ const [weights,setWeights]=useState<SimulationWeights>({...simulationDefaults}),[simulation,setSimulation]=useState<WeightSimulation|null>(null);
+ const totalWeight=Object.values(weights).reduce((a,b)=>a+b,0),validWeights=totalWeight===100&&Object.values(weights).filter(v=>v>0).length>=3;
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[elapsed,setElapsed]=useState(0);
  const allowed=isBitoPreviewOrigin(window.location.origin)&&!IS_OFFLINE_PREVIEW&&import.meta.env.VITE_SUPABASE_URL==='https://vyjocdlwfxrblusfngfq.supabase.co';
  useEffect(()=>{let mounted=true;if(!allowed)return;
@@ -23,11 +25,16 @@ export default function MatchingReadPilot(){
   fetcher:(input,init)=>fetch(input,{...init,credentials:'same-origin'})
  });}
  async function load(){
-  if(!id||busy||!allowed)return;setBusy(true);setError('');setPage(null);setAssessment(null);
+  if(!id||busy||!allowed)return;setBusy(true);setError('');setPage(null);setAssessment(null);setSimulation(null);
   const started=performance.now();
   try{const p=await client().read();setPage(p);setElapsed(Math.round(performance.now()-started));}
   catch{setError('Matching niet beschikbaar of bron gewijzigd. Vernieuw de lijst.');}
   finally{setBusy(false);}
+ }
+ async function simulate(){
+  if(!id||busy||!allowed||!validWeights)return;
+  setBusy(true);setError('');setSimulation(null);
+  try{setSimulation(await client().simulateWeights(weights));}catch{setError('Simulatie niet beschikbaar of bron gewijzigd. Vernieuw het dossier.');}finally{setBusy(false);}
  }
  async function assess(relationId:string){
   if(busy||!allowed||!page?.rows.some(r=>r.relation_id===relationId))return;setBusy(true);setError('');setAssessment(null);
@@ -40,13 +47,19 @@ export default function MatchingReadPilot(){
  return <main className="min-h-screen bg-background text-foreground p-4 md:p-8"><section className="max-w-4xl mx-auto space-y-5">
  <p className="text-sm text-muted-foreground">Bito CRM · Besloten matchingpilot · Alleen lezen</p>
  <h1 className="text-2xl font-semibold">Centrale kopersmatching</h1>
- <p className="text-sm text-muted-foreground">De centrale server berekent de rangorde met actuele CRM-bronnen. Deze proef toont maximaal 25 resultaten per object. Koppelen, afwijzen, rangschikkingsinstellingen en vervolgpagina’s zijn uitgeschakeld.</p>
+ <p className="text-sm text-muted-foreground">De centrale server berekent de rangorde met actuele CRM-bronnen. Deze proef toont maximaal 25 resultaten per object. Koppelen, afwijzen, permanente rangschikkingsinstellingen en vervolgpagina’s zijn uitgeschakeld.</p>
  {!allowed?<p role="alert">Onjuiste omgeving. Test gesloten.</p>:<div className="rounded-lg border p-4 space-y-3">
  <label htmlFor="review-object" className="block text-sm font-medium">Selecteer object</label>
- <select id="review-object" className="w-full rounded-md border bg-background p-2" value={id} disabled={busy} onChange={e=>{setId(e.target.value);setPage(null);setAssessment(null);setError('');}}>
+ <select id="review-object" className="w-full rounded-md border bg-background p-2" value={id} disabled={busy} onChange={e=>{setId(e.target.value);setPage(null);setAssessment(null);setSimulation(null);setError('');}}>
  <option value="">Kies een dossier</option>{objects.map(o=><option key={o.id} value={o.id}>{[o.adres,o.plaats].filter(Boolean).join(', ')||'Object zonder adres'}</option>)}</select>
  <button className="rounded-md bg-primary text-primary-foreground px-4 py-2 disabled:opacity-50" disabled={!id||busy} onClick={()=>void load()}>{busy?'Bezig…':'Bereken matches'}</button>
  </div>}
+ {allowed&&<section className="rounded-lg border p-4 space-y-3"><h2 className="font-semibold">Matchingweging simuleren</h2><p className="text-sm text-muted-foreground">Vergelijk dezelfde actuele dossiers met de standaardweging. Er wordt niets opgeslagen. Financiering en transactiesnelheid blijven 0% totdat betrouwbare brongegevens beschikbaar zijn.</p>
+ <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(simulationDefaults) as (keyof SimulationWeights)[]).map(k=><label key={k} className="flex items-center justify-between gap-2 text-sm"><span>{({locatie:'Locatie',vastgoed:'Vastgoedtype',strategie:'Strategie',budget:'Budget',rendement:'Rendement',aanvullend:'Aanvullende criteria',financiering:'Financiering',transactiesnelheid:'Transactiesnelheid'})[k]}</span><input aria-label={k} type="number" min={0} max={100} step={1} value={weights[k]} disabled={busy||k==='financiering'||k==='transactiesnelheid'} className="w-20 rounded border bg-background p-2" onChange={e=>{setWeights(w=>({...w,[k]:Math.max(0,Math.min(100,Math.trunc(Number(e.target.value)||0)))}));setSimulation(null);}}/></label>)}</div>
+ <p className="text-sm">Totaal: {totalWeight}% {!validWeights?' — exact 100% en minimaal drie actieve criteria vereist.':''}</p>
+ <div className="flex flex-wrap gap-2"><button disabled={busy||!id||!validWeights} className="rounded bg-primary text-primary-foreground px-3 py-2 disabled:opacity-50" onClick={()=>void simulate()}>Vergelijk rangschikking</button><button disabled={busy} className="rounded border px-3 py-2" onClick={()=>{setWeights({...simulationDefaults});setSimulation(null);}}>Herstel standaard</button></div>
+ {simulation&&<div className="space-y-2"><p className="text-sm font-medium">{simulation.total} kandidaten berekend · {simulation.rows.length} getoond · niet opgeslagen</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left">Kandidaat</th><th>Positie oud → nieuw</th><th>Score oud → nieuw</th><th>Dekking oud → nieuw</th></tr></thead><tbody>{simulation.rows.map(r=><tr key={r.relation_id} className="border-t"><td className="py-2">{r.company}{r.profile_changed&&<small className="block text-muted-foreground">Andere zoekroute</small>}</td><td className="text-center">{r.before_rank} → {r.after_rank}</td><td className="text-center">{r.before_score??'—'} → {r.after_score??'—'}</td><td className="text-center">{r.before_coverage??'—'} → {r.after_coverage??'—'}</td></tr>)}</tbody></table></div></div>}
+ </section>}
  {error&&<p role="alert" className="rounded-md border p-3">{error}</p>}
  {page&&<><p className="text-sm font-medium">{page.total} resultaten · {page.rows.length} getoond · {elapsed} ms</p>
  <p className="text-xs text-muted-foreground">Voorlopige weging: locatie 30%, vastgoedtype 20%, strategie 20%, budget 15%, rendement 10%. Aanvullende objectcriteria 5%. Voorlopige aanvullende voorkeuren: 5 punten bij aansluiting, 2,5 bij afwijking, onbekend bij onvoldoende gegevens. Andere bestaande afwijkingen tellen voorlopig als nul punten; de bestaande kwalificatie blijft leidend.</p>
