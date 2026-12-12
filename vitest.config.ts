@@ -8,7 +8,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "portal/**/*.{test,spec}.{ts,tsx}", "connect-crm-hosting/production-server.test.ts"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "portal/**/*.{test,spec}.{ts,tsx}", "connect-crm-hosting/production-server.test.ts", "src/lib/matching/bitoStandardScoringReview.test.mjs", "src/lib/matching/bitoSellerIdentityReview.test.mjs"],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
