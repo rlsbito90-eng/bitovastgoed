@@ -5,7 +5,7 @@ SET LOCAL lock_timeout='2s';
 SET LOCAL statement_timeout='30s';
 DO $pre$
 DECLARE v1 oid := to_regprocedure('public.bito_matching_https_source_v1(uuid)');
-DECLARE v2 oid := to_regprocedure('public.bito_matching_https_source_v2(uuid)');
+        v2 oid := to_regprocedure('public.bito_matching_https_source_v2(uuid)');
 BEGIN
  IF v1 IS NULL OR v2 IS NULL OR session_user::text='authenticator' THEN RAISE EXCEPTION 'Invalid preflight'; END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid=v1 AND NOT p.prosecdef AND p.provolatile='s' AND md5(pg_get_functiondef(p.oid))='c075b937ea53664ec019f7818c20d2c1' AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}')
