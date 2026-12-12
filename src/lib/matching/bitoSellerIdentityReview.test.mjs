@@ -30,7 +30,15 @@ describe('object-scoped explicit seller identity',()=>{
  });
  it('does not offer an excluded alternate in automatic or manual assessment',()=>{
   const input={object:{...obj,status:'beschikbaar',type:'residentieel',plaats:'Amsterdam',vraagprijs:300000},relaties:[{...alternate,commercialRoles:['koper'],assetClasses:['residentieel'],regio:['Amsterdam']}],zoekprofielen:[],reedsGekoppeld:new Set(),besluiten:{},excludedSellerRelations:new Set(['alternate'])};
+  expect(berekenObjectKandidaatReadModel({...input,excludedSellerRelations:undefined},new Map()).map(r=>r.relatieId)).toContain('alternate');
   expect(berekenObjectKandidaatReadModel(input,new Map())).toEqual([]);
   expect(beoordeelHandmatigGeselecteerdeRelatie(input,new Map(),'alternate').beoordeling).toBeNull();
+ });
+ it('removes a route with the seller as verified principal while retaining the legitimate route',()=>{
+  const input={object:{...obj,status:'beschikbaar',type:'residentieel',plaats:'Amsterdam',vraagprijs:300000},relaties:[seller,{...alternate,commercialRoles:['bemiddelaar'],assetClasses:['residentieel'],regio:['Amsterdam']}],zoekprofielen:[{id:'profile',relatieId:'alternate',status:'actief',typeVastgoed:['residentieel'],mandateType:'namens_opdrachtgever',principalVerified:true,principalRelatieId:'seller'}],reedsGekoppeld:new Set(),besluiten:{},excludedSellerRelations:new Set(['seller'])};
+  const before=berekenObjectKandidaatReadModel({...input,excludedSellerRelations:undefined},new Map()).find(r=>r.relatieId==='alternate');
+  expect(before.alleRoutes.some(r=>r.koperRelatieId==='seller')).toBe(true);
+  const after=berekenObjectKandidaatReadModel(input,new Map()).find(r=>r.relatieId==='alternate');
+  expect(after.alleRoutes.map(r=>r.zoekprofielId)).toEqual([null]);
  });
 });
