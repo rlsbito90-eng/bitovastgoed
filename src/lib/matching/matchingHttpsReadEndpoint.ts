@@ -7,7 +7,7 @@ import {MatchingDenied,MatchingStale} from './matchingReadService';
 const origin='https://'+(process.env.VERCEL_URL??'');
 const unavailable=()=>new Response(JSON.stringify({error:'not_available'}),{status:404,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export type RuntimeDependencies={publishableKey:string;fetcher?:typeof fetch;directorySecret:Uint8Array};
-export function createHttpsReadEndpoint(config:{enabled:boolean},dependencies:()=>Promise<RuntimeDependencies>){
+export function createHttpsReadEndpoint(config:{enabled:boolean;sourceVersion?:'v1'|'v2'},dependencies:()=>Promise<RuntimeDependencies>){
  // Gate BEFORE loading pools, credentials or other server dependencies.
  if(!config.enabled)return async(_request:Request)=>unavailable();
  let handler:((request:Request)=>Promise<Response>)|undefined;
@@ -18,7 +18,7 @@ export function createHttpsReadEndpoint(config:{enabled:boolean},dependencies:()
   try{
    if(!handler){
     pending??=dependencies().then(d=>{
-     const directory=createHttpsMatchingDirectory({publishableKey:d.publishableKey,fetcher:d.fetcher,ticket:createMatchingSnapshotTicket(d.directorySecret,'bito-crm-https-read-v1')});
+     const directory=createHttpsMatchingDirectory({publishableKey:d.publishableKey,fetcher:d.fetcher,sourceVersion:config.sourceVersion??'v1',ticket:createMatchingSnapshotTicket(d.directorySecret,'bito-crm-https-read-v1')});
      return async(request:Request)=>{
       const reply=(body:unknown,status:number)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
       if(request.method!=='POST')return reply({error:'method_not_allowed'},405);
