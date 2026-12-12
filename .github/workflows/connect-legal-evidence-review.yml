@@ -70,6 +70,7 @@ on:
       - 'src/components/pipeline/BrokerageRoleDraftPanel*'
       - 'src/lib/portal/agreementTemplates*'
       - 'scripts/portal/*brokerage-role-draft-schema.sql'
+      - 'scripts/portal/*brokerage-role-transport.sql'
       - 'scripts/portal/*brokerage-role-draft-production-rollback.*'
       - 'scripts/portal/*brokerage-role-draft-closed-install.*'
       - 'scripts/portal/install-brokerage-role-draft-closed.sql'
@@ -191,5 +192,9 @@ jobs:
         run: node --test scripts/portal/test-brokerage-role-draft-closed-install.mjs
       - name: Rehearse new document kinds and scoped role draft in disposable PostgreSQL only
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-draft-schema.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Test least privilege role transport using real disposable database roles
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-transport.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
