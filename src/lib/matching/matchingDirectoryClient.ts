@@ -12,6 +12,8 @@ export const rankingFamilies=['vastgoed','strategie','locatie','budget','rendeme
 export type RankingWeights=Record<typeof rankingFamilies[number],number>;
 export type RankingSettings={policy_revision:string;settings_revision:string;weights:RankingWeights;effective_weights:RankingWeights;minimum:number;write_enabled:boolean};
 export type RankingPreview={object_id:string;policy_revision:string;weights:RankingWeights;preview:{relation_id:string;company:string;before_rank:number;after_rank:number}[];total:number;ticket:string;expires:number;persisted:false;global_effect:true;all_existing_exceptions_require_review:true};
+export type CorrectionRequest=DirectoryRoute&{score:number;reason:string};
+export type CorrectionPreview=DirectoryRoute&{revision:string;original_score:number;proposed_score:number;coverage:number|null;qualification:string;reason:string;write_enabled:false;read_only:true;persisted:false};
 export type DirectoryReceipt=DirectoryRoute&{outcome:'confirmed';id:string;updated_at:string};
 export type SimulationWeights=Record<'locatie'|'vastgoed'|'strategie'|'budget'|'rendement'|'aanvullend'|'financiering'|'transactiesnelheid',number>;
 export const simulationDefaults:SimulationWeights={locatie:30,vastgoed:20,strategie:20,budget:15,rendement:10,aanvullend:5,financiering:0,transactiesnelheid:0};
@@ -86,6 +88,13 @@ export function createMatchingDirectoryClient(config:{enabled:boolean;linkEnable
    const v=await send('assess',{object_id:objectId,relation_id});
    if(!obj(v)||v.engine!=='r2-manual-assessment-v1'||v.object_id!==objectId||v.relation_id!==relation_id||v.read_only!==true||!str(v.status,100)||typeof v.already_linked!=='boolean'||!Array.isArray(v.routes)||!sourceOK(v,v.routes)||v.routes.length>200||v.routes.some(r=>!obj(r)||!evidence(r)))throw invalid();
    return v as unknown as DirectoryAssessment;
+  },
+  async previewCorrection(q:CorrectionRequest):Promise<CorrectionPreview>{
+   checkRoute(q);
+   if(!Number.isInteger(q.score)||!percent(q.score)||!str(q.reason,1000))throw invalid();
+   const v=await send('preview_correction',{object_id:q.object_id,relation_id:q.relation_id,profile_id:q.profile_id,score:q.score,reason:q.reason.trim()});
+   if(!obj(v)||!exact(v,'object_id,relation_id,profile_id,revision,original_score,proposed_score,coverage,qualification,reason,write_enabled,read_only,persisted')||!route(v,q)||typeof v.revision!=='string'||!/^[a-f0-9]{64}$/.test(v.revision)||!percent(v.original_score)||v.proposed_score!==q.score||v.original_score===v.proposed_score||!(v.coverage===null||percent(v.coverage))||!qualify(v.qualification)||v.reason!==q.reason.trim()||v.write_enabled!==false||v.read_only!==true||v.persisted!==false)throw invalid();
+   return v as unknown as CorrectionPreview;
   },
   async prepare(r:DirectoryRoute):Promise<DirectoryIntent>{
    checkRoute(r);

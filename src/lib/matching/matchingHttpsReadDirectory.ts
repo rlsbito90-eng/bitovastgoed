@@ -8,6 +8,7 @@ import {beoordeelHandmatigGeselecteerdeRelatie} from './objectCandidateReadModel
 import {maakKandidaatConcept} from './rolMandaatAdapter';
 import {maakEenduidigePersoonIndex,vindDubbelePersoonSelecties} from '@/lib/relaties/ondernemingsKoppelingen';
 import {bepaalObjectAanbiederRelaties} from './objectAanbiederUitsluiting';
+import {previewV2Decision,previewV2Correction} from './matchingV2WorkflowPreview';
 import {decodeExtendedMatchingSource,compareRecordedSupplemental} from './matchingExtendedHttpsSource';
 export const crmApiBase='https://vyjocdlwfxrblusfngfq.supabase.co';
 const issuer=crmApiBase+'/auth/v1';
@@ -44,7 +45,7 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
  return async(bearer:string,raw:unknown)=>{
   if(!obj(raw)||Object.keys(raw).sort().join(',')!=='action,query'||!obj(raw.query))throw new MatchingStale('invalid request');
   const action=raw.action,q=raw.query;
-  if(!['read','assess','selection','prepare_link','simulate_weights'].includes(String(action)))throw new MatchingDenied('read-only pilot');
+  if(!['read','assess','selection','prepare_link','simulate_weights','prepare_decisions','preview_correction'].includes(String(action)))throw new MatchingDenied('read-only pilot');
   if(!uuid(q.object_id))throw new MatchingStale('invalid scope');
   const id=q.object_id;
   const c=claims(bearer);if(!c)throw new MatchingDenied('access denied');
@@ -77,6 +78,12 @@ export function createHttpsMatchingDirectory(config:{publishableKey:string;ticke
   else if(action==='read')result=await service.read(bearer,q);
   else if(action==='assess')result=await service.assess(bearer,q);
   else if(action==='selection')result=await service.prepareSelection(bearer,q);
+  else if(action==='prepare_decisions'||action==='preview_correction'){
+   if(sourceVersion!=='v2')throw new MatchingDenied('workflow unavailable');
+   const {source,access}=await fresh(bearer,id);
+   result=action==='prepare_decisions'?previewV2Decision(source,q,access.scopeRevision):previewV2Correction(source,q,access.scopeRevision);
+   await fresh(bearer,id);
+  }
   else{
    if(Object.keys(q).sort().join(',')!=='object_id,profile_id,relation_id'||!uuid(q.relation_id)||!(q.profile_id===null||uuid(q.profile_id)))throw new MatchingStale('invalid link selection');
    const {source,access}=await fresh(bearer,id);
