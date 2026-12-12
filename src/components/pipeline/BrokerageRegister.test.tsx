@@ -2,7 +2,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import BrokerageRegister from './BrokerageRegister';
-import {createBrokerageDraftVault} from './BrokerageReviewContext';
+import {createBrokerageDraftVault,createBrokerageWriteFence} from './BrokerageReviewContext';
 import {brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokeragePayload,validateBrokerageResult,type BrokerageClient,type BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 afterEach(cleanup);
@@ -91,4 +91,24 @@ it('restores an unsubmitted concept after remount only in its own object, never 
  expect(vault.read(props.objectId+':new')).toBeUndefined();
  fireEvent.click(screen.getByRole('button',{name:'Nieuwe afspraak'}));
  expect(screen.getByLabelText('Exacte voorwaarden')).toHaveValue('');
+});
+
+it('requires a fresh read and explicit review of uncertain submission even after remount',async()=>{
+ const fence=createBrokerageWriteFence(),ticket=fence.begin(props.objectId);
+ const client=vi.fn<BrokerageClient>(async c=>({actie:'lezen',objectId:c.objectId,items:[]}));
+ const view=()=> <BrokerageRegister {...props} client={client} draftOnly writeReview={fence}/>;
+ const first=render(view());
+ fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));
+ await screen.findByText('Geen afspraken geregistreerd.');
+ expect(screen.queryByRole('button',{name:'Nieuwe afspraak'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Eerdere registratie gecontroleerd'})).toBeNull();
+ first.unmount();
+ fence.finish(props.objectId,ticket,false);
+ render(view());
+ expect(screen.getByText(/Uitkomst van eerdere registratie onzeker/)).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Eerdere registratie gecontroleerd'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Eerdere registratie gecontroleerd'}));
+ expect(screen.getByRole('button',{name:'Nieuwe afspraak'})).toBeVisible();
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
 });

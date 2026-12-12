@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {brokerageRoundedShare,brokerageDecimalInput} from '@/lib/portal/brokerageMoney';
 import {brokerageEligibleLinks} from '@/lib/portal/brokerageDossierChoices';
-import type {BrokerageDraftVault} from './BrokerageReviewContext';
+import type {BrokerageDraftVault,BrokerageWriteReview} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
 import {commercialFeePresets,suggestedCommercialFeeBp} from '@/lib/courtageStaffel';
 import {brokerageCommand,brokeragePayload,validateBrokerageResult,revisionPayload,type BrokerageClient,type BrokerageCommand,type BrokeragePayload,type BrokerageSummary,type BrokerageRevision} from '@/lib/portal/brokerageRegisterContract';
 export type BrokerageChoice={id:string;label:string;relationId?:string;dealId?:string|null;basisCents?:number|null};
-export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean;draftVault?:BrokerageDraftVault;readOnly?:boolean};
+export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;readOnly?:boolean};
 const money=(c:number)=> (c/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
 const fmt=(n:number)=>(n/100).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const statusLabels={concept:'Concept',voorgesteld:'Voorgesteld',akkoord_gecontroleerd:'Akkoord gecontroleerd',ingetrokken:'Ingetrokken'};
@@ -88,14 +88,18 @@ export default function BrokerageRegister(props:BrokerageRegisterProps){
 function Register(props:BrokerageRegisterProps){
  const {objectId,client}=props;
  const [items,setItems]=useState<BrokerageSummary[]|null>(null),[history,setHistory]=useState<BrokerageRevision[]>([]),[selected,setSelected]=useState<BrokerageSummary|null>(null),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[unknown,setUnknown]=useState(false);
+ const [reviewReady,setReviewReady]=useState(false);
  const ref=useRef<AbortController|null>(null),lock=useRef(false);
- useEffect(()=>{setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);lock.current=false;return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};},[client,objectId]);
+ const writeState=props.writeReview?.state(objectId)??null;
+ const writeBlocked=unknown||writeState!==null;
+ useEffect(()=>{setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);setReviewReady(false);lock.current=false;return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};},[client,objectId]);
  async function run(c:BrokerageCommand){
-  if(lock.current)return;
+  if(lock.current||(c.actie==='registreren'&&(props.readOnly||unknown||props.writeReview?.state(objectId))))return;
+  if(c.actie==='registreren')setReviewReady(false);
   lock.current=true;const ctrl=new AbortController();ref.current=ctrl;setBusy(true);setError('');
   try{
    const r=validateBrokerageResult(c,await client(c,ctrl.signal));if(ctrl.signal.aborted)return;
-   if(r.actie==='lezen'){setItems(r.items);setUnknown(false);}
+   if(r.actie==='lezen'){setItems(r.items);setUnknown(false);setReviewReady(props.writeReview?.state(objectId)==='uncertain');}
    if(r.actie==='historie'){setHistory(r.items);setEditing(true);}
    if(r.actie==='registreren'){
     setEditing(false);setSelected(null);setHistory([]);setItems(null);
@@ -109,7 +113,9 @@ function Register(props:BrokerageRegisterProps){
  const current=selected&&history[0]?.revision===selected.revision?history[0]:null;
  return <section className="rounded-md border p-3 space-y-3 min-w-0" aria-label="Commerciële afspraken">
   <h3 className="font-semibold">Commerciële afspraken</h3><p className="text-xs text-muted-foreground">Afzonderlijk van feeprognose, facturering en omzet. Geen automatische boeking.</p>
-  <div className="flex gap-2 flex-wrap"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>load(null)}>{items?'Vernieuwen':'Afspraken laden'}</Button>{items&&!unknown&&!props.readOnly&&<Button type="button" size="sm" disabled={busy} onClick={()=>{setSelected(null);setHistory([]);setEditing(true);}}>Nieuwe afspraak</Button>}</div>
+  <div className="flex gap-2 flex-wrap"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>load(null)}>{items?'Vernieuwen':'Afspraken laden'}</Button>{items&&!writeBlocked&&!props.readOnly&&<Button type="button" size="sm" disabled={busy} onClick={()=>{setSelected(null);setHistory([]);setEditing(true);}}>Nieuwe afspraak</Button>}</div>
+  {writeState==='pending'&&<p role="status" className="text-sm">Eerdere registratie nog in behandeling. Laad de afspraken opnieuw zodra deze is afgerond.</p>}
+  {writeState==='uncertain'&&<div role="alert" className="space-y-2 text-sm"><p>Uitkomst van eerdere registratie onzeker. Laad de afspraken opnieuw en controleer de versiehistorie voordat je verdergaat. Dien niet zomaar dezelfde afspraak opnieuw in.</p>{reviewReady&&items&&<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>{if(props.writeReview?.acknowledge(objectId)){setReviewReady(false);setUnknown(false);}}}>Eerdere registratie gecontroleerd</Button>}</div>}
   {busy&&<p role="status">Commerciële afspraken verwerken…</p>}{error&&<p role="alert" className="text-sm">{error}</p>}
   {items?.length===0&&<p className="text-sm">Geen afspraken geregistreerd.</p>}
   {items?.map(s=><div key={s.id} className="border-t pt-2 space-y-1 text-sm"><p className="font-medium">{scopeLabel(props.relations,s.payer_id)} · {s.payer_side} · {statusLabels[s.status]}</p><p>Versie {s.revision} · Totale fee {money(s.gross_cents)} · Bito {money(brokerageRoundedShare(s.gross_cents,s.bito_share_bp))} excl. btw</p><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>open(s)}>Bekijk afspraak en historie</Button></div>)}
@@ -118,7 +124,7 @@ function Register(props:BrokerageRegisterProps){
    {history.length===50&&<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>open(selected,history[49].revision)}>Oudere versies</Button>}
    {!current&&<Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>open(selected)}>Terug naar nieuwste versie</Button>}
   </div>}
-  {editing&&(!selected||current)&&!unknown&&!props.readOnly&&<Editor key={selected?selected.id+':'+selected.revision:'new'} scope={props} summary={selected} current={current} busy={busy} onSave={c=>void run(c)} onCancel={()=>setEditing(false)}/>}
+  {editing&&(!selected||current)&&!writeBlocked&&!props.readOnly&&<Editor key={selected?selected.id+':'+selected.revision:'new'} scope={props} summary={selected} current={current} busy={busy} onSave={c=>void run(c)} onCancel={()=>setEditing(false)}/>}
  </section>;
 }
 function scopeLabel(choices:readonly BrokerageChoice[],id:string){return choices.find(c=>c.id===id)?.label??id;}

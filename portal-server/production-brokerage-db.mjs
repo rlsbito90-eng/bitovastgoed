@@ -1,4 +1,4 @@
-// Owner-authorized reader-only staging candidate. Exact deployment configuration still mandatory.
+// Internal draft-write staging candidate. Exact deployment configuration still mandatory.
 import postgres from 'postgres';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from './production-boundary.mjs';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,INTERNAL_DB_PORTS} from './production-internal-db.mjs';
@@ -7,7 +7,7 @@ import {freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {BROKERAGE_ROLES,assertBrokerageProductionQuery} from './production-brokerage-queries.mjs';
 export const BROKERAGE_PRODUCTION_APPROVED=true;
 // Separate source approval: opening the reader must never enable the writer.
-export const BROKERAGE_PRODUCTION_WRITE_APPROVED=false;
+export const BROKERAGE_PRODUCTION_WRITE_APPROVED=true;
 const deny=()=>{throw Error('Commercial register production connection not approved');};
 const exact=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...ks].sort().join(',');
 const password=p=>typeof p==='string'&&p.length>=32&&p.length<=256&&!/\s/.test(p);
@@ -17,7 +17,12 @@ export function validateBrokerageProductionConfigs(env){
  const mode=env.BITO_CONNECT_INTERNAL_BROKERAGE_MODE;
  if(mode!=='read-only'&&mode!=='draft-write')deny();
  const kinds=mode==='read-only'?['read']:['read','write'];
- let p,existing;try{p=JSON.parse(env.BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS??'');existing=JSON.parse(env.BITO_CONNECT_INTERNAL_PORT_PASSWORDS_V2??'');}catch{deny();}
+ // Preserve the deployed reader bundle byte-for-byte. A future writer candidate
+ // receives one independent server-only credential, never a replacement bundle.
+ let reader,existing;try{reader=JSON.parse(env.BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS??'');existing=JSON.parse(env.BITO_CONNECT_INTERNAL_PORT_PASSWORDS_V2??'');}catch{deny();}
+ const writer=env.BITO_CONNECT_INTERNAL_BROKERAGE_WRITER_PASSWORD;
+ if(!exact(reader,['read'])||(mode==='read-only'?writer!==undefined:!password(writer)))deny();
+ const p=mode==='read-only'?reader:{read:reader.read,write:writer};
  if(!exact(p,kinds)||!exact(existing,INTERNAL_DB_PORTS)||![...Object.values(p),...Object.values(existing)].every(password)||new Set([...Object.values(p),...Object.values(existing)]).size!==INTERNAL_DB_PORTS.length+kinds.length)deny();
  return Object.freeze(Object.fromEntries(kinds.map(k=>[k,Object.freeze({host:identity.crmPoolerHost,port:6543,database:'postgres',user:BROKERAGE_ROLES[k]+'.'+identity.crmProjectRef,password:p[k],ca:env.BITO_CONNECT_INTERNAL_CRM_CA})])));
 }
@@ -32,7 +37,7 @@ export async function runBrokerageProductionCommand({kind,statement,values,begin
 export function createBrokerageProductionDbFactories(env){
  // Separate opt-in: existing seven-role production transport remains unchanged.
  // Until source approval, even a mistakenly provisioned secret cannot connect.
- if(env.BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_MODE===undefined)return null;
+ if(env.BITO_CONNECT_INTERNAL_BROKERAGE_ENABLED===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_PASSWORDS===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_EXPECTED_COMMIT===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_MODE===undefined&&env.BITO_CONNECT_INTERNAL_BROKERAGE_WRITER_PASSWORD===undefined)return null;
  if(!BROKERAGE_PRODUCTION_APPROVED)deny();
  const configs=validateBrokerageProductionConfigs(env);
  if(configs.write&&!BROKERAGE_PRODUCTION_WRITE_APPROVED)deny();

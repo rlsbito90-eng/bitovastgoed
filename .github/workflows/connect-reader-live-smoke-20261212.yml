@@ -1,0 +1,42 @@
+name: Connect reader live anonymous boundary
+on:
+  push:
+    branches: [review/connect-legal-evidence-20261210]
+    paths: ['.github/workflows/connect-reader-live-smoke-20261212.yml']
+permissions: {}
+jobs:
+  anonymous-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check canonical CRM shell and anonymous rejection without credentials
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error,concurrent.futures
+          base='https://bitovastgoed.vercel.app'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          def request(path,method='GET',origin=base):
+              opener=urllib.request.build_opener(NoRedirect())
+              headers={'Origin':origin,'Accept':'application/json','Content-Type':'application/json'}
+              req=urllib.request.Request(base+path,method=method,headers=headers,data=b'{}' if method=='POST' else None)
+              try:
+                  with opener.open(req,timeout=12) as res: return res.status,res.headers,res.read(2_000_000)
+              except urllib.error.HTTPError as e: return e.code,e.headers,e.read(4096)
+          def shell(path):
+              status,h,body=request(path)
+              assert status==200 and b'id="root"' in body,(path,status)
+              return 'PASS CRM shell '+path
+          def deny(route):
+              status,h,body=request('/api/internal/connect/'+route,'POST')
+              assert status==401 and json.loads(body)=={'ok':False} and 'no-store' in h.get('Cache-Control',''),(route,status)
+              return 'PASS anonymous denied '+route
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              for line in pool.map(shell,['/','/objecten','/relaties','/taken','/admin','/connect','/connect/overzicht','/connect/publicaties','/connect/investeerders','/connect/reacties','/connect/mandaten','/connect/akkoorden','/connect/documenten','/connect/instellingen']): print(line,flush=True)
+              for line in pool.map(deny,['accounts','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie','commerciele-afspraken']): print(line,flush=True)
+          for path,method,origin,expected in [('/api/internal/connect/accounts','GET',base,405),('/api/internal/connect/accounts','POST','https://foreign.invalid',403),('/api/internal/connect/not-a-route','POST',base,404),('/api/internal/connect/accounts?edge-review=1','GET',base,404),('/api/internal/connect/commerciele-afspraken','GET',base,405),('/api/internal/connect/commerciele-afspraken','POST','https://foreign.invalid',403)]:
+              status,h,body=request(path,method,origin)
+              assert status==expected,(path,status,expected)
+              print('PASS boundary '+str(expected)+' '+path,flush=True)
+          print('CONNECT_READER_LIVE_ANONYMOUS_BOUNDARY_PASS')
+          PY

@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/offlinePreview',()=>({IS_OFFLINE_PREVIEW:false}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from,auth:{getSession:mocks.session}}}));
 vi.mock('@/lib/portal/brokerageSessionDirectory',()=>({loadBrokerageDirectory:mocks.load,brokerageDirectoryColumns:{}}));
 vi.mock('@/lib/portal/brokerageRegisterReviewClient',()=>({maakBrokerageProductionCandidateClient:()=>mocks.delegate}));
-import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
+import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,isBrokerageWriterUiEnabled,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
 const origin='https://bitovastgoed.vercel.app';
 const user=(id:string,token:string,admin=true)=>({user:{id},session:{user:{id},access_token:token},isAdmin:admin,loading:false});
 const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choicesForObject:()=>({bids:[],deals:[]})});
@@ -22,7 +22,7 @@ beforeEach(()=>{mocks.store={relaties:[],objecten:[],deals:[]};mocks.from.mockIm
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
  it('reader candidate remains hidden on noncanonical origins without touching auth or datastore',()=>{
-  expect(BROKERAGE_CRM_UI_APPROVED).toBe(true);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(false);
+  expect(BROKERAGE_CRM_UI_APPROVED).toBe(true);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(true);expect(isBrokerageWriterUiEnabled(undefined)).toBe(false);expect(isBrokerageWriterUiEnabled('false')).toBe(false);expect(isBrokerageWriterUiEnabled(true)).toBe(false);expect(isBrokerageWriterUiEnabled('true')).toBe(true);
   render(<BrokerageCrmBoundary><span>Bestaand CRM</span></BrokerageCrmBoundary>);
   expect(screen.getByText('Bestaand CRM')).toBeVisible();expect(mocks.session).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();
  });
@@ -121,6 +121,49 @@ it('reader UI supplies no draft vault and rejects registrations before delegatio
  mocks.load.mockResolvedValue(directory('Reader directory'));
  render(<BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>);
  await screen.findByText('Reader directory');expect(captured!.readOnly).toBe(true);expect(captured!.draftVault).toBeUndefined();
+ await expect(captured!.client({actie:'registreren'} as any)).rejects.toThrow('Alleen-lezen');
+ expect(mocks.delegate).not.toHaveBeenCalled();
+});
+
+it('fences an in-flight write across directory refresh, and only explicit reconciliation releases an uncertain object',async()=>{
+ const token='e30.'+btoa(JSON.stringify({sub:'A',session_id:'20000000-0000-4000-8000-000000000001'})).replace(/=/g,'')+'.signature';
+ const objectId='20000000-0000-4000-8000-000000000002',other='20000000-0000-4000-8000-000000000003';
+ mocks.auth=user('A',token);
+ mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ mocks.load.mockResolvedValue(directory('Verified writer directory'));
+ const pending=deferred();mocks.delegate.mockReturnValueOnce(pending.promise);
+ render(<BrokerageCandidateBoundary approved writeApproved origin={origin}><Child/></BrokerageCandidateBoundary>);
+ await screen.findByText('Verified writer directory');
+ const original=captured!;
+ const command={actie:'registreren',objectId} as any;
+ const result=original.client(command).then(()=>null,e=>e);
+ await waitFor(()=>expect(mocks.delegate).toHaveBeenCalledTimes(1));
+ expect(original.writeReview?.state(objectId)).toBe('pending');
+ await act(async()=>{window.dispatchEvent(new Event(BROKERAGE_DIRECTORY_CHANGED));});
+ await screen.findByText('Verified writer directory');
+ expect(captured!.writeReview?.state(objectId)).toBe('pending');
+ expect(captured!.writeReview?.state(other)).toBeNull();
+ expect(captured!.writeReview?.acknowledge(objectId)).toBe(false);
+ await expect(captured!.client(command)).rejects.toThrow('Controleer eerdere registratie eerst');
+ await act(async()=>{pending.resolve({actie:'registreren'});});
+ expect(await result).toBeInstanceOf(Error);
+ expect(captured!.writeReview?.state(objectId)).toBe('uncertain');
+ await expect(captured!.client(command)).rejects.toThrow('Controleer eerdere registratie eerst');
+ expect(mocks.delegate).toHaveBeenCalledTimes(1);
+ expect(captured!.writeReview?.acknowledge(objectId)).toBe(true);
+ expect(captured!.writeReview?.state(objectId)).toBeNull();
+ mocks.delegate.mockResolvedValueOnce({actie:'registreren'});
+ await captured!.client(command);
+ expect(mocks.delegate).toHaveBeenCalledTimes(2);
+ expect(captured!.writeReview?.state(objectId)).toBeNull();
+});
+it('writer candidate without uninterrupted session identity stays read-only',async()=>{
+ mocks.auth=user('A','token-without-continuity');
+ mocks.session.mockResolvedValue({data:{session:mocks.auth.session},error:null});
+ mocks.load.mockResolvedValue(directory('Reader fallback'));
+ render(<BrokerageCandidateBoundary approved writeApproved origin={origin}><Child/></BrokerageCandidateBoundary>);
+ await screen.findByText('Reader fallback');
+ expect(captured!.readOnly).toBe(true);expect(captured!.writeReview).toBeUndefined();
  await expect(captured!.client({actie:'registreren'} as any)).rejects.toThrow('Alleen-lezen');
  expect(mocks.delegate).not.toHaveBeenCalled();
 });

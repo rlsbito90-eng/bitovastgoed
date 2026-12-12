@@ -7,20 +7,21 @@ import {IS_OFFLINE_PREVIEW} from '@/lib/auth/offlinePreview';
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
 import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
 import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
-import {BrokerageCandidateProvider,createBrokerageDraftVault,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
+import {BrokerageCandidateProvider,createBrokerageDraftVault,createBrokerageWriteFence,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const BROKERAGE_CRM_UI_APPROVED=true;
-export const BROKERAGE_CRM_WRITE_UI_APPROVED=false;
+export const BROKERAGE_CRM_WRITE_UI_APPROVED=true;
+export const isBrokerageWriterUiEnabled=(value:unknown)=>BROKERAGE_CRM_WRITE_UI_APPROVED&&value==='true';
 export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:string;offline:boolean;admin:boolean;hasSession:boolean;loading:boolean}){
  return args.approved===true&&args.origin==='https://bitovastgoed.vercel.app'&&!args.offline&&args.admin&&args.hasSession&&!args.loading;
 }
 export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
  const origin=typeof window==='undefined'?'':window.location.origin;
  if(!BROKERAGE_CRM_UI_APPROVED||origin!=='https://bitovastgoed.vercel.app'||IS_OFFLINE_PREVIEW)return <>{children}</>;
- return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin}>{children}</BrokerageCandidateBoundary>;
+ return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
 }
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
-export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=BROKERAGE_CRM_WRITE_UI_APPROVED}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
+export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean}){
  const auth=useAuth();
  const {relaties,objecten,deals}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
@@ -49,9 +50,9 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
  // changes or absent continuity claims synchronously erase its contents.
  const continuity=scope.allowed&&scope.writeApproved?brokerageSessionContinuity(scope.token,scope.subject):null;
  const vaultOwner=continuity?scope.origin+'|'+scope.subject+'|'+continuity:null;
- const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>}>({owner:null,vault:createBrokerageDraftVault()});
- if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault()};}
- const ownedVault=drafts.current.vault;
+ const drafts=useRef<{owner:string|null;vault:ReturnType<typeof createBrokerageDraftVault>;fence:ReturnType<typeof createBrokerageWriteFence>}>({owner:null,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence()});
+ if(drafts.current.owner!==vaultOwner){drafts.current.vault.clear();drafts.current={owner:vaultOwner,vault:createBrokerageDraftVault(),fence:createBrokerageWriteFence()};}
+ const ownedVault=drafts.current.vault,ownedFence=drafts.current.fence;
  const [snapshot,setSnapshot]=useState<{scope:typeof scope;value:BrokerageContextValue|null}|null>(null);
  useEffect(()=>{
   if(!scope.allowed)return;
@@ -79,17 +80,26 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
     },signal);
     await verify();
     const delegate=maakBrokerageProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
-    const value:BrokerageContextValue={...options,draftOnly:true,readOnly:!scope.writeApproved,
+    const value:BrokerageContextValue={...options,draftOnly:true,readOnly:!scope.writeApproved||!vaultOwner,
+     writeReview:vaultOwner?{state:id=>current()?ownedFence.state(id):null,acknowledge:id=>current()&&ownedFence.acknowledge(id)}:undefined,
      draftVault:vaultOwner?{
       read:key=>current()?ownedVault.read(key):undefined,
       write:(key,draft)=>{if(current())ownedVault.write(key,draft);},
       drop:key=>{if(current())ownedVault.drop(key);}
      }:undefined,client:async(command,requestSignal)=>{
      await verify(requestSignal);
-     if(command.actie==='registreren'&&!scope.writeApproved)throw Error('Alleen-lezen');
-     const result=await delegate(command,requestSignal);
-     await verify(requestSignal);
-     return result;
+     if(command.actie!=='registreren'){
+      const result=await delegate(command,requestSignal);
+      await verify(requestSignal);return result;
+     }
+     if(!scope.writeApproved||!vaultOwner)throw Error('Alleen-lezen');
+     // Set the fence before dispatch. It survives same-session directory/token
+     // refresh even when the previous component and fetch are aborted.
+     const ticket=ownedFence.begin(command.objectId);let confirmed=false;
+     try{
+      const result=await delegate(command,requestSignal);
+      await verify(requestSignal);confirmed=true;return result;
+     }finally{ownedFence.finish(command.objectId,ticket,confirmed);}
     },loadBids:async(objectId,requestSignal)=>{
      if(!options.objects.some(o=>o.id===objectId))throw Error('Geen toegang tot object');
      await verify(requestSignal);
@@ -102,7 +112,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
    }catch{if(current()){ownedVault.clear();setSnapshot({scope,value:null});}}
   })();
   return ()=>controller.abort();
- },[scope,ownedVault,vaultOwner]);
+ },[scope,ownedVault,ownedFence,vaultOwner]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
  return <BrokerageCandidateProvider origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
 }
