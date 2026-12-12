@@ -111,6 +111,27 @@ BEGIN
  IF (SELECT count(*) FROM bito_matching_private.v2_score_corrections)<>2 THEN RAISE EXCEPTION 'Unexpected history'; END IF;
 END;
 $fixture$;
+-- TEST ONLY: PostgreSQL 17 membership ADMIN does not imply SET.
+-- The existing supabase_admin grant to postgres has ADMIN TRUE, SET FALSE,
+-- INHERIT FALSE. Keep it unchanged; create an additional grant by postgres
+-- for this single transaction, revoke it by the same grantor, then ROLLBACK.
+-- Never copy this temporary test grant into the permanent package.
+DO $test_role_pre$
+BEGIN
+ IF session_user::text<>'postgres' OR current_user::text<>'postgres'
+ OR pg_has_role(session_user,'bito_matching_runtime','SET')
+ OR NOT EXISTS(SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor
+ WHERE r.rolname='bito_matching_runtime' AND m.rolname='postgres' AND g.rolname='supabase_admin' AND a.admin_option AND NOT a.set_option AND NOT a.inherit_option)
+ OR EXISTS(SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor WHERE r.rolname='bito_matching_runtime' AND m.rolname='postgres' AND g.rolname='postgres')
+ THEN RAISE EXCEPTION 'Unexpected test executor membership'; END IF;
+END;
+$test_role_pre$;
+GRANT bito_matching_runtime TO postgres WITH SET TRUE, INHERIT FALSE, ADMIN FALSE GRANTED BY postgres;
+DO $test_role_grant$
+BEGIN
+ IF NOT pg_has_role(session_user,'bito_matching_runtime','SET') THEN RAISE EXCEPTION 'Temporary test SET not available'; END IF;
+END;
+$test_role_grant$;
 -- No login or forged JWT: owner-side role simulation must see zero rows.
 SET LOCAL ROLE bito_matching_runtime;
 DO $denied$
@@ -123,6 +144,35 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END;
 $denied$;
+RESET ROLE;
+REVOKE bito_matching_runtime FROM postgres GRANTED BY postgres;
+DO $test_role_restored$
+BEGIN
+ IF pg_has_role(session_user,'bito_matching_runtime','SET')
+ OR NOT EXISTS(SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor WHERE r.rolname='bito_matching_runtime' AND m.rolname='postgres' AND g.rolname='supabase_admin' AND a.admin_option AND NOT a.set_option AND NOT a.inherit_option)
+ OR EXISTS(SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor WHERE r.rolname='bito_matching_runtime' AND m.rolname='postgres' AND g.rolname='postgres')
+ THEN RAISE EXCEPTION 'Test membership not restored'; END IF;
+END;
+$test_role_restored$;
+-- The existing RPCs must reject the ordinary authenticated role in an
+-- administrative session, before accessing candidate data.
+SET LOCAL ROLE authenticated;
+DO $rpc_denied$
+BEGIN
+ BEGIN
+  PERFORM public.bito_matching_source_v1(NULL::uuid);
+  RAISE EXCEPTION 'Ordinary session read accepted';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.bito_matching_revision_v1(NULL::uuid);
+  RAISE EXCEPTION 'Ordinary session revision accepted';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.bito_matching_link_v1(NULL::uuid,NULL::uuid,NULL::uuid,NULL::text,ARRAY[]::uuid[]);
+  RAISE EXCEPTION 'Ordinary session link accepted';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END;
+$rpc_denied$;
 RESET ROLE;
 DO $acl$
 DECLARE t regclass; role_name text;

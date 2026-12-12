@@ -72,8 +72,8 @@ WITH private_rows AS (
  SELECT rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolreplication,rolbypassrls
  FROM pg_roles WHERE rolname IN ('postgres','anon','authenticated','service_role','authenticator') OR rolname LIKE 'bito_%'
 ), memberships AS (
- SELECT r.rolname AS role,m.rolname AS member,a.admin_option,a.inherit_option,a.set_option
- FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member
+ SELECT r.rolname AS role,m.rolname AS member,g.rolname AS grantor,a.admin_option,a.inherit_option,a.set_option
+ FROM pg_auth_members a JOIN pg_roles r ON r.oid=a.roleid JOIN pg_roles m ON m.oid=a.member JOIN pg_roles g ON g.oid=a.grantor
  WHERE r.rolname IN (SELECT rolname FROM roles) OR m.rolname IN (SELECT rolname FROM roles)
 )
 SELECT jsonb_build_object(
@@ -82,7 +82,7 @@ SELECT jsonb_build_object(
  'policy_digest',(SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY tablename,policyname),'')) FROM policies x),
  'functions',(SELECT jsonb_agg(to_jsonb(x) ORDER BY nspname,proname,args) FROM functions x),
  'roles_digest',(SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY rolname),'')) FROM roles x),
- 'memberships_digest',(SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY role,member,admin_option),'')) FROM memberships x),
+ 'memberships_digest',(SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY role,member,grantor,admin_option,inherit_option,set_option),'')) FROM memberships x),
  'private_data',(SELECT jsonb_agg(to_jsonb(x) ORDER BY name) FROM private_rows x),
  'private_relations',(SELECT jsonb_agg(to_jsonb(x) ORDER BY name) FROM private_relations x),
  'private_schema',(SELECT jsonb_agg(to_jsonb(x) ORDER BY nspname) FROM private_schema x),
