@@ -19,6 +19,7 @@ export interface ObjectCandidateReadInput {
   reedsGekoppeld: ReadonlySet<string>;
   besluiten: ObjectBesluiten;
   rankingSettings?:R2RankingSettings;
+  excludedSellerRelations?:ReadonlySet<string>; // Derived server-side from authorized object/contact links.
   weightedReview?:true; // Explicit opt-in; preview only.
 }
 
@@ -33,18 +34,22 @@ export function berekenObjectKandidaatReadModel(props:ObjectCandidateReadInput,p
       const rendement=beoordeelObjectRendement(props.object,perRelatie.get(relatieId)??[],route.zoekprofielId);
       return {route,rendement,prioriteit:bepaalVoorstelPrioriteit(route,rendement,props.object),kwaliteit:bepaalMatchBewijskwaliteit(route,rendement)};
     };
+    const excluded=props.excludedSellerRelations;
     const berekend=maakKandidaatVoorstellen(props.object,props.relaties,props.zoekprofielen,
       {reedsGekoppeld:props.reedsGekoppeld,toonAfwijkende:true});
     const handmatigeBesluiten=Object.entries(props.besluiten).map(([relatieId,b])=>({
       relatieId,status:b.status,
     }));
     return sorteerVoorstellenOpBesluit(berekend,handmatigeBesluiten,props.reedsGekoppeld)
-      .map(p=>{
+      .flatMap(p=>{
+        if(excluded?.has(p.relatieId))return [];
+        const allowedRoutes=p.alleRoutes.filter(r=>!r.koperRelatieId||!excluded?.has(r.koperRelatieId));
+        if(!allowedRoutes.length)return [];
         // De onderbouwde zoekroute heeft voorrang boven alleen een ruwe kwalificatie.
-        const routes=p.alleRoutes.map(r=>beoordeel(p.relatieId,r)).sort((a,b)=>
+        const routes=allowedRoutes.map(r=>beoordeel(p.relatieId,r)).sort((a,b)=>
           rangVoorstelPrioriteit(b.prioriteit)-rangVoorstelPrioriteit(a.prioriteit)||compareRoutes(a,b));
-        const beste=routes[0]??beoordeel(p.relatieId,p.besteRoute);
-        return {...p,besteRoute:beste.route,rendement:beste.rendement,prioriteit:beste.prioriteit,kwaliteit:beste.kwaliteit,financieleRoutes:routes};
+        const beste=routes[0];
+        return [{...p,alleRoutes:allowedRoutes,besteRoute:beste.route,rendement:beste.rendement,prioriteit:beste.prioriteit,kwaliteit:beste.kwaliteit,financieleRoutes:routes,aandachtNodig:beste.route.kwalificatie!=='passend'}];
       }).sort((a,b)=>{
         const voorkeur=Number(props.besluiten[b.relatieId]?.status==='interessant')-
           Number(props.besluiten[a.relatieId]?.status==='interessant');
