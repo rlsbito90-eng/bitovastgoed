@@ -82,6 +82,9 @@ on:
       - 'scripts/portal/*brokerage-role-evidence-schema.sql'
       - 'scripts/portal/*brokerage-role-evidence-production-rollback.*'
       - 'scripts/portal/check-brokerage-role-evidence-rollback-inventory.sql'
+      - 'scripts/portal/*brokerage-role-evidence-closed-install.*'
+      - 'scripts/portal/install-brokerage-role-evidence-closed.sql'
+      - 'scripts/portal/check-brokerage-role-evidence-existing-security.sql'
       - 'scripts/portal/*brokerage-role-session-nonsuper-rollback.*'
       - 'scripts/portal/*brokerage-role-session-closed-install.*'
       - 'scripts/portal/install-brokerage-role-session-closed.sql'
@@ -236,6 +239,10 @@ jobs:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
       - name: Validate exact evidence rollback package and closed guard
         run: node scripts/portal/test-brokerage-role-evidence-production-rollback.mjs
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - name: Validate permanent closed evidence installer and existing security projection
+        run: node scripts/portal/test-brokerage-role-evidence-closed-install.mjs
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
       - name: Validate closed permanent transport package against successful production rehearsal
