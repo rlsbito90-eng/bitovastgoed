@@ -14,9 +14,9 @@ const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const actor=id(1),objectId=id(2);
 vi.mock('./identityVerifier',async original=>{
  const actual=await original<typeof import('./identityVerifier')>();
- return {...actual,maakSupabaseIdentityVerifier:({issuer,sessionActive}:Parameters<typeof actual.maakSupabaseIdentityVerifier>[0])=>async(token:string)=>{
+ return {...actual,maakSupabaseIdentityVerifier:({issuer,sessionActive,includeSession}:Parameters<typeof actual.maakSupabaseIdentityVerifier>[0])=>async(token:string)=>{
   if(token!=='crm.a.b'||!sessionActive||!await sessionActive(issuer,'20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000099'))return null;
-  return {issuer,subject:'20000000-0000-4000-8000-000000000001',emailVerified:true};
+  return {issuer,subject:'20000000-0000-4000-8000-000000000001',emailVerified:true,...(includeSession?{sessionId:'20000000-0000-4000-8000-000000000099'}:{})};
  }};
 });
 const list={actie:'lezen',objectId,after:null} as const;
@@ -87,15 +87,15 @@ describe('role draft through the authenticated internal review composition',()=>
  function setupRole({readOnly=false,staleRead=false}={}){
   const base=setup();
   let current=empty,permitted=true,readFailed=false;
-  const check=(values:readonly unknown[])=>{if(!permitted||values[0]!==actor||values[1]!==objectId)throw Object.assign(Error('denied'),{code:'42501'});};
+  const check=(values:readonly unknown[])=>{if(!permitted||values[0]!==actor||values[1]!==id(99)||values[2]!==objectId)throw Object.assign(Error('denied'),{code:'42501'});};
   const readDb={query:vi.fn(async(sql:string,values:readonly unknown[])=>{
-   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.read||values.length!==2||readFailed)throw Error('unexpected role read');return {rows:[{result:staleRead?empty:current}]};
+   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.read||values.length!==3||readFailed)throw Error('unexpected role read');return {rows:[{result:staleRead?empty:current}]};
   })};
   const writeDb={query:vi.fn(async(sql:string,values:readonly unknown[])=>{
-   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.append||values.length!==6)throw Error('unexpected role append');
-   if(values[2]!==current.revision)throw Object.assign(Error('stale'),{code:'40001'});
-   if(values[4]!==id(3)&&values[3]!=='onbekend')throw Object.assign(Error('seller mismatch'),{code:'42501'});
-   current={objectId,revision:current.revision+1,proposedSide:values[3] as RoleDraftResult['proposedSide'],sellerId:values[4] as string|null,changeReason:values[5] as string,status:'concept'};
+   check(values);if(sql!==ROLE_DRAFT_REVIEW_SQL.append||values.length!==7)throw Error('unexpected role append');
+   if(values[3]!==current.revision)throw Object.assign(Error('stale'),{code:'40001'});
+   if(values[5]!==id(3)&&values[4]!=='onbekend')throw Object.assign(Error('seller mismatch'),{code:'42501'});
+   current={objectId,revision:current.revision+1,proposedSide:values[4] as RoleDraftResult['proposedSide'],sellerId:values[5] as string|null,changeReason:values[6] as string,status:'concept'};
    return {rows:[{result:current}]};
   })};
   const deps={...base.deps,roleDraftReview:{readDb,...(!readOnly?{writeDb}:{})}};
@@ -109,9 +109,9 @@ describe('role draft through the authenticated internal review composition',()=>
   const x=setupRole();
   expect(await x.client({actie:'lezen',objectId})).toEqual(empty);
   expect(await x.client(choice)).toEqual({...empty,revision:1,proposedSide:'koper',sellerId:id(3),changeReason:choice.changeReason,status:'concept'});
-  expect(x.roleWrite.query).toHaveBeenCalledExactlyOnceWith(ROLE_DRAFT_REVIEW_SQL.append,[actor,objectId,0,'koper',id(3),choice.changeReason]);
+  expect(x.roleWrite.query).toHaveBeenCalledExactlyOnceWith(ROLE_DRAFT_REVIEW_SQL.append,[actor,id(99),objectId,0,'koper',id(3),choice.changeReason]);
   expect(x.roleRead.query).toHaveBeenCalledTimes(2);
-  expect(x.roleRead.query).toHaveBeenLastCalledWith(ROLE_DRAFT_REVIEW_SQL.read,[actor,objectId]);
+  expect(x.roleRead.query).toHaveBeenLastCalledWith(ROLE_DRAFT_REVIEW_SQL.read,[actor,id(99),objectId]);
   expect(x.writeDb.query).not.toHaveBeenCalled();
   expect(await x.client({actie:'lezen',objectId})).toMatchObject({revision:1});
   expect((await x.raw(choice)).status).toBe(409);
@@ -125,7 +125,7 @@ describe('role draft through the authenticated internal review composition',()=>
   expect((await x.raw(choice,'crm.a.b','https://other.invalid')).status).toBe(403);
   x.setSession(false);expect((await x.raw(choice)).status).toBe(401);x.setSession(true);
   x.setBudget(false);expect((await x.raw(choice)).status).toBe(429);x.setBudget(true);
-  for(const body of [{...choice,actor:id(9)},{...choice,proposedSide:'beide'},{...choice,status:'bevestigd'}])expect((await x.raw(body)).status).toBe(400);
+  for(const body of [{...choice,actor:id(9)},{...choice,sessionId:id(9)},{...choice,proposedSide:'beide'},{...choice,status:'bevestigd'}])expect((await x.raw(body)).status).toBe(400);
   expect(x.roleWrite.query).not.toHaveBeenCalled();
   x.setPermitted(false);expect((await x.raw(choice)).status).toBe(403);x.setPermitted(true);
   expect((await x.raw({...choice,objectId:id(9)})).status).toBe(403);
