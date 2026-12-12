@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/offlinePreview',()=>({IS_OFFLINE_PREVIEW:false}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from,auth:{getSession:mocks.session}}}));
 vi.mock('@/lib/portal/brokerageSessionDirectory',()=>({loadBrokerageDirectory:mocks.load,brokerageDirectoryColumns:{}}));
 vi.mock('@/lib/portal/brokerageRegisterReviewClient',()=>({maakBrokerageProductionCandidateClient:()=>mocks.delegate}));
-import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
+import BrokerageCrmBoundary,{BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,isBrokerageWriterUiEnabled,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
 const origin='https://bitovastgoed.vercel.app';
 const user=(id:string,token:string,admin=true)=>({user:{id},session:{user:{id},access_token:token},isAdmin:admin,loading:false});
 const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choicesForObject:()=>({bids:[],deals:[]})});
@@ -22,7 +22,7 @@ beforeEach(()=>{mocks.store={relaties:[],objecten:[],deals:[]};mocks.from.mockIm
 afterEach(()=>{cleanup();mocks.auth=null;vi.clearAllMocks();});
 describe('commercial CRM UI gate',()=>{
  it('reader candidate remains hidden on noncanonical origins without touching auth or datastore',()=>{
-  expect(BROKERAGE_CRM_UI_APPROVED).toBe(true);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(false);
+  expect(BROKERAGE_CRM_UI_APPROVED).toBe(true);expect(BROKERAGE_CRM_WRITE_UI_APPROVED).toBe(true);expect(isBrokerageWriterUiEnabled(undefined)).toBe(false);expect(isBrokerageWriterUiEnabled('false')).toBe(false);expect(isBrokerageWriterUiEnabled(true)).toBe(false);expect(isBrokerageWriterUiEnabled('true')).toBe(true);
   render(<BrokerageCrmBoundary><span>Bestaand CRM</span></BrokerageCrmBoundary>);
   expect(screen.getByText('Bestaand CRM')).toBeVisible();expect(mocks.session).not.toHaveBeenCalled();expect(mocks.load).not.toHaveBeenCalled();
  });
