@@ -13,7 +13,8 @@ CREATE TABLE bito_matching_private.v2_score_corrections (
  previous_id uuid UNIQUE,
  object_id uuid NOT NULL,
  relation_id uuid NOT NULL,
- profile_id uuid,
+ profile_id uuid CHECK(profile_id IS NULL OR profile_id<>'00000000-0000-0000-0000-000000000000'::uuid),
+ profile_scope uuid GENERATED ALWAYS AS (coalesce(profile_id,'00000000-0000-0000-0000-000000000000'::uuid)) STORED,
  actor_id uuid NOT NULL,
  policy_revision uuid NOT NULL REFERENCES bito_matching_private.v2_weight_revisions(revision),
  source_revision text NOT NULL CHECK(source_revision ~ '^[a-f0-9]{64}$'),
@@ -24,7 +25,8 @@ CREATE TABLE bito_matching_private.v2_score_corrections (
  reason text NOT NULL CHECK(length(btrim(reason)) BETWEEN 1 AND 1000),
  recorded_at timestamptz NOT NULL,
  CHECK(previous_id IS NULL OR previous_id<>id),
- FOREIGN KEY(previous_id) REFERENCES bito_matching_private.v2_score_corrections(id)
+ UNIQUE(id,actor_id,object_id,relation_id,profile_scope),
+ FOREIGN KEY(previous_id,actor_id,object_id,relation_id,profile_scope) REFERENCES bito_matching_private.v2_score_corrections(id,actor_id,object_id,relation_id,profile_scope)
 );
 -- One first revision per scope, including general route (NULL profile).
 CREATE UNIQUE INDEX v2_score_correction_first_profile ON bito_matching_private.v2_score_corrections(actor_id,object_id,relation_id,profile_id) WHERE previous_id IS NULL AND profile_id IS NOT NULL;

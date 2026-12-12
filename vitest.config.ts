@@ -8,7 +8,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "portal/**/*.{test,spec}.{ts,tsx}", "connect-crm-hosting/production-server.test.ts", "src/lib/matching/bitoStandardScoringReview.test.mjs", "src/lib/matching/bitoSellerIdentityReview.test.mjs", "src/lib/matching/bitoSupplementalIntegrationReview.test.mjs", "src/lib/matching/bitoWeightSimulationReview.test.mjs", "src/lib/matching/bitoV2WorkflowPreview.test.mjs", "src/lib/matching/bitoV2TransactionalReview.test.mjs", "src/lib/matching/bitoV2CorrectionReview.test.mjs"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "portal/**/*.{test,spec}.{ts,tsx}", "connect-crm-hosting/production-server.test.ts", "src/lib/matching/bitoStandardScoringReview.test.mjs", "src/lib/matching/bitoSellerIdentityReview.test.mjs", "src/lib/matching/bitoSupplementalIntegrationReview.test.mjs", "src/lib/matching/bitoWeightSimulationReview.test.mjs", "src/lib/matching/bitoV2WorkflowPreview.test.mjs", "src/lib/matching/bitoV2TransactionalReview.test.mjs", "src/lib/matching/bitoV2CorrectionReview.test.mjs", "src/lib/matching/bitoV2RuntimeEndpointReview.test.mjs"],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
