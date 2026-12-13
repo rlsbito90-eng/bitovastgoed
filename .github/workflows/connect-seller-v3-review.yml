@@ -28,9 +28,10 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: disposable_ci_only
       PGDATABASE: portal_ci
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: psql -X -v ON_ERROR_STOP=1 -f connect-external-v3/seller-access-fixture.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
