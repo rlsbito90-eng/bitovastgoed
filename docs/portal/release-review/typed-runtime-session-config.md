@@ -1,0 +1,7 @@
+# Session-bound typed configuration rehearsal
+
+Scope: disposable review only, on top of the passed ed143d7 restricted receipt fixture. Production is unchanged.
+
+Two context-scoped helpers replace direct role proof and renderer calls from runtime_object_config. The internal legal executor receives only context and assembled configuration results, not raw role evidence or the arbitrary renderer. The session entry point checks current admin role and the existing production-shaped boolean session predicate before and after the command. No direct auth table grant or managed-auth trigger. The fixture tests valid read/save/review, invalid session ownership, expiry, revoked sessions, non-admins and transactional rollback when session disappears during a write. Existing production legal executor already has broader privileges for other legal operations; those are not altered by this fixture. Real deployment requires separate ACL/source review and replacement of the legacy transport grant to avoid a sessionless bypass.
+
+A database session check before/after a command does not establish a globally atomic revocation guarantee across managed auth or the external investor identity service. This test simulates invalidation during a write in the same disposable transaction. All source-writer coverage, actual concurrent session revocation, actual production configuration/publication transport composition, deployment and legal review remain release gates. No production modification.
