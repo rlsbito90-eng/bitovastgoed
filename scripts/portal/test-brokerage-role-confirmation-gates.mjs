@@ -105,13 +105,14 @@ BEGIN
  IF (SELECT count(*) FROM bito_portal_private.brokerage_role_confirmations)<>2 OR (SELECT count(*) FROM bito_portal_private.fixture_publications)<>2 OR (SELECT count(*) FROM bito_portal_private.fixture_bids)<>2 THEN RAISE EXCEPTION 'Unexpected action persistence'; END IF;
 END $tests$;
 \\i scripts/portal/test-brokerage-role-confirmation-gates-fee-binding.sql
+\\i scripts/portal/test-brokerage-role-confirmation-gates-runtime.sql
 RESET SESSION AUTHORIZATION;
 DO $acl$
 DECLARE role_name text; sig text;
 BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','bito_portal_brokerage_read','bito_portal_brokerage_write','bito_role_session_read_exec','bito_role_session_write_exec','bito_role_session_read','bito_role_session_write'] LOOP
   IF has_table_privilege(role_name,'bito_portal_private.brokerage_role_confirmations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_table_privilege(role_name,'bito_portal_private.brokerage_role_mandate_bindings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'Confirmation ACL leak'; END IF;
-  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)'] LOOP
+  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)','review_role_runtime_publication(uuid,integer,uuid,uuid,boolean)','review_role_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid)','runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[])','runtime_bid_api(text,text,jsonb)','runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[])'] LOOP
    IF has_function_privilege(role_name,'bito_portal_private.'||sig,'EXECUTE') THEN RAISE EXCEPTION 'Confirmation function ACL leak'; END IF;
   END LOOP;
  END LOOP;
@@ -122,4 +123,4 @@ SELECT 'ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS' AS result;
 `;
 const r=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{input,encoding:'utf8',maxBuffer:4*1024*1024});
 process.stdout.write(r.stdout??'');process.stderr.write(r.stderr??'');
-assert.equal(r.status,0);assert.match(r.stdout,/ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_FEE_BINDING_DISPOSABLE_PASS/);
+assert.equal(r.status,0);assert.match(r.stdout,/ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_FEE_BINDING_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_RUNTIME_COMMANDS_DISPOSABLE_PASS/);
