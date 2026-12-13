@@ -4,12 +4,16 @@ const id=z.string().uuid(),revision=z.number().int().min(1).max(2147483646);
 export const sellerReleaseProjection=sellerDossier.omit({id:true});
 export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('lezen')}).strict(),
+ z.object({actie:z.literal('bronnen')}).strict(),
  z.object({actie:z.literal('goedkeuren'),subject:id,relatieId:id,contactId:id,bevoegdheidGecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('vrijgeven'),accountId:id,objectId:id,expectedRevision:revision,projectie:sellerReleaseProjection,gecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('intrekken'),accountId:id,releaseId:id}).strict(),
  z.object({actie:z.enum(['opschorten','account_intrekken']),accountId:id,expectedRevision:revision}).strict()
 ]);
 export const sellerAdminState=z.object({accounts:z.array(z.object({id,relatieId:id,contactId:id,email:z.string().email().max(254),status:z.enum(['approved','suspended','revoked']),revision,releases:z.array(z.object({id,objectId:id,actief:z.boolean(),titel:z.string().min(1).max(160)}).strict()).max(100)}).strict()).max(100)}).strict();
+const sourceChoice=z.object({id,label:z.string().trim().min(1).max(500)}).strict();
+export const sellerSourceDirectory=z.object({applicants:z.array(sourceChoice.extend({relaties:z.array(sourceChoice.extend({contacts:z.array(sourceChoice).max(100)})).max(100)})).max(100),releaseChoices:z.array(sourceChoice.extend({accountId:id,projectie:sellerReleaseProjection})).max(100)}).strict();
+export type SellerSourceDirectory=z.infer<typeof sellerSourceDirectory>;
 export const sellerAdminResult=z.object({ok:z.literal(true),id:id.optional()}).strict();
 export type SellerAdminCommand=z.infer<typeof sellerAdminCommand>;
 export type SellerAdminState=z.infer<typeof sellerAdminState>;
@@ -19,6 +23,6 @@ export function maakSellerAdminReviewClient(token:()=>Promise<string|null>,send:
   const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele CRM-sessie');
   const r=await send('/api/internal/connect/verkopers-review',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(sellerAdminCommand.parse(cmd)),cache:'no-store',credentials:'omit',redirect:'error',signal});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Verkopersbeheer niet beschikbaar');
-  const data=await r.json();return cmd.actie==='lezen'?sellerAdminState.parse(data):sellerAdminResult.parse(data);
+  const data=await r.json();return cmd.actie==='lezen'?sellerAdminState.parse(data):cmd.actie==='bronnen'?sellerSourceDirectory.parse(data):sellerAdminResult.parse(data);
  };
 }

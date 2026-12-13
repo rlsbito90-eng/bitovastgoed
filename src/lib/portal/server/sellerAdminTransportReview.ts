@@ -1,11 +1,12 @@
-import {sellerAdminCommand,sellerAdminState,sellerAdminResult} from '../sellerAdminReviewContract';
+import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory} from '../sellerAdminReviewContract';
 import type {VerifiedUser} from './identityVerifier';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 export const SELLER_ADMIN_REVIEW_SQL={
  list:'select seller_v3_review.admin_state($1::uuid) as result',
- approve:'select seller_v3_review.approve($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text,$7::boolean,$8::boolean) as result',
- release:'select seller_v3_review.release($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::jsonb) as result',
+ sources:'select seller_v3_review.source_directory($1::uuid) as result',
+ approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
+ release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::jsonb) as result',
  withdraw:'select seller_v3_review.withdraw($1::uuid,$2::uuid,$3::uuid) as result',
  close:'select seller_v3_review.close_account($1::uuid,$2::uuid,$3::integer,$4::text) as result'
 } as const;
@@ -31,7 +32,8 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
    let sql:string,values:readonly unknown[];
    switch(cmd.actie){
     case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
-    case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email,true,true];break;}
+    case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
+    case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
     case 'vrijgeven':sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
     case 'intrekken':sql=SELLER_ADMIN_REVIEW_SQL.withdraw;values=[a.subject,cmd.accountId,cmd.releaseId];break;
     default:sql=SELLER_ADMIN_REVIEW_SQL.close;values=[a.subject,cmd.accountId,cmd.expectedRevision,cmd.actie==='opschorten'?'suspended':'revoked'];
@@ -40,9 +42,18 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
-   if(cmd.actie==='lezen'){const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,sellerAdminState.parse(result))}
+   if(cmd.actie==='lezen'||cmd.actie==='bronnen'){
+    const data=cmd.actie==='lezen'?sellerAdminState.parse(result):await (async()=>{
+     const sources=sellerSourceDirectory.parse(result);
+     // Re-check the current external provider before showing a pending applicant.
+     const applicants=[] as typeof sources.applicants;
+     for(const candidate of sources.applicants){const v=await d.lookup(d.externalIssuer,candidate.id);if(v?.issuer===d.externalIssuer&&v.subject===candidate.id&&v.emailVerified===true&&v.email===candidate.label)applicants.push(candidate);}
+     return {...sources,applicants};
+    })();
+    const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);
+   }
    if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
    return result===true?respond(200,{ok:true}):respond(503,{ok:false});
-  }catch(e){const code=(e as {code?:string}).code;return respond(code==='42501'?403:code==='23505'?409:503,{ok:false})}
+  }catch(e){const code=(e as {code?:string}).code;return respond(code==='42501'?403:code==='23505'||['source_preview_conflict','application_conflict'].includes((e as {message?:string}).message??'')?409:503,{ok:false})}
  };
 }

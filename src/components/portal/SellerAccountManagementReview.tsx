@@ -1,14 +1,16 @@
 import {useEffect,useRef,useState} from 'react';
-import {sellerAdminState,sellerAdminCommand,sellerAdminResult,type SellerAdminCommand,type SellerAdminState,type SellerReleaseProjection} from '@/lib/portal/sellerAdminReviewContract';
+import {sellerAdminState,sellerAdminCommand,sellerAdminResult,sellerSourceDirectory,type SellerSourceDirectory,type SellerAdminCommand,type SellerAdminState,type SellerReleaseProjection} from '@/lib/portal/sellerAdminReviewContract';
 type Choice={id:string;label:string};
 type Applicant=Choice&{relaties:readonly (Choice&{contacts:readonly Choice[]})[]};
 type ReleaseChoice=Choice&{accountId:string;projectie:SellerReleaseProjection};
-type Props={enabled:boolean;sessionKey:string;send:(cmd:SellerAdminCommand,signal?:AbortSignal)=>Promise<unknown>;applicants:readonly Applicant[];releaseChoices:readonly ReleaseChoice[]};
+type Props={enabled:boolean;sessionKey:string;send:(cmd:SellerAdminCommand,signal?:AbortSignal)=>Promise<unknown>;applicants:readonly Applicant[];releaseChoices:readonly ReleaseChoice[];sourceBacked?:boolean};
 // Review-only UI with injected directory and projection sources. Never mounted by production CRM.
 export default function SellerAccountManagementReview(p:Props){
  return p.enabled?<Management key={p.sessionKey} {...p}/>:<p>Verkopersaccounts zijn nog niet vrijgegeven.</p>
 }
-function Management({send,applicants,releaseChoices}:Props){
+function Management({send,applicants:fixtureApplicants,releaseChoices:fixtureChoices,sourceBacked=false}:Props){
+ const [sources,setSources]=useState<SellerSourceDirectory|null>(null);
+ const applicants=sourceBacked?sources?.applicants??[]:fixtureApplicants,releaseChoices=sourceBacked?sources?.releaseChoices??[]:fixtureChoices;
  const [state,setState]=useState<SellerAdminState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [subject,setSubject]=useState(''),[relation,setRelation]=useState(''),[contact,setContact]=useState(''),[confirmed,setConfirmed]=useState(false);
  const [account,setAccount]=useState(''),[object,setObject]=useState(''),[releaseConfirmed,setReleaseConfirmed]=useState(false);
@@ -20,8 +22,10 @@ function Management({send,applicants,releaseChoices}:Props){
   if(inFlight.current)return;inFlight.current=true;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setNotice('');setPending(null);
   try{
    if(command.actie!=='lezen'){sellerAdminResult.parse(await send(sellerAdminCommand.parse(command),ctrl.signal));if(ctrl.signal.aborted)return;setNotice('Wijziging bevestigd in de reviewomgeving.');setConfirmed(false);setReleaseConfirmed(false)}
-   const next=sellerAdminState.parse(await send({actie:'lezen'},ctrl.signal));if(!ctrl.signal.aborted)setState(next);
-  }catch{if(!ctrl.signal.aborted){setState(null);setError('Resultaat niet bevestigd. Laad de actuele stand opnieuw voordat je verdergaat.')}}finally{inFlight.current=false;if(!ctrl.signal.aborted)setBusy(false)}
+   const next=sellerAdminState.parse(await send({actie:'lezen'},ctrl.signal));
+   const nextSources=sourceBacked?sellerSourceDirectory.parse(await send({actie:'bronnen'},ctrl.signal)):null;
+   if(!ctrl.signal.aborted){setState(next);setSources(nextSources);if(sourceBacked){setSubject('');setRelation('');setContact('');setAccount('');setObject('');setConfirmed(false);setReleaseConfirmed(false)}}
+  }catch{if(!ctrl.signal.aborted){setState(null);setSources(null);setError('Resultaat niet bevestigd. Laad de actuele stand opnieuw voordat je verdergaat.')}}finally{inFlight.current=false;if(!ctrl.signal.aborted)setBusy(false)}
  }
  return <section aria-label="Verkopersaccounts review" className="space-y-4 rounded-xl border p-4">
  <h2 className="text-xl font-semibold">Verkopersaccounts</h2><p>Afzonderlijke reviewomgeving. Geen echte gebruikers, publicaties of vrijgave van het platform.</p>

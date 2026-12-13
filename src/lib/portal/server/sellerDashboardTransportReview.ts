@@ -4,6 +4,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuerPattern=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Exact disposable rehearsal facade. Not imported by the production or staging composition.
+export const SELLER_REVIEW_REQUEST_SQL='select seller_v3_review.request_access($1::text,$2::uuid,$3::text) as result';
 export const SELLER_REVIEW_READ_SQL='select seller_v3_review.read_dashboard($1::text,$2::uuid,$3::text) as result';
 type Db={query:(sql:string,values:readonly unknown[])=>Promise<{rows:readonly unknown[]}>};
 type Lookup=(issuer:string,subject:string)=>Promise<{issuer:string;subject:string;emailVerified:boolean;email:string|null}|null>;
@@ -19,7 +20,7 @@ export function maakSellerDashboardTransportReview(deps:{enabled:boolean;origin:
  return async(req:Request)=>{
   if(!deps.enabled)return response(503,{ok:false});
   try{
-   const url=new URL(req.url);if(url.origin!==deps.origin||url.pathname!=='/api/verkoper/dashboard'||url.search)return response(404,{ok:false});
+   const url=new URL(req.url);if(url.origin!==deps.origin||!['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen'].includes(url.pathname)||url.search)return response(404,{ok:false});
    if(req.method!=='POST')return response(405,{ok:false});
    if(req.headers.get('Origin')!==deps.origin)return response(403,{ok:false});
    if(req.body!==null)return response(400,{ok:false});
@@ -27,8 +28,11 @@ export function maakSellerDashboardTransportReview(deps:{enabled:boolean;origin:
    if(!token||token.length>8192)return response(401,{ok:false});
    if(!await deps.allowRequest(req))return response(429,{ok:false});
    const before=await identity(token);if(!before)return response(401,{ok:false});
-   const {rows}=await deps.db.query(SELLER_REVIEW_READ_SQL,[before.issuer,before.subject,before.email]);
+   const requesting=url.pathname==='/api/verkoper/toegang-aanvragen';
+   if(requesting){const check=await identity(token);if(!check||check.subject!==before.subject||check.sessionId!==before.sessionId||check.email!==before.email)return response(403,{ok:false});}
+   const {rows}=await deps.db.query(requesting?SELLER_REVIEW_REQUEST_SQL:SELLER_REVIEW_READ_SQL,[before.issuer,before.subject,before.email]);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return response(503,{ok:false});
+   if(requesting)return rows[0].result===true?response(200,{ok:true}):response(503,{ok:false});
    if(rows[0].result===null)return response(403,{ok:false});
    const result=sellerDashboard.parse(rows[0].result);
    const after=await identity(token);if(!after||after.issuer!==before.issuer||after.subject!==before.subject||after.sessionId!==before.sessionId||after.email!==before.email)return response(403,{ok:false});
