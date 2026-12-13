@@ -74,10 +74,15 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
  await screen.findByText('Fictief bedrijfsgebouw · Testlaan 10 · Teststad');
  fireEvent.change(screen.getByLabelText('Verkopende partij'),{target:{value:seller}});
+ fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'onderneming'}});
+ expect(screen.getByText('KvK-nummer: 12345678 · CRM')).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'consument'}});
+ expect(screen.queryByText('KvK-nummer: 12345678 · CRM')).toBeNull();
+ expect(screen.getByText('Consumentenvariant: aanvullende juridische beoordeling vereist. Uitsluitend intern concept, niet voor ondertekening of verzending.')).toBeVisible();
  fireEvent.change(screen.getByLabelText('Voorgestelde bemiddelingszijde'),{target:{value:'koper'}});
  for(const [label,value] of [
   ['Transactieomvang en verkoopdoel','Volledige directe vastgoedkoop'],
-  ['Bevoegde vertegenwoordiger verkoper (te controleren)','Fictieve vertegenwoordiger'],
+  ['Volledige naam verkoper (natuurlijke persoon, handelt zelf)','Fictieve Particuliere Verkoper'],
   ['Distributiekanalen','Bito Connect'],
   ['Publicatieduur in dagen','45'],
   ['Startmoment','publicatie'],
@@ -94,7 +99,8 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  fireEvent.click(screen.getByLabelText('Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.'));
  expect(generate).toBeEnabled();fireEvent.click(generate);
  await screen.findByLabelText('Samengesteld objectspecifiek conceptpakket');
- expect(screen.getByText('seller_mandate_nl')).toBeVisible();expect(screen.getByText('object_nda_c06_nl')).toBeVisible();
+ expect(screen.getByText('seller_mandate_nl')).toBeVisible();
+ expect(screen.getByText('Verkoper: Fictieve Particuliere Verkoper, natuurlijke persoon, handelend in privé, adres Teststraat 1, 1234 AB Teststad, Nederland')).toBeVisible();expect(screen.getByText('object_nda_c06_nl')).toBeVisible();
  expect(screen.getByText('Voorgestelde rol: kopersbemiddeling · bedrijfsrevisie 1')).toBeVisible();
  expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
  expect(operator.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
