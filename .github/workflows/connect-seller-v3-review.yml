@@ -41,7 +41,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
-      - run: npx vitest run connect-external-v3/http-chain.test.ts
+      - run: npx vitest run --config connect-external-v3/vitest.config.ts
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
           BITO_SELLER_CHAIN_CI: '1'
