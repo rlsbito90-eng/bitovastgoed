@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import PortalApp from '../../../portal/PortalApp';
 import type { PortalAuth } from '../../../portal/authClient';
 
@@ -20,7 +20,7 @@ describe('isolated portal access screens',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Inloglink aanvragen'}));
     await waitFor(()=>expect(auth.requestLink).toHaveBeenCalledWith('buyer@example.invalid',false));
     await screen.findByText(/Als je aanvraag kan worden verwerkt/);
-    fireEvent.click(screen.getByRole('button',{name:'Toegang aanvragen'}));
+    fireEvent.click(within(screen.getByRole('region',{name:'Accounttoegang'})).getByRole('button',{name:'Toegang aanvragen'}));
     fireEvent.click(screen.getByRole('button',{name:'Verificatielink aanvragen'}));
     await waitFor(()=>expect(auth.requestLink).toHaveBeenCalledWith('buyer@example.invalid',true));
   });

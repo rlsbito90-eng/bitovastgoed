@@ -17,6 +17,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - run: npx tsc -p tsconfig.portal.json --noEmit
       - run: npx vitest run portal src/lib/portal
       - run: npm run build:portal
