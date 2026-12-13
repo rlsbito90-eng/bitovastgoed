@@ -41,9 +41,9 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
  // A primitive signature prevents unrelated edits/re-renders triggering fresh queries.
  const directorySignal=useMemo(()=>JSON.stringify([
-  relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt]),
-  objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt,(o as any).verkoperRelatieId,(o as any).eigenaarRelatieId]),
-  deals.map(d=>[d.id,d.objectId,d.relatieId,d.fase,d.isArchived,d.softDeletedAt])
+  relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+  objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt,(o as any).verkoperRelatieId,(o as any).eigenaarRelatieId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+  deals.map(d=>[d.id,d.objectId,d.relatieId,d.fase,d.isArchived,d.softDeletedAt]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
  ]),[relaties,objecten,deals]);
  const [revision,setRevision]=useState(0);
  const refresh=useCallback(()=>setRevision(r=>r+1),[]);
@@ -53,10 +53,8 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
  // invalidates old snapshots synchronously, including same-user re-login.
  useEffect(()=>{
   if(!allowed)return;
-  const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
   window.addEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);
-  document.addEventListener('visibilitychange',onVisible);
-  return ()=>{window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);document.removeEventListener('visibilitychange',onVisible);};
+  return ()=>window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);
  },[allowed,refresh]);
  const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved,roleMode,objectPreviewApproved}),[allowed,subject,token,origin,writeApproved,roleMode,objectPreviewApproved,directorySignal,revision]);
  const active=useRef(scope);active.current=scope;
@@ -78,29 +76,39 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
  useEffect(()=>{
   if(!scope.allowed)return;
   const controller=new AbortController(),signal=controller.signal;
-  const current=(requestSignal?:AbortSignal)=>active.current===scope&&!signal.aborted&&!requestSignal?.aborted;
-  const verify=async(requestSignal?:AbortSignal)=>{
+  let blocked=false,focusCheck:Promise<void>|null=null;
+  const current=(requestSignal?:AbortSignal)=>!blocked&&active.current===scope&&!signal.aborted&&!requestSignal?.aborted;
+  const verifySession=async(requestSignal?:AbortSignal)=>{
    if(!current(requestSignal))throw Error('Sessie gewijzigd');
    const {data,error}=await supabase.auth.getSession();
    if(error||data.session?.user.id!==scope.subject||data.session.access_token!==scope.token||!current(requestSignal))throw Error('Sessie gewijzigd');
   };
+  const verify=async(requestSignal?:AbortSignal)=>{
+   // A foreground recheck does not destroy the form. New commands wait for
+   // the fresh RLS check; denied or changed scopes cannot dispatch.
+   if(focusCheck)await focusCheck;
+   await verifySession(requestSignal);
+  };
+  const verifyAdmin=async()=>{
+   await verifySession();
+   const roles=await supabase.from('user_roles').select('role').eq('user_id',scope.subject).abortSignal(signal);
+   await verifySession();
+   if(roles.error)throw Error('Beheerdersrechten niet beschikbaar');
+   if(!roles.data?.some(r=>r.role==='admin')){documentVault.clear();ownedVault.clear();throw Error('Geen actuele beheerdersrechten');}
+  };
+  const readDirectory=()=>loadBrokerageDirectory(async(table,offset,limit,sig)=>{
+   await verifySession(sig);
+   const result=await supabase.from(table as any).select(brokerageDirectoryColumns[table],{count:'exact'}).is('soft_deleted_at',null).order('id',{ascending:true}).range(offset,offset+limit-1).abortSignal(sig);
+   await verifySession(sig);
+   if(result.error)throw Error('Dossiers niet beschikbaar');
+   return {data:result.data,count:result.count};
+  },signal);
+  let onVisible:(()=>void)|undefined;
   void (async()=>{
    try{
-    await verify();
-    // AuthProvider keeps old roles visible during token refresh. Require a fresh
-    // RLS-scoped admin result before exposing any recovered concept or directory.
-    const roles=await supabase.from('user_roles').select('role').eq('user_id',scope.subject).abortSignal(signal);
-    await verify();
-    if(roles.error)throw Error('Beheerdersrechten niet beschikbaar');
-    if(!roles.data?.some(r=>r.role==='admin')){documentVault.clear();throw Error('Geen actuele beheerdersrechten');}
-    const options=await loadBrokerageDirectory(async(table,offset,limit,sig)=>{
-     await verify(sig);
-     const result=await supabase.from(table as any).select(brokerageDirectoryColumns[table],{count:'exact'}).is('soft_deleted_at',null).order('id',{ascending:true}).range(offset,offset+limit-1).abortSignal(sig);
-     await verify(sig);
-     if(result.error)throw Error('Dossiers niet beschikbaar');
-     return {data:result.data,count:result.count};
-    },signal);
-    await verify();
+    await verifyAdmin();
+    const options=await readDirectory();
+    await verifySession();
     const delegate=maakBrokerageProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
     const value:BrokerageContextValue={...options,draftOnly:true,readOnly:!scope.writeApproved||!vaultOwner,
      writeReview:vaultOwner?{state:id=>current()?ownedFence.state(id):null,acknowledge:id=>current()&&ownedFence.acknowledge(id)}:undefined,
@@ -200,11 +208,31 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
        }finally{roleFence.finish(command.objectId,ticket,confirmed);}
       }};
     }
-    if(current())setSnapshot({scope,value});
+    if(current()){
+     setSnapshot({scope,value});
+     onVisible=()=>{
+      if(document.visibilityState!=='visible'||!current()||focusCheck)return;
+      focusCheck=(async()=>{
+       try{
+        await verifyAdmin();
+        const fresh=await readDirectory();
+        await verifySession();
+        // Keep the exact existing provider and mounted document UI if the
+        // directory did not change. Actual edits still invalidate the scope.
+        if(fresh.sourceFingerprint!==options.sourceFingerprint){
+         blocked=true;refresh();
+        }
+       }catch{
+        if(current()){blocked=true;ownedVault.clear();setSnapshot({scope,value:null});}
+       }
+      })().finally(()=>{focusCheck=null;});
+     };
+     document.addEventListener('visibilitychange',onVisible);
+    }
    }catch{if(current()){ownedVault.clear();setSnapshot({scope,value:null});}}
   })();
-  return ()=>controller.abort();
- },[scope,ownedVault,ownedFence,roleFence,vaultOwner,documentOwner,documentVault]);
+  return ()=>{controller.abort();if(onVisible)document.removeEventListener('visibilitychange',onVisible);};
+ },[scope,ownedVault,ownedFence,roleFence,vaultOwner,documentOwner,documentVault,refresh]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
  return <BrokerageCandidateProvider roleCandidate={roleMode!=='closed'} origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
 }
