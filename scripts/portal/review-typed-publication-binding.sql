@@ -94,7 +94,7 @@ CREATE FUNCTION bito_portal_private.review_assert_typed_terms_binding(
  p_account uuid,p_relation uuid,p_contact uuid,p_require_receipt boolean,p_now timestamptz
 ) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $fn$
-DECLARE pin record; cfg record; doc record; v record; a record; assembled jsonb; kind text; target uuid;
+DECLARE pin record; cfg record; doc record; v record; a record; assembled jsonb; doc_kind text; target uuid;
  body text; proof uuid; nda_proof uuid; fee_proof uuid; bps integer; n integer;
 BEGIN
  IF p_pub IS NULL OR p_revision IS NULL OR p_revision<1 OR p_object IS NULL
@@ -117,22 +117,22 @@ BEGIN
  IF cfg.snapshot IS DISTINCT FROM assembled OR assembled->'voor' IS DISTINCT FROM to_jsonb(pin.fee_actions)
  THEN RAISE EXCEPTION 'typed_review_snapshot_mismatch' USING ERRCODE='42501'; END IF;
  IF p_require_receipt THEN
-  SELECT * INTO a FROM bito_portal_private.accounts WHERE id=p_account AND status='goedgekeurd' AND relatie_id=p_relation AND contactpersoon_id=p_contact;
+  SELECT * INTO a FROM bito_portal_private.accounts WHERE id=p_account AND status='goedgekeurd' AND relatie_id=p_relation AND contactpersoon_id=p_contact AND approved_at IS NOT NULL AND approved_at<=p_now;
   IF NOT FOUND THEN RAISE EXCEPTION 'typed_account_scope' USING ERRCODE='42501'; END IF;
  END IF;
  bps:=(assembled->>'percentageBp')::integer;
- FOREACH kind IN ARRAY ARRAY['object_nda','buyer_fee'] LOOP
-  target:=CASE kind WHEN 'object_nda' THEN pin.object_nda_version ELSE pin.buyer_fee_version END;
-  body:=CASE kind WHEN 'object_nda' THEN assembled->>'nda' ELSE assembled->>'fee' END;
+ FOREACH doc_kind IN ARRAY ARRAY['object_nda','buyer_fee'] LOOP
+  target:=CASE doc_kind WHEN 'object_nda' THEN pin.object_nda_version ELSE pin.buyer_fee_version END;
+  body:=CASE doc_kind WHEN 'object_nda' THEN assembled->>'nda' ELSE assembled->>'fee' END;
   IF body IS NULL THEN
    IF target IS NOT NULL THEN RAISE EXCEPTION 'unexpected_terms_pin' USING ERRCODE='42501'; END IF;
    CONTINUE;
   END IF;
-  SELECT * INTO v FROM bito_portal_private.terms_versions t WHERE t.id=target AND t.object_id=p_object AND t.kind=kind
+  SELECT * INTO v FROM bito_portal_private.terms_versions t WHERE t.id=target AND t.object_id=p_object AND t.kind=doc_kind
    AND t.terms=body AND t.terms_hash=encode(sha256(convert_to(body,'UTF8')),'hex')
    AND t.valid_from<=p_now AND (t.valid_until IS NULL OR t.valid_until>p_now)
    AND NOT EXISTS(SELECT 1 FROM bito_portal_private.terms_version_withdrawals w WHERE w.version_id=t.id);
-  IF NOT FOUND OR (kind='buyer_fee' AND NOT EXISTS(SELECT 1 FROM bito_portal_private.object_fee_metadata m WHERE m.terms_id=target AND m.basis_points=bps))
+  IF NOT FOUND OR (doc_kind='buyer_fee' AND NOT EXISTS(SELECT 1 FROM bito_portal_private.object_fee_metadata m WHERE m.terms_id=target AND m.basis_points=bps))
   THEN RAISE EXCEPTION 'typed_terms_version_mismatch' USING ERRCODE='42501'; END IF;
   IF p_require_receipt THEN
    SELECT count(*),(array_agg(e.id))[1] INTO n,proof FROM bito_portal_private.terms_evidence e
@@ -140,10 +140,10 @@ BEGIN
    AND e.authority_attested AND e.accepted_at>=greatest(v.valid_from,pin.pinned_at,a.approved_at)
    AND e.accepted_at<=p_now AND (e.valid_until IS NULL OR e.valid_until>p_now)
    AND e.receipt_publication_id=p_pub AND e.receipt_publication_revision=p_revision
-   AND e.receipt_fee_bp IS NOT DISTINCT FROM CASE WHEN kind='buyer_fee' THEN bps ELSE NULL END
+   AND e.receipt_fee_bp IS NOT DISTINCT FROM CASE WHEN doc_kind='buyer_fee' THEN bps ELSE NULL END
    AND NOT EXISTS(SELECT 1 FROM bito_portal_private.terms_evidence_withdrawals w WHERE w.evidence_id=e.id);
    IF n<>1 THEN RAISE EXCEPTION 'exact_typed_receipt_required' USING ERRCODE='42501'; END IF;
-   IF kind='buyer_fee' THEN fee_proof:=proof; ELSE nda_proof:=proof; END IF;
+   IF doc_kind='buyer_fee' THEN fee_proof:=proof; ELSE nda_proof:=proof; END IF;
   END IF;
  END LOOP;
  RETURN jsonb_build_object('status','binding_review_only','publicationId',p_pub,'revision',p_revision,'reviewId',cfg.id,'ndaReceipt',nda_proof,'feeReceipt',fee_proof);
