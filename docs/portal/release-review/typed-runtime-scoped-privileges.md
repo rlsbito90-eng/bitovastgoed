@@ -1,0 +1,9 @@
+# Runtime privilege candidate — scoped receipt and CRM source proof
+
+Source: b2d9480c720acc72c36464914c06b478a09fa686. Read-only production catalog inspection on 2026-12-13.
+
+- Real role proof reads only CRM object ID, archive/delete state and seller/owner IDs; relation ID/delete state; user ID/role. No table-wide CRM SELECT for the validator.
+- Existing production terms executor SELECT is limited to the required existing tables; INSERT into terms_evidence is column-scoped (version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,valid_until,receipt_publication_id,receipt_publication_revision,receipt_title,receipt_region,receipt_fee_bp). No table-wide INSERT, UPDATE, DELETE, or access to official templates is needed. The disposable fixture now exercises actual captured read/accept/retry commands with these privileges, using a distinct limited release locker and isolated synthetic platform/identity helpers.
+- No production privileges altered. Do not copy fixture roles or grants to production.
+- Production source serialization is still a release gate. All private legal/config/publication/account/permission/mandate/media/evidence/settings writers must be covered, including direct writes, triggers, cascades and old commands. CRM object, relation, contact, and user-role changes must be covered without blocking unrelated CRM work. Managed auth.sessions/auth.users belong to supabase_auth_admin; do not install arbitrary triggers there or grant broad access. Session invalidation must be separately reviewed. The external identity provider is a separate transaction boundary.
+- The admin config command also needs the session-bound database entry point, not just HTTP token checks. Role confirmation/evidence review workflows and read/status/interest/media paths still need full production-shaped integration. This is not a permanent installer.

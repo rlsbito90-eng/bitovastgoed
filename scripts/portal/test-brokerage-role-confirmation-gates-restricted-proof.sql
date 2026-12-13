@@ -13,13 +13,13 @@ GRANT USAGE ON SCHEMA public,bito_portal_private TO typed_role_proof_validator;
 GRANT USAGE ON SCHEMA bito_portal_private TO typed_role_proof_caller;
 ALTER TABLE public.objecten ENABLE ROW LEVEL SECURITY;
 CREATE POLICY typed_role_proof_read ON public.objecten FOR SELECT TO typed_role_proof_validator USING(true);
-GRANT SELECT ON public.objecten TO typed_role_proof_validator;
+GRANT SELECT(id,is_archived,soft_deleted_at,verkoper_relatie_id,eigenaar_relatie_id) ON public.objecten TO typed_role_proof_validator;
 ALTER TABLE public.relaties ENABLE ROW LEVEL SECURITY;
 CREATE POLICY typed_role_proof_read ON public.relaties FOR SELECT TO typed_role_proof_validator USING(true);
-GRANT SELECT ON public.relaties TO typed_role_proof_validator;
+GRANT SELECT(id,soft_deleted_at) ON public.relaties TO typed_role_proof_validator;
 ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY typed_role_proof_read ON public.user_roles FOR SELECT TO typed_role_proof_validator USING(true);
-GRANT SELECT ON public.user_roles TO typed_role_proof_validator;
+GRANT SELECT(user_id,role) ON public.user_roles TO typed_role_proof_validator;
 ALTER TABLE bito_portal_private.brokerage_role_confirmations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY typed_role_proof_read ON bito_portal_private.brokerage_role_confirmations FOR SELECT TO typed_role_proof_validator USING(true);
 GRANT SELECT ON bito_portal_private.brokerage_role_confirmations TO typed_role_proof_validator;
@@ -72,10 +72,15 @@ REVOKE ALL ON FUNCTION bito_portal_private.fixture_restricted_role_assert(uuid,u
 GRANT EXECUTE ON FUNCTION bito_portal_private.fixture_restricted_role_assert(uuid,uuid,text) TO typed_role_proof_caller;
 DO $acl$ DECLARE t text; f text;BEGIN
  FOREACH t IN ARRAY ARRAY['public.objecten','public.relaties','public.user_roles','bito_portal_private.brokerage_role_confirmations','bito_portal_private.brokerage_role_drafts','bito_portal_private.brokerage_role_conflict_reviews','bito_portal_private.brokerage_role_mandate_bindings','bito_portal_private.brokerage_role_evidence','bito_portal_private.brokerage_role_evidence_reviews','bito_portal_private.brokerage_role_evidence_withdrawals','bito_portal_private.brokerage_streams','bito_portal_private.brokerage_revisions','bito_portal_private.seller_permissions','bito_portal_private.exclusive_mandates','bito_portal_private.agreement_document_releases','bito_portal_private.agreement_template_versions'] LOOP
- IF NOT has_table_privilege('typed_role_proof_validator',t,'SELECT') OR has_table_privilege('typed_role_proof_validator',t,'INSERT,UPDATE,DELETE,TRUNCATE,MAINTAIN')
+ IF (CASE WHEN t LIKE 'public.%' THEN has_table_privilege('typed_role_proof_validator',t,'SELECT') OR NOT has_any_column_privilege('typed_role_proof_validator',t,'SELECT') ELSE NOT has_table_privilege('typed_role_proof_validator',t,'SELECT') END)
+ OR has_table_privilege('typed_role_proof_validator',t,'INSERT,UPDATE,DELETE,TRUNCATE,MAINTAIN')
+ OR has_any_column_privilege('typed_role_proof_validator',t,'INSERT,UPDATE,REFERENCES')
  OR has_table_privilege('typed_role_proof_caller',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,MAINTAIN') THEN
  RAISE EXCEPTION 'Unexpected role proof access: %',t;END IF;
  END LOOP;
+ IF EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid IN ('public.objecten'::regclass,'public.relaties'::regclass,'public.user_roles'::regclass) AND a.attnum>0 AND NOT a.attisdropped AND has_column_privilege('typed_role_proof_validator',a.attrelid,a.attnum,'SELECT') IS DISTINCT FROM
+ (CASE a.attrelid WHEN 'public.objecten'::regclass THEN a.attname IN ('id','is_archived','soft_deleted_at','verkoper_relatie_id','eigenaar_relatie_id') WHEN 'public.relaties'::regclass THEN a.attname IN ('id','soft_deleted_at') ELSE a.attname IN ('user_id','role') END))
+ THEN RAISE EXCEPTION 'Unexpected CRM column access';END IF;
  FOREACH f IN ARRAY ARRAY['bito_portal_private.review_role_assert_action(uuid,uuid,text)','bito_portal_private.review_role_required_refs(uuid,timestamptz)','bito_portal_private.review_role_obligation_inventory(uuid)','bito_portal_private.review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','bito_portal_private.review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)'] LOOP
  IF has_function_privilege('typed_role_proof_caller',f,'EXECUTE') OR NOT has_function_privilege('typed_role_proof_validator',f,'EXECUTE') THEN RAISE EXCEPTION 'Unexpected proof function ACL: %',f;END IF;
  END LOOP;
@@ -109,11 +114,11 @@ RELEASE SAVEPOINT proof_withdrawal;
 DROP FUNCTION bito_portal_private.fixture_restricted_role_assert(uuid,uuid,text);
 REVOKE EXECUTE ON FUNCTION bito_portal_private.review_role_assert_action(uuid,uuid,text),bito_portal_private.review_role_required_refs(uuid,timestamptz),bito_portal_private.review_role_obligation_inventory(uuid),bito_portal_private.review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz),bito_portal_private.review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz) FROM typed_role_proof_validator;
 DROP POLICY typed_role_proof_read ON public.objecten;
-REVOKE SELECT ON public.objecten FROM typed_role_proof_validator;
+REVOKE SELECT(id,is_archived,soft_deleted_at,verkoper_relatie_id,eigenaar_relatie_id) ON public.objecten FROM typed_role_proof_validator;
 DROP POLICY typed_role_proof_read ON public.relaties;
-REVOKE SELECT ON public.relaties FROM typed_role_proof_validator;
+REVOKE SELECT(id,soft_deleted_at) ON public.relaties FROM typed_role_proof_validator;
 DROP POLICY typed_role_proof_read ON public.user_roles;
-REVOKE SELECT ON public.user_roles FROM typed_role_proof_validator;
+REVOKE SELECT(user_id,role) ON public.user_roles FROM typed_role_proof_validator;
 DROP POLICY typed_role_proof_read ON bito_portal_private.brokerage_role_confirmations;
 REVOKE SELECT ON bito_portal_private.brokerage_role_confirmations FROM typed_role_proof_validator;
 DROP POLICY typed_role_proof_read ON bito_portal_private.brokerage_role_drafts;

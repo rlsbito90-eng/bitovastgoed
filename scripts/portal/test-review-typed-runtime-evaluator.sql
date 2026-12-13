@@ -171,3 +171,4 @@ DO $scope$ BEGIN
 END $scope$;
 RESET ROLE;
 \echo 'PASS: restricted typed evaluator, source RLS, no caller reads, isolated publication and bid assertions'
+\ir test-review-typed-runtime-restricted-receipts.sql
