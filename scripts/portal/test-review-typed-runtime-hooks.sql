@@ -147,3 +147,4 @@ END $test$;
 \ir test-review-typed-runtime-evaluator.sql
 \ir test-review-typed-runtime-session-config.sql
 \ir test-review-typed-runtime-read-status.sql
+\ir test-review-typed-runtime-outer-chain.sql
