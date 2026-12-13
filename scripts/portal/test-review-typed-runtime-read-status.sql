@@ -46,35 +46,31 @@ GRANT EXECUTE ON FUNCTION bito_portal_private.review_typed_read_status(uuid,inte
 DO $acl$ BEGIN
  IF has_table_privilege('typed_review_status_reader','bito_portal_private.brokerage_role_confirmations','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege('typed_review_status_reader','bito_portal_private.review_typed_read_role(uuid,timestamptz)','EXECUTE') OR has_function_privilege('typed_review_status_reader','bito_portal_private.review_render_released_template(uuid,integer,jsonb)','EXECUTE') OR has_table_privilege('typed_review_status_reader','public.relaties','SELECT') OR pg_has_role('typed_review_status_reader','typed_review_validator','MEMBER') THEN RAISE EXCEPTION 'Read validator boundary breached';END IF;
 END $acl$;
-CREATE FUNCTION pg_temp.assert_typed_status(act text,expected text) RETURNS void LANGUAGE plpgsql AS $assert$
-DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,act);
- IF got IS DISTINCT FROM expected THEN RAISE EXCEPTION 'Status %: expected %, got %',act,expected,got;END IF;
-END $assert$;
 SAVEPOINT typed_read_status_cases;
 INSERT INTO bito_portal_private.terms_evidence(id,version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,accepted_at)
 SELECT gen_random_uuid(),id,terms_hash,'20000000-0000-4000-8000-000000000709','20000000-0000-4000-8000-000000000710','20000000-0000-4000-8000-000000000711',true,now()-interval '1 hour' FROM bito_portal_private.terms_versions WHERE id='20000000-0000-4000-8000-000000000755';
 -- Keep existing release-five NDA and fee evidence inserted by evaluator.
 SET LOCAL ROLE typed_review_status_reader;
-SELECT pg_temp.assert_typed_status('detail','toegestaan');
-SELECT pg_temp.assert_typed_status('media','toegestaan');
-SELECT pg_temp.assert_typed_status('brochure','toegestaan');
-SELECT pg_temp.assert_typed_status('bod','toegestaan');
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'detail'); IF got IS DISTINCT FROM 'toegestaan' THEN RAISE EXCEPTION 'Status detail: expected toegestaan, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'media'); IF got IS DISTINCT FROM 'toegestaan' THEN RAISE EXCEPTION 'Status media: expected toegestaan, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'brochure'); IF got IS DISTINCT FROM 'toegestaan' THEN RAISE EXCEPTION 'Status brochure: expected toegestaan, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'bod'); IF got IS DISTINCT FROM 'toegestaan' THEN RAISE EXCEPTION 'Status bod: expected toegestaan, got %',got;END IF;END $assert$;
 RESET ROLE;
 UPDATE bito_portal_private.terms_evidence SET receipt_publication_revision=3 WHERE receipt_publication_id='20000000-0000-4000-8000-000000000701' AND receipt_publication_revision=5 AND version_id IN(SELECT id FROM bito_portal_private.terms_versions WHERE kind='buyer_fee');
 SET LOCAL ROLE typed_review_status_reader;
-SELECT pg_temp.assert_typed_status('detail','toegestaan');
-SELECT pg_temp.assert_typed_status('bod','fee_verplicht');
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'detail'); IF got IS DISTINCT FROM 'toegestaan' THEN RAISE EXCEPTION 'Status detail: expected toegestaan, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'bod'); IF got IS DISTINCT FROM 'fee_verplicht' THEN RAISE EXCEPTION 'Status bod: expected fee_verplicht, got %',got;END IF;END $assert$;
 RESET ROLE;
 UPDATE bito_portal_private.terms_evidence SET receipt_publication_revision=3 WHERE receipt_publication_id='20000000-0000-4000-8000-000000000701' AND receipt_publication_revision=5 AND version_id IN(SELECT id FROM bito_portal_private.terms_versions WHERE kind='object_nda');
 SET LOCAL ROLE typed_review_status_reader;
-SELECT pg_temp.assert_typed_status('detail','object_nda_verplicht');
-SELECT pg_temp.assert_typed_status('media','object_nda_verplicht');
-SELECT pg_temp.assert_typed_status('brochure','object_nda_verplicht');
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'detail'); IF got IS DISTINCT FROM 'object_nda_verplicht' THEN RAISE EXCEPTION 'Status detail: expected object_nda_verplicht, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'media'); IF got IS DISTINCT FROM 'object_nda_verplicht' THEN RAISE EXCEPTION 'Status media: expected object_nda_verplicht, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'brochure'); IF got IS DISTINCT FROM 'object_nda_verplicht' THEN RAISE EXCEPTION 'Status brochure: expected object_nda_verplicht, got %',got;END IF;END $assert$;
 RESET ROLE;
 UPDATE bito_portal_private.fixture_role_refs SET permitted=false WHERE object_id='20000000-0000-4000-8000-000000000702';
 SET LOCAL ROLE typed_review_status_reader;
-SELECT pg_temp.assert_typed_status('detail','niet_ingesteld');
-SELECT pg_temp.assert_typed_status('bod','niet_ingesteld');
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'detail'); IF got IS DISTINCT FROM 'niet_ingesteld' THEN RAISE EXCEPTION 'Status detail: expected niet_ingesteld, got %',got;END IF;END $assert$;
+DO $assert$ DECLARE got text;BEGIN got:=bito_portal_private.versioned_agreement_status('fixture-issuer','fixture-subject','20000000-0000-4000-8000-000000000701',5,'bod'); IF got IS DISTINCT FROM 'niet_ingesteld' THEN RAISE EXCEPTION 'Status bod: expected niet_ingesteld, got %',got;END IF;END $assert$;
 RESET ROLE;
 ROLLBACK TO SAVEPOINT typed_read_status_cases;
 RELEASE SAVEPOINT typed_read_status_cases;
