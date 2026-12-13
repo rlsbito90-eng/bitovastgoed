@@ -3,6 +3,7 @@ import BrokerageRoleDraftPanel from './BrokerageRoleDraftPanel';
 import BrokerageRegister,{type BrokerageChoice} from './BrokerageRegister';
 import {useBrokerageReview,useBrokerageDirectoryRefresh} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
+import {BrokerageObjectDocumentPreview} from './BrokerageObjectDocumentPreview';
 export default function BrokerageObjectPanel({objectId,askingPrice,archived=false}:{objectId:string;askingPrice?:number|null;archived?:boolean}){
  const context=useBrokerageReview(),directory=useBrokerageDirectoryRefresh();
  if(!context)return directory?<div className="rounded-md border p-3 text-xs" aria-live="polite">{directory.status==='loading'?'Commerciële dossierkeuzes vernieuwen…':<>Commerciële dossierkeuzes niet beschikbaar. <Button type="button" size="sm" variant="outline" onClick={directory.refresh}>Opnieuw proberen</Button></>}</div>:null;
@@ -38,6 +39,7 @@ function ObjectRegister({objectId,askingPrice,archived,context,refreshDirectory}
    {role.loadSellers&&!sellerReady&&<p className="text-xs" role="status">{sellerError?'Verkopende partij niet beschikbaar.':'Verkopende partij laden…'} {sellerError&&<Button size="sm" variant="outline" type="button" onClick={()=>setSellerRevision(r=>r+1)}>Opnieuw proberen</Button>}</p>}
    <BrokerageRoleDraftPanel objectId={objectId} askingPrice={askingPrice??null} sellers={role.loadSellers?(sellerReady?sellerSnapshot!.sellers:[]):(role.sellersForObject?.(objectId)??[])} client={role.client} readOnly={archived||role.readOnly===true||!!role.loadSellers&&(!sellerReady||sellerSnapshot!.archived)}/>
   </>}
+  {context.objectDocumentPreview&&!archived&&<BrokerageObjectDocumentPreview objectId={objectId} ports={context.objectDocumentPreview} relations={context.relations}/>}
   <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} autoLoad={!!refreshDirectory} draftOnly={context.draftOnly} draftVault={context.draftVault} writeReview={context.writeReview} readOnly={archived||context.readOnly===true}/>
  </div>;
 }
