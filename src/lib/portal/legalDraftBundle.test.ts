@@ -412,7 +412,7 @@ describe('combined internal object document generator',()=>{
   expect(result.sellerIdentity).toContain('Fictieve particuliere eigenaar');
   expect(result.sellerIdentity).not.toContain('KvK');
   expect(result.buyerIdentity).toContain('Fictieve vertegenwoordiger');
-  expect(result.documents.every(d=>!/[\\[\\]{}]/u.test(d.text))).toBe(true);
+  expect(result.documents.every(d=>!(/[\[\]{}]/u.test(d.text)))).toBe(true);
   expect(result.documents[1].text).toContain('Binnen 14 kalenderdagen');
   expect(result.documents[1].text).toContain('2,00 procent');
   expect(result.needsConsumerReview).toBe(true);
