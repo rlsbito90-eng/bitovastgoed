@@ -85,14 +85,17 @@ DO $acl$ BEGIN
  OR pg_has_role('typed_review_action_caller','typed_review_action_executor','MEMBER') OR pg_has_role('typed_review_action_executor','typed_review_validator','MEMBER')
  THEN RAISE EXCEPTION 'Outer action privilege boundary breached';END IF;
 END $acl$;
+\ir test-review-typed-runtime-restricted-publication.sql
 SAVEPOINT outer_chain;
--- Real outer internal publication wrapper; fixture installer owns it here.
+SET LOCAL ROLE typed_review_publication_caller;
+-- Real publication wrapper through the limited, session-bound caller.
 DO $publish$ DECLARE w jsonb;BEGIN
- w:=bito_portal_private.runtime_internal_publication('20000000-0000-4000-8000-000000000750','20000000-0000-4000-8000-000000000702',jsonb_build_object('actie','pauzeren','objectId','20000000-0000-4000-8000-000000000702','id','20000000-0000-4000-8000-000000000701','expectedRevision',5));
+ w:=bito_portal_private.review_typed_publication_session('20000000-0000-4000-8000-000000000750','20000000-0000-4000-8000-000000000761','20000000-0000-4000-8000-000000000702',jsonb_build_object('actie','pauzeren','objectId','20000000-0000-4000-8000-000000000702','id','20000000-0000-4000-8000-000000000701','expectedRevision',5));
  IF w->'concept'->>'status' IS DISTINCT FROM 'gepauzeerd' OR w->'concept'->>'revision' IS DISTINCT FROM '6' THEN RAISE EXCEPTION 'Outer pause failed';END IF;
- w:=bito_portal_private.runtime_internal_publication('20000000-0000-4000-8000-000000000750','20000000-0000-4000-8000-000000000702',jsonb_build_object('actie','publiceren','objectId','20000000-0000-4000-8000-000000000702','id','20000000-0000-4000-8000-000000000701','expectedRevision',6,'expectedConfigRevision',1));
+ w:=bito_portal_private.review_typed_publication_session('20000000-0000-4000-8000-000000000750','20000000-0000-4000-8000-000000000761','20000000-0000-4000-8000-000000000702',jsonb_build_object('actie','publiceren','objectId','20000000-0000-4000-8000-000000000702','id','20000000-0000-4000-8000-000000000701','expectedRevision',6,'expectedConfigRevision',1));
  IF w->'concept'->>'status' IS DISTINCT FROM 'gepubliceerd' OR w->'concept'->>'revision' IS DISTINCT FROM '7' THEN RAISE EXCEPTION 'Outer publish failed';END IF;
 END $publish$;
+RESET ROLE;
 INSERT INTO bito_portal_private.terms_evidence(id,version_id,terms_hash,account_id,relation_id,contact_id,authority_attested,accepted_at)
 SELECT gen_random_uuid(),id,terms_hash,'20000000-0000-4000-8000-000000000709','20000000-0000-4000-8000-000000000710','20000000-0000-4000-8000-000000000711',true,now()-interval '1 hour' FROM bito_portal_private.terms_versions WHERE id='20000000-0000-4000-8000-000000000755';
 SET LOCAL ROLE typed_review_action_caller;

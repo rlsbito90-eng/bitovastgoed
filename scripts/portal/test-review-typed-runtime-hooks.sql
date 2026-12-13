@@ -26,7 +26,7 @@ CREATE FUNCTION bito_portal_private.review_role_required_refs(o uuid,n timestamp
 CREATE FUNCTION bito_portal_private.review_role_assert_action(o uuid,b uuid,act text) RETURNS void LANGUAGE plpgsql AS $$BEGIN IF NOT EXISTS(SELECT 1 FROM bito_portal_private.fixture_role_refs WHERE object_id=o AND permitted) THEN RAISE EXCEPTION 'fixture_role_denied' USING ERRCODE='42501';END IF;END$$;
 CREATE FUNCTION bito_portal_private.review_role_bound_publication_permission(o uuid,r uuid,e uuid,n timestamptz) RETURNS uuid LANGUAGE sql STABLE AS $$SELECT permission FROM bito_portal_private.fixture_role_refs WHERE object_id=o AND permitted AND refs->>'conflict_review_id'=r::text AND refs->>'permission_id'=e::text$$;
 -- Consent and confirmed brokerage role are separate prerequisites.
-CREATE FUNCTION bito_portal_private.current_publication_permission(o uuid) RETURNS uuid LANGUAGE sql STABLE AS $$SELECT permission FROM bito_portal_private.fixture_role_refs WHERE object_id=o$$;
+CREATE FUNCTION bito_portal_private.current_publication_permission(p_object uuid) RETURNS uuid LANGUAGE sql STABLE AS $$SELECT permission FROM bito_portal_private.fixture_role_refs WHERE object_id=p_object$$;
 -- Permissive legacy status deliberately tests the new write gate in isolation.
 CREATE FUNCTION bito_portal_private.versioned_agreement_status(text,text,uuid,integer,text) RETURNS text LANGUAGE sql STABLE AS $$SELECT 'toegestaan'::text$$;
 CREATE FUNCTION bito_portal_private.lock_commercial_candidate(o uuid,r uuid) RETURNS TABLE(id uuid,phase text,deleted timestamptz) LANGUAGE sql AS $$SELECT c.id,c.pipeline_fase,NULL::timestamptz FROM public.object_pipeline c WHERE c.object_id=o AND c.relatie_id=r FOR UPDATE$$;
