@@ -31,9 +31,11 @@ async function collect<T extends {id:string}>(table:Table,schema:z.ZodType<T>,re
 export async function loadBrokerageDirectory(read:BrokerageDirectoryReader,signal:AbortSignal){
  const [relations,objects,deals]=await Promise.all([collect('relaties',relation,read,signal),collect('objecten',object,read,signal),collect('deals',deal,read,signal)]);
  if(signal.aborted)throw Error('Sessie gewijzigd');
- return brokerageDossierChoices(
+ const choices=brokerageDossierChoices(
   relations.map(r=>({id:r.id,bedrijfsnaam:r.bedrijfsnaam,contactpersoon:r.contactpersoon??''})),
   objects.map(o=>({id:o.id,titel:o.objectnaam,adres:o.adres??undefined,plaats:o.plaats??'',isArchived:o.is_archived})),
   deals.map(d=>({id:d.id,objectId:d.object_id,relatieId:d.relatie_id,fase:d.fase as Deal['fase'],isArchived:d.is_archived}))
  );
+ // Exact comparison of the already validated, ordered RLS rows. Volatile only.
+ return {...choices,sourceFingerprint:JSON.stringify([relations,objects,deals])};
 }
