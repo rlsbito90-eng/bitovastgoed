@@ -1,7 +1,6 @@
 // Proposed convenience defaults only, never evidence of agreed commercial terms.
 import {z} from 'zod';
 export const DEFAULT_PAYMENT='Binnen 14 kalenderdagen na het passeren van de notariële leveringsakte, op basis van de factuur.';
-export const DELIVERY_PAYMENT='Bij het passeren van de notariële leveringsakte, op basis van de factuur.';
 export const DEFAULT_BASIS='De uiteindelijke overeengekomen koopsom exclusief btw, overdrachtsbelasting en afzonderlijke kosten koper.';
 export const DEFAULT_BUYER_WORK='Introductie van de propositie, begeleiding van onderzoek, onderhandelingen en het aankooptraject, voor zover afzonderlijk overeengekomen.';
 export const DEFAULT_SELLER_WORK='Positionering, selectie en introductie van kopers, begeleiding van onderhandelingen en het verkooptraject, voor zover afzonderlijk overeengekomen.';
@@ -34,7 +33,7 @@ const safe=z.string().trim().min(1).max(1000).refine(v=>!/[{}\[\]\x00-\x1f\x7f]/
 export const splitPaymentSchema=z.object({
  firstPercent:z.number().int().min(1).max(99),
  signingDays:z.number().int().min(0).max(90),
- deliveryDays:z.number().int().min(0).max(90),
+ deliveryDays:z.number().int().min(1).max(90),
  noDelivery:z.enum(['terugbetalen','maatwerk']),
  noDeliveryTerms:safe.optional()
 }).strict().superRefine((v,ctx)=>{
@@ -44,7 +43,7 @@ export type SplitPayment=z.infer<typeof splitPaymentSchema>;
 export function splitPaymentText(raw:unknown){
  const p=splitPaymentSchema.parse(raw);
  const timing=(days:number,zero:string,after:string)=>days===0?zero:'binnen '+days+' kalenderdagen na '+after;
- return p.firstPercent+'% van de op de getekende koopovereenkomst berekende vergoeding '+timing(p.signingDays,'bij ondertekening van de koopovereenkomst','ondertekening van de koopovereenkomst')+'; de resterende '+(100-p.firstPercent)+'% '+timing(p.deliveryDays,'bij notariële levering','notariële levering')+'. Bij levering wordt de definitieve vergoeding berekend op de overeengekomen grondslag en de eerste termijn verrekend.';
+ return p.firstPercent+'% van de op de getekende koopovereenkomst berekende vergoeding '+timing(p.signingDays,'bij ondertekening van de koopovereenkomst','ondertekening van de koopovereenkomst')+'; de resterende '+(100-p.firstPercent)+'% '+('binnen '+p.deliveryDays+' kalenderdagen na notariële levering')+'. Bij levering wordt de definitieve vergoeding berekend op de overeengekomen grondslag en de eerste termijn verrekend.';
 }
 export function splitNoDeliveryText(raw:unknown){
  const p=splitPaymentSchema.parse(raw);
@@ -55,7 +54,7 @@ export function applySplitPaymentVariant(text:string,raw:unknown){
  const trigger='De succesvergoeding is uitsluitend verschuldigd bij succesvolle voltooiing van de concreet door Bemiddelaar aangebrachte transactie; bij een directe vastgoedkoop is dat de notariële levering.';
  const failure='Zonder geslaagde transactie is geen succesfee verschuldigd, behoudens een afzonderlijk overeengekomen en rechtsgeldige regeling.';
  if(text.split(trigger).length!==2||text.split(failure).length!==2||!text.includes(splitPaymentText(p)))throw Error('payment_variant_source_changed');
- return text.replace(trigger,()=> 'In afwijking van de standaardregeling stellen partijen een betaling in twee termijnen voor: de eerste termijn bij of na ondertekening van de koopovereenkomst, het restant bij of na notariële levering. Deze variant vereist afzonderlijke juridische beoordeling en uitdrukkelijk akkoord.').replace(failure,()=>splitNoDeliveryText(p));
+ return text.replace(trigger,()=> 'In afwijking van de standaardregeling stellen partijen een betaling in twee termijnen voor: de eerste termijn bij of na ondertekening van de koopovereenkomst, het restant na notariële levering. Deze variant vereist afzonderlijke juridische beoordeling en uitdrukkelijk akkoord.').replace(failure,()=>splitNoDeliveryText(p));
 }
 export function describeObjectPreviewError(error:unknown):string{
  if(error instanceof z.ZodError){
