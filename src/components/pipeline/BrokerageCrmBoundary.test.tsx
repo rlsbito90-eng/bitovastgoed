@@ -4,7 +4,7 @@ import {render,screen,act,cleanup,waitFor,fireEvent} from '@testing-library/reac
 import {useState} from 'react';
 import {BROKERAGE_DIRECTORY_CHANGED} from '@/lib/portal/brokerageSessionDirectorySignal';
 import {useBrokerageReview,useBrokerageDirectoryRefresh} from './BrokerageReviewContext';
-const mocks=vi.hoisted(()=>({auth:null as any,store:{relaties:[],objecten:[],deals:[]} as any,load:vi.fn(),session:vi.fn(),from:vi.fn(),delegate:vi.fn(),roleDelegate:vi.fn()}));
+const mocks=vi.hoisted(()=>({auth:null as any,store:{relaties:[],objecten:[],deals:[]} as any,load:vi.fn(),session:vi.fn(),from:vi.fn(),delegate:vi.fn(),roleDelegate:vi.fn(),operatorDelegate:vi.fn(),templateDelegate:vi.fn()}));
 vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>mocks.store}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>{if(!mocks.auth)throw Error('Disabled boundary must not read auth');return mocks.auth;}}));
 vi.mock('@/lib/auth/offlinePreview',()=>({IS_OFFLINE_PREVIEW:false}));
@@ -12,7 +12,9 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{from:mocks.from,auth:{g
 vi.mock('@/lib/portal/brokerageSessionDirectory',()=>({loadBrokerageDirectory:mocks.load,brokerageDirectoryColumns:{}}));
 vi.mock('@/lib/portal/brokerageRegisterReviewClient',()=>({maakBrokerageProductionCandidateClient:()=>mocks.delegate}));
 vi.mock('@/lib/portal/brokerageRoleDraftReviewClient',()=>({maakRoleDraftProductionCandidateClient:()=>mocks.roleDelegate}));
-import BrokerageCrmBoundary,{roleSessionUiMode,ROLE_SESSION_CRM_UI_APPROVED,ROLE_SESSION_CRM_WRITE_UI_APPROVED,BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,isBrokerageWriterUiEnabled,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
+vi.mock('@/lib/portal/legalDraftBundleOperatorReviewClient',()=>({maakOperatorProfileProductionCandidateClient:()=>mocks.operatorDelegate}));
+vi.mock('@/lib/portal/agreementTemplateClient',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/portal/agreementTemplateClient')>(),maakTemplateClient:()=>({request:mocks.templateDelegate})}));
+import BrokerageCrmBoundary,{isObjectDocumentPreviewEnabled,roleSessionUiMode,ROLE_SESSION_CRM_UI_APPROVED,ROLE_SESSION_CRM_WRITE_UI_APPROVED,BROKERAGE_CRM_UI_APPROVED,BROKERAGE_CRM_WRITE_UI_APPROVED,isBrokerageCandidateUiAllowed,isBrokerageWriterUiEnabled,BrokerageCandidateBoundary} from './BrokerageCrmBoundary';
 const origin='https://bitovastgoed.vercel.app';
 const user=(id:string,token:string,admin=true)=>({user:{id},session:{user:{id},access_token:token},isAdmin:admin,loading:false});
 const directory=(label:string)=>({relations:[{id:'one',label}],objects:[],choicesForObject:()=>({bids:[],deals:[]})});
@@ -203,4 +205,44 @@ it('scopes role sellers and retains a separate uncertain role write fence across
  expect(await next.client({actie:'lezen',objectId})).toMatchObject({revision:1});
  expect(mocks.roleDelegate).toHaveBeenCalledTimes(2);
  expect(mocks.delegate).not.toHaveBeenCalled();
+});
+
+it('requires both explicit flags and leaves ordinary CRM and role session unchanged',()=>{
+ expect(isObjectDocumentPreviewEnabled('true','true')).toBe(true);
+ for(const [a,b] of [['true',undefined],[undefined,'true'],['false','true'],[true,true],['true','false']])expect(isObjectDocumentPreviewEnabled(a,b)).toBe(false);
+ expect(roleSessionUiMode('true','true')).toBe('closed');
+});
+it('scopes object preview reads to the current authenticated administrator and denies all writes before delegation',async()=>{
+ const objectId='20000000-0000-4000-8000-000000000002',seller='20000000-0000-4000-8000-000000000003',other='20000000-0000-4000-8000-000000000004';
+ mocks.auth=user('A','token-A');mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ const dir={...directory('Object preview directory'),objects:[{id:objectId,label:'Object'}],relations:[{id:seller,label:'Seller'}]};
+ mocks.load.mockResolvedValue(dir);
+ const at='2026-01-01T10:00:00Z';
+ const object={id:objectId,objectnaam:'Fictief object',adres:'Teststraat 1',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:seller,eigenaar_relatie_id:seller,is_archived:false,soft_deleted_at:null,updated_at:at};
+ const party={id:seller,bedrijfsnaam:'Fictieve verkoper',kvk_nummer:'12345678',vestigingsadres:'Teststraat 1',vestigingspostcode:'1234 AB',vestigingsplaats:'Teststad',vestigingsland:'Nederland',contactpersoon:'Contact',soft_deleted_at:null,updated_at:at};
+ mocks.from.mockImplementation(table=>table==='user_roles'?{select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth.isAdmin?[{role:'admin'}]:[],error:null})})})}:{
+  select:()=>({eq:(_k:string,v:string)=>({is:()=>({abortSignal:()=>({single:async()=>({data:table==='objecten'?{...object,id:v}:{...party,id:v},error:null})})})})})
+ });
+ mocks.operatorDelegate.mockResolvedValue({status:'concept_only',profile:null});
+ mocks.templateDelegate.mockResolvedValue({key:'seller_mandate_nl',concept:null,beoordeeld:false,laatsteVersie:null});
+ mocks.delegate.mockResolvedValue({actie:'lezen',objectId,items:[]});
+ const view=(enabled:boolean)=><BrokerageCandidateBoundary approved origin={origin} objectPreviewApproved={enabled}><Child/></BrokerageCandidateBoundary>;
+ const v=render(view(false));await screen.findByText('Seller');expect(captured!.objectDocumentPreview).toBeUndefined();
+ v.rerender(view(true));await screen.findByText('Seller');
+ const p=captured!.objectDocumentPreview!,signal=new AbortController().signal;
+ expect(await p.object(objectId,signal)).toEqual(object);expect(await p.party(seller,signal)).toEqual(party);
+ await expect(p.object(other,signal)).rejects.toThrow('Geen toegang tot object');
+ await expect(p.party(other,signal)).rejects.toThrow('Geen toegang tot relatie');
+ await expect(p.brokerage({actie:'registreren',objectId} as any,signal)).rejects.toThrow('Alleen-lezen concept');
+ await expect(p.brokerage({actie:'lezen',objectId:other,after:null},signal)).rejects.toThrow('Alleen-lezen concept');
+ await expect(p.operator({actie:'concept_opslaan'} as any,signal)).rejects.toThrow('Alleen-lezen concept');
+ await expect(p.templates.request({actie:'goedkeuren',key:'seller_mandate_nl',expectedRevision:1},signal)).rejects.toThrow('Alleen-lezen concept');
+ expect(mocks.delegate).not.toHaveBeenCalled();expect(mocks.operatorDelegate).not.toHaveBeenCalled();expect(mocks.templateDelegate).not.toHaveBeenCalled();
+ await p.brokerage({actie:'lezen',objectId,after:null},signal);await p.operator({actie:'lezen'},signal);await p.templates.request({actie:'lezen',key:'seller_mandate_nl'},signal);
+ expect(mocks.delegate).toHaveBeenCalledTimes(1);expect(mocks.operatorDelegate).toHaveBeenCalledTimes(1);expect(mocks.templateDelegate).toHaveBeenCalledTimes(1);
+ expect(captured!.roleDraftReview).toBeUndefined();
+ mocks.auth=user('B','token-B',false);v.rerender(view(true));expect(screen.getByText('Register gesloten')).toBeVisible();
+ await expect(p.object(objectId,signal)).rejects.toThrow('Sessie gewijzigd');
+ await expect(p.operator({actie:'lezen'},signal)).rejects.toThrow('Sessie gewijzigd');
+ expect(mocks.operatorDelegate).toHaveBeenCalledTimes(1);
 });
