@@ -379,11 +379,12 @@ export const legalFieldRegistry={
 } as const;
 export type LegalPreviewKey=keyof typeof legalFieldRegistry;
 const plain=(max:number)=>z.string().trim().min(1).max(max).refine(v=>!/[\[\]{}\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v),'Ongeldige of geneste parameter');
+const operatorLine=(max:number)=>plain(max).refine(v=>!/[\x00-\x1f\x7f]/u.test(v),'Gebruik één regel');
 export const operatorProfileSchema=z.object({
- revision:z.number().int().positive(),
- legalName:plain(200),place:plain(120),address:plain(300),
+ revision:z.number().int().min(1).max(2147483646),
+ legalName:operatorLine(200),place:operatorLine(120),address:operatorLine(300),
  kvk:z.string().regex(/^[0-9]{8}$/),
- contact:plain(300),privacyContact:plain(300)
+ contact:operatorLine(300),privacyContact:operatorLine(300)
 }).strict();
 type OperatorProfile=z.infer<typeof operatorProfileSchema>;
 const placeholder=/\[([^\[\]\r\n]+)\]/g;
