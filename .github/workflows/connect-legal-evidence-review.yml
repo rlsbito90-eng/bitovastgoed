@@ -293,3 +293,6 @@ jobs:
         run: PGDATABASE=typed_render_review node scripts/portal/test-review-typed-source-concurrency.mjs
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
+
+      - name: Validate closed typed prerequisite rollback package source and scope
+        run: node --test scripts/portal/test-review-typed-prerequisites-production-rollback.mjs
