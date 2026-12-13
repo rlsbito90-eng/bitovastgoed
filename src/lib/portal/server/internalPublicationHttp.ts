@@ -14,12 +14,12 @@ import {agreementPdfResponse,renderAgreementReceipt,renderAgreementDocument} fro
 import {z} from 'zod';
 import {objectConfigCommand,objectConfigWorkspace,matchesObjectConfig,type ObjectConfigCommand} from '../objectTermsConfigClient';
 import {typedConfigCommand,typedConfigWorkspace,matchesTypedCommand,type TypedConfigCommand,type TypedRuntimeMode,TYPED_RUNTIME_MODE_HEADER} from '../typedObjectConfigReview';
-import {TYPED_RUNTIME_PRODUCTION_APPROVED} from '../../../../portal-server/production-typed-runtime-queries.mjs';
+import {TYPED_RUNTIME_PRODUCTION_APPROVED,PILOT_DOCUMENT_REVIEW_APPROVED} from '../../../../portal-server/production-typed-runtime-queries.mjs';
 import {onboardingReviewCommand,onboardingReviewWorkspace,onboardingApproval,onboardingCorrection,reactivationWorkspace,reactivationResult,type OnboardingReviewCommand} from '../onboardingReviewClient';
 import {inboxCommand,inboxPage,inboxTransition,transitionStatus,type InboxCommand} from '../accountInboxClient';
 import type {VerifiedUser} from './identityVerifier';
 import {operatorCommand,validateOperatorResult,type OperatorCommand} from '../legalDraftBundleOperatorProfile';
-type Dependencies={operatorProduction?:boolean;operatorReview?:(actor:string,sessionId:string,command:OperatorCommand)=>Promise<unknown>;legalConceptOnly?:boolean;roleDraftProduction?:boolean;roleDraftReview?:(actor:string,sessionId:string,command:RoleDraftCommand)=>Promise<unknown>;brokerageProduction?:boolean;brokerageReview?:(actor:string,command:BrokerageCommand)=>Promise<unknown>;registrationRefs?:(actor:string,relationId:string,registration:string)=>Promise<unknown>;registrationProof?:(actor:string,relationId:string,proof:string)=>Promise<Response>;accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;typedObjectConfigReview?:(actor:string,sessionId:string,command:TypedConfigCommand)=>Promise<unknown>;typedRuntimeProduction?:boolean;typedRuntimeMode?:()=>Promise<TypedRuntimeMode>;typedPublication?:(actor:string,sessionId:string,command:PublicatieRequest)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+type Dependencies={pilotDocumentReview?:(actor:string,sessionId:string,command:TemplateCommand|DocumentAdminCommand)=>Promise<unknown>;operatorProduction?:boolean;operatorReview?:(actor:string,sessionId:string,command:OperatorCommand)=>Promise<unknown>;legalConceptOnly?:boolean;roleDraftProduction?:boolean;roleDraftReview?:(actor:string,sessionId:string,command:RoleDraftCommand)=>Promise<unknown>;brokerageProduction?:boolean;brokerageReview?:(actor:string,command:BrokerageCommand)=>Promise<unknown>;registrationRefs?:(actor:string,relationId:string,registration:string)=>Promise<unknown>;registrationProof?:(actor:string,relationId:string,proof:string)=>Promise<Response>;accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;typedObjectConfigReview?:(actor:string,sessionId:string,command:TypedConfigCommand)=>Promise<unknown>;typedRuntimeProduction?:boolean;typedRuntimeMode?:()=>Promise<TypedRuntimeMode>;typedPublication?:(actor:string,sessionId:string,command:PublicatieRequest)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown,mode?:TypedRuntimeMode)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow',...(mode?{[TYPED_RUNTIME_MODE_HEADER]:mode}:{})}});
@@ -102,16 +102,20 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(documents){
     if(!deps.documents)return fail(503);
     let cmd:DocumentAdminCommand;try{cmd=documentAdminCommandSchema.parse(await readBody(request));}catch{return fail(400);}
-    if(deps.legalConceptOnly===true&&cmd.actie!=='historie')return fail(403);
-    const data=await deps.documents(actor.subject,cmd);
+    const scoped=cmd.actie==='vrijgeven'&&!!deps.pilotDocumentReview;
+    if(deps.legalConceptOnly===true&&cmd.actie!=='historie'&&!scoped)return fail(403);
+    if(scoped&&(!actor.sessionId||!uuid.test(actor.sessionId)||!(new URL(deps.origin).hostname.endsWith('.invalid')||(PILOT_DOCUMENT_REVIEW_APPROVED&&deps.typedRuntimeProduction===true&&deps.origin===brokerageTarget.crmOrigin))))return fail(403);
+    const data=await (scoped?deps.pilotDocumentReview!(actor.subject,actor.sessionId!,cmd):deps.documents(actor.subject,cmd));
     if(cmd.actie==='historie'){const result=documentHistorySchema.parse(data);return result.key===cmd.key?response(200,result):fail(503);}
     const result=documentReleaseSchema.parse(data);return result.key===cmd.key&&result.snapshotId===cmd.snapshotId?response(200,result):fail(503);
    }
    if(templates){
     if(!deps.templates)return fail(503);
     let cmd:TemplateCommand;try{cmd=templateCommandSchema.parse(await readBody(request));}catch{return fail(400);}
-    if(deps.legalConceptOnly===true&&cmd.actie!=='lezen'&&cmd.actie!=='opslaan')return fail(403);
-    const parsed=templateWorkspaceSchema.parse(await deps.templates(actor.subject,cmd));
+    const scoped=(cmd.actie==='beoordeling_registreren'||cmd.actie==='goedkeuren')&&!!deps.pilotDocumentReview;
+    if(deps.legalConceptOnly===true&&cmd.actie!=='lezen'&&cmd.actie!=='opslaan'&&!scoped)return fail(403);
+    if(scoped&&(!actor.sessionId||!uuid.test(actor.sessionId)||!(new URL(deps.origin).hostname.endsWith('.invalid')||(PILOT_DOCUMENT_REVIEW_APPROVED&&deps.typedRuntimeProduction===true&&deps.origin===brokerageTarget.crmOrigin))))return fail(403);
+    const parsed=templateWorkspaceSchema.parse(await (scoped?deps.pilotDocumentReview!(actor.subject,actor.sessionId!,cmd):deps.templates(actor.subject,cmd)));
     if(!matchesTemplateCommand(cmd,parsed))return fail(503);
     return response(200,parsed);
    }

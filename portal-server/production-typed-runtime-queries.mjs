@@ -5,7 +5,10 @@ export function typedRuntimeReleaseEnabled(env,release){
  return TYPED_RUNTIME_PRODUCTION_APPROVED&&release?.slot==='durable-v2'&&/^[a-f0-9]{40}$/.test(release?.commit??'')&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_ENABLED==='true'&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_EXPECTED_COMMIT===release.commit;
 }
 const cap=(signature,legacy,implementation)=>`select to_regprocedure('${signature}') is not null as installed, coalesce(has_function_privilege(current_user,to_regprocedure('${signature}')::oid,'EXECUTE'),false) as executable, coalesce(has_function_privilege(current_user,to_regprocedure('${legacy}')::oid,'EXECUTE'),false) as legacy_execute, ${implementation?`to_regprocedure('${implementation}') is not null`:'false'} as implementation_installed, ${implementation?`coalesce(has_function_privilege(current_user,to_regprocedure('${implementation}')::oid,'EXECUTE'),false)`:'false'} as implementation_execute`;
+export const PILOT_DOCUMENT_REVIEW_APPROVED=false; // closed until actual legal review transport acceptance
+export const PILOT_DOCUMENT_KEYS=Object.freeze(['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl']);
 export const TYPED_RUNTIME_SQL=Object.freeze({
+ documentReview:'select bito_portal_private.review_pilot_document_session($1::uuid,$2::uuid,$3::text::jsonb) as result',
  legalStatus:cap('bito_portal_private.review_typed_object_config_session(uuid,uuid,jsonb)','bito_portal_private.runtime_object_config(uuid,jsonb)'),
  publicationStatus:cap('bito_portal_private.review_typed_publication_session(uuid,uuid,uuid,jsonb)','bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb)','bito_portal_private.review_typed_publication_impl(uuid,uuid,jsonb)'),
  config:'select bito_portal_private.review_typed_object_config_session($1::uuid,$2::uuid,$3::text::jsonb) as result',
@@ -22,6 +25,16 @@ export function assertTypedRuntimeQuery(kind,statement,values,slot){
   if(values.length!==0||statement!==TYPED_RUNTIME_SQL[kind==='legal'?'legalStatus':kind==='publication'?'publicationStatus':'none'])deny();return;
  }
  if(!uuid(values[0])||!uuid(values[1]))deny();
+ if(statement===TYPED_RUNTIME_SQL.documentReview){
+  if(kind!=='legal'||values.length!==3||typeof values[2]!=='string'||new TextEncoder().encode(values[2]).length>65536)deny();
+  let c;try{c=JSON.parse(values[2]);}catch{deny();}
+  if(!c||!PILOT_DOCUMENT_KEYS.includes(c.key)||!rev(c.expectedRevision)||c.expectedRevision<1)deny();
+  const keys=['actie','key','expectedRevision'];
+  if(c.actie==='beoordeling_registreren'){if(!exact(c,[...keys,'reviewer','reviewReference'])||typeof c.reviewer!=='string'||!c.reviewer.trim()||c.reviewer.length>200||typeof c.reviewReference!=='string'||!c.reviewReference.trim()||c.reviewReference.length>500)deny();}
+  else if(c.actie==='goedkeuren'){if(!exact(c,keys))deny();}
+  else if(c.actie==='vrijgeven'){if(!exact(c,[...keys,'snapshotId','expectedReleaseId','bevestigd'])||c.bevestigd!==true||!uuid(c.snapshotId)||(c.expectedReleaseId!==null&&!uuid(c.expectedReleaseId)))deny();}
+  else deny();return;
+ }
  const config=kind==='legal'&&statement===TYPED_RUNTIME_SQL.config;
  const publication=kind==='publication'&&statement===TYPED_RUNTIME_SQL.publication;
  if(!config&&!publication)deny();

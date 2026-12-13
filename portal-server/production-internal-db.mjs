@@ -2,7 +2,7 @@
 import postgres from 'postgres';
 import {isCrmProofQuery,assertCrmProofQuery} from './production-legal-proof-queries.mjs';
 import {isOperatorProfileQuery,assertOperatorProfileQuery} from './production-operator-profile-queries.mjs';
-import {TYPED_RUNTIME_PRODUCTION_APPROVED,typedRuntimeReleaseEnabled,isTypedRuntimeQuery,assertTypedRuntimeQuery} from './production-typed-runtime-queries.mjs';
+import {TYPED_RUNTIME_PRODUCTION_APPROVED,PILOT_DOCUMENT_REVIEW_APPROVED,TYPED_RUNTIME_SQL,typedRuntimeReleaseEnabled,isTypedRuntimeQuery,assertTypedRuntimeQuery} from './production-typed-runtime-queries.mjs';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from './production-boundary.mjs';
@@ -55,7 +55,7 @@ export function assertInternalProductionQuery(kind,statement,values,slot='legacy
   if(statement!==INTERNAL_BUDGET_SQL||!Array.isArray(values)||values.length!==1||typeof values[0]!=='string'||!/^[a-f0-9]{64}$/.test(values[0]))deny();
  }else if(isCrmProofQuery(statement)){assertCrmProofQuery(kind,statement,values,slot);}
  else if(isOperatorProfileQuery(statement)){assertOperatorProfileQuery(kind,statement,values,slot);}
- else if(isTypedRuntimeQuery(statement)){if(!TYPED_RUNTIME_PRODUCTION_APPROVED||typedRelease!==true)deny();assertTypedRuntimeQuery(kind,statement,values,slot);}
+ else if(isTypedRuntimeQuery(statement)){if(!TYPED_RUNTIME_PRODUCTION_APPROVED||typedRelease!==true||(statement===TYPED_RUNTIME_SQL.documentReview&&!PILOT_DOCUMENT_REVIEW_APPROVED))deny();assertTypedRuntimeQuery(kind,statement,values,slot);}
  else{
   assertFreshStagingQuery(kind,statement,values);
   // Separate approval is required even if a future HTTP caller is miswired.

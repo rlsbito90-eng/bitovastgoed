@@ -8,7 +8,7 @@ import {createBrokerageProductionDbFactories} from '../portal-server/production-
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
 import {productionEdgeReview} from '../portal-server/internal-production-edge-review.mjs';
-import {typedRuntimeReleaseEnabled} from '../portal-server/production-typed-runtime-queries.mjs';
+import {typedRuntimeReleaseEnabled,PILOT_DOCUMENT_REVIEW_APPROVED} from '../portal-server/production-typed-runtime-queries.mjs';
 
 type Env=Record<string,string|undefined>;
 type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string;commit?:string;slot?:'legacy'|'durable-v2'};
@@ -90,7 +90,7 @@ export function makeProductionCrmEntry(env:Env){
    }
    // This separate, explicitly closed path never changes existing CRM
    // handlers when the candidate flag is absent or not authorized.
-   const typedPath=['/api/internal/connect/objectvoorwaarden','/api/internal/connect/publicatie'].includes(new URL(r.url).pathname);
+   const typedPath=['/api/internal/connect/objectvoorwaarden','/api/internal/connect/publicatie',...(PILOT_DOCUMENT_REVIEW_APPROVED?['/api/internal/connect/templates','/api/internal/connect/documenten']:[])].includes(new URL(r.url).pathname);
    if(typedPath&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_ENABLED==='true'){
     if(!typedRuntimeReleaseEnabled(env,release))return unavailable();
     if(!typedHandle){const factories=createInternalProductionDbFactories(env);typedHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,undefined,undefined,false,true);releaseIdentity=current;}

@@ -5,7 +5,7 @@ import {maakFreshInternalAdminPorts,maakFreshWorkspacePort,maakFreshFollowupPort
 import {maakFreshInternalHistoryPorts} from './freshHistoryPorts';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
 import {maakTypedRuntimePort} from './typedRuntimePort';
-import {TYPED_RUNTIME_PRODUCTION_APPROVED} from '../../../../portal-server/production-typed-runtime-queries.mjs';
+import {TYPED_RUNTIME_PRODUCTION_APPROVED,PILOT_DOCUMENT_REVIEW_APPROVED} from '../../../../portal-server/production-typed-runtime-queries.mjs';
 import {maakContactControlHttp} from './contactControlHttp';
 import {maakAccountInboxService} from './accountInboxService';
 import {maakCrmLiveSessionCheck,maakSupabaseIdentityVerifier} from './identityVerifier';
@@ -74,7 +74,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const typed=(deps.typedRuntimeReview||deps.typedRuntimeProduction)?maakTypedRuntimePort(dbs.legal,dbs.publication):undefined;
   const blocked=()=>{throw Object.assign(Error('Separate release authorization required'),{code:'42501'});};
   return {
-   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,typedRuntimeProduction:deps.typedRuntimeProduction===true,typedObjectConfigReview:typed?.config,typedPublication:typed?.publication,typedRuntimeMode:typed?.mode,operatorReview,operatorProduction:deps.operatorProduction===true,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
+   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,typedRuntimeProduction:deps.typedRuntimeProduction===true,typedObjectConfigReview:typed?.config,typedPublication:typed?.publication,typedRuntimeMode:typed?.mode,pilotDocumentReview:deps.typedRuntimeProduction&&PILOT_DOCUMENT_REVIEW_APPROVED?typed?.documentReview:undefined,operatorReview,operatorProduction:deps.operatorProduction===true,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
     // Legal document activation and creation of external mandate links require
     // separate release review; reading these workspaces is still supported.
     platformActivation:(actor,cmd)=>cmd.actie==='lezen'?admin.legal.platformActivation(actor,cmd):blocked(),

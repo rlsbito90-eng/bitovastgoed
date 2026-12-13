@@ -2,6 +2,7 @@ import {TYPED_RUNTIME_SQL,assertTypedRuntimeQuery,typedRuntimeMode} from '../../
 import {typedConfigCommand,matchesTypedCommand,typedConfigWorkspace,type TypedConfigCommand,type TypedRuntimeMode} from '../typedObjectConfigReview';
 import {publicatieRequestSchema,publicatieWorkspaceSchema,type PublicatieRequest} from '../connectPublicatieClient';
 import type {FreshAdminDb} from './freshAdminPorts';
+import {templateCommandSchema,documentAdminCommandSchema,templateWorkspaceSchema,documentReleaseSchema,matchesTemplateCommand,type TemplateCommand,type DocumentAdminCommand} from '../agreementTemplateClient';
 export function maakTypedRuntimePort(legal:FreshAdminDb,publication:FreshAdminDb){
  if(typeof window!=='undefined'||legal===publication||typeof legal?.query!=='function'||typeof publication?.query!=='function')throw Error('Missing isolated typed runtime ports');
  async function call(kind:'legal'|'publication',statement:string,values:readonly string[]){
@@ -19,6 +20,18 @@ export function maakTypedRuntimePort(legal:FreshAdminDb,publication:FreshAdminDb
     if(l.rows.length!==1||p.rows.length!==1)return 'geblokkeerd';
     return typedRuntimeMode(l.rows[0],p.rows[0]);
    }catch{return 'geblokkeerd';}
+  },
+  async documentReview(actor:string,session:string,cmd:TemplateCommand|DocumentAdminCommand){
+   if(cmd.actie==='vrijgeven'){
+    const c=documentAdminCommandSchema.parse(cmd);
+    if(c.actie!=='vrijgeven')throw Error('Explicit release required');
+    const result=documentReleaseSchema.parse(await call('legal',TYPED_RUNTIME_SQL.documentReview,[actor,session,JSON.stringify(c)]));
+    if(result.key!==c.key||result.snapshotId!==c.snapshotId)throw Error('Document release scope mismatch');return result;
+   }
+   const c=templateCommandSchema.parse(cmd);
+   if(c.actie!=='beoordeling_registreren'&&c.actie!=='goedkeuren')throw Error('Explicit review or approval required');
+   const result=templateWorkspaceSchema.parse(await call('legal',TYPED_RUNTIME_SQL.documentReview,[actor,session,JSON.stringify(c)]));
+   if(!matchesTemplateCommand(c,result))throw Error('Document review scope mismatch');return result;
   },
   async config(actor:string,session:string,cmd:TypedConfigCommand){
    const c=typedConfigCommand.parse(cmd);
