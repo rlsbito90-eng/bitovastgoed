@@ -147,7 +147,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
       if(!options.relations.some(r=>r.id===p.id))throw Error('Geen toegang tot relatie');
       await verify();
       const latest=partyPreviewRow.parse(await value.objectDocumentPreview!.party(p.id,new AbortController().signal));
-      if(latest.updated_at!==p.updated_at||JSON.stringify(latest)!==JSON.stringify(p))throw Error('Relatie gewijzigd; vernieuw de dossierbronnen.');
+      if(latest.updated_at!==p.updated_at||JSON.stringify(latest)!==JSON.stringify(partyPreviewRow.parse(p)))throw Error('Relatie gewijzigd; vernieuw de dossierbronnen.');
       const patch=relationIdentityPatch(latest,capacity,supplement);
       await verify();
       await updateRelatie(p.id,patch,latest.updated_at);
