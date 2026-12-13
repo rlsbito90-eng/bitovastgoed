@@ -16,3 +16,10 @@ test('typed command wrappers acquire source gate before legacy locks',()=>{
  assert.doesNotMatch(h,/released_revision=rev for update;/);
  assert.doesNotMatch(s,/^\s*GRANT\s/m);
 });
+
+test('evaluator ACL references the complete six-argument bid signature',()=>{
+ const s=read('./test-review-typed-runtime-evaluator.sql');
+ const refs=[...s.matchAll(/review_typed_runtime_bid\((uuid,integer,[a-z,]+)\)/g)].map(m=>m[1]);
+ assert.ok(refs.length>=6);
+ assert.ok(refs.every(x=>x==='uuid,integer,uuid,uuid,uuid,uuid'));
+});

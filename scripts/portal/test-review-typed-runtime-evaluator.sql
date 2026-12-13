@@ -110,15 +110,15 @@ GRANT CREATE ON SCHEMA bito_portal_private TO typed_review_validator;
 ALTER FUNCTION bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean) SECURITY DEFINER;
 ALTER FUNCTION bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean) OWNER TO typed_review_validator;
 REVOKE ALL ON FUNCTION bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean) FROM PUBLIC;
-ALTER FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid) SECURITY DEFINER;
-ALTER FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid) OWNER TO typed_review_validator;
-REVOKE ALL ON FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid) FROM PUBLIC;
+ALTER FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid) SECURITY DEFINER;
+ALTER FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid) OWNER TO typed_review_validator;
+REVOKE ALL ON FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid) FROM PUBLIC;
 ALTER FUNCTION bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb) SECURITY DEFINER;
 ALTER FUNCTION bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb) OWNER TO typed_review_validator;
 REVOKE ALL ON FUNCTION bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb) FROM PUBLIC;
 REVOKE CREATE ON SCHEMA bito_portal_private FROM typed_review_validator;
 GRANT EXECUTE ON FUNCTION bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean),bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb) TO typed_review_pub;
-GRANT EXECUTE ON FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid) TO typed_review_bid;
+GRANT EXECUTE ON FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid) TO typed_review_bid;
 DO $acl$ DECLARE t text;BEGIN
  FOREACH t IN ARRAY ARRAY['bito_portal_private.fixture_role_refs','bito_portal_private.publications','bito_portal_private.publication_versions','bito_portal_private.exclusive_release_pins','bito_portal_private.brokerage_role_mandate_bindings','bito_portal_private.operator_profile_revisions','bito_portal_private.brokerage_role_drafts','bito_portal_private.agreement_document_releases','bito_portal_private.agreement_template_versions','bito_portal_private.agreement_template_reviews','bito_portal_private.terms_release_pins','bito_portal_private.object_terms_config_pins','bito_portal_private.object_terms_config_reviews','bito_portal_private.accounts','bito_portal_private.terms_versions','bito_portal_private.terms_version_withdrawals','bito_portal_private.object_fee_metadata','bito_portal_private.terms_evidence','bito_portal_private.terms_evidence_withdrawals'] LOOP
  IF NOT has_table_privilege('typed_review_validator',t,'SELECT')
@@ -130,11 +130,11 @@ DO $acl$ DECLARE t text;BEGIN
  END LOOP;
  IF has_schema_privilege('typed_review_validator','bito_portal_private','CREATE')
  OR pg_has_role('typed_review_pub','typed_review_validator','MEMBER') OR pg_has_role('typed_review_bid','typed_review_validator','MEMBER')
- OR has_function_privilege('typed_review_pub','bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid)','EXECUTE')
+ OR has_function_privilege('typed_review_pub','bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid)','EXECUTE')
  OR has_function_privilege('typed_review_bid','bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean)','EXECUTE')
  OR has_function_privilege('typed_review_bid','bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb)','EXECUTE')
  OR has_function_privilege('typed_review_untrusted','bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean)','EXECUTE')
- OR has_function_privilege('typed_review_untrusted','bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid)','EXECUTE')
+ OR has_function_privilege('typed_review_untrusted','bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid)','EXECUTE')
  OR has_function_privilege('typed_review_untrusted','bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb)','EXECUTE')
  OR has_function_privilege('typed_review_pub','bito_portal_private.review_render_released_template(uuid,integer,jsonb)','EXECUTE')
  OR has_function_privilege('typed_review_bid','bito_portal_private.review_render_released_template(uuid,integer,jsonb)','EXECUTE')
@@ -165,5 +165,9 @@ FROM bito_portal_private.terms_release_pins p JOIN bito_portal_private.terms_ver
 WHERE p.publication_id='20000000-0000-4000-8000-000000000701' AND p.revision=5;
 SET LOCAL ROLE typed_review_bid;
 SELECT bito_portal_private.review_typed_runtime_bid('20000000-0000-4000-8000-000000000701',5,'20000000-0000-4000-8000-000000000702','20000000-0000-4000-8000-000000000709','20000000-0000-4000-8000-000000000710','20000000-0000-4000-8000-000000000711');
+DO $scope$ BEGIN
+ BEGIN PERFORM bito_portal_private.review_typed_runtime_bid('20000000-0000-4000-8000-000000000701',5,'20000000-0000-4000-8000-000000000702','20000000-0000-4000-8000-000000000709','20000000-0000-4000-8000-000000000710','20000000-0000-4000-8000-000000000799');
+ RAISE EXCEPTION 'Wrong contact accepted';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'typed_account_scope' THEN RAISE;END IF;END;
+END $scope$;
 RESET ROLE;
 \echo 'PASS: restricted typed evaluator, source RLS, no caller reads, isolated publication and bid assertions'

@@ -107,6 +107,7 @@ END $tests$;
 \\i scripts/portal/test-brokerage-role-confirmation-gates-fee-binding.sql
 \\i scripts/portal/test-brokerage-role-confirmation-gates-runtime.sql
 RESET SESSION AUTHORIZATION;
+\\i scripts/portal/test-brokerage-role-confirmation-gates-restricted-proof.sql
 DO $acl$
 DECLARE role_name text; sig text;
 BEGIN
@@ -134,6 +135,6 @@ if(concurrent){
 }
 const r=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{input,encoding:'utf8',maxBuffer:4*1024*1024});
 process.stdout.write(r.stdout??'');process.stderr.write(r.stderr??'');
-assert.equal(r.status,0);assert.match(r.stdout,/ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_FEE_BINDING_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_RUNTIME_COMMANDS_DISPOSABLE_PASS/);
+assert.equal(r.status,0);assert.match(r.stdout,/ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_FEE_BINDING_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_RUNTIME_COMMANDS_DISPOSABLE_PASS/);assert.match(r.stdout,/RESTRICTED_REAL_ROLE_PROOF_DISPOSABLE_PASS/);
 
 if(concurrent){const {testConcurrency}=await import('./test-brokerage-role-confirmation-gates-concurrency.mjs');await testConcurrency();}
