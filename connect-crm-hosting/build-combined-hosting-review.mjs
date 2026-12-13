@@ -11,7 +11,7 @@ const source=resolve(here,'generated/production-review');
 const output=resolve(here,'generated/combined-hosting-review/.vercel/output');
 const manifest=JSON.parse(await readFile(join(source,'manifest.json'),'utf8'));
 assert.equal(manifest.releaseApproved,false);assert.equal(manifest.closedStatus,503);
-const paths=['accounts','bemiddelingsrol','commerciele-afspraken','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie'].map(x=>'/api/internal/connect/'+x);
+const paths=['accounts','bedrijfsconcept','bemiddelingsrol','commerciele-afspraken','contacttoegang','document-pdf','documenten','interesse','mandaatlink','objectvoorwaarden','onboarding-review','platform-activering','publicatie','relatieakkoord-pdf','relatieakkoorden','templates','voorwaardenhistorie'].map(x=>'/api/internal/connect/'+x);
 assert.deepEqual(manifest.routes,paths);
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
@@ -88,4 +88,4 @@ async function scan(dir){
  }
 }
 await scan(join(output,'static'));
-console.log('PASS: combined static CRM and 16 closed Node routes; unknown routes rejected locally; server bundle isolated from static output');
+console.log('PASS: combined static CRM and 17 closed Node routes; unknown routes rejected locally; server bundle isolated from static output');
