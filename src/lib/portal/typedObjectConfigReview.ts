@@ -1,4 +1,10 @@
 import {z} from 'zod';
+export type TypedRuntimeMode='voorbereiding'|'typed_v1'|'geblokkeerd';
+export const TYPED_RUNTIME_MODE_HEADER='X-Bito-Connect-Terms-Mode';
+export function readTypedRuntimeMode(value:string|null):TypedRuntimeMode|undefined{
+ if(value===null)return undefined;
+ return value==='voorbereiding'||value==='typed_v1'?value:'geblokkeerd';
+}
 const id=z.string().uuid(),rev=z.number().int().min(0).max(2147483646),positive=rev.min(1);
 const field=z.string().min(1).max(4000).refine(v=>v.trim()===v&&!/[\[\]{}]/.test(v));
 export const STANDARD_TYPED_PAYMENT='Binnen 14 kalenderdagen na het passeren van de notariële leveringsakte, op basis van de factuur.' as const;
@@ -54,7 +60,12 @@ export function maakTypedObjectConfigClient(token:()=>Promise<string|null>,send:
  return async(cmd:TypedConfigCommand,signal?:AbortSignal)=>{
   const c=typedConfigCommand.parse(cmd),t=await token();if(!t)throw Error('Geen interne sessie');
   const r=await send('/api/internal/connect/objectvoorwaarden',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'omit',cache:'no-store',redirect:'error',signal});
-  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Voorwaarden niet bevestigd. Controleer bemiddelingsrol, mandaat, officiële documenten en revisie.');
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json')){
+   const generic='Voorwaarden niet bevestigd. Controleer bemiddelingsrol, mandaat, officiële documenten en revisie.';
+   let code:unknown;try{code=(await r.json())?.reason;}catch{/* No raw error disclosure. */}
+   const messages:Record<string,string>={rol:'Leg de actuele bemiddelingsrol en verkopende partij vast en laat deze juridisch bevestigen.',mandaat:'Controleer het actuele verkopersmandaat en de publicatietoestemming.',documenten:'De toepasselijke officiële documentversie ontbreekt of is gewijzigd.',bedrijfsprofiel:'Controleer de centrale bedrijfsgegevens.',conflict:'De juridische opdracht of courtage is gewijzigd; herbeoordeling is nodig.',overgang:'De juridische versie wordt nog voorbereid. Vernieuw het dossier voordat je verdergaat.'};
+   throw Error(typeof code==='string'&&Object.hasOwn(messages,code)?messages[code]:generic);
+  }
   const w=typedConfigWorkspace.parse(await r.json());if(!matchesTypedCommand(c,w))throw Error('Onjuiste bevestiging');return w;
  };
 }

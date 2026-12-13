@@ -2,7 +2,7 @@
 import postgres from 'postgres';
 import {isCrmProofQuery,assertCrmProofQuery} from './production-legal-proof-queries.mjs';
 import {isOperatorProfileQuery,assertOperatorProfileQuery} from './production-operator-profile-queries.mjs';
-import {TYPED_RUNTIME_PRODUCTION_APPROVED,isTypedRuntimeQuery,assertTypedRuntimeQuery} from './production-typed-runtime-queries.mjs';
+import {TYPED_RUNTIME_PRODUCTION_APPROVED,typedRuntimeReleaseEnabled,isTypedRuntimeQuery,assertTypedRuntimeQuery} from './production-typed-runtime-queries.mjs';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from './production-boundary.mjs';
@@ -49,13 +49,13 @@ export function validateInternalDbConfigs(configs,slot='legacy'){
  if(new Set(INTERNAL_DB_PORTS.map(k=>result[k].password)).size!==INTERNAL_DB_PORTS.length)deny();
  return Object.freeze(result);
 }
-export function assertInternalProductionQuery(kind,statement,values,slot='legacy'){
+export function assertInternalProductionQuery(kind,statement,values,slot='legacy',typedRelease=false){
  if(!INTERNAL_DB_PORTS.includes(kind))deny();
  if(kind==='internalBudget'){
   if(statement!==INTERNAL_BUDGET_SQL||!Array.isArray(values)||values.length!==1||typeof values[0]!=='string'||!/^[a-f0-9]{64}$/.test(values[0]))deny();
  }else if(isCrmProofQuery(statement)){assertCrmProofQuery(kind,statement,values,slot);}
  else if(isOperatorProfileQuery(statement)){assertOperatorProfileQuery(kind,statement,values,slot);}
- else if(isTypedRuntimeQuery(statement)){if(!TYPED_RUNTIME_PRODUCTION_APPROVED)deny();assertTypedRuntimeQuery(kind,statement,values,slot);}
+ else if(isTypedRuntimeQuery(statement)){if(!TYPED_RUNTIME_PRODUCTION_APPROVED||typedRelease!==true)deny();assertTypedRuntimeQuery(kind,statement,values,slot);}
  else{
   assertFreshStagingQuery(kind,statement,values);
   // Separate approval is required even if a future HTTP caller is miswired.
@@ -66,8 +66,8 @@ export function assertInternalProductionQuery(kind,statement,values,slot='legacy
   }
  }
 }
-export function runInternalProductionCommand({kind,statement,values,begin,slot='legacy'}){
- assertInternalProductionQuery(kind,statement,values,slot);
+export function runInternalProductionCommand({kind,statement,values,begin,slot='legacy',typedRelease=false}){
+ assertInternalProductionQuery(kind,statement,values,slot,typedRelease);
  const role=roleOf(kind,slot);
  return freshVerifiedTransaction(begin,async conn=>{
   const rows=await conn.unsafe('select current_user::text as current_role,session_user::text as login_role,current_database() as db');
@@ -85,7 +85,8 @@ export function createInternalProductionDbFactories(env){
  let dbs;
  return Object.freeze({
   createDbs(){
-   const {slot}=validateInternalRelease(env,APPROVED_INTERNAL_TARGET);
+   const release=validateInternalRelease(env,APPROVED_INTERNAL_TARGET),{slot}=release;
+   const typedRelease=typedRuntimeReleaseEnabled(env,release);
    if(dbs)return dbs;
    // A deployment may use exactly one credential generation; never silently
    // fall back to the old password bundle if the new one is unavailable.
@@ -99,7 +100,7 @@ export function createInternalProductionDbFactories(env){
    const configs=validateInternalDbConfigs(Object.fromEntries(INTERNAL_DB_PORTS.map(k=>[k,{host:identity.crmPoolerHost,port:6543,database:'postgres',user:roleOf(k,slot)+'.'+identity.crmProjectRef,password:passwords[k],ca:env.BITO_CONNECT_INTERNAL_CRM_CA}])),slot);
    dbs=Object.freeze(Object.fromEntries(INTERNAL_DB_PORTS.map(k=>{
     const c=configs[k],sql=postgres({host:c.host,port:c.port,database:c.database,username:c.user,password:c.password,ssl:{rejectUnauthorized:true,ca:c.ca,servername:c.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,connection:{application_name:'bito-connect-internal-'+k},debug:false});
-    return [k,Object.freeze({query:(statement,values)=>runInternalProductionCommand({kind:k,statement,values,slot,begin:fn=>sql.begin(fn)}),close:()=>sql.end({timeout:5})})];
+    return [k,Object.freeze({query:(statement,values)=>runInternalProductionCommand({kind:k,statement,values,slot,typedRelease,begin:fn=>sql.begin(fn)}),close:()=>sql.end({timeout:5})})];
    })));
    return dbs;
   },

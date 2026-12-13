@@ -8,10 +8,10 @@ import {createBrokerageProductionDbFactories} from '../portal-server/production-
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
 import {productionEdgeReview} from '../portal-server/internal-production-edge-review.mjs';
-import {TYPED_RUNTIME_PRODUCTION_APPROVED} from '../portal-server/production-typed-runtime-queries.mjs';
+import {typedRuntimeReleaseEnabled} from '../portal-server/production-typed-runtime-queries.mjs';
 
 type Env=Record<string,string|undefined>;
-type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string};
+type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string;commit?:string;slot?:'legacy'|'durable-v2'};
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,headers});
 // Same CRM project: six hosted Preview spoofing cases passed; Vercel's
@@ -22,7 +22,7 @@ const APPROVED_INTERNAL_EDGE=true;
 // deployment pin and explicit deployment environment flag are still required.
 export const OPERATOR_PROFILE_PRODUCTION_APPROVED=true;
 export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false,typedRuntimeProduction=false){
- if(typedRuntimeProduction&&(!TYPED_RUNTIME_PRODUCTION_APPROVED||operatorProduction||roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Typed runtime production is closed');
+ if(typedRuntimeProduction&&(!typedRuntimeReleaseEnabled(env,release)||operatorProduction||roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Typed runtime production is closed');
  if(operatorProduction&&(roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Operator profile requires isolated durable-v2 runtime');
  if(roleDraftProduction&&(brokerageProduction||slot!=='durable-v2'))throw Error('Role concept requires isolated durable-v2 runtime');
  if(brokerageProduction&&slot!=='durable-v2')throw Error('Commercial register requires durable-v2');
@@ -92,7 +92,7 @@ export function makeProductionCrmEntry(env:Env){
    // handlers when the candidate flag is absent or not authorized.
    const typedPath=['/api/internal/connect/objectvoorwaarden','/api/internal/connect/publicatie'].includes(new URL(r.url).pathname);
    if(typedPath&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_ENABLED==='true'){
-    if(!TYPED_RUNTIME_PRODUCTION_APPROVED||release.slot!=='durable-v2'||env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_EXPECTED_COMMIT!==release.commit)return unavailable();
+    if(!typedRuntimeReleaseEnabled(env,release))return unavailable();
     if(!typedHandle){const factories=createInternalProductionDbFactories(env);typedHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,undefined,undefined,false,true);releaseIdentity=current;}
     return await typedHandle(r);
    }

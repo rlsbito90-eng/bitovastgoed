@@ -74,7 +74,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const typed=(deps.typedRuntimeReview||deps.typedRuntimeProduction)?maakTypedRuntimePort(dbs.legal,dbs.publication):undefined;
   const blocked=()=>{throw Object.assign(Error('Separate release authorization required'),{code:'42501'});};
   return {
-   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,typedRuntimeProduction:deps.typedRuntimeProduction===true,typedObjectConfigReview:typed?.config,typedPublication:typed?.publication,operatorReview,operatorProduction:deps.operatorProduction===true,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
+   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,typedRuntimeProduction:deps.typedRuntimeProduction===true,typedObjectConfigReview:typed?.config,typedPublication:typed?.publication,typedRuntimeMode:typed?.mode,operatorReview,operatorProduction:deps.operatorProduction===true,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
     // Legal document activation and creation of external mandate links require
     // separate release review; reading these workspaces is still supported.
     platformActivation:(actor,cmd)=>cmd.actie==='lezen'?admin.legal.platformActivation(actor,cmd):blocked(),

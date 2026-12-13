@@ -1,5 +1,5 @@
-import {TYPED_RUNTIME_SQL,assertTypedRuntimeQuery} from '../../../../portal-server/production-typed-runtime-queries.mjs';
-import {typedConfigCommand,matchesTypedCommand,typedConfigWorkspace,type TypedConfigCommand} from '../typedObjectConfigReview';
+import {TYPED_RUNTIME_SQL,assertTypedRuntimeQuery,typedRuntimeMode} from '../../../../portal-server/production-typed-runtime-queries.mjs';
+import {typedConfigCommand,matchesTypedCommand,typedConfigWorkspace,type TypedConfigCommand,type TypedRuntimeMode} from '../typedObjectConfigReview';
 import {publicatieRequestSchema,publicatieWorkspaceSchema,type PublicatieRequest} from '../connectPublicatieClient';
 import type {FreshAdminDb} from './freshAdminPorts';
 export function maakTypedRuntimePort(legal:FreshAdminDb,publication:FreshAdminDb){
@@ -11,6 +11,15 @@ export function maakTypedRuntimePort(legal:FreshAdminDb,publication:FreshAdminDb
   return rows[0].result;
  }
  return {
+  async mode():Promise<TypedRuntimeMode>{
+   try{
+    assertTypedRuntimeQuery('legal',TYPED_RUNTIME_SQL.legalStatus,[],'durable-v2');
+    assertTypedRuntimeQuery('publication',TYPED_RUNTIME_SQL.publicationStatus,[],'durable-v2');
+    const [l,p]=await Promise.all([legal.query(TYPED_RUNTIME_SQL.legalStatus,[]),publication.query(TYPED_RUNTIME_SQL.publicationStatus,[])]);
+    if(l.rows.length!==1||p.rows.length!==1)return 'geblokkeerd';
+    return typedRuntimeMode(l.rows[0],p.rows[0]);
+   }catch{return 'geblokkeerd';}
+  },
   async config(actor:string,session:string,cmd:TypedConfigCommand){
    const c=typedConfigCommand.parse(cmd);
    const result=typedConfigWorkspace.parse(await call('legal',TYPED_RUNTIME_SQL.config,[actor,session,JSON.stringify(c)]));

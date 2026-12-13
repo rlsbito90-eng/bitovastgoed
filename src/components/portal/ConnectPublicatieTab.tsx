@@ -49,7 +49,9 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
  const objectConfigClient=useMemo(()=>maakObjectConfigClient(token),[token]);
  const versioned=import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true';
  const typedClient=useMemo(()=>maakTypedObjectConfigClient(token),[token]);
- const typedReview=import.meta.env.VITE_CONNECT_TYPED_TERMS_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.hostname.endsWith('.invalid');
+ const typedReview=workspace?.termsMode==='typed_v1'||(import.meta.env.VITE_CONNECT_TYPED_TERMS_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.hostname.endsWith('.invalid'));
+ const termsBlocked=workspace?.termsMode==='geblokkeerd';
+ const publicationBlocked=termsBlocked||workspace?.termsMode==='voorbereiding';
  const allowed=auth.heeftToegang&&!auth.loading&&Boolean(auth.user);
  useEffect(()=>{
   request.current?.abort();setWorkspace(null);setError(false);
@@ -87,8 +89,8 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
   {!isPublicatie&&workspace&&!error&&<section aria-label="Verkopersmandaat" className="space-y-3"><ConnectMandaat key={objectId+':'+(workspace.mandaat&&workspace.mandaat.status!=='ontbreekt'?workspace.mandaat.id+':'+workspace.mandaat.status:'none')} workspace={workspace} busy={busy} onCommand={command}/>
   <ConnectMandaatVerlenging key={objectId} workspace={workspace} busy={busy} onCommand={command}/>
   <ConnectMandaatLink key={objectId+':'+auth.user?.id} workspace={workspace} onChanged={()=>setRefresh(n=>n+1)}/></section>}
-  {isPublicatie&&workspace?.concept&&!error&&<section aria-label="Publicatie en documenten" className="min-w-0"><PublicatieBeheer mandaatGeldig={workspace.mandaat?.status==='actief'||(workspace.mandaat?.status==='akkoord'&&(!workspace.mandaat.start||Date.parse(workspace.mandaat.start)<=Date.now()))} voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
-    versionedClient={versioned&&!typedReview?objectConfigClient:undefined} typedReviewClient={typedReview?typedClient:undefined} kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
+  {isPublicatie&&workspace?.concept&&!error&&<section aria-label="Publicatie en documenten" className="min-w-0"><PublicatieBeheer key={workspace.termsMode??'legacy'} publicationBlocked={publicationBlocked} termsBlocked={termsBlocked} mandaatGeldig={workspace.mandaat?.status==='actief'||(workspace.mandaat?.status==='akkoord'&&(!workspace.mandaat.start||Date.parse(workspace.mandaat.start)<=Date.now()))} voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
+    versionedClient={versioned&&!typedReview&&!termsBlocked?objectConfigClient:undefined} typedReviewClient={typedReview&&!termsBlocked?typedClient:undefined} kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
     onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command(input.actie==='publiceren'?{actie:'publiceren',id:input.id,expectedRevision:input.expectedRevision,expectedConfigRevision:input.expectedConfigRevision}:{actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/></section>}
 
 

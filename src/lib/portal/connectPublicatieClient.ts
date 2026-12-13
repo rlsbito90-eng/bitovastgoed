@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {readTypedRuntimeMode,TYPED_RUNTIME_MODE_HEADER,type TypedRuntimeMode} from './typedObjectConfigReview';
 import {agreementDraftSchema,type AgreementDraft} from './agreementPolicy';
 import type { PublicatieConcept,PublicatieInhoud } from './publicatieSnapshot';
 import {mediaSelectieSchema,type MediaSelectieItem} from './mediaSelectie';
@@ -29,7 +30,7 @@ const renewalSnapshot=z.object({type:z.literal('verlenging'),partij:z.string(),c
 export const renewalWorkspace=z.object({contacten:z.array(choice).max(100),voorstellen:z.array(z.object({id,contactId:id,predecessorId:id,status:z.enum(['voorbereid','gecontroleerd','geactiveerd','verlopen']),voorwaarden:renewalSnapshot,hash:renewalHash,geldigTot:z.string(),aangemaaktOp:z.string(),nieuwMandaatId:id.nullable()}).strict()).max(20)}).strict();
 export type RenewalProposal=z.infer<typeof renewalWorkspace>['voorstellen'][number];
 export const publicatieWorkspaceSchema=z.object({ok:z.literal(true),objectId:id,concept:concept.nullable(),relatieOpties:z.array(choice).max(500),accountOpties:z.array(choice).max(500),mediaSelectie:mediaSelectieSchema.optional(),mediaVoorselectie:mediaSelectieSchema.nullable().optional(),kenmerken:commercialFactsSchema.optional(),voorwaarden:agreementDraftSchema.nullable().optional(),mandaat:mandate.optional(),verlenging:renewalWorkspace.optional(),mandaatPartijen:z.array(choice).max(3).optional(),brochureStatus:z.enum(['wachtrij','bezig','gereed','mislukt','vervallen']).nullable().optional()}).strict();
-export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>;
+export type PublicatieWorkspace=z.infer<typeof publicatieWorkspaceSchema>&{termsMode?:TypedRuntimeMode};
 export type PublicatieWijzigingen=Pick<PublicatieConcept,'niveau'|'inhoud'|'teaser'|'relatieMachtigingen'|'accountMachtigingen'>;
 export type PublicatieCommand=
  | MandateRegistration | z.infer<typeof mandateTermination> | z.infer<typeof renewalPrepare> | z.infer<typeof renewalReview> | z.infer<typeof renewalActivate>
@@ -71,7 +72,8 @@ export function maakConnectPublicatieClient(getToken:()=>Promise<string|null>,se
   const response=await send(endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},
    body:JSON.stringify({objectId,...command}),credentials:'omit',cache:'no-store',redirect:'error',signal});
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw new Error('Publicatiebeheer niet beschikbaar');
-  const parsed=publicatieWorkspaceSchema.parse(await response.json());
+  const parsed:PublicatieWorkspace=publicatieWorkspaceSchema.parse(await response.json());
+  const mode=readTypedRuntimeMode(response.headers.get(TYPED_RUNTIME_MODE_HEADER));if(mode)parsed.termsMode=mode;
   if(parsed.objectId!==objectId||(parsed.concept&&parsed.concept.objectId!==objectId))throw new Error('Objectkoppeling ongeldig');
   if(command.actie==='mandaat_registreren'){if((parsed.mandaat?.status!=='akkoord'&&parsed.mandaat?.status!=='actief')||parsed.mandaat.id===command.expectedMandate||(parsed.mandaat.startwijze??'publicatie')!==(command.startwijze??'publicatie')||parsed.mandaat.dagen!==command.dagen||parsed.mandaat.vorm!==command.vorm||parsed.mandaat.nawerkingMaanden!==command.nawerkingMaanden)throw Error('Mandaat niet bevestigd');return parsed;}
   if(command.actie==='mandaat_opzeggen'){if(parsed.mandaat?.status!=='opgezegd'||parsed.mandaat.id!==command.expectedMandate||parsed.concept?.status==='gepubliceerd')throw Error('Opzegging niet bevestigd');return parsed;}

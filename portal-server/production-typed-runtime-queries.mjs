@@ -1,6 +1,13 @@
-// Source-controlled closed release boundary. Never enable with env alone.
-export const TYPED_RUNTIME_PRODUCTION_APPROVED=false;
+// Internal release candidate only. No live activation from source alone.
+// A separately pinned production deployment AND matching database rights are required.
+export const TYPED_RUNTIME_PRODUCTION_APPROVED=true;
+export function typedRuntimeReleaseEnabled(env,release){
+ return TYPED_RUNTIME_PRODUCTION_APPROVED&&release?.slot==='durable-v2'&&/^[a-f0-9]{40}$/.test(release?.commit??'')&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_ENABLED==='true'&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_EXPECTED_COMMIT===release.commit;
+}
+const cap=(signature,legacy,implementation)=>`select to_regprocedure('${signature}') is not null as installed, coalesce(has_function_privilege(current_user,to_regprocedure('${signature}')::oid,'EXECUTE'),false) as executable, coalesce(has_function_privilege(current_user,to_regprocedure('${legacy}')::oid,'EXECUTE'),false) as legacy_execute, ${implementation?`to_regprocedure('${implementation}') is not null`:'false'} as implementation_installed, ${implementation?`coalesce(has_function_privilege(current_user,to_regprocedure('${implementation}')::oid,'EXECUTE'),false)`:'false'} as implementation_execute`;
 export const TYPED_RUNTIME_SQL=Object.freeze({
+ legalStatus:cap('bito_portal_private.review_typed_object_config_session(uuid,uuid,jsonb)','bito_portal_private.runtime_object_config(uuid,jsonb)'),
+ publicationStatus:cap('bito_portal_private.review_typed_publication_session(uuid,uuid,uuid,jsonb)','bito_portal_private.runtime_internal_publication(uuid,uuid,jsonb)','bito_portal_private.review_typed_publication_impl(uuid,uuid,jsonb)'),
  config:'select bito_portal_private.review_typed_object_config_session($1::uuid,$2::uuid,$3::text::jsonb) as result',
  publication:'select bito_portal_private.review_typed_publication_session($1::uuid,$2::uuid,$3::uuid,$4::text::jsonb) as result'
 });
@@ -10,7 +17,11 @@ const deny=()=>{throw Error('Typed runtime transport denied');};
 const rev=v=>Number.isSafeInteger(v)&&v>=0&&v<=2147483646;
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(',')===[...keys].sort().join(',');
 export function assertTypedRuntimeQuery(kind,statement,values,slot){
- if(slot!=='durable-v2'||!Array.isArray(values)||!uuid(values[0])||!uuid(values[1]))deny();
+ if(slot!=='durable-v2'||!Array.isArray(values))deny();
+ if(statement===TYPED_RUNTIME_SQL.legalStatus||statement===TYPED_RUNTIME_SQL.publicationStatus){
+  if(values.length!==0||statement!==TYPED_RUNTIME_SQL[kind==='legal'?'legalStatus':kind==='publication'?'publicationStatus':'none'])deny();return;
+ }
+ if(!uuid(values[0])||!uuid(values[1]))deny();
  const config=kind==='legal'&&statement===TYPED_RUNTIME_SQL.config;
  const publication=kind==='publication'&&statement===TYPED_RUNTIME_SQL.publication;
  if(!config&&!publication)deny();
@@ -37,4 +48,16 @@ export function assertTypedRuntimeQuery(kind,statement,values,slot){
   if(c.actie==='publiceren'){if(!exact(c,[...keys,'expectedConfigRevision'])||!rev(c.expectedConfigRevision)||c.expectedConfigRevision<1)deny();}
   else if(!['pauzeren','archiveren'].includes(c.actie)||!exact(c,keys))deny();
  }
+}
+
+// Partial installation, inconsistent privileges or a failed capability read
+// must never be treated as legacy mode. No business rows are inspected.
+export function typedRuntimeMode(legal,publication){
+ const keys=['installed','executable','legacy_execute','implementation_installed','implementation_execute'];
+ if(![legal,publication].every(r=>exact(r,keys)&&keys.every(k=>typeof r[k]==='boolean')))return 'geblokkeerd';
+ const l=legal,p=publication;
+ if(l.implementation_installed||l.implementation_execute||p.implementation_execute)return 'geblokkeerd';
+ if(!l.installed&&!l.executable&&l.legacy_execute&&!p.installed&&!p.executable&&p.legacy_execute&&!p.implementation_installed)return 'voorbereiding';
+ if(l.installed&&l.executable&&!l.legacy_execute&&p.installed&&p.executable&&p.legacy_execute&&p.implementation_installed)return 'typed_v1';
+ return 'geblokkeerd';
 }
