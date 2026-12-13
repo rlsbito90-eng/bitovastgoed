@@ -341,6 +341,32 @@ describe('combined internal object document generator',()=>{
   for(const p of [{...plan,firstPercent:100},{...plan,firstPercent:0},{...plan,firstPercent:30.5},{...plan,signingDays:-1},{...plan,deliveryDays:0},{...plan,noDelivery:'maatwerk'},{...plan,noDeliveryTerms:'Unexpected'}])expect(()=>splitPaymentText(p)).toThrow();
   expect(splitNoDeliveryText({...plan,noDelivery:'maatwerk',noDeliveryTerms:'Afzonderlijk te beoordelen regeling'})).toContain('Afzonderlijk te beoordelen regeling');
  });
+ it('renders 100% at signing on either fee side without a second instalment, and requires explicit non-delivery terms',async()=>{
+  const plan={noDelivery:'terugbetalen' as const};
+  const sourceTrigger='De succesvergoeding is uitsluitend verschuldigd bij succesvolle voltooiing van de concreet door Bemiddelaar aangebrachte transactie; bij een directe vastgoedkoop is dat de notariële levering.';
+  const sourceFailure='Zonder geslaagde transactie is geen succesfee verschuldigd, behoudens een afzonderlijk overeengekomen en rechtsgeldige regeling.';
+  for(const [side,x,key] of [['koper',input,'buyer_fee_nl'],['verkoper',sellerInput,'seller_fee_nl']] as const){
+   const f=fixture(side);
+   f.request.mockImplementation(async c=>{
+    const d=previewFixture(c.key as LegalPreviewKey);
+    return {key:c.key,concept:{...d,text:d.text+(c.key==='buyer_fee_nl'?' en de in het akkoordscherm geïdentificeerde zakelijke koper, vertegenwoordigd door de daar genoemde bevoegde persoon, hierna Koper.':'')+(c.key===key?' '+sourceTrigger+' '+sourceFailure:'')} as any,beoordeeld:false,laatsteVersie:null};
+   });
+   const p=await makeObjectDocumentBundle(f.ports,{...x,fee:{...x.fee!,payment:FULL_SIGNING_PAYMENT,fullSigningPayment:plan}},signal());
+   const d=p.documents.find(d=>d.key===key)!;
+   expect(p.paymentVariantReview).toBe(true);
+   expect(p.paymentVariant).toBe('full_signing');
+   expect(d.text).toContain(FULL_SIGNING_PAYMENT);
+   expect(d.text).toContain('wordt de volledige betaalde vergoeding terugbetaald');
+   expect(d.text).not.toContain('resterende 0%');
+   expect(d.text).not.toContain(sourceTrigger);
+   expect(d.sourceText).toContain(sourceTrigger);
+  }
+  for(const p of [{},{noDelivery:'maatwerk'},{noDelivery:'terugbetalen',noDeliveryTerms:'Onverwacht'},{...plan,firstPercent:100}])expect(fullSigningPaymentSchema.safeParse(p).success).toBe(false);
+  expect(fullSigningPaymentSchema.safeParse({noDelivery:'maatwerk',noDeliveryTerms:'Afzonderlijk te beoordelen regeling'}).success).toBe(true);
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:DEFAULT_PAYMENT,fullSigningPayment:plan}},signal())).rejects.toThrow();
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:FULL_SIGNING_PAYMENT,fullSigningPayment:plan,splitPayment:{firstPercent:30,signingDays:0,deliveryDays:14,noDelivery:'terugbetalen'}}},signal())).rejects.toThrow();
+  expect(()=>applyFullSigningPaymentVariant('Changed source',plan)).toThrow('payment_variant_source_changed');
+ });
  it('requires exact current commercial text to be reviewed before substituting proposed defaults',async()=>{
   const exact='Afwijkende fictieve betalingsafspraak';
   const f=fixture('koper',[summary()],[{...row,exact_terms:exact}]);
@@ -368,4 +394,4 @@ describe('combined internal object document generator',()=>{
  });
 });
 
-import {DEFAULT_PAYMENT,proposedObjectDefaults,splitPaymentText,splitNoDeliveryText,applySplitPaymentVariant,describeObjectPreviewError} from './legalDraftBundleObjectDefaults';
+import {DEFAULT_PAYMENT,proposedObjectDefaults,splitPaymentText,splitNoDeliveryText,applySplitPaymentVariant,describeObjectPreviewError,FULL_SIGNING_PAYMENT,fullSigningPaymentSchema,applyFullSigningPaymentVariant} from './legalDraftBundleObjectDefaults';
