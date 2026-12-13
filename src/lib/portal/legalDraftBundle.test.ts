@@ -338,7 +338,7 @@ describe('combined internal object document generator',()=>{
   }
   await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:text,splitPayment:plan}},signal())).rejects.toThrow('payment_variant_source_changed');
   await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:DEFAULT_PAYMENT,splitPayment:plan}},signal())).rejects.toThrow();
-  for(const p of [{...plan,firstPercent:100},{...plan,firstPercent:0},{...plan,firstPercent:30.5},{...plan,signingDays:-1},{...plan,noDelivery:'maatwerk'},{...plan,noDeliveryTerms:'Unexpected'}])expect(()=>splitPaymentText(p)).toThrow();
+  for(const p of [{...plan,firstPercent:100},{...plan,firstPercent:0},{...plan,firstPercent:30.5},{...plan,signingDays:-1},{...plan,deliveryDays:0},{...plan,noDelivery:'maatwerk'},{...plan,noDeliveryTerms:'Unexpected'}])expect(()=>splitPaymentText(p)).toThrow();
   expect(splitNoDeliveryText({...plan,noDelivery:'maatwerk',noDeliveryTerms:'Afzonderlijk te beoordelen regeling'})).toContain('Afzonderlijk te beoordelen regeling');
  });
  it('requires exact current commercial text to be reviewed before substituting proposed defaults',async()=>{
@@ -353,7 +353,7 @@ describe('combined internal object document generator',()=>{
   expect(proposedObjectDefaults.payment).toBe(DEFAULT_PAYMENT);
   expect(DEFAULT_PAYMENT).toContain('14 kalenderdagen');
   expect(proposedObjectDefaults.basis).toContain('uiteindelijke overeengekomen koopsom');
-  expect(()=>applySplitPaymentVariant('Changed source', {firstPercent:30,signingDays:0,deliveryDays:0,noDelivery:'terugbetalen'})).toThrow('payment_variant_source_changed');
+  expect(()=>applySplitPaymentVariant('Changed source', {firstPercent:30,signingDays:0,deliveryDays:14,noDelivery:'terugbetalen'})).toThrow('payment_variant_source_changed');
   const invalid=objectPreviewInput.safeParse({...input,mandate:{...input.mandate,deadline:''}});
   expect(invalid.success).toBe(false);
   if(!invalid.success)expect(describeObjectPreviewError(invalid.error)).toContain('uiterste publicatiedatum');
