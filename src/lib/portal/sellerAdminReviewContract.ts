@@ -6,7 +6,7 @@ export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('lezen')}).strict(),
  z.object({actie:z.literal('bronnen')}).strict(),
  z.object({actie:z.literal('goedkeuren'),subject:id,relatieId:id,contactId:id,bevoegdheidGecontroleerd:z.literal(true)}).strict(),
- z.object({actie:z.literal('vrijgeven'),accountId:id,objectId:id,expectedRevision:revision,projectie:sellerReleaseProjection,gecontroleerd:z.literal(true)}).strict(),
+ z.object({actie:z.literal('vrijgeven'),accountId:id,objectId:id,expectedRevision:revision,projectie:sellerReleaseProjection,toelichtingenDelen:z.literal(true).optional(),gecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('update_delen'),accountId:id,releaseId:id,titel:z.string().trim().min(1).max(100),tekst:z.string().trim().min(1).max(1000),gecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('update_intrekken'),accountId:id,releaseId:id,updateId:id}).strict(),
  z.object({actie:z.literal('intrekken'),accountId:id,releaseId:id}).strict(),

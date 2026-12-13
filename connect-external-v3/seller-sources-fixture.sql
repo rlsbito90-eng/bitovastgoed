@@ -5,7 +5,7 @@ create table bito_portal_private.publications(id uuid primary key,object_id uuid
 create table bito_portal_private.publication_versions(publication_id uuid,revision integer,titel text,regio text,vraagprijs numeric,primary key(publication_id,revision));
 create table bito_portal_private.interest_events(publication_id uuid,revision integer,kind text);
 create table public.biedingen(id uuid primary key,object_id uuid,bedrag numeric,status text,bod_karakter text,richting text,currency text,interne_notities text);
-alter table public.biedingen add column bieddatum date,add column geldig_tot date,add column geldig_tot_tijd time,add column gewenste_levering date,add column financieringsvoorbehoud text,add column dd_voorbehoud text,add column kosten_type text,add column extra_voorwaarden jsonb,add column waarborgsom_bedrag bigint,add column waarborgsom_pct numeric;
+alter table public.biedingen add column bieddatum date,add column geldig_tot date,add column geldig_tot_tijd time,add column gewenste_levering date,add column financieringsvoorbehoud text,add column dd_voorbehoud text,add column kosten_type text,add column extra_voorwaarden jsonb,add column afhandeling_voorwaarden jsonb,add column waarborgsom_bedrag bigint,add column waarborgsom_pct numeric;
 create table bito_portal_private.bid_receipts(id uuid primary key,publication_id uuid,revision integer,bid_id uuid,received_at timestamptz);
 insert into bito_portal_private.publications values('70000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','gepubliceerd',1);
 insert into bito_portal_private.publication_versions values('70000000-0000-4000-8000-000000000001',1,'Bron A','Brabant',1250000);
@@ -30,6 +30,14 @@ insert into bito_portal_private.media_releases select '73000000-0000-4000-8000-0
 insert into bito_portal_private.media_releases select '73000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000001',1,id,digest,2,'foto','Verkeerd object',false from bito_portal_private.prepared_media where id='72000000-0000-4000-8000-000000000002';
 insert into bito_portal_private.media_releases select '73000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-000000000001',2,id,digest,1,'foto','Andere revisie',false from bito_portal_private.prepared_media where id='72000000-0000-4000-8000-000000000003';
 \ir seller-sources-rehearsal.sql
+do $$ declare raw jsonb:='[{"type":"overig","karakter":"voorbehoud","deadline":"2027-01-15","toelichting":"75% voorverkoop"}]'::jsonb; outcomes jsonb; result jsonb;
+begin
+ outcomes:=jsonb_build_object('["extra-0-overig","Voorbehoud · 75% voorverkoop","2027-01-15"]','vervuld','["extra-0-overig","Voorbehoud · oude afspraak","2027-01-15"]','niet_voldaan','bad-key','vervallen');
+ result:=seller_v3_review.project_conditions(raw,'geaccepteerd',outcomes);
+ if result->0->>'afhandeling' is distinct from 'vervuld' then raise exception 'Wrong exact condition outcome';end if;
+ if seller_v3_review.project_conditions(raw,'in_behandeling',outcomes)->0->>'afhandeling' is not null then raise exception 'Premature condition outcome';end if;
+ if seller_v3_review.project_conditions(raw,'geaccepteerd','{}'::jsonb)->0->>'afhandeling' is not null then raise exception 'Invented condition outcome';end if;
+end $$;
 grant execute on function seller_v3_review.read_photo(text,uuid,text,uuid,uuid) to seller_v3_ci_reader;
 grant execute on function seller_v3_review.request_access(text,uuid,text) to seller_v3_ci_reader;
 grant execute on function seller_v3_review.share_update(uuid,uuid,uuid,text,text),seller_v3_review.withdraw_update(uuid,uuid,uuid,uuid) to seller_v3_ci_admin;

@@ -1,4 +1,5 @@
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory} from '../sellerAdminReviewContract';
+import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
 import type {VerifiedUser} from './identityVerifier';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
@@ -36,7 +37,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
-    case 'vrijgeven':sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
+    case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
     case 'update_delen':sql=SELLER_ADMIN_REVIEW_SQL.updateShare;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.titel,cmd.tekst];break;
     case 'update_intrekken':sql=SELLER_ADMIN_REVIEW_SQL.updateWithdraw;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.updateId];break;
     case 'intrekken':sql=SELLER_ADMIN_REVIEW_SQL.withdraw;values=[a.subject,cmd.accountId,cmd.releaseId];break;
