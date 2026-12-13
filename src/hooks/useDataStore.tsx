@@ -9,7 +9,7 @@ import { isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 
 import { leesCommercieleRollen, schrijfCommercieleRollen } from '@/lib/relaties/commercieleRollen';
 import { numeriekPatchVeld } from '@/lib/relaties/numeriekPatchVeld';
-import {leesJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
+import {leesJuridischeHoedanigheid,schrijfJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
 import { leesPartijprofiel, leesVastgoedStrategieen, schrijfPartijprofiel, schrijfVastgoedStrategieen } from '@/lib/relaties/partijprofiel';
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -166,7 +166,7 @@ const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
   type_partij: r.type,
   commercial_roles: schrijfCommercieleRollen(r.commercialRoles),
   partijprofiel: schrijfPartijprofiel(r.partijprofiel),
-  juridische_hoedanigheid: r.juridischeHoedanigheid,
+  juridische_hoedanigheid: schrijfJuridischeHoedanigheid(r.juridischeHoedanigheid),
   vastgoed_strategieen: schrijfVastgoedStrategieen(r.vastgoedStrategieen),
   investeerder_subtype: r.investeerderSubtype !== undefined ? (r.investeerderSubtype || null) : undefined,
   telefoon: r.telefoon !== undefined ? (r.telefoon || null) : undefined,
