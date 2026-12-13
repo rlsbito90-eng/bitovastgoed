@@ -8,6 +8,7 @@ import {maakContactControlHttp} from './contactControlHttp';
 import {maakAccountInboxService} from './accountInboxService';
 import {maakCrmLiveSessionCheck,maakSupabaseIdentityVerifier} from './identityVerifier';
 import {maakApplicantLookup} from './applicantDirectory';
+import {maakOperatorProfileReviewPort,type OperatorReviewPorts} from './legalDraftBundleOperatorReviewPort';
 
 export const INTERNAL_HTTP_PORTS=['account','legal','mandate','publication','history','followup','internalBudget'] as const;
 export type InternalHttpDbs=Record<typeof INTERNAL_HTTP_PORTS[number],FreshAdminDb>;
@@ -22,7 +23,7 @@ export function assertInternalHttpPorts(dbs:InternalHttpDbs){
 }
 type Config={enabled:boolean;crmOrigin:string;sellerOrigin:string;crmProjectRef:string;externalProjectRef:string;crmPublishableKey:string};
 export type BrokerageInternalPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
-type Deps={roleDraftProduction?:()=>RoleDraftReviewPorts;roleDraftReview?:RoleDraftReviewPorts;createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>;brokerageReview?:BrokerageInternalPorts&{writeDb:FreshAdminDb};brokerageProduction?:()=>BrokerageInternalPorts};
+type Deps={operatorReview?:OperatorReviewPorts;roleDraftProduction?:()=>RoleDraftReviewPorts;roleDraftReview?:RoleDraftReviewPorts;createDbs:()=>InternalHttpDbs;lookupApplicant:(subject:string)=>Promise<unknown>;trustedClientKey:(r:Request)=>Promise<string|null>;brokerageReview?:BrokerageInternalPorts&{writeDb:FreshAdminDb};brokerageProduction?:()=>BrokerageInternalPorts};
 /** Internal composition only. No route registration, credentials or production
  * approval are provided by this module. The separate budget facade must be
  * installed and reviewed before a host can use this composition. */
@@ -30,6 +31,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
  if(typeof window!=='undefined')throw Error('Server only');
  if(config.enabled!==true)return async(_r:Request)=>reject(503);
  const {crmOrigin,sellerOrigin,crmProjectRef,externalProjectRef,crmPublishableKey}=config;
+ if(deps.operatorReview){if(deps.roleDraftProduction||deps.brokerageProduction||reviewRegistrationProofs==='production-candidate')throw Error('Operator profile review not available in production');assertSyntheticProofReviewOrigin(crmOrigin);assertSyntheticProofReviewOrigin(sellerOrigin);}
  if(deps.roleDraftProduction){if(deps.roleDraftReview||deps.brokerageReview||deps.brokerageProduction||reviewRegistrationProofs!=='production-candidate')throw Error('Invalid production role composition');assertProductionProofTarget({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef});}
  if(deps.roleDraftReview){if(deps.brokerageProduction||reviewRegistrationProofs==='production-candidate')throw Error('Role draft review not available in production');assertSyntheticProofReviewOrigin(crmOrigin);assertSyntheticProofReviewOrigin(sellerOrigin);}
  if(deps.brokerageProduction){if(deps.brokerageReview||reviewRegistrationProofs!=='production-candidate')throw Error('Invalid production brokerage composition');assertProductionProofTarget({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef});}
@@ -47,7 +49,10 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const role=deps.roleDraftReview??deps.roleDraftProduction?.();
   if(role&&[role.readDb,role.writeDb].some(db=>db!==undefined&&[...Object.values(dbs),b?.readDb,b?.writeDb].includes(db)))throw Error('Shared role draft transport');
   const roleDraftReview=role?(deps.roleDraftProduction?maakRoleDraftProductionCandidatePort({crmOrigin,portalOrigin:sellerOrigin,crmProjectRef,externalProjectRef,...role}):maakRoleDraftReviewPort({origin:crmOrigin,...role})):undefined;
-  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer),includeSession:!!roleDraftReview});
+  const operator=deps.operatorReview;
+  if(operator&&[operator.readDb,operator.writeDb].some(db=>db!==undefined&&[...Object.values(dbs),b?.readDb,b?.writeDb,role?.readDb,role?.writeDb].includes(db)))throw Error('Shared operator profile transport');
+  const operatorReview=operator?maakOperatorProfileReviewPort({origin:crmOrigin,...operator}):undefined;
+  const verify=maakSupabaseIdentityVerifier({issuer:internalIssuer,publishableKey:crmPublishableKey,sessionActive:maakCrmLiveSessionCheck(dbs.account,internalIssuer),includeSession:!!roleDraftReview||!!operatorReview});
   const lookup=maakApplicantLookup(externalIssuer,internalIssuer,deps.lookupApplicant);
   const admin=maakFreshInternalAdminPorts({externalIssuer,accountDb:dbs.account,legalDb:dbs.legal,mandateDb:dbs.mandate,lookup});
   const history=maakFreshInternalHistoryPorts({historyDb:dbs.history});
@@ -63,7 +68,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const shared={origin:crmOrigin,internalIssuer,externalIssuer,verify,allowRequest};
   const blocked=()=>{throw Object.assign(Error('Separate release authorization required'),{code:'42501'});};
   return {
-   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
+   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,operatorReview,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
     // Legal document activation and creation of external mandate links require
     // separate release review; reading these workspaces is still supported.
     platformActivation:(actor,cmd)=>cmd.actie==='lezen'?admin.legal.platformActivation(actor,cmd):blocked(),
@@ -77,7 +82,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
  return async(r:Request)=>{
   try{
    const u=new URL(r.url);
-   const allowedPath=paths.has(u.pathname)||!!((deps.brokerageReview||deps.brokerageProduction)&&u.pathname==='/api/internal/connect/commerciele-afspraken')||!!((deps.roleDraftReview||deps.roleDraftProduction)&&u.pathname==='/api/internal/connect/bemiddelingsrol');
+   const allowedPath=paths.has(u.pathname)||!!(deps.operatorReview&&u.pathname==='/api/internal/connect/bedrijfsconcept')||!!((deps.brokerageReview||deps.brokerageProduction)&&u.pathname==='/api/internal/connect/commerciele-afspraken')||!!((deps.roleDraftReview||deps.roleDraftProduction)&&u.pathname==='/api/internal/connect/bemiddelingsrol');
    if(u.origin!==crmOrigin||u.search||u.hash||!allowedPath||(deps.roleDraftProduction&&u.pathname!=='/api/internal/connect/bemiddelingsrol'))return reject(404);
    if(r.method!=='POST')return reject(405);
    if(r.headers.get('Origin')!==crmOrigin)return reject(403);
