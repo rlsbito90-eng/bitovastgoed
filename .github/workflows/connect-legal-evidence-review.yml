@@ -311,3 +311,6 @@ jobs:
 
       - name: Validate typed production wrapper lock order and receipt retry gate
         run: node --test scripts/portal/test-review-typed-runtime-wrappers.mjs
+
+      - name: Validate structural rollback-only production package source and scope
+        run: node --test scripts/portal/test-review-typed-runtime-structural-production-rollback.mjs
