@@ -1,8 +1,8 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import type {SellerPhoto} from './sellerDashboardContract';
 export type SellerPhotoLoader=(releaseId:string,photo:SellerPhoto,signal:AbortSignal)=>Promise<Blob>;
 /** A separate keyed gallery is mounted for each current session and dossier. */
-export default function SellerPhotoGallery({releaseId,photos,load,coverOnly=false,fallback}:{releaseId:string;photos:SellerPhoto[];load:SellerPhotoLoader;coverOnly?:boolean;fallback:React.ReactNode}){
+export default function SellerPhotoGallery({releaseId,photos,load,coverOnly=false,fallback}:{releaseId:string;photos:SellerPhoto[];load:SellerPhotoLoader;coverOnly?:boolean;fallback:ReactNode}){
  const [selected,setSelected]=useState<string|null>(null),[result,setResult]=useState<{key:string;url:string;source:SellerPhotoLoader}|null>(null),[failed,setFailed]=useState<string|null>(null);
  const photo=(!coverOnly&&photos.find(p=>p.id===selected))||photos.find(p=>p.hoofdfoto)||photos[0],key=photo?releaseId+':'+photo.id+':'+photo.bytes+':'+photo.mime:'';
  useEffect(()=>{if(!photo)return;const ctrl=new AbortController();let url:string|undefined;setResult(null);setFailed(null);

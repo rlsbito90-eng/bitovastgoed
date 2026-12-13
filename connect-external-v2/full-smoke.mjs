@@ -135,6 +135,7 @@ try{
   await page.getByRole('button',{name:'Bekijk verkoopdossier: Fictief bedrijfsgebouw A'}).click();
   await page.getByRole('heading',{name:'Verkoopdossier',exact:true}).waitFor();
   await page.getByText('B-1 · indicatief',{exact:true}).waitFor();
+  await page.getByRole('img',{name:'Fictieve hoofdillustratie'}).waitFor();await page.getByRole('button',{name:'Volgende objectfoto'}).click();await page.getByRole('img',{name:'Fictieve zijaanzichtillustratie'}).waitFor();await page.getByRole('button',{name:'Vorige objectfoto'}).click();await page.getByRole('img',{name:'Fictieve hoofdillustratie'}).waitFor();
   await page.getByRole('region',{name:'Verkoopfase'}).waitFor();
   await page.getByText('Hoogste indicatieve of definitieve bieding',{exact:true}).waitFor();
   assert.equal(await page.getByText('Fictief woongebouw B',{exact:true}).count(),0);

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import PortalApp from '../portal/PortalApp';
 import SellerMandate from '../portal/SellerMandate';
 import SellerDashboard from '../portal/SellerDashboard';
+import type {SellerPhoto} from '../portal/sellerDashboardContract';
 import ManagementDemo from './ManagementDemo';
 import SellerJourneyDemo from './SellerJourneyDemo';
 import {sellerCommand, sellerResponse, type SellerResponse} from '../portal/mandateLinkContract';
@@ -119,8 +120,30 @@ function installSellerFixture(expired:boolean){
   return new Response(JSON.stringify(received??open),{headers:{'Content-Type':'application/json'}});
  };
 }
-const sellerA=async()=>({items:[{id:uid(801),titel:'Fictief bedrijfsgebouw A',regio:'Brabant',vraagprijs:1250000,status:'in_onderhandeling',interesse:4,bezichtigingen:2,biedingen:[{referentie:'B-1',bedrag:1180000,status:'indicatief'},{referentie:'B-2',bedrag:1210000,status:'indicatief'}],documenten:[{titel:'Objectinformatie',status:'ontvangen'},{titel:'Publicatiemandaat',status:'in_beoordeling'}]}]});
-const sellerB=async()=>({items:[{id:uid(802),titel:'Fictief woongebouw B',regio:'Randstad',vraagprijs:1850000,status:'gepubliceerd',interesse:1,bezichtigingen:0,biedingen:[],documenten:[]}]});
+const sellerPhotos=new Map<string,SellerPhoto[]>();
+async function prepareSellerPhotos(){
+ for(const [index,release] of [uid(801),uid(802)].entries()){
+  const photos:SellerPhoto[]=[];
+  for(let angle=0;angle<(index===0?2:1);angle++){
+   const canvas=document.createElement('canvas');canvas.width=960;canvas.height=540;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Illustratie ontbreekt');
+   ctx.fillStyle='#dbe4e9';ctx.fillRect(0,0,960,540);ctx.fillStyle='#a8b5a9';ctx.fillRect(0,405,960,135);
+   const main=index===0?'#889da9':'#b8a18e';ctx.fillStyle=main;ctx.beginPath();ctx.moveTo(100,angle?160:120);ctx.lineTo(720,angle?100:120);ctx.lineTo(720,420);ctx.lineTo(100,420);ctx.closePath();ctx.fill();
+   ctx.fillStyle=index===0?'#627b89':'#897566';ctx.beginPath();ctx.moveTo(720,angle?100:120);ctx.lineTo(855,190);ctx.lineTo(855,420);ctx.lineTo(720,420);ctx.closePath();ctx.fill();
+   for(let r=0;r<(index===0?2:3);r++)for(let c=0;c<6;c++){ctx.fillStyle='#2d495b';ctx.fillRect(130+c*95,175+r*72,62,46);ctx.fillStyle='#a6bdc5';ctx.fillRect(132+c*95,177+r*72,58,18)}
+   ctx.fillStyle='#072438';ctx.fillRect(0,480,960,60);ctx.fillStyle='#fff';ctx.font='21px system-ui';ctx.fillText('FICTIEVE ILLUSTRATIE · GEEN WERKELIJK OBJECT',25,518);
+   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Afbeelding mislukt')),'image/png'));
+   const mediaId=uid(830+index*10+angle);images.set(mediaId,blob);photos.push({id:mediaId,titel:angle?'Fictieve zijaanzichtillustratie':'Fictieve hoofdillustratie',mime:'image/png',bytes:blob.size,hoofdfoto:angle===0});
+  }
+  sellerPhotos.set(release,photos);
+ }
+}
+const loadSellerPhoto=async(releaseId:string,photo:SellerPhoto,signal:AbortSignal)=>{
+ const selected=location.hash==='#review-seller-a'?uid(801):location.hash==='#review-seller-b'?uid(802):null;
+ if(signal.aborted||releaseId!==selected||!sellerPhotos.get(releaseId)?.some(p=>p.id===photo.id&&p.bytes===photo.bytes))throw Error('Geen vrijgegeven illustratie');
+ const blob=images.get(photo.id);if(!blob)throw Error('Geen illustratie');return blob;
+};
+const sellerA=async()=>({items:[{id:uid(801),fotos:sellerPhotos.get(uid(801)),updates:[{id:uid(850),titel:'Marktbenadering',tekst:'Fictieve verkoopupdate: geselecteerde partijen zijn benaderd.',datum:stamp()}],titel:'Fictief bedrijfsgebouw A',regio:'Brabant',vraagprijs:1250000,status:'in_onderhandeling',interesse:4,bezichtigingen:2,biedingen:[{referentie:'B-1',bedrag:1180000,status:'indicatief'},{referentie:'B-2',bedrag:1210000,status:'indicatief'}],documenten:[{titel:'Objectinformatie',status:'ontvangen'},{titel:'Publicatiemandaat',status:'in_beoordeling'}]}]});
+const sellerB=async()=>({items:[{id:uid(802),fotos:sellerPhotos.get(uid(802)),titel:'Fictief woongebouw B',regio:'Randstad',vraagprijs:1850000,status:'gepubliceerd',interesse:1,bezichtigingen:0,biedingen:[],documenten:[]}]});
 function go(mode:string){window.location.hash=mode;window.location.reload();}
 async function start(){
  const sellerMode=location.hash==='#review-seller'||location.hash==='#review-seller-expired';
@@ -130,7 +153,8 @@ async function start(){
  const journey=location.hash==='#review-v3-journey';
  if(location.hash==='#review-frontpage')account=null;
  if(sellerMode)installSellerFixture(location.hash==='#review-seller-expired');
- else if(!dashboardMode&&!closed&&!management&&!journey)await prepare();
+ else if(dashboardMode)await prepareSellerPhotos();
+ else if(!closed&&!management&&!journey)await prepare();
  const root=document.getElementById('root');if(!root)throw Error('Demo root ontbreekt');
  createRoot(root).render(<>
   <div style={{background:'#fff1d8',color:'#553b15',padding:12,textAlign:'center',fontWeight:650}}>FICTIEVE OFFLINE DEMO — geen echte gegevens, e-mails, biedingen of rechtsgeldige akkoorden. Herladen wist wijzigingen.
@@ -146,7 +170,7 @@ async function start(){
     <button type="button" onClick={()=>go('review-seller-expired')}>Demo verlopen verkoperslink</button>
    </div>
   </div>
-  {journey?<SellerJourneyDemo/>:management?<ManagementDemo/>:sellerMode?<SellerMandate token={sellerToken}/>:dashboardMode?<SellerDashboard load={location.hash==='#review-seller-a'?sellerA:sellerB} sessionKey={location.hash}/>:<PortalApp auth={closed?null:auth}/>}
+  {journey?<SellerJourneyDemo/>:management?<ManagementDemo/>:sellerMode?<SellerMandate token={sellerToken}/>:dashboardMode?<SellerDashboard load={location.hash==='#review-seller-a'?sellerA:sellerB} sessionKey={location.hash} loadPhoto={loadSellerPhoto}/>:<PortalApp auth={closed?null:auth}/>}
  </>);
 }
 void start().catch(()=>{const root=document.getElementById('root');if(root)root.textContent='Fictieve demo kan niet worden geopend.';});
