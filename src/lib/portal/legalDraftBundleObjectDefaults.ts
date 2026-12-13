@@ -6,7 +6,7 @@ export const DEFAULT_BASIS='De uiteindelijke overeengekomen koopsom exclusief bt
 export const DEFAULT_BUYER_WORK='Introductie van de propositie, begeleiding van onderzoek, onderhandelingen en het aankooptraject, voor zover afzonderlijk overeengekomen.';
 export const DEFAULT_SELLER_WORK='Positionering, selectie en introductie van kopers, begeleiding van onderhandelingen en het verkooptraject, voor zover afzonderlijk overeengekomen.';
 export const proposedObjectDefaults={
- transactionScope:'Rechtstreekse aankoop/verkoop van het geselecteerde vastgoedobject in de overeengekomen omvang.',
+ transactionScope:'Rechtstreekse aankoop/verkoop van het gehele geselecteerde vastgoedobject zoals omschreven in het dossier.',
  basis:DEFAULT_BASIS,payment:DEFAULT_PAYMENT,
  exclusivity:'Geen algemene verkoopexclusiviteit; uitsluitend afzonderlijk overeengekomen publicatie-exclusiviteit.',
  duration:'Vanaf schriftelijk akkoord; einde bij voltooiing of schriftelijke beëindiging conform de toepasselijke afspraken.',
