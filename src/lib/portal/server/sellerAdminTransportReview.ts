@@ -6,7 +6,7 @@ export const SELLER_ADMIN_REVIEW_SQL={
  list:'select seller_v3_review.admin_state($1::uuid) as result',
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
- release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::jsonb) as result',
+ release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text::jsonb) as result',
  withdraw:'select seller_v3_review.withdraw($1::uuid,$2::uuid,$3::uuid) as result',
  close:'select seller_v3_review.close_account($1::uuid,$2::uuid,$3::integer,$4::text) as result'
 } as const;

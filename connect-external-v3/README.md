@@ -16,3 +16,5 @@ Source-backed transport now uses only application approval and source-checked re
 Added disposable end-to-end HTTP chain: actual browser clients invoke actual disconnected request handlers, using execute-only PostgreSQL fixture roles, synthetic verified provider identities, isolated sessions and rollback. This checks integration without a live provider or hosted API.
 
 V3 browser journey uses actual UI and clients with a deliberately in-memory synthetic fetch adapter. It permits request, approval, release, role switching and withdrawal without reload, and is tested at 390/1440px. Hosted build guard limits the fixture to the existing protected Bito Connect preview project and exact review branch, cleans environment before compiling, denies all actual API requests. This is not a live operational pilot.
+
+Actual HTTP-to-PostgreSQL chain exposed a serialized JSON parameter mismatch on release; use the existing CRM adapter convention text::jsonb, preserving exact preview equality check. Re-run the integration chain; no bypass of source validation.
