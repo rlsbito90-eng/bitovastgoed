@@ -199,9 +199,9 @@ describe('combined internal object document generator',()=>{
  const object:ObjectPreviewRow={id:objectId,objectnaam:'Fictief bedrijfsgebouw',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:sellerId,eigenaar_relatie_id:sellerId,is_archived:false,soft_deleted_at:null,updated_at:at};
  const party=(id:string):PartyPreviewRow=>({id,bedrijfsnaam:id===sellerId?'Fictieve Verkoper BV':'Fictieve Koper BV',kvk_nummer:'12345678',vestigingsadres:'Teststraat 1',vestigingspostcode:'1234 AB',vestigingsplaats:'Teststad',vestigingsland:'Nederland',contactpersoon:'CRM-contact',soft_deleted_at:null,updated_at:at});
  const fee={streamId,payerId:buyerId,revision:1,work:'Introductie en begeleiding',basis:'Uiteindelijke overeengekomen koopsom exclusief btw',payment:'Binnen 14 dagen na notariële levering'};
- const input:ObjectPreviewInput={objectId,sellerId,side:'koper',expectedObjectUpdatedAt:at,expectedSellerUpdatedAt:at,transactionScope:'Volledige directe vastgoedkoop',sellerRepresentative:'Fictieve vertegenwoordiger verkoper',buyerRepresentative:'Fictieve vertegenwoordiger koper',expectedBuyerUpdatedAt:at,fee,mandate:{channels:'Besloten platform',days:45,start:'publicatie',exceptions:'Bestaande relaties uitgezonderd',deadline:'2027-01-31',audience:'Geselecteerde zakelijke relaties',locationVisibility:'Alleen regio',mediaScope:'Geen huurdersgegevens'},clauses:[{key:'c01'},{key:'c03',value:'Informatiememorandum'},{key:'c05',value:'Directie en juridisch adviseur'},{key:'c06',value:'3'}],conceptConfirmed:true};
+ const input:ObjectPreviewInput={objectId,sellerId,side:'koper',expectedObjectUpdatedAt:at,expectedSellerUpdatedAt:at,transactionScope:'Volledige directe vastgoedkoop',sellerCapacity:'onderneming',buyerCapacity:'onderneming',sellerRepresentative:'Fictieve vertegenwoordiger verkoper',buyerRepresentative:'Fictieve vertegenwoordiger koper',expectedBuyerUpdatedAt:at,fee,mandate:{channels:'Besloten platform',days:45,start:'publicatie',exceptions:'Bestaande relaties uitgezonderd',deadline:'2027-01-31',audience:'Geselecteerde zakelijke relaties',locationVisibility:'Alleen regio',mediaScope:'Geen huurdersgegevens'},clauses:[{key:'c01'},{key:'c03',value:'Informatiememorandum'},{key:'c05',value:'Directie en juridisch adviseur'},{key:'c06',value:'3'}],conceptConfirmed:true};
  const engagement={work:fee.work,exclusivity:'Geen verkoopexclusiviteit',duration:'Vanaf akkoord, drie maanden, schriftelijke beëindiging',reference:'Fictieve opdrachtreferentie',tailMonths:12,existingRelations:'Bestaande relaties uitgezonderd'};
- const sellerInput:ObjectPreviewInput={...input,side:'verkoper',buyerRepresentative:undefined,expectedBuyerUpdatedAt:undefined,fee:{...fee,payerId:sellerId},sellerEngagement:engagement};
+ const sellerInput:ObjectPreviewInput={...input,side:'verkoper',buyerCapacity:undefined,buyerRepresentative:undefined,expectedBuyerUpdatedAt:undefined,fee:{...fee,payerId:sellerId},sellerEngagement:engagement};
  const summary=(side:'koper'|'verkoper'='koper'):BrokerageSummary=>({id:streamId,object_id:objectId,payer_id:side==='koper'?buyerId:sellerId,payer_side:side,revision:1,status:'concept',gross_cents:570000,bito_share_bp:10000});
  const row:BrokerageRevision={stream_id:streamId,revision:1,status:'concept',basis_kind:'bod',basis_cents:28500000,basis_description:'Fictief bod',rate_bp:200,fixed_cents:null,gross_cents:570000,bito_share_bp:10000,partner_allocations:[],bid_id:uid(5),deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Fictieve afspraak',created_by:uid(6),created_at:at};
  function fixture(side:'koper'|'verkoper'='koper',items=[summary(side)],history=[row]){
@@ -214,7 +214,7 @@ describe('combined internal object document generator',()=>{
    throw Error('Unexpected write');
   });
   const request=vi.fn<ObjectPreviewPorts['templates']['request']>(async c=>{
-   expect(c.actie).toBe('lezen');return {key:c.key,concept:previewFixture(c.key as LegalPreviewKey) as any,beoordeeld:false,laatsteVersie:null};
+   expect(c.actie).toBe('lezen');const d=previewFixture(c.key as LegalPreviewKey);return {key:c.key,concept:{...d,text:d.text+(c.key==='buyer_fee_nl'?' en de in het akkoordscherm geïdentificeerde zakelijke koper, vertegenwoordigd door de daar genoemde bevoegde persoon, hierna Koper.':'')} as any,beoordeeld:false,laatsteVersie:null};
   });
   return {ports:{object:objectRead,party:partyRead,brokerage,operator:profileRead,templates:{request}} satisfies ObjectPreviewPorts,objectRead,partyRead,profileRead,brokerage,request};
  }
@@ -242,7 +242,7 @@ describe('combined internal object document generator',()=>{
  });
  it('can render only publication consent without inventing a buyer or a commercial registration',async()=>{
   const f=fixture('koper',[],[]);
-  const p=await makeObjectDocumentBundle(f.ports,{...input,fee:undefined,buyerRepresentative:undefined,expectedBuyerUpdatedAt:undefined,clauses:[]},signal());
+  const p=await makeObjectDocumentBundle(f.ports,{...input,fee:undefined,buyerCapacity:undefined,buyerRepresentative:undefined,expectedBuyerUpdatedAt:undefined,clauses:[]},signal());
   expect(p.documents.map(d=>d.key)).toEqual(['seller_mandate_nl']);expect(p.forecast).toBeNull();expect(p.buyerIdentity).toBeNull();
   expect(f.brokerage.mock.calls.map(([c])=>c.actie)).toEqual(['lezen','lezen']);
  });
@@ -280,6 +280,39 @@ describe('combined internal object document generator',()=>{
   await expect(makeObjectDocumentBundle(f.ports,{...x,sellerSupplement:{kvk_nummer:'87654321',vestigingsadres:'Ongeoorloofde vervanging'}},signal())).rejects.toThrow('missing_or_unexpected_identity_supplement');
   await expect(makeObjectDocumentBundle(f.ports,{...x,buyerSupplement:{vestigingsadres:'Teststraat 4'}},signal())).rejects.toThrow('missing_or_unexpected_identity_supplement');
   await expect(makeObjectDocumentBundle(f.ports,{...x,expectedBuyerUpdatedAt:'stale'},signal())).rejects.toThrow('buyer_identity_mismatch');
+ });
+ it('renders private sellers and buyers without KvK and explicitly marks consumer proposals for additional review',async()=>{
+  const f=fixture();
+  const seller={...party(sellerId),bedrijfsnaam:'CRM label verkoper',kvk_nummer:null};
+  const buyer={...party(buyerId),bedrijfsnaam:'CRM label koper',kvk_nummer:null,vestigingsadres:null,vestigingsplaats:null};
+  f.partyRead.mockImplementation(async id=>id===sellerId?seller:buyer);
+  const x={...input,sellerCapacity:'consument',buyerCapacity:'natuurlijk_persoon_zakelijk',sellerRepresentative:'Fictieve Particuliere Verkoper',buyerRepresentative:'Fictieve Particuliere Belegger',buyerSupplement:{vestigingsadres:'Fictief woonadres 4',vestigingsplaats:'Fictieve woonplaats'}};
+  const p=await makeObjectDocumentBundle(f.ports,x,signal());
+  expect(p.sellerIdentity).toContain('Fictieve Particuliere Verkoper, natuurlijke persoon, handelend in privé');
+  expect(p.buyerIdentity).toContain('Fictieve Particuliere Belegger, natuurlijke persoon, handelend in eigen naam voor zakelijke doeleinden');
+  expect(p.sellerIdentity).not.toContain('KvK');expect(p.buyerIdentity).not.toContain('KvK');
+  expect(p.needsConsumerReview).toBe(true);expect(p.consumerNotice).toContain('Niet gebruiken voor ondertekening');
+  expect(p.documents.find(d=>d.key==='buyer_fee_nl')?.text).toContain(p.buyerIdentity!);
+  expect(p.documents.find(d=>d.key==='buyer_fee_nl')?.sourceText).toContain('zakelijke koper');
+  expect(p.documents.find(d=>d.key==='buyer_fee_nl')?.text).not.toContain('in het akkoordscherm geïdentificeerde zakelijke koper');
+  expect(p.identitySupplementFields).toEqual({seller:[],buyer:['vestigingsadres','vestigingsplaats']});
+  await expect(makeObjectDocumentBundle(f.ports,{...x,sellerSupplement:{kvk_nummer:'12345678'}},signal())).rejects.toThrow('missing_or_unexpected_identity_supplement');
+  const g=fixture('verkoper');
+  g.partyRead.mockResolvedValue(seller);
+  const q=await makeObjectDocumentBundle(g.ports,{...sellerInput,sellerCapacity:'consument',sellerRepresentative:'Fictieve Particuliere Verkoper'},signal());
+  expect(q.documents.map(d=>d.key).slice(0,3)).toEqual(['seller_mandate_nl','seller_engagement_nl','seller_fee_nl']);
+  expect(q.needsConsumerReview).toBe(true);expect(q.sellerIdentity).not.toContain('KvK');
+  for(const d of q.documents.slice(0,3))expect(d.text).toContain('Fictieve Particuliere Verkoper');
+  const k=fixture();k.partyRead.mockImplementation(async id=>({...party(id),kvk_nummer:null}));
+  const z=await makeObjectDocumentBundle(k.ports,{...input,sellerCapacity:'natuurlijk_persoon_zakelijk',buyerCapacity:'consument'},signal());
+  expect(z.needsConsumerReview).toBe(true);expect(z.documents.find(d=>d.key==='buyer_fee_nl')?.text).toContain('handelend in privé');
+ });
+ it('requires explicit capacity, prevents missing business KvK and blocks unexpected buyer source wording',async()=>{
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,sellerCapacity:undefined},signal())).rejects.toThrow();
+  const f=fixture();f.partyRead.mockImplementation(async id=>({...party(id),kvk_nummer:null}));
+  await expect(makeObjectDocumentBundle(f.ports,input,signal())).rejects.toThrow();
+  const g=fixture();g.request.mockImplementation(async c=>({key:c.key,concept:previewFixture(c.key as LegalPreviewKey) as any,beoordeeld:false,laatsteVersie:null}));
+  await expect(makeObjectDocumentBundle(g.ports,input,signal())).rejects.toThrow('buyer_identity_anchor_changed');
  });
  it('blocks bespoke clauses, missing confirmations, duplicate clause and malformed explicit date',async()=>{
   for(const raw of [{...input,conceptConfirmed:false},{...input,clauses:[{key:'c08',value:'Maatwerk'}]},{...input,clauses:[{key:'c01'},{key:'c01'}]},{...input,mandate:{...input.mandate,deadline:'2027-02-30'}},{...input,fee:{...fee,basis:'[open]'}}]){
