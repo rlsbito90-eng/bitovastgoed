@@ -134,7 +134,7 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const docs=plans.map((p,i)=>{
   const d=makeLegalDraftPreview(drafts[i],s.profile,p.values);
   let text=d.text;
-  if(p.key==='buyer_fee_nl')text=text.replace('Betaling vindt plaats op basis van de factuur op ','Betaling vindt plaats op basis van de factuur: ');
+  if(p.key==='buyer_fee_nl')text=text.replace('Betaling vindt plaats op basis van de factuur op ','Betaling: ');
   if(x.fee?.splitPayment&&(p.key==='buyer_fee_nl'||p.key==='seller_fee_nl'))text=applySplitPaymentVariant(text,x.fee.splitPayment);
   if(p.key!=='buyer_fee_nl')return text===d.text?d:Object.freeze({...d,text,variant:'dossier_payment_proposal' as const});
   // The actual source names only a business buyer in an acceptance screen.
