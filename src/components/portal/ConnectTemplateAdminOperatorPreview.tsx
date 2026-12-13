@@ -9,7 +9,7 @@ import type {TemplateDraft} from '@/lib/portal/agreementTemplates';
 const labels={legalName:'Juridische bedrijfsnaam',place:'Vestigingsplaats',address:'Vestigingsadres',kvk:'KvK-nummer',contact:'Contactgegevens',privacyContact:'Privacycontact'} as const;
 const keys=Object.keys(labels) as (keyof OperatorFields)[];
 const empty:OperatorFields={legalName:'',place:'',address:'',kvk:'',contact:'',privacyContact:''};
-export function ConnectLegalOperatorPreview({port,draft}:{port:OperatorPort;draft:TemplateDraft}){
+export function ConnectLegalOperatorPreview({port,draft,onUsePreview}:{port:OperatorPort;draft:TemplateDraft;onUsePreview?:(text:string)=>void}){
  const [state,setState]=useState<OperatorWorkspace|null>(null),[fields,setFields]=useState<OperatorFields>(empty);
  const [busy,setBusy]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState(''),[confirmed,setConfirmed]=useState(false),[reload,setReload]=useState(0);
  const [preview,setPreview]=useState<ReturnType<typeof makeLegalDraftPreview>|null>(null);
@@ -59,6 +59,6 @@ export function ConnectLegalOperatorPreview({port,draft}:{port:OperatorPort;draf
   <Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>setReload(n=>n+1)}>Bedrijfsgegevens opnieuw laden</Button>
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {message&&<p role="status" className="text-sm">{message}</p>}
-  {preview&&<article aria-label="Samengesteld conceptvoorbeeld" className="border rounded-md p-3 space-y-2"><h4>{preview.title}</h4><p className="text-xs font-medium">Alleen conceptvoorbeeld · documentrevisie {preview.sourceRevision} · bedrijfsrevisie {preview.operatorRevision}</p><p className="whitespace-pre-wrap break-words text-sm">{preview.text}</p></article>}
+  {preview&&<article aria-label="Samengesteld conceptvoorbeeld" className="border rounded-md p-3 space-y-2"><h4>{preview.title}</h4><p className="text-xs font-medium">Alleen conceptvoorbeeld · documentrevisie {preview.sourceRevision} · bedrijfsrevisie {preview.operatorRevision}</p><p className="whitespace-pre-wrap break-words text-sm">{preview.text}</p>{onUsePreview&&<Button type="button" variant="outline" disabled={busy||dirty} onClick={()=>onUsePreview(preview.text)}>Overnemen als concepttekst</Button>}</article>}
  </section>;
 }

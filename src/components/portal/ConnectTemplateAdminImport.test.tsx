@@ -123,3 +123,24 @@ it('does not render a stale profile preview after a concurrent profile change',a
  expect(screen.getByText('Bedrijfsrevisie 2')).toBeVisible();
  expect(screen.queryByLabelText('Samengesteld conceptvoorbeeld')).toBeNull();
 });
+
+
+it('pilot review is limited to ready general documents and typed object templates; privacy stays concept-only',async()=>{
+ const rows:Record<string,any>={
+  platform_nda_nl:{key:'platform_nda_nl',kind:'platform_nda',language:'nl',title:'Test NDA',text:'Fictieve ingevulde tekst',revision:2},
+  privacy_notice_nl:{key:'privacy_notice_nl',kind:'privacy_notice',language:'nl',title:'Privacy',text:'Fictieve privacy',revision:1},
+  buyer_fee_nl:{key:'buyer_fee_nl',kind:'buyer_fee',language:'nl',title:'Fee',text:'Fictieve parameter [percentage]',revision:1}
+ };
+ const request=vi.fn<TemplateClient['request']>(async c=>({key:c.key,concept:rows[c.key]??null,beoordeeld:false,laatsteVersie:null}));
+ render(<TemplateEditor client={{request}} conceptOnly pilotReview/>);
+ fireEvent.change(screen.getByLabelText('Document'),{target:{value:'platform_nda_nl'}});
+ await screen.findByDisplayValue('Fictieve ingevulde tekst');
+ expect(screen.getByRole('button',{name:'Beoordeling registreren'})).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Document'),{target:{value:'privacy_notice_nl'}});
+ await screen.findByDisplayValue('Fictieve privacy');
+ expect(screen.queryByRole('button',{name:'Beoordeling registreren'})).toBeNull();
+ fireEvent.change(screen.getByLabelText('Document'),{target:{value:'buyer_fee_nl'}});
+ await screen.findByDisplayValue('Fictieve parameter [percentage]');
+ expect(screen.getByRole('button',{name:'Beoordeling registreren'})).toBeVisible();
+ expect(request.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+});

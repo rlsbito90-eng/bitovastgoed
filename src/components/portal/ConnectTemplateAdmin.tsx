@@ -12,7 +12,10 @@ import type {OperatorPort} from '@/lib/portal/legalDraftBundleOperatorProfile';
 import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
 // Paired internal release candidate; deployment flag remains required.
 export const OPERATOR_PROFILE_UI_APPROVED=true;
-export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
+// Paired with the closed server gate; no production UI activation yet.
+export const PILOT_DOCUMENT_UI_APPROVED=false;
+const pilotKeys=['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl'];
+export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort,pilotReview=false}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean;pilotReview?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
  const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
@@ -25,6 +28,9 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
  const importSequence=useRef(0);
  const [batchConfirm,setBatchConfirm]=useState(false),[batchReport,setBatchReport]=useState<LegalImportReport>({saved:[],skipped:[]}),[batchStatus,setBatchStatus]=useState('');
  const imported=importedDraftFor(bundle,key),openFields=unresolvedDraftFields(text);
+ const staticPilot=key==='platform_nda_nl'||key==='terms_of_use_nl';
+ const pilotEligible=pilotReview&&pilotKeys.includes(key)&&(!staticPilot||openFields.length===0);
+ const documentConceptOnly=conceptOnly&&!pilotEligible;
  useEffect(()=>()=>{importSequence.current++;},[]);
  async function loadBundle(file:File|undefined){
   if(!file)return;
@@ -86,7 +92,7 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
   {error&&<p role="alert" className="text-sm text-destructive break-words">{error}</p>}
   {message&&<p role="status" className="text-sm">{message}</p>}
   {current&&<>
-   <div className="rounded-md border p-3 text-sm space-y-1"><p className="font-medium">{approved?'Goedgekeurde snapshot':current.beoordeeld?'Beoordeling geregistreerd':current.concept?'Concept':'Nog geen concept'}</p><p className="text-muted-foreground">{conceptOnly?'Conceptbeheer · juridische beoordeling en vrijgave blijven gesloten.':'Officiële eerste versie: 1 · Goedkeuring activeert geen voorwaarden.'}</p>{current.laatsteVersie&&<p className="text-xs text-muted-foreground">Laatste goedgekeurde snapshot: {new Date(current.laatsteVersie.goedgekeurdOp).toLocaleDateString('nl-NL')}</p>}</div>
+   <div className="rounded-md border p-3 text-sm space-y-1"><p className="font-medium">{approved?'Goedgekeurde snapshot':current.beoordeeld?'Beoordeling geregistreerd':current.concept?'Concept':'Nog geen concept'}</p><p className="text-muted-foreground">{documentConceptOnly?'Conceptbeheer · juridische beoordeling en vrijgave blijven gesloten.':'Officiële eerste versie: 1 · Goedkeuring activeert geen voorwaarden.'}</p>{current.laatsteVersie&&<p className="text-xs text-muted-foreground">Laatste goedgekeurde snapshot: {new Date(current.laatsteVersie.goedgekeurdOp).toLocaleDateString('nl-NL')}</p>}</div>
    <label className="block text-sm font-medium">Titel<Input value={title} maxLength={200} disabled={busy} onChange={e=>{setTitle(e.target.value);setConfirm(false);}}/></label>
    <label className="block text-sm font-medium">Volledige overeenkomst<textarea className="block w-full min-w-0 rounded-md border bg-background p-3 text-sm mt-1" rows={12} maxLength={12000} value={text} disabled={busy} onChange={e=>{setText(e.target.value);setConfirm(false);}}/></label>
    {openFields.length>0&&<div role="status" className="rounded-md border p-3 text-xs space-y-1"><strong>Open invulvelden ({openFields.length})</strong><p>Vul gegevens in of beoordeel de toepasselijke objectparameters vóór officiële vrijgave. Dit is geen juridische beoordeling.</p><p className="break-words">{openFields.join(' · ')}</p></div>}
@@ -96,11 +102,11 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
     {dirty&&<Button variant="outline" disabled={busy} onClick={()=>apply(current)}>Wijzigingen verwerpen</Button>}
    </div>
    {preview&&<article className="rounded-md border p-4 space-y-3 min-w-0" aria-label="Documentvoorbeeld"><h3 className="font-semibold break-words">{title}</h3><p className="text-xs text-muted-foreground">Concept voor versie 1 of een volgende officiële vrijgave</p><div className="whitespace-pre-wrap break-words text-sm">{text||'Geen tekst ingevoerd.'}</div></article>}
-   {!conceptOnly&&current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
+   {!documentConceptOnly&&current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
     {!current.beoordeeld?<><h3 className="font-medium text-sm">Beoordeling registreren</h3><p className="text-xs text-muted-foreground">Registreer uitsluitend een daadwerkelijk uitgevoerde beoordeling van deze tekst. Dit is geen automatische juridische toetsing.</p><label className="block text-sm">Beoordelaar<Input value={reviewer} maxLength={200} disabled={busy} onChange={e=>setReviewer(e.target.value)}/></label><label className="block text-sm">Referentie beoordeling<Input value={reviewReference} maxLength={500} disabled={busy} onChange={e=>setReviewReference(e.target.value)}/></label><Button variant="outline" disabled={busy||!reviewer.trim()||!reviewReference.trim()} onClick={()=>void execute({actie:'beoordeling_registreren',key,expectedRevision:current.concept!.revision,reviewer,reviewReference})}>Beoordeling registreren</Button></>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>Ik keur deze beoordeelde tekst goed als interne snapshot, zonder vrijgave.</label><Button variant="outline" disabled={busy||!confirm} onClick={()=>void execute({actie:'goedkeuren',key,expectedRevision:current.concept!.revision})}>Snapshot goedkeuren</Button></>}
    </div>}
-  {conceptOnly&&operatorPort&&current.concept&&!dirty&&<ConnectLegalOperatorPreview key={current.concept.key+':'+current.concept.revision} port={operatorPort} draft={current.concept}/>}
-  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty} allowRelease={!conceptOnly}/>}
+  {conceptOnly&&operatorPort&&current.concept&&!dirty&&(!pilotReview||openFields.length>0)&&<ConnectLegalOperatorPreview key={current.concept.key+':'+current.concept.revision} port={operatorPort} draft={current.concept} onUsePreview={pilotReview&&staticPilot?prepared=>{setText(prepared);setConfirm(false);setMessage('Samengestelde tekst overgenomen. Controleer en sla op als concept; er is nog niets goedgekeurd.');}:undefined}/>}
+  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty} allowRelease={!documentConceptOnly}/>}
   {!conceptOnly&&activation&&key==='platform_nda_nl'&&<ConnectPlatformActivation client={activation} disabled={busy||dirty}/>}
   </>}
   <Button variant="outline" size="sm" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}>Opnieuw laden</Button>
@@ -116,5 +122,5 @@ export default function ConnectTemplateAdmin(){
   return maakOperatorProfileProductionCandidateClient(origin,async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===subject&&data.session.access_token===token?token:null;});
  },[auth.isAdmin,auth.loading,auth.user?.id,auth.session?.access_token,auth.session?.user.id]);
  if(!auth.isAdmin||auth.loading||!auth.user)return null;
- return <TemplateEditor conceptOnly key={auth.user.id} client={clients.client} operatorPort={operatorPort} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
+ return <TemplateEditor conceptOnly pilotReview={PILOT_DOCUMENT_UI_APPROVED&&import.meta.env.VITE_CONNECT_PILOT_DOCUMENT_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.origin==='https://bitovastgoed.vercel.app'} key={auth.user.id} client={clients.client} operatorPort={operatorPort} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
 }
