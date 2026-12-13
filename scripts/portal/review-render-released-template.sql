@@ -75,7 +75,7 @@ BEGIN
     IF jsonb_typeof(raw) IS DISTINCT FROM 'number' OR raw::text!~'^[1-9][0-9]{0,4}$'
     THEN RAISE EXCEPTION 'invalid_parameter'; END IF;
     num:=raw::text::integer;
-    IF num>CASE typ WHEN 'bps' THEN 10000 WHEN 'years' THEN 30 WHEN 'days' THEN 3650 ELSE 120 END
+    IF num>(CASE typ WHEN 'bps' THEN 10000 WHEN 'years' THEN 30 WHEN 'days' THEN 3650 ELSE 120 END)
     THEN RAISE EXCEPTION 'invalid_parameter'; END IF;
     val:=CASE typ WHEN 'bps' THEN replace(to_char(num::numeric/100,'FM990.00'),'.',',')
        WHEN 'days' THEN num::text||' dagen' WHEN 'months' THEN num::text||' maanden' ELSE num::text END;
