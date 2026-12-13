@@ -133,6 +133,7 @@ it('pilot review is limited to ready general documents and typed object template
  };
  const request=vi.fn<TemplateClient['request']>(async c=>({key:c.key,concept:rows[c.key]??null,beoordeeld:false,laatsteVersie:null}));
  render(<TemplateEditor client={{request}} conceptOnly pilotReview/>);
+ await waitFor(()=>expect(screen.getByLabelText('Document')).toBeEnabled());
  fireEvent.change(screen.getByLabelText('Document'),{target:{value:'platform_nda_nl'}});
  await screen.findByDisplayValue('Fictieve ingevulde tekst');
  expect(screen.getByRole('button',{name:'Beoordeling registreren'})).toBeVisible();

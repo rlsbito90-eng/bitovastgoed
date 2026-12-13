@@ -122,7 +122,7 @@ BEGIN
  h:=encode(sha256(convert_to(d.body,'UTF8')),'hex');
  -- Pilot scope is pinned to the exact read-only reviewed candidates.
  -- A substantive edit requires re-review, not a bypass of this allowlist.
- IF h IS DISTINCT FROM CASE k WHEN 'platform_nda_nl' THEN '87f951a88fc2d2b67370cd8e318d75f96c4ea0f4b2501edb1b9114e697905083' WHEN 'terms_of_use_nl' THEN 'b3bbebbbba1fd85682c8c0dca343a900ae5b6c23fac8a1e9c4f7edfdc3db2e5e' WHEN 'seller_mandate_nl' THEN 'a6b3be414e91ca766a8c37b550bf6e98240b571ba8330df59fdb153c139eb50b' WHEN 'buyer_fee_nl' THEN 'e5706e6e167a593b3dd8f77cc9e564482384214664a4d1187b4f1524de0d1d02' END
+ IF h IS DISTINCT FROM (CASE k WHEN 'platform_nda_nl' THEN '87f951a88fc2d2b67370cd8e318d75f96c4ea0f4b2501edb1b9114e697905083' WHEN 'terms_of_use_nl' THEN 'b3bbebbbba1fd85682c8c0dca343a900ae5b6c23fac8a1e9c4f7edfdc3db2e5e' WHEN 'seller_mandate_nl' THEN 'a6b3be414e91ca766a8c37b550bf6e98240b571ba8330df59fdb153c139eb50b' WHEN 'buyer_fee_nl' THEN 'e5706e6e167a593b3dd8f77cc9e564482384214664a4d1187b4f1524de0d1d02' END)
  OR (SELECT max(revision) FROM bito_portal_private.operator_profile_revisions) IS DISTINCT FROM 1
  OR (k IN ('platform_nda_nl','terms_of_use_nl') AND d.body~'[\[\]{}]')
  THEN RAISE EXCEPTION 'pilot_document_content_not_ready' USING ERRCODE='42501';END IF;
