@@ -24,3 +24,19 @@ describe('V2 ticket-bound client confirmations',()=>{
  it('blocks further prepares and writes after ambiguous result or bad readback',async()=>{for(const mode of ['uncertain','badReadback']){const f=fixture({mode}),i=await f.client.prepareWeights(q);await expect(f.client.confirm(i,{confirmed:true,globalEffect:true})).rejects.toBeInstanceOf(DirectoryUncertain);await expect(f.client.prepareWeights(q)).rejects.toBeInstanceOf(DirectoryUncertain);expect(f.calls.filter(x=>x.action==='commit_weights').length).toBe(1);}});
  it('requires exact acknowledgment of shared identities and qualification',async()=>{const shared='66666666-6666-4666-8666-666666666666',calls=[];const c=createV2CommandClient({enabled:true,writeEnabled:true,objectId:o,getBearer:async()=>'a.b.c',now:()=>now,fetcher:async(_u,init)=>{calls.push(JSON.parse(init.body));return new Response(JSON.stringify({object_id:o,relation_id:r,profile_id:null,revision:'a'.repeat(64),qualification:'afwijkend',manual_override_required:true,shared_relations:[{id:shared,name:'Fixture'}],ticket,expires:now+100000,write_enabled:true,read_only:true,controls:[]}));}});const i=await c.prepareLink({object_id:o,relation_id:r,profile_id:null});await expect(c.confirm(i,{confirmed:true,manualOverride:true,sharedRelations:[]})).rejects.toThrow();await expect(c.confirm(i,{confirmed:true,manualOverride:false,sharedRelations:[shared]})).rejects.toThrow();expect(calls.length).toBe(1);});
 });
+
+describe('V2 authorized weight history',()=>{
+ it('retrieves an exact historical revision as a read without mutation',async()=>{
+  const calls=[],history={revision:r,previous_revision:null,restored_from:null,weights};
+  const c=createV2CommandClient({enabled:true,writeEnabled:false,objectId:o,getBearer:async()=>'a.b.c',fetcher:async(_u,i)=>{calls.push(JSON.parse(i.body));return new Response(JSON.stringify({policy:history,expected_policy:p}));}});
+  expect(await c.weightVersion(r,p)).toEqual(history);
+  expect(calls).toEqual([{action:'weight_version',query:{object_id:o,revision:r,expected_policy:p}}]);
+  await expect(c.weightVersion(p,p)).rejects.toThrow();expect(calls.length).toBe(1);
+ });
+ it('rejects altered historical ID, active head and invalid weights',async()=>{
+  for(const payload of [{policy:{...saved,revision:next},expected_policy:p},{policy:{...saved,revision:r},expected_policy:next},{policy:{...saved,revision:r,weights:{...weights,locatie:11}},expected_policy:p}]){
+   const c=createV2CommandClient({enabled:true,writeEnabled:false,objectId:o,getBearer:async()=>'a.b.c',fetcher:async()=>new Response(JSON.stringify(payload))});
+   await expect(c.weightVersion(r,p)).rejects.toThrow();
+  }
+ });
+});

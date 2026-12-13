@@ -1,6 +1,6 @@
 // REVIEW ONLY: central matching computation; no write, no settings, no paging.
 import {useEffect,useMemo,useState} from 'react';
-import {createV2CommandClient,type V2CommandIntent,type V2Confirmation} from '@/lib/matching/matchingV2CommandClient';
+import {createV2CommandClient,type V2CommandIntent,type V2Confirmation,type V2WeightPolicy} from '@/lib/matching/matchingV2CommandClient';
 import {DirectoryUncertain} from '@/lib/matching/matchingDirectoryClient';
 import {MatchingV2ConfirmPanel} from './MatchingV2ConfirmPanel';
 import {supabase} from '@/integrations/supabase/client';
@@ -15,7 +15,8 @@ export default function MatchingReadPilot(){
  const [weights,setWeights]=useState<SimulationWeights>({...simulationDefaults}),[simulation,setSimulation]=useState<WeightSimulation|null>(null);
  const [selected,setSelected]=useState<string[]>([]),[reason,setReason]=useState(''),[linkPreview,setLinkPreview]=useState<DirectoryIntent|null>(null),[decisionPreview,setDecisionPreview]=useState<DecisionIntent|null>(null),[correctionPreview,setCorrectionPreview]=useState<CorrectionPreview|null>(null),[correctionRow,setCorrectionRow]=useState<DirectoryRow|null>(null),[correctionScore,setCorrectionScore]=useState(''),[correctionReason,setCorrectionReason]=useState('');
  const [intent,setIntent]=useState<V2CommandIntent|null>(null),[weightReason,setWeightReason]=useState(''),[uncertain,setUncertain]=useState(false);
- function clearWorkflow(){setIntent(null);setWeightReason('');setSelected([]);setReason('');setLinkPreview(null);setDecisionPreview(null);setCorrectionPreview(null);setCorrectionRow(null);setCorrectionScore('');setCorrectionReason('');}
+ const [historical,setHistorical]=useState<V2WeightPolicy|null>(null);
+ function clearWorkflow(){setHistorical(null);setIntent(null);setWeightReason('');setSelected([]);setReason('');setLinkPreview(null);setDecisionPreview(null);setCorrectionPreview(null);setCorrectionRow(null);setCorrectionScore('');setCorrectionReason('');}
  const totalWeight=Object.values(weights).reduce((a,b)=>a+b,0),validWeights=totalWeight===100&&Object.values(weights).filter(v=>v>0).length>=3;
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[elapsed,setElapsed]=useState(0);
  const allowed=isBitoPreviewOrigin(window.location.origin)&&!IS_OFFLINE_PREVIEW&&import.meta.env.VITE_SUPABASE_URL==='https://vyjocdlwfxrblusfngfq.supabase.co';
@@ -62,10 +63,27 @@ export default function MatchingReadPilot(){
   setBusy(true);setError('');setCorrectionPreview(null);setIntent(null);
   try{const q={object_id:id,relation_id:correctionRow.relation_id,profile_id:correctionRow.profile_id,score:Number(correctionScore),reason:correctionReason};if(page?.policy_revision){setIntent(await command.prepareCorrection({...q,expected_head:correctionRow.score_correction?.id??null}));}else setCorrectionPreview(await client().previewCorrection(q));}catch{setError('Correctie niet beschikbaar. Controleer score en reden.');}finally{setBusy(false);}
  }
+ async function previousWeights(){
+  if(!page?.policy_revision||busy||uncertain||!allowed)return;
+  const expected=page.policy_revision;
+  setBusy(true);setError('');setIntent(null);setSimulation(null);
+  try{
+   const current=historical??(await command.settings()).policy;
+   if(!historical&&current.revision!==expected)throw Error('policy changed');
+   if(current.previous_revision===null)return;
+   const earlier=await command.weightVersion(current.previous_revision,expected);
+   setHistorical(earlier);setWeights({...earlier.weights});setWeightReason('');
+  }catch{setError('Versiehistorie niet beschikbaar of actieve weging gewijzigd. Vernieuw het dossier.');}
+  finally{setBusy(false);}
+ }
+ function clearHistorical(){
+  setHistorical(null);setIntent(null);setSimulation(null);setWeightReason('');
+  if(page?.active_weights)setWeights({...page.active_weights});
+ }
  async function prepareWeights(){
   if(!page?.policy_revision||!validWeights||!weightReason.trim()||busy||uncertain)return;
   setBusy(true);setError('');setIntent(null);
-  try{setIntent(await command.prepareWeights({object_id:id,weights,reason:weightReason,expected_policy:page.policy_revision,restored_from:null}));}
+  try{setIntent(await command.prepareWeights({object_id:id,weights,reason:weightReason,expected_policy:page.policy_revision,restored_from:historical?.revision??null}));}
   catch{setError('Instellingenvoorstel niet beschikbaar. Vernieuw het dossier.');}finally{setBusy(false);}
  }
  async function confirmIntent(value:V2Confirmation){
@@ -95,10 +113,12 @@ export default function MatchingReadPilot(){
  <button className="rounded-md bg-primary text-primary-foreground px-4 py-2 disabled:opacity-50" disabled={!id||busy} onClick={()=>void load()}>{busy?'Bezig…':'Bereken matches'}</button>
  </div>}
  {allowed&&<section className="rounded-lg border p-4 space-y-3"><h2 className="font-semibold">Matchingweging simuleren</h2><p className="text-sm text-muted-foreground">Vergelijk dezelfde actuele dossiers met de standaardweging. Er wordt niets opgeslagen. Financiering en transactiesnelheid blijven 0% totdat betrouwbare brongegevens beschikbaar zijn.</p>
- <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(simulationDefaults) as (keyof SimulationWeights)[]).map(k=><label key={k} className="flex items-center justify-between gap-2 text-sm"><span>{({locatie:'Locatie',vastgoed:'Vastgoedtype',strategie:'Strategie',budget:'Budget',rendement:'Rendement',aanvullend:'Aanvullende criteria',financiering:'Financiering',transactiesnelheid:'Transactiesnelheid'})[k]}</span><input aria-label={k} type="number" min={0} max={100} step={1} value={weights[k]} disabled={busy||k==='financiering'||k==='transactiesnelheid'} className="w-20 rounded border bg-background p-2" onChange={e=>{setWeights(w=>({...w,[k]:Math.max(0,Math.min(100,Math.trunc(Number(e.target.value)||0)))}));setSimulation(null);setIntent(null);}}/></label>)}</div>
+ <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(simulationDefaults) as (keyof SimulationWeights)[]).map(k=><label key={k} className="flex items-center justify-between gap-2 text-sm"><span>{({locatie:'Locatie',vastgoed:'Vastgoedtype',strategie:'Strategie',budget:'Budget',rendement:'Rendement',aanvullend:'Aanvullende criteria',financiering:'Financiering',transactiesnelheid:'Transactiesnelheid'})[k]}</span><input aria-label={k} type="number" min={0} max={100} step={1} value={weights[k]} disabled={busy||k==='financiering'||k==='transactiesnelheid'} className="w-20 rounded border bg-background p-2" onChange={e=>{setHistorical(null);setWeights(w=>({...w,[k]:Math.max(0,Math.min(100,Math.trunc(Number(e.target.value)||0)))}));setSimulation(null);setIntent(null);}}/></label>)}</div>
  <p className="text-sm">Totaal: {totalWeight}% {!validWeights?' — exact 100% en minimaal drie actieve criteria vereist.':''}</p>
- <div className="flex flex-wrap gap-2"><button disabled={busy||!id||!validWeights} className="rounded bg-primary text-primary-foreground px-3 py-2 disabled:opacity-50" onClick={()=>void simulate()}>Vergelijk rangschikking</button><button disabled={busy} className="rounded border px-3 py-2" onClick={()=>{setWeights({...simulationDefaults});setSimulation(null);setIntent(null);}}>Herstel standaard</button></div>
- {page?.policy_revision&&<div className="space-y-2"><label className="block text-sm">Reden wijziging<textarea maxLength={1000} value={weightReason} disabled={busy} onChange={e=>{setWeightReason(e.target.value);setIntent(null);}} className="block w-full rounded border bg-background p-2"/></label><button type="button" className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy||uncertain||!validWeights||!weightReason.trim()} onClick={()=>void prepareWeights()}>Wijzigingsvoorstel controleren</button></div>}
+ <div className="flex flex-wrap gap-2"><button disabled={busy||!id||!validWeights} className="rounded bg-primary text-primary-foreground px-3 py-2 disabled:opacity-50" onClick={()=>void simulate()}>Vergelijk rangschikking</button><button disabled={busy} className="rounded border px-3 py-2" onClick={()=>{setHistorical(null);setWeights({...simulationDefaults});setSimulation(null);setIntent(null);}}>Standaardwaarden invullen</button></div>
+ {page?.policy_revision&&<div className="space-y-2">
+ <div className="rounded border p-3 space-y-2 text-sm"><p className="font-medium">Wegingshistorie</p><p>Actieve versie: <code>{page.policy_revision}</code></p>{historical&&<><p>Geselecteerde versie: <code>{historical.revision}</code></p><p>De historische waarden zijn ingevuld, nog niet opgeslagen. Herstel maakt een nieuwe versie aan; eerdere versies blijven intact.</p>{historical.previous_revision===null&&<p>Oudste versie bereikt.</p>}</>}<div className="flex flex-wrap gap-2"><button type="button" className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy||uncertain||historical?.previous_revision===null} onClick={()=>void previousWeights()}>Eerdere versie laden</button>{historical&&<button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={clearHistorical}>Terug naar actieve versie</button>}</div></div>
+ <label className="block text-sm">Reden wijziging<textarea maxLength={1000} value={weightReason} disabled={busy} onChange={e=>{setWeightReason(e.target.value);setIntent(null);}} className="block w-full rounded border bg-background p-2"/></label><button type="button" className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy||uncertain||!validWeights||!weightReason.trim()} onClick={()=>void prepareWeights()}>{historical?'Herstelvoorstel controleren':'Wijzigingsvoorstel controleren'}</button></div>}
  {simulation&&<div className="space-y-2"><p className="text-sm font-medium">{simulation.total} kandidaten berekend · {simulation.rows.length} getoond · niet opgeslagen</p><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left">Kandidaat</th><th>Positie oud → nieuw</th><th>Score oud → nieuw</th><th>Dekking oud → nieuw</th></tr></thead><tbody>{simulation.rows.map(r=><tr key={r.relation_id} className="border-t"><td className="py-2">{r.company}{r.profile_changed&&<small className="block text-muted-foreground">Andere zoekroute</small>}</td><td className="text-center">{r.before_rank} → {r.after_rank}</td><td className="text-center">{r.before_score??'—'} → {r.after_score??'—'}</td><td className="text-center">{r.before_coverage??'—'} → {r.after_coverage??'—'}</td></tr>)}</tbody></table></div></div>}
  </section>}
  {intent&&<MatchingV2ConfirmPanel key={intent.ticket} intent={intent} writeEnabled={writeEnabled&&!uncertain} busy={busy} onConfirm={v=>void confirmIntent(v)} onCancel={()=>setIntent(null)}/>}

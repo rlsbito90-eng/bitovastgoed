@@ -30,7 +30,7 @@ export function createV2CommandHandler(config:Config,command:(token:string,raw:u
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return reply({error:'invalid_request'},400);
   const r=raw as Record<string,unknown>,action=r.action;
   if(Object.keys(r).sort().join(',')!=='action,query'||typeof action!=='string'||!r.query||typeof r.query!=='object'||Array.isArray(r.query))return reply({error:'invalid_request'},400);
-  if(!['read','assess','simulate_weights','settings','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction','prepare_correction','commit_correction'].includes(action))return reply({error:'access_denied'},403);
+  if(!['read','assess','simulate_weights','settings','weight_version','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction','prepare_correction','commit_correction'].includes(action))return reply({error:'access_denied'},403);
   if(action.startsWith('commit_')&&!config.writeEnabled)return reply({error:'access_denied'},403);
   try{
    const result=await command(token,raw);

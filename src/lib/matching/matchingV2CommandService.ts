@@ -20,7 +20,7 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
   if(!enabled)throw new MatchingDenied('V2 commands closed');
   if(!obj(raw)||!exact(raw,'action,query')||!obj(raw.query))throw new MatchingStale('invalid command');
   const q=raw.query,action=raw.action;
-  if(!uuid(q.object_id)||!['read','assess','simulate_weights','settings','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction','prepare_correction','commit_correction'].includes(String(action)))throw new MatchingStale('invalid command');
+  if(!uuid(q.object_id)||!['read','assess','simulate_weights','settings','weight_version','prepare_weights','commit_weights','prepare_link','commit_link','prepare_decisions','commit_decisions','preview_correction','prepare_correction','commit_correction'].includes(String(action)))throw new MatchingStale('invalid command');
   const id=q.object_id,commit=String(action).startsWith('commit_');
   if(commit&&!writeEnabled)throw new MatchingDenied('V2 writes closed');
   return db.transaction(bearer,commit?'write':'read',async tx=>{
@@ -67,6 +67,14 @@ export function createV2CommandService(db:AuthorizedMatchingDatabase,ticket:Matc
    }
    if(action==='simulate_weights')return service.simulateWeights(bearer,q);
    if(action==='settings'){if(!exact(q,'object_id'))throw new MatchingStale('invalid settings request');return {policy,can_write:writeEnabled&&!!tx.activateV2Weights&&!!tx.rankingAdminAllowed&&await tx.rankingAdminAllowed()};}
+   // History is a restricted read; no caller-supplied policy may bypass the current head.
+   if(action==='weight_version'){
+    if(!exact(q,'object_id,revision,expected_policy')||!uuid(q.revision)||q.expected_policy!==policy.revision||q.revision===policy.revision)throw new MatchingStale('invalid or stale history request');
+    if(!tx.rankingAdminAllowed||!await tx.rankingAdminAllowed()||!tx.readV2WeightVersion)throw new MatchingDenied('ranking history denied');
+    const historical=await tx.readV2WeightVersion(q.revision);
+    if(historical.revision!==q.revision||historical.previous_revision===historical.revision)throw new MatchingStale('invalid historical version');
+    return {policy:historical,expected_policy:policy.revision};
+   }
    if(action==='prepare_weights'||action==='commit_weights'){
     if(!fields('object_id,weights,reason,restored_from,expected_policy')||q.expected_policy!==policy.revision||typeof q.reason!=='string'||!q.reason.trim()||q.reason.length>1000||q.reason.includes('\0')||!(q.restored_from===null||uuid(q.restored_from))||!tx.rankingAdminAllowed||!await tx.rankingAdminAllowed())throw new MatchingDenied('ranking administration denied');
     const weights=validatePreviewWeights(q.weights),restored=q.restored_from as string|null;

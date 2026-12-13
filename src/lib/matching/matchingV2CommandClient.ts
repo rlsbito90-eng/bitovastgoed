@@ -3,7 +3,8 @@
 import {createMatchingDirectoryClient,simulationDefaults,type SimulationWeights,type DirectoryRoute,type DirectoryIntent,type DecisionRequest,type DecisionIntent,type CorrectionRequest,type CorrectionPreview,type WeightSimulation,DirectoryReview,DirectoryUncertain} from './matchingDirectoryClient';
 type Dict=Record<string,unknown>;
 type Kind='weights'|'link'|'decisions'|'correction';
-type Policy={revision:string;previous_revision:string|null;restored_from:string|null;weights:SimulationWeights};
+export type V2WeightPolicy={revision:string;previous_revision:string|null;restored_from:string|null;weights:SimulationWeights};
+type Policy=V2WeightPolicy;
 type Settings={policy:Policy;can_write:boolean};
 type WeightRequest={object_id:string;weights:SimulationWeights;reason:string;restored_from:string|null;expected_policy:string};
 type CorrectionInput=CorrectionRequest&{expected_head:string|null};
@@ -60,6 +61,12 @@ export function createV2CommandClient(config:{enabled:boolean;writeEnabled:boole
  const readWith=(b:string)=>createMatchingDirectoryClient({enabled:config.enabled,objectId:config.objectId,getBearer:async()=>b,fetcher:(input,init)=>(config.fetcher??fetch)(input,{...init,credentials:'same-origin'})});
  return {
   async settings(){return settings(await call('settings',{object_id:config.objectId},await token()));},
+  async weightVersion(id:string,expected:string):Promise<V2WeightPolicy>{
+   if(!uuid(id)||!uuid(expected)||id===expected)throw invalid();
+   const v=await call('weight_version',{object_id:config.objectId,revision:id,expected_policy:expected},await token());
+   if(!obj(v)||!exact(v,'policy,expected_policy')||v.expected_policy!==expected||!policyOK(v.policy)||v.policy.revision!==id)throw invalid();
+   return freeze(v.policy);
+  },
   async prepareWeights(q:WeightRequest){
    if(q.object_id!==config.objectId||!weightsOK(q.weights)||!str(q.reason)||!nullableId(q.restored_from)||!uuid(q.expected_policy))throw invalid();
    const request={object_id:q.object_id,weights:{...q.weights},reason:q.reason.trim(),restored_from:q.restored_from,expected_policy:q.expected_policy};
