@@ -21,20 +21,27 @@ export type ObjectPreviewPorts={
  party:(relationId:string,signal:AbortSignal)=>Promise<unknown>;
  brokerage:BrokerageClient;operator:OperatorPort;templates:TemplateClient;
 };
+const identitySupplement=z.object({kvk_nummer:z.string().regex(/^[0-9]{8}$/).optional(),vestigingsadres:line.optional(),vestigingsplaats:line.optional()}).strict();
+export type PartyIdentitySupplement=z.infer<typeof identitySupplement>;
+export const supplementalIdentityFields=['kvk_nummer','vestigingsadres','vestigingsplaats'] as const;
+export type SupplementalIdentityField=typeof supplementalIdentityFields[number];
+export function missingPartyIdentityFields(p:PartyPreviewRow):SupplementalIdentityField[]{
+ return supplementalIdentityFields.filter(k=>p[k]===null||p[k]!.trim()==='');
+}
 const feeSelection=z.object({streamId:id,payerId:id,revision:z.number().int().positive(),work:term,basis:term,payment:term}).strict();
 const sellerEngagement=z.object({work:term,exclusivity:term,duration:term,reference:term,tailMonths:z.number().int().min(1).max(120),existingRelations:term}).strict();
 const mandate=z.object({channels:term,days:z.number().int().min(1).max(3650),start:z.enum(['publicatie','akkoord']),exceptions:term,deadline:z.string(),audience:term,locationVisibility:term,mediaScope:term}).strict();
 const clause=z.object({key:z.enum(['c01','c02','c03','c04','c05','c06','c07','c08']),value:z.string().optional()}).strict();
 export const objectPreviewInput=z.object({
  objectId:id,sellerId:id,side:z.enum(['koper','verkoper']),expectedObjectUpdatedAt:z.string().min(1),expectedSellerUpdatedAt:z.string().min(1),transactionScope:term,
- sellerRepresentative:line,buyerRepresentative:line.optional(),fee:feeSelection.optional(),
+ sellerRepresentative:line,buyerRepresentative:line.optional(),sellerSupplement:identitySupplement.optional(),buyerSupplement:identitySupplement.optional(),expectedBuyerUpdatedAt:z.string().min(1).optional(),fee:feeSelection.optional(),
  sellerEngagement:sellerEngagement.optional(),mandate,clauses:z.array(clause).max(8),
  // Explicit acknowledgement of proposed terms and unverified legal authority.
  conceptConfirmed:z.literal(true)
 }).strict().superRefine((x,ctx)=>{
  const fail=(message:string)=>ctx.addIssue({code:'custom',message});
- if(x.side==='verkoper'&&(!x.sellerEngagement||!x.fee||x.fee.payerId!==x.sellerId||x.buyerRepresentative!==undefined))fail('Verkopersopdracht en verkopersfee vereist');
- if(x.side==='koper'&&(x.sellerEngagement!==undefined||x.fee?.payerId===x.sellerId||!!x.fee!==!!x.buyerRepresentative))fail('Alleen koperszijde toegestaan');
+ if(x.side==='verkoper'&&(!x.sellerEngagement||!x.fee||x.fee.payerId!==x.sellerId||(x.buyerRepresentative!==undefined||x.buyerSupplement!==undefined||x.expectedBuyerUpdatedAt!==undefined)))fail('Verkopersopdracht en verkopersfee vereist');
+ if(x.side==='koper'&&(x.sellerEngagement!==undefined||x.fee?.payerId===x.sellerId||!!x.fee!==!!x.buyerRepresentative||!!x.fee!==!!x.expectedBuyerUpdatedAt||(!x.fee&&x.buyerSupplement!==undefined)))fail('Alleen koperszijde toegestaan');
  // First increment is limited to a direct property purchase and percentage fee.
  // Scope is explicitly proposed; never infer agreed price or ownership.
  if(x.clauses.some(c=>c.key==='c08'))fail('Maatwerk vereist afzonderlijke juridische beoordeling');
@@ -42,8 +49,12 @@ export const objectPreviewInput=z.object({
 export type ObjectPreviewInput=z.infer<typeof objectPreviewInput>;
 const check=(signal:AbortSignal)=>{if(signal.aborted)throw Error('preview_cancelled');};
 function same(a:unknown,b:unknown){return JSON.stringify(a)===JSON.stringify(b);}
-function partyIdentity(p:PartyPreviewRow,representative:string){
- const name=line.parse(p.bedrijfsnaam),address=line.parse(p.vestigingsadres),place=line.parse(p.vestigingsplaats),kvk=z.string().regex(/^[0-9]{8}$/).parse(p.kvk_nummer);
+function partyIdentity(p:PartyPreviewRow,representative:string,supplement:PartyIdentitySupplement|undefined){
+ const missing=missingPartyIdentityFields(p);
+ const provided=Object.keys(supplement??{});
+ if(provided.length!==missing.length||provided.some(k=>!missing.includes(k as SupplementalIdentityField)))throw Error('missing_or_unexpected_identity_supplement');
+ const value=(k:SupplementalIdentityField)=>missing.includes(k)?supplement?.[k]:p[k];
+ const name=line.parse(p.bedrijfsnaam),address=line.parse(value('vestigingsadres')),place=line.parse(value('vestigingsplaats')),kvk=z.string().regex(/^[0-9]{8}$/).parse(value('kvk_nummer'));
  const postcode=p.vestigingspostcode?line.parse(p.vestigingspostcode):'';
  return name+', KvK '+kvk+', '+address+', '+[postcode,place].filter(Boolean).join(' ')+(p.vestigingsland?', '+line.parse(p.vestigingsland):'')+', vertegenwoordigd door '+representative;
 }
@@ -68,7 +79,7 @@ async function readSources(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:
  const seller=partyPreviewRow.parse(await ports.party(x.sellerId,signal));check(signal);
  if(seller.id!==x.sellerId||seller.updated_at!==x.expectedSellerUpdatedAt)throw Error('seller_identity_mismatch');
  const buyer=x.side==='koper'&&x.fee?partyPreviewRow.parse(await ports.party(x.fee.payerId,signal)):null;check(signal);
- if(buyer&&buyer.id!==x.fee?.payerId)throw Error('buyer_identity_mismatch');
+ if(buyer&&(buyer.id!==x.fee?.payerId||buyer.updated_at!==x.expectedBuyerUpdatedAt))throw Error('buyer_identity_mismatch');
  const profile=validateOperatorResult({actie:'lezen'},await ports.operator({actie:'lezen'},signal)).profile;check(signal);
  if(!profile)throw Error('operator_profile_required');
  const commercial=await inventory(ports,x,signal);
@@ -92,8 +103,8 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const x=objectPreviewInput.parse(raw);validateClauseSelection(x.clauses as ClauseSelection[]);
  const s=await readSources(ports,x,signal);
  const objectLabel=[line.parse(s.object.objectnaam),line.parse(s.object.adres),s.object.postcode?line.parse(s.object.postcode):'',line.parse(s.object.plaats)].filter(Boolean).join(', ');
- const sellerIdentity=partyIdentity(s.seller,x.sellerRepresentative);
- const buyerIdentity=s.buyer?partyIdentity(s.buyer,x.buyerRepresentative!):null;
+ const sellerIdentity=partyIdentity(s.seller,x.sellerRepresentative,x.sellerSupplement);
+ const buyerIdentity=s.buyer?partyIdentity(s.buyer,x.buyerRepresentative!,x.buyerSupplement):null;
  const scope=objectLabel+'; directe vastgoedkoop; '+x.transactionScope;
  const role=x.side==='koper'?'kopersbemiddeling':'verkopersbemiddeling';
  if(x.side==='verkoper'&&x.fee!.work!==x.sellerEngagement!.work)throw Error('conflicting_work_scope');
@@ -118,5 +129,5 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const latest=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
  if(!same(drafts,latest))throw Error('document_sources_changed');
  check(signal);
- return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.'});
+ return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,identitySupplementFields:Object.freeze({seller:Object.freeze(missingPartyIdentityFields(s.seller)),buyer:Object.freeze(s.buyer?missingPartyIdentityFields(s.buyer):[])}),commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.'});
 }
