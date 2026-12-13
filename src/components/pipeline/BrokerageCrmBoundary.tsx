@@ -9,6 +9,11 @@ import {ROLE_SELLER_COLUMNS,roleSellerChoices} from '@/lib/portal/brokerageRoleS
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
 import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
 import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
+import {OBJECT_PREVIEW_COLUMNS,PARTY_PREVIEW_COLUMNS,objectPreviewRow,partyPreviewRow} from '@/lib/portal/legalDraftBundleObjectPreview';
+import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
+import {maakTemplateClient} from '@/lib/portal/agreementTemplateClient';
+// Closed pending integrated acceptance; no new API, roles or database grants.
+export const OBJECT_DOCUMENT_PREVIEW_APPROVED=false;
 import {BrokerageCandidateProvider,createBrokerageDraftVault,createBrokerageWriteFence,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const ROLE_SESSION_CRM_UI_APPROVED=false;
@@ -116,6 +121,41 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
      if(result.error||!Array.isArray(result.data)||result.count!==result.data.length)throw Error('Biedingen niet beschikbaar');
      return brokerageBidChoices(result.data,objectId,options.relations);
     }};
+    if(OBJECT_DOCUMENT_PREVIEW_APPROVED&&import.meta.env.VITE_CONNECT_OBJECT_DOCUMENT_PREVIEW_ENABLED==='true'){
+     const token=async()=>{await verify();return scope.token;};
+     const operator=maakOperatorProfileProductionCandidateClient(scope.origin,token);
+     const templates=maakTemplateClient(token);
+     value.objectDocumentPreview={
+      object:async(id,requestSignal)=>{
+       if(!options.objects.some(o=>o.id===id))throw Error('Geen toegang tot object');
+       await verify(requestSignal);
+       const result=await supabase.from('objecten').select(OBJECT_PREVIEW_COLUMNS).eq('id',id).is('soft_deleted_at',null).abortSignal(requestSignal).single();
+       await verify(requestSignal);
+       if(result.error)throw Error('Objectgegevens niet beschikbaar');
+       return objectPreviewRow.parse(result.data);
+      },
+      party:async(id,requestSignal)=>{
+       if(!options.relations.some(r=>r.id===id))throw Error('Geen toegang tot relatie');
+       await verify(requestSignal);
+       const result=await supabase.from('relaties').select(PARTY_PREVIEW_COLUMNS).eq('id',id).is('soft_deleted_at',null).abortSignal(requestSignal).single();
+       await verify(requestSignal);
+       if(result.error)throw Error('Relatiegegevens niet beschikbaar');
+       return partyPreviewRow.parse(result.data);
+      },
+      brokerage:async(cmd,requestSignal)=>{
+       if(cmd.actie!=='lezen'&&cmd.actie!=='historie'||!options.objects.some(o=>o.id===cmd.objectId))throw Error('Alleen-lezen concept');
+       await verify(requestSignal);const result=await delegate(cmd,requestSignal);await verify(requestSignal);return result;
+      },
+      operator:async(cmd,requestSignal)=>{
+       if(cmd.actie!=='lezen')throw Error('Alleen-lezen concept');
+       await verify(requestSignal);const result=await operator(cmd,requestSignal);await verify(requestSignal);return result;
+      },
+      templates:{request:async(cmd,requestSignal)=>{
+       if(cmd.actie!=='lezen')throw Error('Alleen-lezen concept');
+       await verify(requestSignal);const result=await templates.request(cmd,requestSignal);await verify(requestSignal);return result;
+      }}
+     };
+    }
     if(scope.roleMode!=='closed'){
      const roleDelegate=maakRoleDraftProductionCandidateClient(scope.origin,async()=>{await verify();return scope.token;});
      value.roleDraftReview={readOnly:scope.roleMode!=='draft-write'||!vaultOwner,
