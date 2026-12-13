@@ -6,6 +6,7 @@ DO $guard$ BEGIN
  OR to_regprocedure('bito_portal_private.runtime_bid_api(text,text,jsonb)') IS NOT NULL
  THEN RAISE EXCEPTION 'Disposable command fixture required'; END IF;
 END $guard$;
+\i scripts/portal/review-brokerage-role-confirmation-gates-locks.sql
 CREATE FUNCTION bito_portal_private.review_role_runtime_publication(p_pub uuid,p_revision integer,p_object uuid,p_permission uuid,p_after_pin boolean)
 RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
 DECLARE refs jsonb; bound uuid; n timestamptz;
@@ -232,6 +233,23 @@ BEGIN
  IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique command patch anchor'; END IF;
  src:=replace(src,old,replacement);
  EXECUTE src;
+ -- Lock legal sources before any new release or bid can perform a write.
+ -- The wrapper also acquires the lock before its existing row-first sequence.
+ SELECT pg_get_functiondef('bito_portal_private.runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[])'::regprocedure) INTO src;
+ old:=$old$ elsif p_action='publiceren' then$old$;replacement:=$new$ elsif p_action='publiceren' then
+  perform bito_portal_private.review_role_lock_sources();$new$;
+ IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique wrapper lock anchor'; END IF;
+ EXECUTE replace(src,old,replacement);
+ SELECT pg_get_functiondef('bito_portal_private.runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[])'::regprocedure) INTO src;
+ old:=$old$ select * into p from bito_portal_private.publications where id=p_id for update;$old$;replacement:=$new$ if p_action='publiceren' then perform bito_portal_private.review_role_lock_sources();end if;
+ select * into p from bito_portal_private.publications where id=p_id for update;$new$;
+ IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique publication lock anchor'; END IF;
+ EXECUTE replace(src,old,replacement);
+ SELECT pg_get_functiondef('bito_portal_private.runtime_bid_api(text,text,jsonb)'::regprocedure) INTO src;
+ old:=$old$ select * into strict a from bito_portal_private.accounts where identity_issuer=p_issuer and identity_subject=p_subject and status='goedgekeurd';$old$;replacement:=$new$ perform bito_portal_private.review_role_lock_sources();
+ select * into strict a from bito_portal_private.accounts where identity_issuer=p_issuer and identity_subject=p_subject and status='goedgekeurd';$new$;
+ IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique bid lock anchor'; END IF;
+ EXECUTE replace(src,old,replacement);
 END $patch$;
 REVOKE ALL ON FUNCTION bito_portal_private.runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[]) FROM PUBLIC,anon,authenticated,service_role,bito_portal_brokerage_read,bito_portal_brokerage_write,bito_role_session_read,bito_role_session_write,bito_role_session_read_exec,bito_role_session_write_exec;
 REVOKE ALL ON FUNCTION bito_portal_private.runtime_bid_api(text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role,bito_portal_brokerage_read,bito_portal_brokerage_write,bito_role_session_read,bito_role_session_write,bito_role_session_read_exec,bito_role_session_write_exec;
