@@ -96,6 +96,6 @@ create function seller_v3_review.read_dashboard(iss text,sub uuid,email text) re
  ),'[]'::jsonb)) end
  from (select 1) q left join seller_v3_review.accounts a on a.issuer=$1 and a.subject=$2 and a.verified_email=$3 and a.status='approved'
  and seller_v3_review.contact_ok(a.relation_id,a.contact_id,$3)
-$;
+$$;
 revoke all on all functions in schema seller_v3_review from public;
 -- No role grants here. Fixture separately tests restricted execute-only roles.
