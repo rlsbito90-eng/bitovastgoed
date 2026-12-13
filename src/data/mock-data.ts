@@ -228,6 +228,8 @@ export interface Relatie {
   commercialRoles?: CommercieleRol[] | null;
   /** Optional descriptive profile, independent of transaction roles and legacy type. */
   partijprofiel?: Partijprofiel | null;
+  /** Usual proposed legal capacity; never proof of authority or consumer status for a specific transaction. */
+  juridischeHoedanigheid?: import('@/lib/relaties/juridischeHoedanigheid').JuridischeHoedanigheid | null;
   /** Strategies are optional; do not infer from profile, roles or object types. */
   vastgoedStrategieen?: VastgoedStrategie[] | null;
   investeerderSubtype?: InvesteerderSubtype;
