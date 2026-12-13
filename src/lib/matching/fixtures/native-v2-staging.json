@@ -1,0 +1,386 @@
+{
+  "schema": "bito-native-matching-staging-fixture-v1",
+  "productionData": false,
+  "sourceCommit": "aa11dff2b7f6ae77a96794b4f9bc24d2ab09ba8a",
+  "stageProject": "tqucssmedyqkfuepyswa",
+  "policy": {
+    "revision": "00000000-0000-4000-8000-000000000401",
+    "previous_revision": null,
+    "restored_from": null,
+    "weights": {
+      "locatie": 30,
+      "vastgoed": 20,
+      "strategie": 20,
+      "budget": 15,
+      "rendement": 10,
+      "aanvullend": 5,
+      "financiering": 0,
+      "transactiesnelheid": 0
+    }
+  },
+  "cases": [
+    {
+      "label": "A",
+      "object": "00000000-0000-4000-8000-000000000101",
+      "permittedRelations": [
+        "00000000-0000-4000-8000-000000000201",
+        "00000000-0000-4000-8000-000000000203"
+      ],
+      "source": {
+        "schema": "bito-matching-extended-source-v2",
+        "base": {
+          "schema": "bito-matching-source-v1",
+          "actor": null,
+          "object_id": "00000000-0000-4000-8000-000000000101",
+          "complete": true,
+          "counts": {
+            "object": 1,
+            "relations": 2,
+            "profiles": 1,
+            "contacts": 0,
+            "criteria": 0,
+            "risks": 0,
+            "decisions": 0,
+            "linked": 0
+          },
+          "object": [
+            {
+              "aanbieder_relatie_id": null,
+              "bruto_aanvangsrendement": 9,
+              "contact_email": null,
+              "contact_naam": null,
+              "deal_type_ids": null,
+              "eigenaar_relatie_id": null,
+              "geo_bron": null,
+              "geo_lat": null,
+              "geo_lon": null,
+              "huurinkomsten": 45000,
+              "id": "00000000-0000-4000-8000-000000000101",
+              "is_archived": false,
+              "is_portefeuille": false,
+              "leegstand_pct": 0,
+              "netto_aanvangsrendement": null,
+              "plaats": "Fictieve plaats A",
+              "property_subtype_ids": null,
+              "property_type_id": null,
+              "provincie": null,
+              "soft_deleted_at": null,
+              "status": "beschikbaar",
+              "transformatiepotentie": null,
+              "type_vastgoed": null,
+              "verkoper_email": null,
+              "verkoper_naam": null,
+              "verkoper_relatie_id": "00000000-0000-4000-8000-000000000203",
+              "vraagprijs": 500000
+            }
+          ],
+          "relations": [
+            {
+              "aankoopcriteria": null,
+              "aankoopvoorkeuren": null,
+              "asset_classes": null,
+              "bedrijfsnaam": "Fictieve koper A",
+              "budget_max": 2000000,
+              "budget_min": 100000,
+              "commercial_roles": null,
+              "contactpersoon": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "email": null,
+              "gewenste_situatie": null,
+              "harde_aankoopvoorwaarden": null,
+              "id": "00000000-0000-4000-8000-000000000201",
+              "partijprofiel": null,
+              "property_subtype_ids": null,
+              "property_type_ids": null,
+              "regio": [
+                "Fictieve plaats A"
+              ],
+              "rendementsdoel_toelichting": null,
+              "soft_deleted_at": null,
+              "strategie_toelichting": null,
+              "type_partij": "belegger",
+              "uitsluitingen": null,
+              "zoek_gemeenten": null,
+              "zoek_plaatsen": null,
+              "zoek_radius_bron": null,
+              "zoek_radius_centrum": null,
+              "zoek_radius_eenheid": null,
+              "zoek_radius_lat": null,
+              "zoek_radius_lon": null,
+              "zoek_radius_waarde": null
+            },
+            {
+              "aankoopcriteria": null,
+              "aankoopvoorkeuren": null,
+              "asset_classes": null,
+              "bedrijfsnaam": "Fictieve verkoper A",
+              "budget_max": 2000000,
+              "budget_min": 100000,
+              "commercial_roles": null,
+              "contactpersoon": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "email": null,
+              "gewenste_situatie": null,
+              "harde_aankoopvoorwaarden": null,
+              "id": "00000000-0000-4000-8000-000000000203",
+              "partijprofiel": null,
+              "property_subtype_ids": null,
+              "property_type_ids": null,
+              "regio": [
+                "Fictieve plaats A"
+              ],
+              "rendementsdoel_toelichting": null,
+              "soft_deleted_at": null,
+              "strategie_toelichting": null,
+              "type_partij": "belegger",
+              "uitsluitingen": null,
+              "zoek_gemeenten": null,
+              "zoek_plaatsen": null,
+              "zoek_radius_bron": null,
+              "zoek_radius_centrum": null,
+              "zoek_radius_eenheid": null,
+              "zoek_radius_lat": null,
+              "zoek_radius_lon": null,
+              "zoek_radius_waarde": null
+            }
+          ],
+          "profiles": [
+            {
+              "aanvullende_criteria": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "id": "00000000-0000-4000-8000-000000000301",
+              "prijs_max": 2000000,
+              "prijs_min": 100000,
+              "profielnaam": "Fictief zoekprofiel A",
+              "property_subtype_ids_v2": null,
+              "property_type_ids": null,
+              "regio": null,
+              "relatie_id": "00000000-0000-4000-8000-000000000201",
+              "status": "actief",
+              "steden": null,
+              "type_vastgoed": null
+            }
+          ],
+          "contacts": [],
+          "criteria": [],
+          "risks": [],
+          "decisions": [],
+          "linked": []
+        },
+        "object_extra": {
+          "id": "00000000-0000-4000-8000-000000000101",
+          "bouwjaar": 1980,
+          "oppervlakte": 100,
+          "oppervlakte_gbo": 90,
+          "oppervlakte_bvo": 110,
+          "oppervlakte_vvo": null,
+          "energielabel_v2": "B",
+          "verhuurstatus": "verhuurd",
+          "leegstand_pct": 0
+        },
+        "profile_extra": [
+          {
+            "id": "00000000-0000-4000-8000-000000000301",
+            "relatie_id": "00000000-0000-4000-8000-000000000201",
+            "status": "actief",
+            "bouwjaar_min": 1970,
+            "bouwjaar_max": 2000,
+            "oppervlakte_min": 80,
+            "oppervlakte_max": 120,
+            "energielabel_min": "C",
+            "verhuur_voorkeur": "verhuurd",
+            "leegstand_max_pct": 5,
+            "walt_min": null
+          }
+        ],
+        "area_basis": null,
+        "criteria_confirmation": null
+      }
+    },
+    {
+      "label": "B",
+      "object": "00000000-0000-4000-8000-000000000102",
+      "permittedRelations": [
+        "00000000-0000-4000-8000-000000000202",
+        "00000000-0000-4000-8000-000000000204"
+      ],
+      "source": {
+        "schema": "bito-matching-extended-source-v2",
+        "base": {
+          "schema": "bito-matching-source-v1",
+          "actor": null,
+          "object_id": "00000000-0000-4000-8000-000000000102",
+          "complete": true,
+          "counts": {
+            "object": 1,
+            "relations": 2,
+            "profiles": 1,
+            "contacts": 0,
+            "criteria": 0,
+            "risks": 0,
+            "decisions": 0,
+            "linked": 0
+          },
+          "object": [
+            {
+              "aanbieder_relatie_id": null,
+              "bruto_aanvangsrendement": 9,
+              "contact_email": null,
+              "contact_naam": null,
+              "deal_type_ids": null,
+              "eigenaar_relatie_id": null,
+              "geo_bron": null,
+              "geo_lat": null,
+              "geo_lon": null,
+              "huurinkomsten": 67500,
+              "id": "00000000-0000-4000-8000-000000000102",
+              "is_archived": false,
+              "is_portefeuille": false,
+              "leegstand_pct": 0,
+              "netto_aanvangsrendement": null,
+              "plaats": "Fictieve plaats B",
+              "property_subtype_ids": null,
+              "property_type_id": null,
+              "provincie": null,
+              "soft_deleted_at": null,
+              "status": "beschikbaar",
+              "transformatiepotentie": null,
+              "type_vastgoed": null,
+              "verkoper_email": null,
+              "verkoper_naam": null,
+              "verkoper_relatie_id": "00000000-0000-4000-8000-000000000204",
+              "vraagprijs": 750000
+            }
+          ],
+          "relations": [
+            {
+              "aankoopcriteria": null,
+              "aankoopvoorkeuren": null,
+              "asset_classes": null,
+              "bedrijfsnaam": "Fictieve koper B",
+              "budget_max": 2000000,
+              "budget_min": 100000,
+              "commercial_roles": null,
+              "contactpersoon": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "email": null,
+              "gewenste_situatie": null,
+              "harde_aankoopvoorwaarden": null,
+              "id": "00000000-0000-4000-8000-000000000202",
+              "partijprofiel": null,
+              "property_subtype_ids": null,
+              "property_type_ids": null,
+              "regio": [
+                "Fictieve plaats B"
+              ],
+              "rendementsdoel_toelichting": null,
+              "soft_deleted_at": null,
+              "strategie_toelichting": null,
+              "type_partij": "belegger",
+              "uitsluitingen": null,
+              "zoek_gemeenten": null,
+              "zoek_plaatsen": null,
+              "zoek_radius_bron": null,
+              "zoek_radius_centrum": null,
+              "zoek_radius_eenheid": null,
+              "zoek_radius_lat": null,
+              "zoek_radius_lon": null,
+              "zoek_radius_waarde": null
+            },
+            {
+              "aankoopcriteria": null,
+              "aankoopvoorkeuren": null,
+              "asset_classes": null,
+              "bedrijfsnaam": "Fictieve verkoper B",
+              "budget_max": 2000000,
+              "budget_min": 100000,
+              "commercial_roles": null,
+              "contactpersoon": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "email": null,
+              "gewenste_situatie": null,
+              "harde_aankoopvoorwaarden": null,
+              "id": "00000000-0000-4000-8000-000000000204",
+              "partijprofiel": null,
+              "property_subtype_ids": null,
+              "property_type_ids": null,
+              "regio": [
+                "Fictieve plaats B"
+              ],
+              "rendementsdoel_toelichting": null,
+              "soft_deleted_at": null,
+              "strategie_toelichting": null,
+              "type_partij": "belegger",
+              "uitsluitingen": null,
+              "zoek_gemeenten": null,
+              "zoek_plaatsen": null,
+              "zoek_radius_bron": null,
+              "zoek_radius_centrum": null,
+              "zoek_radius_eenheid": null,
+              "zoek_radius_lat": null,
+              "zoek_radius_lon": null,
+              "zoek_radius_waarde": null
+            }
+          ],
+          "profiles": [
+            {
+              "aanvullende_criteria": null,
+              "created_at": null,
+              "deal_type_ids": null,
+              "id": "00000000-0000-4000-8000-000000000302",
+              "prijs_max": 2000000,
+              "prijs_min": 100000,
+              "profielnaam": "Fictief zoekprofiel B",
+              "property_subtype_ids_v2": null,
+              "property_type_ids": null,
+              "regio": null,
+              "relatie_id": "00000000-0000-4000-8000-000000000202",
+              "status": "actief",
+              "steden": null,
+              "type_vastgoed": null
+            }
+          ],
+          "contacts": [],
+          "criteria": [],
+          "risks": [],
+          "decisions": [],
+          "linked": []
+        },
+        "object_extra": {
+          "id": "00000000-0000-4000-8000-000000000102",
+          "bouwjaar": 1980,
+          "oppervlakte": 100,
+          "oppervlakte_gbo": 90,
+          "oppervlakte_bvo": 110,
+          "oppervlakte_vvo": null,
+          "energielabel_v2": "B",
+          "verhuurstatus": "verhuurd",
+          "leegstand_pct": 0
+        },
+        "profile_extra": [
+          {
+            "id": "00000000-0000-4000-8000-000000000302",
+            "relatie_id": "00000000-0000-4000-8000-000000000202",
+            "status": "actief",
+            "bouwjaar_min": 1970,
+            "bouwjaar_max": 2000,
+            "oppervlakte_min": 80,
+            "oppervlakte_max": 120,
+            "energielabel_min": "C",
+            "verhuur_voorkeur": "verhuurd",
+            "leegstand_max_pct": 5,
+            "walt_min": null
+          }
+        ],
+        "area_basis": null,
+        "criteria_confirmation": null
+      }
+    }
+  ],
+  "actorBinding": "Only bind a verified test Auth user UUID returned by the existing native authority; null is intentionally invalid until then."
+}
