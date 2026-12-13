@@ -30,7 +30,7 @@ begin
 end $$;
 -- Reuse the current released publication media, not raw object storage or drafts.
 create function seller_v3_review.current_photos(p_object uuid,p_relation uuid)
- returns table(media_id uuid,position integer,metadata jsonb)
+ returns table(media_id uuid,sort_order integer,metadata jsonb)
  language sql stable set search_path='' as $$
  select m.id,m.position,jsonb_build_object('id',m.id,'titel',m.titel,'mime',a.mime,'bytes',octet_length(a.data),'hoofdfoto',m.hoofdfoto)
  from bito_portal_private.publications p
@@ -64,7 +64,7 @@ begin
  from bito_portal_private.bid_receipts br join public.biedingen b on b.id=br.bid_id and b.object_id=p_object
  where br.publication_id=p.id and br.revision=p.revision and b.richting::text='van_koper' and b.currency='EUR' and b.bedrag between 1 and 10000000000 and b.bedrag=trunc(b.bedrag) and b.bod_karakter::text in ('indicatief','formeel') and b.status::text in ('ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken')) x;
  if n_bids>100 then raise exception 'bid_limit';end if;
- return jsonb_build_object('titel',p.titel,'regio',p.regio,'vraagprijs',p.vraagprijs,'status',case when n_bids>0 then 'in_onderhandeling' else 'gepubliceerd' end,'interesse',n_interest,'bezichtigingen',n_view,'biedingen',bids,'documenten','[]'::jsonb,'fotos',coalesce((select jsonb_agg(f.metadata order by f.position) from seller_v3_review.current_photos(p_object,a.relation_id) f),'[]'::jsonb));
+ return jsonb_build_object('titel',p.titel,'regio',p.regio,'vraagprijs',p.vraagprijs,'status',case when n_bids>0 then 'in_onderhandeling' else 'gepubliceerd' end,'interesse',n_interest,'bezichtigingen',n_view,'biedingen',bids,'documenten','[]'::jsonb,'fotos',coalesce((select jsonb_agg(f.metadata order by f.sort_order) from seller_v3_review.current_photos(p_object,a.relation_id) f),'[]'::jsonb));
 end $$;
 create function seller_v3_review.source_directory(p_actor uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare applicants jsonb;choices jsonb;
@@ -96,7 +96,7 @@ revoke all on function seller_v3_review.request_access(text,uuid,text),seller_v3
 create or replace function seller_v3_review.read_dashboard(iss text,sub uuid,email text) returns jsonb language sql stable security definer set search_path='' as $$
  select case when a.id is null then null else jsonb_build_object('items',coalesce((
  select jsonb_agg((r.snapshot-'fotos')||jsonb_build_object('id',r.id,'fotos',coalesce((
-  select jsonb_agg(f.metadata order by f.position) from seller_v3_review.current_photos(r.object_id,a.relation_id) f
+  select jsonb_agg(f.metadata order by f.sort_order) from seller_v3_review.current_photos(r.object_id,a.relation_id) f
   where coalesce(r.snapshot->'fotos','[]'::jsonb) @> jsonb_build_array(f.metadata)
  ),'[]'::jsonb),'updates',coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'titel',u.title,'tekst',u.body,'datum',to_char(u.shared_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) order by u.shared_at desc,u.id) from seller_v3_review.updates u where u.release_id=r.id and u.withdrawn_at is null),'[]'::jsonb)) order by r.released_at desc,r.id)
  from seller_v3_review.releases r where r.account_id=a.id and r.account_revision=a.revision and r.revoked_at is null
