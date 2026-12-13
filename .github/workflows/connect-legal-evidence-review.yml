@@ -4,6 +4,7 @@ on:
     branches: [review/connect-legal-evidence-20261210, integration/connect-crm-20261208]
     paths:
       - '.github/workflows/connect-legal-evidence-review.yml'
+      - 'docs/portal/release-review/legal-finalization-contract.md'
       - 'src/lib/portal/server/pilotRegistrationProof*'
       - 'portal/pilotRegistrationProofDownload.ts'
       - 'portal/pilotRegistrationProofRefs.ts'
