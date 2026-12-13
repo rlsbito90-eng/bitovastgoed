@@ -58,3 +58,48 @@ it('loads commercial agreements when the authenticated dossier is mounted and re
  expect(client).toHaveBeenCalledTimes(2);
  expect(client.mock.calls.every(([c])=>c.actie==='lezen'&&c.objectId===id)).toBe(true);
 });
+
+import {legalFieldRegistry,type LegalPreviewKey} from '@/lib/portal/legalDraftBundlePreview';
+import {OBJECT_DOCUMENT_PREVIEW_APPROVED} from './BrokerageCrmBoundary';
+it('assembles a selected publication-consent and NDA concept in the object panel with no write or approval route',async()=>{
+ const seller='20000000-0000-4000-8000-000000000002',at='2026-01-01T10:00:00Z';
+ const object=vi.fn().mockResolvedValue({id,objectnaam:'Fictief bedrijfsgebouw',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:seller,eigenaar_relatie_id:seller,is_archived:false,soft_deleted_at:null,updated_at:at});
+ const party=vi.fn().mockResolvedValue({id:seller,bedrijfsnaam:'Fictieve Verkoper BV',kvk_nummer:'12345678',vestigingsadres:'Teststraat 1',vestigingspostcode:'1234 AB',vestigingsplaats:'Teststad',vestigingsland:'Nederland',contactpersoon:'CRM-contact',soft_deleted_at:null,updated_at:at});
+ const operator=vi.fn(async(c:any)=>{expect(c.actie).toBe('lezen');return {status:'concept_only',profile:{revision:1,legalName:'Fictieve Exploitant BV',place:'Teststad',address:'Teststraat 1',kvk:'12345678',contact:'contact@example.invalid',privacyContact:'privacy@example.invalid'}};});
+ const client=vi.fn().mockResolvedValue({actie:'lezen',objectId:id,items:[]});
+ const request=vi.fn(async(c:any)=>{expect(c.actie).toBe('lezen');const d=legalFieldRegistry[c.key as LegalPreviewKey];return {key:c.key,concept:{key:c.key,kind:d.kind,language:'nl',title:c.key,text:'Fictief concept. '+d.fields.map(f=>'['+f.label+']').join(' | '),revision:1},beoordeeld:false,laatsteVersie:null};});
+ const context:BrokerageContextValue={client,relations:[{id:seller,label:'Fictieve Verkoper BV'}],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,objectDocumentPreview:{object,party,brokerage:client,operator,templates:{request}}};
+ expect(OBJECT_DOCUMENT_PREVIEW_APPROVED).toBe(false);
+ render(<BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id}/></BrokerageReviewProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
+ await screen.findByText('Fictief bedrijfsgebouw · Testlaan 10 · Teststad');
+ fireEvent.change(screen.getByLabelText('Verkopende partij'),{target:{value:seller}});
+ fireEvent.change(screen.getByLabelText('Voorgestelde bemiddelingszijde'),{target:{value:'koper'}});
+ for(const [label,value] of [
+  ['Transactieomvang en verkoopdoel','Volledige directe vastgoedkoop'],
+  ['Bevoegde vertegenwoordiger verkoper (te controleren)','Fictieve vertegenwoordiger'],
+  ['Distributiekanalen','Bito Connect'],
+  ['Publicatieduur in dagen','45'],
+  ['Startmoment','publicatie'],
+  ['Uiterste publicatiedatum','2027-01-31'],
+  ['Uitzonderingen op publicatie-exclusiviteit','Bestaande relaties uitgezonderd'],
+  ['Doelgroep','Geselecteerde zakelijke relaties'],
+  ['Locatiezichtbaarheid','Alleen regio'],
+  ['Toegestane media, documenten en NDA','Geen huurdersgegevens']
+ ])fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ fireEvent.click(screen.getByLabelText('Afwijkende geheimhoudingstermijn'));
+ fireEvent.change(screen.getByLabelText('jaren'),{target:{value:'3'}});
+ const generate=screen.getByRole('button',{name:'Conceptpakket samenstellen'});
+ expect(generate).toBeDisabled();
+ fireEvent.click(screen.getByLabelText('Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.'));
+ expect(generate).toBeEnabled();fireEvent.click(generate);
+ await screen.findByLabelText('Samengesteld objectspecifiek conceptpakket');
+ expect(screen.getByText('seller_mandate_nl')).toBeVisible();expect(screen.getByText('object_nda_c06_nl')).toBeVisible();
+ expect(screen.getByText('Voorgestelde rol: kopersbemiddeling · bedrijfsrevisie 1')).toBeVisible();
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+ expect(operator.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+ expect(request.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+ expect(screen.queryByRole('button',{name:/vrijgeven|goedkeuren/i})).toBeNull();
+ fireEvent.change(screen.getByLabelText('Doelgroep'),{target:{value:'Andere doelgroep'}});
+ expect(screen.queryByLabelText('Samengesteld objectspecifiek conceptpakket')).toBeNull();expect(generate).toBeDisabled();
+});
