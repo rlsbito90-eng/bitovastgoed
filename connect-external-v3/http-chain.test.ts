@@ -54,6 +54,11 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const release=sellerAdminResult.parse(await manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:source.projectie,gecontroleerd:true})).id!;
    const dashboard=await readA();expect(dashboard.items).toHaveLength(1);expect(dashboard.items[0].titel).toBe('Bron A');expect(JSON.stringify(dashboard)).not.toContain('DO NOT SHARE');await expect(readB()).rejects.toThrow();
    const state=sellerAdminState.parse(await manage({actie:'lezen'}));expect(state.accounts.find(x=>x.id===account)?.releases[0]?.actief).toBe(true);
+   const update=sellerAdminResult.parse(await manage({actie:'update_delen',accountId:account,releaseId:release,titel:'Marktbenadering',tekst:'Wij hebben de propositie besproken met geselecteerde partijen.',gecontroleerd:true})).id!;
+   expect((await readA()).items[0].updates?.[0]).toMatchObject({id:update,titel:'Marktbenadering'});
+   await expect(readB()).rejects.toThrow();
+   await expect(staff({actie:'update_delen',accountId:account,releaseId:release,titel:'Onbevoegd',tekst:'Mag niet',gecontroleerd:true})).rejects.toThrow();
+   await manage({actie:'update_intrekken',accountId:account,releaseId:release,updateId:update});expect((await readA()).items[0].updates).toEqual([]);
    await manage({actie:'intrekken',accountId:account,releaseId:release});expect(await readA()).toEqual({items:[]});
    await manage({actie:'opschorten',accountId:account,expectedRevision:1});await expect(readA()).rejects.toThrow();
    console.log('PASS actual HTTP clients + admin/seller handlers + execute-only PostgreSQL: request, release, isolation, revocation');

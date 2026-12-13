@@ -197,10 +197,13 @@ try{
   await page.getByLabel('Ik heb exact deze dossierinformatie gecontroleerd').check();await page.getByRole('button',{name:'Dossier vrijgeven',exact:true}).click();
   await page.getByRole('button',{name:'Bevestigen',exact:true}).click();
   await page.getByText('V3 fictief bedrijfsgebouw A · Vrijgegeven',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'V3 verkoper A',exact:true}).click();await page.getByRole('heading',{name:'V3 fictief bedrijfsgebouw A'}).waitFor();assert.equal(await page.getByRole('heading',{name:'V3 fictief woongebouw B'}).count(),0);
+  const releaseAccount=page.getByRole('region',{name:'Bestaande verkopersaccounts'}).locator('article').filter({hasText:'verkoper-a@example.invalid'});
+  await releaseAccount.getByRole('button',{name:'Verkoopupdate toevoegen'}).click();await page.getByLabel('Titel update',{exact:true}).fill('Marktbenadering');await page.getByLabel('Bericht aan verkoper',{exact:true}).fill('Geselecteerde partijen zijn benaderd.');await page.getByLabel('Ik heb deze externe update gecontroleerd').check();await page.getByRole('button',{name:'Update delen',exact:true}).click();await page.getByRole('button',{name:'Bevestigen',exact:true}).click();await page.getByText('Marktbenadering · Gedeeld',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'V3 verkoper A',exact:true}).click();await page.getByRole('heading',{name:'V3 fictief bedrijfsgebouw A'}).waitFor();assert.equal(await page.getByRole('heading',{name:'V3 fictief woongebouw B'}).count(),0);await page.getByRole('button',{name:'Bekijk verkoopdossier: V3 fictief bedrijfsgebouw A'}).click();await page.getByText('Geselecteerde partijen zijn benaderd.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'V3 verkoper B',exact:true}).click();await page.getByRole('heading',{name:'V3 fictief woongebouw B'}).waitFor();assert.equal(await page.getByRole('heading',{name:'V3 fictief bedrijfsgebouw A'}).count(),0);
   await page.getByRole('button',{name:'V3 beheerder',exact:true}).click();await page.getByRole('button',{name:'Verkopersaccounts laden'}).click();
   const account=page.getByRole('region',{name:'Bestaande verkopersaccounts'}).locator('article').filter({hasText:'verkoper-a@example.invalid'});
+  await account.getByRole('button',{name:'Update intrekken'}).click();await page.getByRole('button',{name:'Bevestigen',exact:true}).click();await page.getByText('Marktbenadering · Ingetrokken',{exact:true}).waitFor();
   await account.getByRole('button',{name:'Dossiertoegang intrekken'}).click();await page.getByRole('button',{name:'Bevestigen',exact:true}).click();
   await page.getByText('V3 fictief bedrijfsgebouw A · Niet actief',{exact:true}).waitFor();
   await page.getByRole('button',{name:'V3 verkoper A',exact:true}).click();await page.getByText('Er zijn geen dossiers voor jou vrijgegeven.').waitFor();

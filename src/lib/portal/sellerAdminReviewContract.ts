@@ -7,10 +7,12 @@ export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('bronnen')}).strict(),
  z.object({actie:z.literal('goedkeuren'),subject:id,relatieId:id,contactId:id,bevoegdheidGecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('vrijgeven'),accountId:id,objectId:id,expectedRevision:revision,projectie:sellerReleaseProjection,gecontroleerd:z.literal(true)}).strict(),
+ z.object({actie:z.literal('update_delen'),accountId:id,releaseId:id,titel:z.string().trim().min(1).max(100),tekst:z.string().trim().min(1).max(1000),gecontroleerd:z.literal(true)}).strict(),
+ z.object({actie:z.literal('update_intrekken'),accountId:id,releaseId:id,updateId:id}).strict(),
  z.object({actie:z.literal('intrekken'),accountId:id,releaseId:id}).strict(),
  z.object({actie:z.enum(['opschorten','account_intrekken']),accountId:id,expectedRevision:revision}).strict()
 ]);
-export const sellerAdminState=z.object({accounts:z.array(z.object({id,relatieId:id,contactId:id,email:z.string().email().max(254),status:z.enum(['approved','suspended','revoked']),revision,releases:z.array(z.object({id,objectId:id,actief:z.boolean(),titel:z.string().min(1).max(160)}).strict()).max(100)}).strict()).max(100)}).strict();
+export const sellerAdminState=z.object({accounts:z.array(z.object({id,relatieId:id,contactId:id,email:z.string().email().max(254),status:z.enum(['approved','suspended','revoked']),revision,releases:z.array(z.object({id,objectId:id,actief:z.boolean(),titel:z.string().min(1).max(160),updates:z.array(z.object({id,titel:z.string().min(1).max(100),tekst:z.string().min(1).max(1000),datum:z.string().datetime(),actief:z.boolean()}).strict()).max(100).optional()}).strict()).max(100)}).strict()).max(100)}).strict();
 const sourceChoice=z.object({id,label:z.string().trim().min(1).max(500)}).strict();
 export const sellerSourceDirectory=z.object({applicants:z.array(sourceChoice.extend({relaties:z.array(sourceChoice.extend({contacts:z.array(sourceChoice).max(100)})).max(100)})).max(100),releaseChoices:z.array(sourceChoice.extend({accountId:id,projectie:sellerReleaseProjection})).max(100)}).strict();
 export type SellerSourceDirectory=z.infer<typeof sellerSourceDirectory>;

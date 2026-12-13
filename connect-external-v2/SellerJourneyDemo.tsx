@@ -22,7 +22,7 @@ function makeDemo(){
   if(path==='/api/verkoper/dashboard'){
    const account=accounts.find(a=>a.id===(token==='Bearer demo.a.seller'?accountA:token==='Bearer demo.b.seller'?accountB:'none')&&a.status==='approved');
    if(!account)return json({ok:false},403);
-   return json({items:account.releases.filter(r=>r.actief).map(r=>({...snapshots.get(r.id),id:r.id}))});
+   return json({items:account.releases.filter(r=>r.actief).map(r=>({...snapshots.get(r.id),id:r.id,updates:r.updates?.filter(u=>u.actief).map(({actief,...u})=>u)??[]}))});
   }
   if(path!=='/api/internal/connect/verkopers-review'||token!=='Bearer demo.admin.crm')return json({ok:false},403);
   const cmd=sellerAdminCommand.parse(JSON.parse(String(init.body)));
@@ -34,6 +34,8 @@ function makeDemo(){
   }
   const account=accounts.find(a=>a.id===cmd.accountId);
   if(!account||account.status!=='approved')return json({ok:false},403);
+  if(cmd.actie==='update_delen'){const r=account.releases.find(r=>r.id===cmd.releaseId&&r.actief);if(!r)return json({ok:false},409);const update={id:id(serial++),titel:cmd.titel,tekst:cmd.tekst,datum:new Date().toISOString(),actief:true};r.updates=[update,...(r.updates??[])];return json({ok:true,id:update.id})}
+  if(cmd.actie==='update_intrekken'){const r=account.releases.find(r=>r.id===cmd.releaseId);const u=r?.updates?.find(u=>u.id===cmd.updateId&&u.actief);if(!u)return json({ok:false},409);u.actief=false;return json({ok:true})}
   if(cmd.actie==='intrekken'){const r=account.releases.find(r=>r.id===cmd.releaseId&&r.actief);if(!r)return json({ok:false},409);r.actief=false;return json({ok:true})}
   if(cmd.expectedRevision!==account.revision)return json({ok:false},409);
   if(cmd.actie==='vrijgeven'){

@@ -13,6 +13,7 @@ insert into public.biedingen values('80000000-0000-4000-8000-000000000001','3000
 insert into bito_portal_private.bid_receipts values('90000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',1,'80000000-0000-4000-8000-000000000001',now()),('90000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000001',1,'80000000-0000-4000-8000-000000000002',now());
 \ir seller-sources-rehearsal.sql
 grant execute on function seller_v3_review.request_access(text,uuid,text) to seller_v3_ci_reader;
+grant execute on function seller_v3_review.share_update(uuid,uuid,uuid,text,text),seller_v3_review.withdraw_update(uuid,uuid,uuid,uuid) to seller_v3_ci_admin;
 grant execute on function seller_v3_review.approve_application(uuid,text,uuid,uuid,uuid,text),seller_v3_review.source_directory(uuid),seller_v3_review.release_source(uuid,uuid,uuid,integer,jsonb) to seller_v3_ci_admin;
 revoke execute on function seller_v3_review.approve(uuid,text,uuid,uuid,uuid,text,boolean,boolean),seller_v3_review.release(uuid,uuid,uuid,integer,jsonb) from seller_v3_ci_admin;
 set local role seller_v3_ci_reader;

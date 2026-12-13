@@ -23,9 +23,16 @@ create table seller_v3_review.releases(
  check((revoked_at is null)=(revoked_by is null))
 );
 create unique index seller_v3_active_release on seller_v3_review.releases(account_id,object_id) where revoked_at is null;
+create table seller_v3_review.updates(
+ id uuid primary key default gen_random_uuid(),release_id uuid not null references seller_v3_review.releases(id),
+ title text not null check(length(trim(title)) between 1 and 100),body text not null check(length(trim(body)) between 1 and 1000),
+ shared_by uuid not null,shared_at timestamptz not null default clock_timestamp(),withdrawn_at timestamptz,withdrawn_by uuid,
+ check((withdrawn_at is null)=(withdrawn_by is null))
+);
+alter table seller_v3_review.updates enable row level security;
 create table seller_v3_review.audit(
  id bigint generated always as identity primary key, actor uuid not null, account_id uuid not null, release_id uuid,
- action text not null check(action in ('approve','suspend','revoke_account','release','withdraw')), at timestamptz not null default now()
+ action text not null check(action in ('approve','suspend','revoke_account','release','withdraw','share_update','withdraw_update')), at timestamptz not null default now()
 );
 alter table seller_v3_review.accounts enable row level security;
 alter table seller_v3_review.releases enable row level security;
@@ -86,11 +93,32 @@ create function seller_v3_review.close_account(actor uuid,account uuid,expected 
  if not found then raise exception 'account_conflict';end if;
  insert into seller_v3_review.audit(actor,account_id,action) values(actor,account,case when next_status='suspended' then 'suspend' else 'revoke_account' end);return true;
  end $$;
+create function seller_v3_review.share_update(p_actor uuid,p_account uuid,p_release uuid,p_title text,p_body text) returns uuid
+ language plpgsql security definer set search_path='' as $$
+ declare a seller_v3_review.accounts%rowtype; r seller_v3_review.releases%rowtype; result uuid;
+ begin
+ if not seller_v3_review.admin_ok(p_actor) then raise exception 'admin_required' using errcode='42501';end if;
+ select * into a from seller_v3_review.accounts where id=p_account for update;
+ select * into r from seller_v3_review.releases where id=p_release and account_id=p_account and revoked_at is null for update;
+ if not found or a.id is null or a.status<>'approved' or r.account_revision<>a.revision or not seller_v3_review.contact_ok(a.relation_id,a.contact_id,a.verified_email) or not seller_v3_review.object_ok(r.object_id,a.relation_id) then raise exception 'seller_scope_denied' using errcode='42501';end if;
+ if p_title is null or p_body is null or length(trim(p_title)) not between 1 and 100 or length(trim(p_body)) not between 1 and 1000 then raise exception 'invalid_update';end if;
+ if (select count(*) from seller_v3_review.updates where release_id=p_release)>=100 or (select count(*) from seller_v3_review.updates where release_id=p_release and withdrawn_at is null)>=50 then raise exception 'update_limit';end if;
+ insert into seller_v3_review.updates(release_id,title,body,shared_by) values(p_release,trim(p_title),trim(p_body),p_actor) returning id into result;
+ insert into seller_v3_review.audit(actor,account_id,release_id,action) values(p_actor,p_account,p_release,'share_update');
+ return result;
+ end $$;
+create function seller_v3_review.withdraw_update(p_actor uuid,p_account uuid,p_release uuid,p_update uuid) returns boolean language plpgsql security definer set search_path='' as $$
+ begin
+ if not seller_v3_review.admin_ok(p_actor) then raise exception 'admin_required' using errcode='42501';end if;
+ update seller_v3_review.updates u set withdrawn_at=clock_timestamp(),withdrawn_by=p_actor where u.id=p_update and u.release_id=p_release and u.withdrawn_at is null and exists(select 1 from seller_v3_review.releases r where r.id=p_release and r.account_id=p_account);
+ if not found then raise exception 'update_conflict';end if;
+ insert into seller_v3_review.audit(actor,account_id,release_id,action) values(p_actor,p_account,p_release,'withdraw_update');return true;
+ end $$;
 -- Read uses verified issuer/subject/email supplied by trusted server only.
 -- Identity, relationship and current release are checked atomically in one SQL statement.
 create function seller_v3_review.read_dashboard(iss text,sub uuid,email text) returns jsonb language sql stable security definer set search_path='' as $$
  select case when a.id is null then null else jsonb_build_object('items',coalesce((
- select jsonb_agg(r.snapshot||jsonb_build_object('id',r.id) order by r.released_at desc,r.id)
+ select jsonb_agg(r.snapshot||jsonb_build_object('id',r.id,'updates',coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'titel',u.title,'tekst',u.body,'datum',to_char(u.shared_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) order by u.shared_at desc,u.id) from seller_v3_review.updates u where u.release_id=r.id and u.withdrawn_at is null),'[]'::jsonb)) order by r.released_at desc,r.id)
  from seller_v3_review.releases r where r.account_id=a.id and r.account_revision=a.revision and r.revoked_at is null
  and seller_v3_review.object_ok(r.object_id,a.relation_id)
  ),'[]'::jsonb)) end
@@ -101,7 +129,7 @@ create function seller_v3_review.admin_state(actor uuid) returns jsonb language 
 begin
  if not seller_v3_review.admin_ok(actor) then raise exception 'admin_required' using errcode='42501';end if;
  if (select count(*) from seller_v3_review.accounts)>100 or exists(select 1 from seller_v3_review.releases group by account_id having count(*)>100) then raise exception 'pagination_required';end if;
- return jsonb_build_object('accounts',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'relatieId',a.relation_id,'contactId',a.contact_id,'email',a.verified_email,'status',a.status,'revision',a.revision,'releases',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'objectId',r.object_id,'actief',r.revoked_at is null and a.status='approved' and r.account_revision=a.revision and seller_v3_review.object_ok(r.object_id,a.relation_id) and seller_v3_review.contact_ok(a.relation_id,a.contact_id,a.verified_email),'titel',r.snapshot->>'titel') order by r.released_at desc,r.id) from seller_v3_review.releases r where r.account_id=a.id),'[]'::jsonb)) order by a.approved_at desc,a.id) from seller_v3_review.accounts a),'[]'::jsonb));
+ return jsonb_build_object('accounts',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'relatieId',a.relation_id,'contactId',a.contact_id,'email',a.verified_email,'status',a.status,'revision',a.revision,'releases',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'objectId',r.object_id,'actief',r.revoked_at is null and a.status='approved' and r.account_revision=a.revision and seller_v3_review.object_ok(r.object_id,a.relation_id) and seller_v3_review.contact_ok(a.relation_id,a.contact_id,a.verified_email),'titel',r.snapshot->>'titel','updates',coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'titel',u.title,'tekst',u.body,'datum',to_char(u.shared_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'actief',u.withdrawn_at is null) order by u.shared_at desc,u.id) from seller_v3_review.updates u where u.release_id=r.id),'[]'::jsonb)) order by r.released_at desc,r.id) from seller_v3_review.releases r where r.account_id=a.id),'[]'::jsonb)) order by a.approved_at desc,a.id) from seller_v3_review.accounts a),'[]'::jsonb));
 end $$;
 revoke all on all functions in schema seller_v3_review from public;
 -- No role grants here. Fixture separately tests restricted execute-only roles.
