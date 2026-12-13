@@ -84,3 +84,42 @@ it('keeps the production concept workspace editable without exposing legal revie
  expect(screen.getByRole('button',{name:'Concept opslaan'})).toBeEnabled();
  expect(request).toHaveBeenCalledTimes(1);
 });
+
+import {ConnectLegalOperatorPreview} from './ConnectTemplateAdminOperatorPreview';
+import type {OperatorPort,OperatorWorkspace} from '@/lib/portal/legalDraftBundleOperatorProfile';
+const profileFields={legalName:'Fictieve Exploitant BV',place:'Teststad',address:'Teststraat 1',kvk:'12345678',contact:'contact@example.invalid',privacyContact:'privacy@example.invalid'};
+const legalDraft={key:'platform_nda_nl',kind:'platform_nda' as const,language:'nl' as const,title:'Fictief NDA',revision:1,text:'[Volledige juridische naam] gevestigd te [plaats], [adres], KvK [nummer].'};
+it('creates one explicit profile revision, rereads it and generates only a concept preview',async()=>{
+ let stored:OperatorWorkspace={status:'concept_only',profile:null};
+ const port=vi.fn<OperatorPort>(async c=>{
+  if(c.actie==='concept_opslaan'){expect(c.expectedRevision).toBe(0);stored={status:'concept_only',profile:{...c.fields,revision:1}};}
+  return stored;
+ });
+ const request=vi.fn<TemplateClient['request']>().mockResolvedValue({...empty,concept:legalDraft});
+ render(<TemplateEditor client={{request}} conceptOnly operatorPort={port}/>);
+ await screen.findByText('Nog geen bedrijfsprofiel');
+ for(const [label,k] of [['Juridische bedrijfsnaam','legalName'],['Vestigingsplaats','place'],['Vestigingsadres','address'],['KvK-nummer','kvk'],['Contactgegevens','contact'],['Privacycontact','privacyContact']] as const){
+  fireEvent.change(screen.getByLabelText(label),{target:{value:profileFields[k]}});
+ }
+ const save=screen.getByRole('button',{name:'Bedrijfsconcept opslaan'});
+ expect(save).toBeDisabled();
+ fireEvent.click(screen.getByLabelText('Ik wil deze gegevens uitsluitend als intern bedrijfsconcept opslaan.'));
+ expect(save).toBeEnabled();fireEvent.click(save);
+ await screen.findByText('Bedrijfsconcept opgeslagen en teruggelezen.');
+ expect(port.mock.calls.map(([c])=>c.actie)).toEqual(['lezen','concept_opslaan','lezen']);
+ fireEvent.click(screen.getByRole('button',{name:'Samengesteld concept bekijken'}));
+ await screen.findByText('Fictieve Exploitant BV gevestigd te Teststad, Teststraat 1, KvK 12345678.');
+ expect(screen.getByText('Alleen conceptvoorbeeld · documentrevisie 1 · bedrijfsrevisie 1')).toBeVisible();
+ expect(request.mock.calls.map(([c])=>c.actie)).toEqual(['lezen']);
+ expect(screen.queryByRole('button',{name:'Snapshot goedkeuren'})).toBeNull();
+});
+it('does not render a stale profile preview after a concurrent profile change',async()=>{
+ const initial:OperatorWorkspace={status:'concept_only',profile:{...profileFields,revision:1}};
+ const port=vi.fn<OperatorPort>().mockResolvedValueOnce(initial).mockResolvedValueOnce({status:'concept_only',profile:{...profileFields,address:'Teststraat 2',revision:2}});
+ render(<ConnectLegalOperatorPreview port={port} draft={legalDraft}/>);
+ await screen.findByText('Bedrijfsrevisie 1');
+ fireEvent.click(screen.getByRole('button',{name:'Samengesteld concept bekijken'}));
+ await screen.findByText('Bedrijfsgegevens gewijzigd. Controleer de nieuwe versie.');
+ expect(screen.getByText('Bedrijfsrevisie 2')).toBeVisible();
+ expect(screen.queryByLabelText('Samengesteld conceptvoorbeeld')).toBeNull();
+});
