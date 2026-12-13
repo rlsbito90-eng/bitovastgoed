@@ -135,3 +135,28 @@ it('shows exact saved version and reference only when the separate list matches 
  expect(client.mock.calls.filter(([c])=>c.actie==='registreren')).toHaveLength(1);
  expect(screen.queryByText('Geen afspraken geregistreerd.')).toBeNull();
 });
+
+it('automatically reads the current object on mount and return, without registering anything',async()=>{
+ const client=vi.fn<BrokerageClient>(async c=>({actie:'lezen',objectId:c.objectId,items:[summary]}));
+ const view=()=> <BrokerageRegister {...props} client={client} autoLoad/>;
+ const first=render(view());
+ await screen.findByRole('button',{name:'Bekijk afspraak en historie'});
+ expect(client).toHaveBeenCalledTimes(1);
+ first.unmount();
+ render(view());
+ await screen.findByRole('button',{name:'Bekijk afspraak en historie'});
+ expect(client).toHaveBeenCalledTimes(2);
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen'&&c.objectId===props.objectId)).toBe(true);
+});
+
+it('does not automatically acknowledge uncertain writes and preserves explicit manual review',async()=>{
+ const fence=createBrokerageWriteFence(),ticket=fence.begin(props.objectId);
+ fence.finish(props.objectId,ticket,false);
+ const client=vi.fn<BrokerageClient>(async c=>({actie:'lezen',objectId:c.objectId,items:[]}));
+ render(<BrokerageRegister {...props} client={client} autoLoad writeReview={fence}/>);
+ await screen.findByText('Geen afspraken geregistreerd.');
+ expect(fence.state(props.objectId)).toBe('uncertain');
+ expect(screen.queryByRole('button',{name:'Nieuwe afspraak'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Eerdere registratie gecontroleerd'})).toBeVisible();
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
+});
