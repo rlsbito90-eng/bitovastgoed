@@ -349,3 +349,31 @@ describe('foreground continuity of the commercial dossier',()=>{
   }finally{visibility.mockRestore();}
  });
 });
+
+
+it('saves only the selected legal capacity and missing fields using the current CRM revision and rejects obsolete sessions',async()=>{
+ const objectId='20000000-0000-4000-8000-000000000002',seller='20000000-0000-4000-8000-000000000003',other='20000000-0000-4000-8000-000000000004';
+ const sid='20000000-0000-4000-8000-000000000001',at='2026-01-01T10:00:00Z';
+ const jwt=(sub:string)=>'e30.'+btoa(JSON.stringify({sub,session_id:sid})).replace(/=/g,'')+'.signature';
+ mocks.auth=user('A',jwt('A'));mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ const save=vi.fn().mockResolvedValue(undefined);mocks.store={...mocks.store,updateRelatie:save};
+ const row={id:seller,bedrijfsnaam:'Fictieve BV',contactpersoon:'Fictieve contactpersoon',kvk_nummer:null,vestigingsadres:'Bestaand adres',vestigingspostcode:'1234 AB',vestigingsplaats:null,vestigingsland:'NL',soft_deleted_at:null,updated_at:at,juridische_hoedanigheid:null};
+ mocks.load.mockResolvedValue({...directory('Fictieve BV'),objects:[{id:objectId,label:'Object'}],relations:[{id:seller,label:'Fictieve BV'}]});
+ mocks.from.mockImplementation(table=>table==='user_roles'?{select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth.isAdmin?[{role:'admin'}]:[],error:null})})})}:{
+  select:()=>({eq:(_k:string,v:string)=>({is:()=>({abortSignal:()=>({single:async()=>({data:{...row,id:v},error:null})})})})})
+ });
+ const view=()=> <BrokerageCandidateBoundary approved origin={origin} objectPreviewApproved><Child/></BrokerageCandidateBoundary>;
+ const v=render(view());await waitFor(()=>expect(captured?.objectDocumentPartySave).toBeDefined());
+ const original=captured!,saveIdentity=original.objectDocumentPartySave!;
+ await expect(saveIdentity({...row,id:other},'onderneming',{})).rejects.toThrow('Geen toegang tot relatie');
+ await expect(saveIdentity({...row,updated_at:'2025-01-01T00:00:00Z'},'onderneming',{})).rejects.toThrow('Relatie gewijzigd');
+ await expect(saveIdentity(row,'onderneming',{vestigingsadres:'Overschrijven'})).rejects.toThrow('relation_identity_overwrite');
+ expect(save).not.toHaveBeenCalled();
+ await act(async()=>{await saveIdentity(row,'onderneming',{kvk_nummer:'12345678',vestigingsplaats:'Fictieve plaats'});});
+ expect(save).toHaveBeenCalledWith(seller,{juridischeHoedanigheid:'onderneming',kvkNummer:'12345678',vestigingsplaats:'Fictieve plaats'},at);
+ await waitFor(()=>expect(captured?.objectDocumentPartySave).toBeDefined());
+ const stale=captured!.objectDocumentPartySave!;
+ mocks.auth=user('B',jwt('B'),false);v.rerender(view());
+ await expect(stale(row,'consument',{})).rejects.toThrow('Sessie gewijzigd');
+ expect(save).toHaveBeenCalledTimes(1);
+});
