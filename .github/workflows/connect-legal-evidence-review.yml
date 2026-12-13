@@ -259,6 +259,11 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
 
+      - name: Validate versioned operator profile with restricted session-bound roles
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-confirmation-gates-operator-profile.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+
       - name: Validate concurrent legal writers against exact command bodies
         run: node scripts/portal/test-brokerage-role-confirmation-gates.mjs --concurrency
         env:
