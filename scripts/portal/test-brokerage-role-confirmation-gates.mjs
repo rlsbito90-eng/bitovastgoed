@@ -12,7 +12,8 @@ UPDATE bito_portal_private.agreement_template_versions SET template_key='buyer_f
 UPDATE bito_portal_private.agreement_document_releases SET template_key='buyer_fee_nl' WHERE template_key='buyer_fee';
 CREATE TABLE bito_portal_private.brokerage_streams(id uuid PRIMARY KEY,object_id uuid NOT NULL,payer_id uuid NOT NULL,payer_side text NOT NULL);
 CREATE TABLE bito_portal_private.brokerage_revisions(stream_id uuid NOT NULL REFERENCES bito_portal_private.brokerage_streams(id),revision integer NOT NULL,status text NOT NULL,PRIMARY KEY(stream_id,revision));
-CREATE TABLE bito_portal_private.exclusive_mandates(id uuid PRIMARY KEY,object_id uuid NOT NULL,revoked_at timestamptz);
+CREATE TABLE bito_portal_private.seller_permissions(id uuid PRIMARY KEY,object_id uuid NOT NULL,party_id uuid NOT NULL,channel text NOT NULL,confirmed_at timestamptz NOT NULL,expires_at timestamptz,revoked_at timestamptz);
+CREATE TABLE bito_portal_private.exclusive_mandates(id uuid PRIMARY KEY,object_id uuid NOT NULL,permission_id uuid NOT NULL REFERENCES bito_portal_private.seller_permissions(id),party_id uuid NOT NULL,scope text NOT NULL,terms text NOT NULL,terms_hash text NOT NULL,agreed_at timestamptz NOT NULL,publish_by timestamptz NOT NULL,start_mode text NOT NULL,duration_days integer NOT NULL,contract_start_at timestamptz,first_release_at timestamptz,ends_at timestamptz,revoked_at timestamptz);
 \\i scripts/portal/review-brokerage-role-confirmation-gates.sql
 CREATE TABLE bito_portal_private.fixture_publications(object_id uuid PRIMARY KEY);
 CREATE TABLE bito_portal_private.fixture_bids(object_id uuid,buyer_id uuid,PRIMARY KEY(object_id,buyer_id));
@@ -39,15 +40,42 @@ BEGIN
   FROM bito_portal_private.agreement_document_releases d JOIN bito_portal_private.agreement_template_versions v ON v.id=d.snapshot_id WHERE v.id=('20000000-0000-4000-8000-'||lpad(r.doc::text,12,'0'))::uuid;
   INSERT INTO bito_portal_private.brokerage_role_evidence_reviews(evidence_id,decision,review_note,reviewed_by) VALUES(proof,'verified','Fictief bewijs',a);
  END LOOP;
+ FOR r IN SELECT * FROM (VALUES(o,seller,801,811),(ob,bs,802,812)) x(obj,party,pn,mn) LOOP
+  INSERT INTO bito_portal_private.seller_permissions(id,object_id,party_id,channel,confirmed_at)
+  VALUES(('20000000-0000-4000-8000-'||lpad(r.pn::text,12,'0'))::uuid,r.obj,r.party,'overeenkomst',clock_timestamp()-interval '1 day');
+  INSERT INTO bito_portal_private.exclusive_mandates(id,object_id,permission_id,party_id,scope,terms,terms_hash,agreed_at,publish_by,start_mode,duration_days)
+  VALUES(('20000000-0000-4000-8000-'||lpad(r.mn::text,12,'0'))::uuid,r.obj,('20000000-0000-4000-8000-'||lpad(r.pn::text,12,'0'))::uuid,r.party,'publicatie','Fictief publicatiemandaat zonder verkoopbemiddeling',encode(sha256(convert_to('Fictief publicatiemandaat zonder verkoopbemiddeling','UTF8')),'hex'),clock_timestamp()-interval '1 day',clock_timestamp()+interval '10 days','publicatie',45);
+ END LOOP;
  FOR r IN SELECT * FROM (VALUES(o,seller,'verkoper',401),(ob,bs,'koper',402)) x(obj,party,side,num) LOOP
   inv:=bito_portal_private.review_role_obligation_inventory(r.obj);
   INSERT INTO bito_portal_private.brokerage_role_conflict_reviews(id,object_id,role_revision,seller_id,side,obligation_inventory,obligation_fingerprint,review_note,reviewed_by)
   VALUES(('20000000-0000-4000-8000-'||lpad(r.num::text,12,'0'))::uuid,r.obj,1,r.party,r.side,inv,encode(sha256(convert_to(inv::text,'UTF8')),'hex'),'Fictieve controle',a);
  END LOOP;
+ -- Even a reviewed inventory and publicatie scope do not imply consent to classify the mandate.
+ BEGIN PERFORM bito_portal_private.review_role_confirm(a,sess,o,1,'20000000-0000-4000-8000-000000000501'); RAISE EXCEPTION 'Unclassified mandate allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO bito_portal_private.brokerage_role_mandate_bindings(conflict_review_id,mandate_id,seller_permission_id,permission_evidence_id,classification,review_note,reviewed_by)
+ VALUES('20000000-0000-4000-8000-000000000401','20000000-0000-4000-8000-000000000811','20000000-0000-4000-8000-000000000801','20000000-0000-4000-8000-000000000202','publication_only','Fictieve expliciete classificatie',a),
+ ('20000000-0000-4000-8000-000000000402','20000000-0000-4000-8000-000000000812','20000000-0000-4000-8000-000000000802','20000000-0000-4000-8000-000000000206','publication_only','Fictieve expliciete classificatie',a);
  BEGIN PERFORM bito_portal_private.fixture_action(o,NULL); RAISE EXCEPTION 'Unconfirmed publication allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM bito_portal_private.review_role_confirm(a,expired,o,1,'20000000-0000-4000-8000-000000000501'); RAISE EXCEPTION 'Expired session allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM bito_portal_private.review_role_confirm(a,sess,o,1,'20000000-0000-4000-8000-000000000501');
  PERFORM bito_portal_private.fixture_action(o,NULL);
+ -- Simulate only the legitimate, deterministic first-publication lifecycle update.
+ UPDATE bito_portal_private.exclusive_mandates SET first_release_at=now(),ends_at=((now() at time zone 'Europe/Amsterdam')+make_interval(days=>duration_days)) at time zone 'Europe/Amsterdam' WHERE object_id=o;
+ PERFORM bito_portal_private.review_role_assert_action(o,NULL,'publication');
+ BEGIN
+  UPDATE bito_portal_private.exclusive_mandates SET ends_at=ends_at+interval '1 day' WHERE object_id=o;
+  PERFORM bito_portal_private.review_role_assert_action(o,NULL,'publication'); RAISE EXCEPTION 'Arbitrary expiry extension allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  UPDATE bito_portal_private.seller_permissions SET revoked_at=clock_timestamp() WHERE object_id=o;
+  PERFORM bito_portal_private.review_role_assert_action(o,NULL,'publication'); RAISE EXCEPTION 'Revoked seller permission allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  UPDATE bito_portal_private.exclusive_mandates SET scope='volledig' WHERE object_id=o;
+  PERFORM bito_portal_private.review_role_assert_action(o,NULL,'publication'); RAISE EXCEPTION 'Unclassified full mandate allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN UPDATE bito_portal_private.brokerage_role_mandate_bindings SET review_note='Andere tekst'; RAISE EXCEPTION 'Binding overwritten'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM bito_portal_private.fixture_action(o,buyer);
  BEGIN PERFORM bito_portal_private.fixture_action(o,seller); RAISE EXCEPTION 'Seller bid allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM bito_portal_private.review_role_confirm(a,sess,ob,1,'20000000-0000-4000-8000-000000000502');
@@ -69,6 +97,8 @@ BEGIN
  BEGIN PERFORM bito_portal_private.review_role_assert_action(o,NULL,'publication'); RAISE EXCEPTION 'Changed obligations allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  inv:=bito_portal_private.review_role_obligation_inventory(o);
  INSERT INTO bito_portal_private.brokerage_role_conflict_reviews(id,object_id,role_revision,seller_id,side,obligation_inventory,obligation_fingerprint,review_note,reviewed_by) VALUES('20000000-0000-4000-8000-000000000403',o,1,seller,'verkoper',inv,encode(sha256(convert_to(inv::text,'UTF8')),'hex'),'Fictieve nieuwe controle',a);
+ INSERT INTO bito_portal_private.brokerage_role_mandate_bindings(conflict_review_id,mandate_id,seller_permission_id,permission_evidence_id,classification,review_note,reviewed_by)
+ VALUES('20000000-0000-4000-8000-000000000403','20000000-0000-4000-8000-000000000811','20000000-0000-4000-8000-000000000801','20000000-0000-4000-8000-000000000202','publication_only','Fictieve nieuwe classificatie',a);
  BEGIN PERFORM bito_portal_private.review_role_confirm(a,sess,o,1,'20000000-0000-4000-8000-000000000503'); RAISE EXCEPTION 'Opposite fee allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN UPDATE bito_portal_private.brokerage_role_confirmations SET side='koper'; RAISE EXCEPTION 'History updated'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN DELETE FROM bito_portal_private.brokerage_role_confirmations; RAISE EXCEPTION 'History deleted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -80,8 +110,8 @@ DO $acl$
 DECLARE role_name text; sig text;
 BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','bito_portal_brokerage_read','bito_portal_brokerage_write','bito_role_session_read_exec','bito_role_session_write_exec','bito_role_session_read','bito_role_session_write'] LOOP
-  IF has_table_privilege(role_name,'bito_portal_private.brokerage_role_confirmations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'Confirmation ACL leak'; END IF;
-  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)'] LOOP
+  IF has_table_privilege(role_name,'bito_portal_private.brokerage_role_confirmations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_table_privilege(role_name,'bito_portal_private.brokerage_role_mandate_bindings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'Confirmation ACL leak'; END IF;
+  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)'] LOOP
    IF has_function_privilege(role_name,'bito_portal_private.'||sig,'EXECUTE') THEN RAISE EXCEPTION 'Confirmation function ACL leak'; END IF;
   END LOOP;
  END LOOP;
