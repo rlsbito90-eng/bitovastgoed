@@ -135,6 +135,15 @@ it('auto-selects the unique linked parties and fee revision, offers default or s
  expect(screen.queryByRole('option',{name:'Bij passeren leveringsakte'})).toBeNull();
  expect(screen.getByText(DEFAULT_PAYMENT)).toBeVisible();
  fireEvent.change(screen.getByLabelText('Betalingsregeling'),{target:{value:'split'}});
+ expect(screen.getByLabelText('Percentage eerste termijn')).toHaveValue(50);
+ expect(screen.getByText('Restant: 50%')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'25/75'}));
+ expect(screen.getByLabelText('Percentage eerste termijn')).toHaveValue(25);
+ expect(screen.getByText('Restant: 75%')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'75/25'}));
+ expect(screen.getByText('Restant: 25%')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'50/50'}));
+ expect(screen.getByText('Restant: 50%')).toBeVisible();
  fireEvent.change(screen.getByLabelText('Percentage eerste termijn'),{target:{value:'30'}});
  expect(screen.getByText('Restant: 70%')).toBeVisible();
  expect(screen.getByLabelText('Dagen na levering')).toHaveValue(14);
