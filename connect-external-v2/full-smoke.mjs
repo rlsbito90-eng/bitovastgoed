@@ -158,5 +158,25 @@ try{
   assert.deepEqual(network,[]);assert.deepEqual(failures,[]);
   await page.close();
  }
- console.log('Offline investor commercial flow and seller mandate review passed on desktop and mobile');
+ for(const width of [320,375,390,768,1440]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  const failures=[],network=[];
+  page.on('pageerror',e=>failures.push(e.message));
+  page.on('request',r=>{if(/^https?:/i.test(r.url()))network.push(r.url())});
+  await page.route(/^https?:/i,r=>r.abort());
+  await page.goto(pathToFileURL(file).href+'#review-management');
+  await page.getByRole('heading',{name:'Beheercentrum'}).waitFor();
+  const fit=async phase=>{const dims=await page.evaluate(()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(dims.scroll<=dims.viewport,'Management overflow '+width+' '+phase+' '+JSON.stringify(dims))};
+  await fit('initial');
+  await page.getByRole('button',{name:'Biedingen beoordelen'}).click();
+  await page.getByText('Bod · € 1.180.000 · indicatief').waitFor();
+  await fit('details');
+  await page.getByRole('button',{name:'Werkruimte sluiten'}).click();
+  await page.getByRole('region',{name:'Fictieve beheerwerkruimte'}).waitFor({state:'detached'});
+  await fit('closed');
+  assert.deepEqual(network,[]);assert.deepEqual(failures,[]);
+  console.log('PASS management 320-1440 responsive: '+width+'px');
+  await page.close();
+ }
+ console.log('Offline investor, seller and management commercial flow passed on desktop and mobile');
 }finally{await browser.close();}
