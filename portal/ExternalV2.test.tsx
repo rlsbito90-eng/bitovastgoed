@@ -1,0 +1,13 @@
+// @vitest-environment jsdom
+import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {describe,it,expect,vi} from 'vitest';
+import PortalApp from './PortalApp';
+import type {PortalAuth,Status} from './authClient';
+import type {ConnectPropositie} from './presentatie';
+const item:ConnectPropositie={id:'demo-1',revision:1,titel:'Fictief wooncomplex',regio:'Randstad',vastgoedtype:'Residentieel',samenvatting:'Fictief',vraagprijs:1000000,jaarhuur:75000,oppervlakte:500,verhuursituatie:'Verhuurd',strategie:'Belegging'};
+function fixture(initial:Status|null){let status=initial;let notify=()=>{};const list=vi.fn(async()=>({items:[item],nextCursor:null}));const auth:PortalAuth={status:async()=>status,subscribe(fn){notify=fn;return()=>{}},requestLink:vi.fn(async()=>{}),signOut:async()=>{},aanbod:{lijst:list,detail:async()=>item}};return{auth,list,change(s:Status|null){status=s;notify()}}}
+describe('External V2 safety and navigation',()=>{
+it('shows the closed frontpage without live actions or private offer data',()=>{render(<PortalApp auth={null}/>);expect(screen.getByText('Vastgoedkansen buiten het openbare aanbod.')).toBeTruthy();expect(screen.getByText('Bito Connect is nog niet geopend.')).toBeTruthy();expect(screen.queryByRole('button',{name:'Toegang aanvragen'})).toBeNull();expect(screen.queryByText(item.titel)).toBeNull()});
+it('does not request offers before approval',async()=>{const {auth,list}=fixture({status:'in_beoordeling',toegang:false});render(<PortalApp auth={auth}/>);await screen.findByText('In beoordeling');expect(list).not.toHaveBeenCalled();expect(screen.queryByText(item.titel)).toBeNull()});
+it('keeps favorites temporary, shows only returned offers and removes access after account status changes',async()=>{const {auth,change}=fixture({status:'goedgekeurd',toegang:true});render(<PortalApp auth={auth}/>);await screen.findByText(item.titel);fireEvent.click(screen.getByRole('button',{name:'Bewaar favoriet: '+item.titel}));fireEvent.click(screen.getByRole('button',{name:'Favorieten',exact:true}));await screen.findByRole('heading',{name:'Mijn favorieten'});await screen.findByRole('button',{name:'Verwijder favoriet: '+item.titel});fireEvent.click(screen.getByRole('button',{name:'Verwijder favoriet: '+item.titel}));await waitFor(()=>expect(screen.queryByText(item.titel)).toBeNull());change({status:'opgeschort',toegang:false});await screen.findByText('Opgeschort');expect(screen.queryByRole('button',{name:'Favorieten',exact:true})).toBeNull();expect(screen.queryByText(item.titel)).toBeNull()});
+});

@@ -1,0 +1,9 @@
+import {chromium} from 'playwright';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname,sep} from 'node:path';
+import assert from 'node:assert/strict';
+const root=resolve('dist-portal');
+const server=createServer(async(req,res)=>{try{const path=resolve(root,'.'+new URL(req.url,'http://127.0.0.1').pathname.replace(/\/$/,'/index.html'));if(!path.startsWith(root+sep))throw Error('invalid path');const data=await readFile(path);res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(path)])??'application/octet-stream');res.end(data)}catch{res.statusCode=404;res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;try{browser=await chromium.launch();for(const width of [390,768,1440]){const page=await browser.newPage({viewport:{width,height:900}});const errors=[],external=[];page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:'))external.push(r.url())});await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.getByRole('heading',{name:'Vastgoedkansen buiten het openbare aanbod.'}).waitFor();await page.getByText('Bito Connect is nog niet geopend.').waitFor();assert.equal(await page.getByRole('button',{name:'Toegang aanvragen'}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'horizontal overflow '+width);await page.getByRole('link',{name:'Verkopers'}).click();await page.getByText('Verkopersdashboard nog niet geopend.').waitFor();assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();console.log('PASS closed frontpage '+width+'px')}}finally{await browser?.close();await new Promise(r=>server.close(r))}

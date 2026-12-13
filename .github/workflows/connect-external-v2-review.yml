@@ -1,0 +1,25 @@
+name: Connect external V2 closed review
+on:
+  push:
+    branches: [feat/connect-external-v2-20261213]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc -p tsconfig.portal.json --noEmit
+      - run: npx vitest run portal src/lib/portal
+      - run: npm run build:portal
+      - run: bash scripts/portal/verify-connect-bundle.sh
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: node connect-external-v2/browser-smoke.mjs

@@ -7,6 +7,7 @@ import MijnActiviteiten from './MijnActiviteiten';
 import NotificationPreferences from './NotificationPreferences';
 import AanbodOverzicht from './AanbodOverzicht';
 import type { PortalAuth, Status } from './authClient';
+import './external-v2.css';
 
 const messages:Record<Status['status'],string>={
   in_beoordeling:'Je aanvraag is ontvangen. We beoordelen deze voordat we toegang verlenen.',
@@ -16,7 +17,12 @@ const messages:Record<Status['status'],string>={
   ingetrokken:'Je toegang is beëindigd.',
 };
 export default function PortalApp({auth}:{auth:PortalAuth|null}){
-  const [tab,setTab]=useState<'aanbod'|'activiteiten'|'overeenkomsten'|'profiel'>('aanbod');
+  const [tab,setTab]=useState<'dashboard'|'aanbod'|'favorieten'|'activiteiten'|'overeenkomsten'|'profiel'>('dashboard');
+  // Session-scoped identifiers only; never persist offer information or cross account boundaries.
+  const [favorites,setFavorites]=useState<string[]>([]);
+  const toggleFavorite=(id:string)=>setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+  const accountPanel=useRef<HTMLElement>(null);
+  function selectAccess(next:'login'|'register'){setMode(next);setNotice('');accountPanel.current?.scrollIntoView({block:'start'});}
   const [mode,setMode]=useState<'login'|'register'>('login');
   const [email,setEmail]=useState('');
   const [status,setStatus]=useState<Status|null>(null);
@@ -35,7 +41,7 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
     const refresh=()=>{
       if(signingOut.current)return;
       const request=++statusSequence.current;
-      setLoading(true);setStatus(null);setUnavailable(false);setTab('aanbod');
+      setLoading(true);setStatus(null);setUnavailable(false);setTab('dashboard');setFavorites([]);
       if(timer)clearTimeout(timer);
       timer=setTimeout(()=>{
         void auth.status().then(s=>{
@@ -63,27 +69,29 @@ export default function PortalApp({auth}:{auth:PortalAuth|null}){
   }
   async function logout(){
     if(!auth||busyRef.current)return;
-    busyRef.current=true;signingOut.current=true;statusSequence.current++;setBusy(true);setNotice('');setStatus(null);setLoading(false);setUnavailable(true);
+    busyRef.current=true;signingOut.current=true;statusSequence.current++;setBusy(true);setNotice('');setStatus(null);setLoading(false);setUnavailable(true);setFavorites([]);
     try{await auth.signOut();setEmail('');setMode('login');signingOut.current=false;refreshRef.current();}
     catch{setNotice('Uitloggen is niet gelukt. Probeer opnieuw.');}
     finally{signingOut.current=false;busyRef.current=false;setBusy(false);}
   }
   const magAanbodZien=Boolean(auth?.aanbod&&status?.toegang&&!loading&&!unavailable);
   const registrationPending=Boolean(!loading&&!unavailable&&status?.status==='in_beoordeling'&&auth?.onboarding);
-  return <div className="portal">
-    <header className="brand"><span className="wordmark">BITO CONNECT</span><span>Besloten vastgoednetwerk</span></header>
+  return <div className="portal portal-external-v2">
+    <header className="brand v2-brand"><div><span className="wordmark">BITO <b>CONNECT</b></span><small>Besloten vastgoednetwerk</small></div>{!status&&!loading&&!unavailable&&<nav aria-label="Hoofdnavigatie"><a href="#investeerders">Investeerders</a><a href="#verkopers">Verkopers</a>{auth&&<><button type="button" className="v2-outline" onClick={()=>selectAccess('login')}>Inloggen</button><button type="button" className="v2-gold" onClick={()=>selectAccess('register')}>Toegang aanvragen</button></>}</nav>}</header>
+    {!status&&!loading&&!unavailable&&<><section className="v2-hero" aria-label="Bito Connect frontpage"><div><p className="eyebrow">BESLOTEN VASTGOEDNETWERK</p><h1>Vastgoedkansen buiten het openbare aanbod.</h1><p>Een professionele omgeving voor de aankoop en verkoop van geselecteerd beleggingsvastgoed en ontwikkellocaties.</p>{auth&&<div className="v2-actions"><button type="button" className="v2-gold" onClick={()=>selectAccess('register')}>Toegang aanvragen</button><button type="button" className="v2-outline" onClick={()=>selectAccess('login')}>Inloggen</button></div>}<small>Vertrouwelijk · Selectieve toegang · Rechtstreeks contact</small></div><svg viewBox="0 0 640 320" role="img" aria-label="Illustratieve architectuurschets, geen objectfoto"><rect width="640" height="320" fill="#dbe4e5"/><path d="M0 278H640V320H0Z" fill="#b9b8a8"/><path d="M90 275V124L340 80 548 126V275Z" fill="#bfa78e"/><path d="M340 80V275H548V126Z" fill="#425d69"/>{[0,1,2].map(y=>[0,1,2,3,4,5].map(x=><rect key={x+'-'+y} x={115+x*66} y={140+y*43} width="42" height="30" fill="#e1d5c2" stroke="#718691" strokeWidth="3"/>))}<path d="M55 275v-53M584 275v-59" stroke="#657968" strokeWidth="7"/><circle cx="55" cy="215" r="23" fill="#849887"/><circle cx="584" cy="209" r="24" fill="#849887"/></svg></section><section className="v2-audiences"><article id="investeerders" className="panel"><p className="eyebrow">01 / INVESTEERDERS</p><h2>Vind vastgoed dat bij je strategie past.</h2><p>Bekijk geselecteerde proposities en volg interesse, bezichtigingen en biedingen op één plek, uitsluitend na gecontroleerde toegang.</p>{auth&&<button type="button" className="primary" onClick={()=>selectAccess('register')}>Toegang aanvragen</button>}</article><article id="verkopers" className="panel"><p className="eyebrow">02 / VERKOPERS</p><h2>Inzicht in je verkooptraject.</h2><p>De verkopersomgeving is bedoeld voor presentatie, reacties en voortgang van uitsluitend eigen vrijgegeven objecten.</p><p><strong>Verkopersdashboard nog niet geopend.</strong> Digitale verkopersakkoorden blijven via de bestaande persoonlijke link beschikbaar wanneer vrijgegeven.</p></article></section></>}
     <main className={magAanbodZien?"shell shell-aanbod":registrationPending?"shell shell-registration":"shell"}>
       {!magAanbodZien&&<section className="intro"><p className="eyebrow">VASTGOEDINVESTERINGEN</p><h1>Toegang tot ons investeringsaanbod.</h1><p>Bekijk geselecteerde proposities en reageer op vastgoedkansen die bij jouw strategie passen.</p>{auth&&!status&&!loading&&!unavailable&&<ol className="connect-access-steps" aria-label="Zo krijg je toegang"><li><strong>Verifieer je e-mailadres</strong><span>Via een beveiligde link, zonder wachtwoord.</span></li><li><strong>Voltooi je registratie</strong><span>Vul je gegevens in en bevestig de vereiste geheimhouding.</span></li><li><strong>Wacht op beoordeling</strong><span>Na interne goedkeuring kun je het vrijgegeven aanbod bekijken.</span></li></ol>}</section>}
       {magAanbodZien&&auth?.aanbod&&(()=>{
        const aanbod=auth.aanbod;
        const content=<div className="connect-workspace">
-        <section className="connect-welcome"><p className="eyebrow">JOUW BESLOTEN VASTGOEDNETWERK</p><h1>Welkom terug.</h1><p>Bekijk de proposities waarvoor je toegang hebt en volg je activiteiten.</p></section>
-        {<nav className="tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}<button type="button" aria-pressed={tab==='profiel'} onClick={()=>setTab('profiel')}>Mijn zoekprofiel</button></nav>}
-        {tab==='profiel'?<section className="panel connect-profile" aria-label="Mijn zoekprofiel"><h2>Mijn zoekprofiel</h2><p>Zijn je aankoopcriteria gewijzigd? Geef je actuele vastgoedtypen, regio's, investeringsbudget en eventuele voorwaarden door via ons bestaande investeringsprofiel.</p><p>Het formulier opent op de website. Je inzending wordt afzonderlijk verwerkt; bestaande CRM-gegevens worden niet rechtstreeks vanuit Bito Connect gewijzigd.</p><a className="primary connect-profile-link" href="https://bitovastgoed.nl/investeringsprofiel/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Investeringsprofiel doorgeven (nieuw venster)</a>{auth.preferences&&<NotificationPreferences request={auth.preferences}/>}</section>:tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download} downloadRegistration={auth.agreements.downloadRegistration}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden} versioned={auth.agreements?.object}/>}
+        <section className="connect-welcome v2-welcome"><p className="eyebrow">JOUW BESLOTEN VASTGOEDNETWERK</p><h1>Welkom terug.</h1><p>Bekijk de proposities waarvoor je toegang hebt en volg je activiteiten.</p></section>
+        {<nav className="tabs v2-tabs" aria-label="Bito Connect"><button type="button" aria-pressed={tab==='dashboard'} onClick={()=>setTab('dashboard')}>Dashboard</button><button type="button" aria-pressed={tab==='favorieten'} onClick={()=>setTab('favorieten')}>Favorieten</button><button type="button" aria-pressed={tab==='aanbod'} onClick={()=>setTab('aanbod')}>Investeringsaanbod</button>{aanbod.voorwaarden?.activities&&<button type="button" aria-pressed={tab==='activiteiten'} onClick={()=>setTab('activiteiten')}>Mijn activiteiten</button>}{auth.agreements&&<button type="button" aria-pressed={tab==='overeenkomsten'} onClick={()=>setTab('overeenkomsten')}>Mijn overeenkomsten</button>}<button type="button" aria-pressed={tab==='profiel'} onClick={()=>setTab('profiel')}>Mijn zoekprofiel</button></nav>}
+        {tab==='dashboard'&&<section className="v2-dashboard" aria-label="Investeerdersdashboard"><article className="panel"><h2>Investeringsaanbod</h2><p>Bekijk de op dit moment vrijgegeven proposities.</p><button className="primary" onClick={()=>setTab('aanbod')}>Bekijk aanbod</button></article><article className="panel"><h2>Favorieten</h2><p>Bewaar proposities tijdelijk tijdens deze sessie.</p><button className="secondary" onClick={()=>setTab('favorieten')}>Bekijk favorieten</button></article>{aanbod.voorwaarden?.activities&&<article className="panel"><h2>Mijn activiteiten</h2><p>Volg de status van je reacties.</p><button className="secondary" onClick={()=>setTab('activiteiten')}>Bekijk activiteiten</button></article>}</section>}
+        {tab==='profiel'?<section className="panel connect-profile" aria-label="Mijn zoekprofiel"><h2>Mijn zoekprofiel</h2><p>Zijn je aankoopcriteria gewijzigd? Geef je actuele vastgoedtypen, regio's, investeringsbudget en eventuele voorwaarden door via ons bestaande investeringsprofiel.</p><p>Het formulier opent op de website. Je inzending wordt afzonderlijk verwerkt; bestaande CRM-gegevens worden niet rechtstreeks vanuit Bito Connect gewijzigd.</p><a className="primary connect-profile-link" href="https://bitovastgoed.nl/investeringsprofiel/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Investeringsprofiel doorgeven (nieuw venster)</a>{auth.preferences&&<NotificationPreferences request={auth.preferences}/>}</section>:tab==='overeenkomsten'&&auth.agreements?<MyAgreements load={auth.agreements.receipts} download={auth.agreements.download} downloadRegistration={auth.agreements.downloadRegistration}/>:tab==='activiteiten'&&aanbod.voorwaarden?.activities?<MijnActiviteiten load={aanbod.voorwaarden.activities}/>:<AanbodOverzicht key={tab} load={aanbod.lijst} detail={aanbod.detail} media={aanbod.media} brochure={aanbod.brochure} voorwaarden={aanbod.voorwaarden} versioned={auth.agreements?.object} favorites={favorites} onToggleFavorite={toggleFavorite} favoritesOnly={tab==='favorieten'}/>}
        </div>;
        return auth.agreements?<PlatformAgreementGate request={auth.agreements.platform} download={auth.agreements.downloadPlatform}>{content}</PlatformAgreementGate>:content;
       })()}
-      <section className="panel" aria-label="Accounttoegang">
+      <section className="panel" aria-label="Accounttoegang" ref={accountPanel}>
         {!auth?<><h2>Bito Connect is nog niet geopend.</h2><p>Er worden momenteel geen registraties of inlogverzoeken verwerkt.</p></>:
         loading?<p role="status">Toegang controleren…</p>:
         unavailable?<><h2>Toegang tijdelijk niet beschikbaar</h2><p>We kunnen je accountstatus niet controleren. Er wordt geen aanbod vrijgegeven.</p><button className="primary" disabled={busy} onClick={()=>refreshRef.current()}>Opnieuw controleren</button><button className="secondary" disabled={busy} onClick={()=>void logout()}>Uitloggen</button></>:
