@@ -10,7 +10,7 @@ const textFields={transactionScope:'Transactieomvang en verkoopdoel',sellerRepre
 type Field=keyof typeof textFields;
 const identityLabels:Record<SupplementalIdentityField,string>={kvk_nummer:'KvK-nummer',vestigingsadres:'Vestigingsadres',vestigingsplaats:'Vestigingsplaats'};
 const initial={...Object.fromEntries(Object.keys(textFields).map(k=>[k,''])),...proposedObjectDefaults} as Record<Field,string>;
-const initialSplit={firstPercent:'',signingDays:'0',deliveryDays:'14',noDelivery:'',noDeliveryTerms:''};
+const initialSplit={firstPercent:'50',signingDays:'0',deliveryDays:'14',noDelivery:'',noDeliveryTerms:''};
 type PaymentMode='standard'|'split'|'full_signing'|'custom';
 const cls='block w-full rounded-md border bg-background p-2 text-sm';
 type Loaded={object:ObjectPreviewRow;sellers:PartyPreviewRow[];commercial:BrokerageSummary[]};
@@ -135,7 +135,8 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
     {paymentMode!=='split'&&paymentMode!=='full_signing'?paymentMode==='custom'?field('payment'):<p className="text-sm">{fields.payment}</p>:<div className="space-y-2 rounded-md border p-2"><p className="text-xs">Afwijkende regeling, afzonderlijke juridische beoordeling vereist.</p>
      {paymentMode==='full_signing'?<p className="text-sm">{FULL_SIGNING_PAYMENT}</p>:<>
      <label className="block text-sm">Percentage eerste termijn<Input type="number" min={1} max={99} disabled={busy} value={split.firstPercent} onChange={e=>{setSplit(s=>({...s,firstPercent:e.target.value}));invalidate();}}/></label>
-     <p className="text-xs">Restant: {Number(split.firstPercent)>0&&Number(split.firstPercent)<100?100-Number(split.firstPercent)+'%':'nog te bepalen'}</p>
+     <p className="text-xs">Restant: {Number.isInteger(Number(split.firstPercent))&&Number(split.firstPercent)>0&&Number(split.firstPercent)<100?100-Number(split.firstPercent)+'%':'nog te bepalen'}</p>
+     <div className="flex flex-wrap gap-2">{[25,50,75].map(p=><Button key={p} type="button" variant={Number(split.firstPercent)===p?"default":"outline"} size="sm" disabled={busy} onClick={()=>{setSplit(s=>({...s,firstPercent:String(p)}));invalidate();}}>{p}/{100-p}</Button>)}</div>
      <label className="block text-sm">Dagen na tekenen koopovereenkomst (0 = bij tekenen)<Input type="number" min={0} max={90} disabled={busy} value={split.signingDays} onChange={e=>{setSplit(s=>({...s,signingDays:e.target.value}));invalidate();}}/></label>
      <label className="block text-sm">Dagen na levering<Input type="number" min={1} max={90} disabled={busy} value={split.deliveryDays} onChange={e=>{setSplit(s=>({...s,deliveryDays:e.target.value}));invalidate();}}/></label>
      </>}
