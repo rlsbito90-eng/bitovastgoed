@@ -1,6 +1,7 @@
 // Internal CRM transport, distinct from external production and staging.
 import postgres from 'postgres';
 import {isCrmProofQuery,assertCrmProofQuery} from './production-legal-proof-queries.mjs';
+import {isOperatorProfileQuery,assertOperatorProfileQuery} from './production-operator-profile-queries.mjs';
 import {freshStagingPortInventory,assertFreshStagingQuery,freshVerifiedTransaction} from './fresh-staging-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from './production-boundary.mjs';
@@ -52,6 +53,7 @@ export function assertInternalProductionQuery(kind,statement,values,slot='legacy
  if(kind==='internalBudget'){
   if(statement!==INTERNAL_BUDGET_SQL||!Array.isArray(values)||values.length!==1||typeof values[0]!=='string'||!/^[a-f0-9]{64}$/.test(values[0]))deny();
  }else if(isCrmProofQuery(statement)){assertCrmProofQuery(kind,statement,values,slot);}
+ else if(isOperatorProfileQuery(statement)){assertOperatorProfileQuery(kind,statement,values,slot);}
  else{
   assertFreshStagingQuery(kind,statement,values);
   // Separate approval is required even if a future HTTP caller is miswired.
