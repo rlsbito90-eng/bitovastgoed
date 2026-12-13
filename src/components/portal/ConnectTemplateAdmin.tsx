@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {LEGAL_DRAFT_BUNDLE_MAX_BYTES,parseLegalDraftBundle,importedDraftFor,unresolvedDraftFields,type LegalDraftBundle} from '@/lib/portal/legalDraftBundle';
+import {LEGAL_DRAFT_BUNDLE_MAX_BYTES,parseLegalDraftBundle,importedDraftFor,unresolvedDraftFields,importMissingLegalDrafts,type LegalDraftBundle,type LegalImportReport} from '@/lib/portal/legalDraftBundle';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {supabase} from '@/integrations/supabase/client';
@@ -18,11 +18,12 @@ export function TemplateEditor({client,documents,activation}:{client:TemplateCli
  const request=useRef<AbortController|null>(null),running=useRef(false);
  const [bundle,setBundle]=useState<LegalDraftBundle|null>(null),[importError,setImportError]=useState(''),[importBusy,setImportBusy]=useState(false);
  const importSequence=useRef(0);
+ const [batchConfirm,setBatchConfirm]=useState(false),[batchReport,setBatchReport]=useState<LegalImportReport>({saved:[],skipped:[]}),[batchStatus,setBatchStatus]=useState('');
  const imported=importedDraftFor(bundle,key),openFields=unresolvedDraftFields(text);
  useEffect(()=>()=>{importSequence.current++;},[]);
  async function loadBundle(file:File|undefined){
   if(!file)return;
-  const sequence=++importSequence.current;setImportBusy(true);setBundle(null);setImportError('');
+  const sequence=++importSequence.current;setImportBusy(true);setBundle(null);setImportError('');setBatchConfirm(false);setBatchStatus('');setBatchReport({saved:[],skipped:[]});
   try{if(file.size>LEGAL_DRAFT_BUNDLE_MAX_BYTES)throw Error('size');const b=parseLegalDraftBundle(await file.text());if(sequence===importSequence.current)setBundle(b);}
   catch{if(sequence===importSequence.current)setImportError('Ongeldig conceptbestand. Gebruik het gecontroleerde JSON-conceptpakket.');}
   finally{if(sequence===importSequence.current)setImportBusy(false);}
@@ -44,21 +45,37 @@ export function TemplateEditor({client,documents,activation}:{client:TemplateCli
   catch(e){if(!ctrl.signal.aborted)setError(e instanceof Error?e.message:'Opdracht niet bevestigd.');}
   finally{running.current=false;if(!ctrl.signal.aborted)setBusy(false);}
  }
+ async function importBatch(){
+  if(!bundle||!current||busy||dirty||importBusy||!batchConfirm||running.current)return;
+  running.current=true;setBusy(true);setBatchConfirm(false);setBatchStatus('Concepten controleren en opslaan…');setBatchReport({saved:[],skipped:[]});
+  const ctrl=new AbortController();request.current=ctrl;
+  try{
+   const result=await importMissingLegalDrafts(client,bundle,ctrl.signal,r=>{if(!ctrl.signal.aborted)setBatchReport(r);});
+   if(!ctrl.signal.aborted){setBatchReport(result);setBatchStatus('Conceptimport afgerond. Geen beoordeling, goedkeuring of vrijgave uitgevoerd.');}
+  }catch{if(!ctrl.signal.aborted)setBatchStatus('Import gestopt. Controleer de opgeslagen concepten; een onzekere registratie wordt niet automatisch herhaald.');}
+  finally{running.current=false;if(!ctrl.signal.aborted){setBusy(false);setReload(r=>r+1);}}
+ }
  useEffect(()=>()=>request.current?.abort(),[]);
  return <section className="min-w-0 space-y-4 pt-3" aria-label="Overeenkomsten en voorwaarden">
   <p className="text-sm text-muted-foreground">Interne concepten en goedgekeurde snapshots. De eerste officiële vrijgave krijgt versie 1; geen document wordt hier geactiveerd.</p>
   <label className="block text-sm font-medium">Document<select className="block w-full min-w-0 rounded-md border bg-background p-2 mt-1" value={key} disabled={busy||dirty} onChange={e=>setKey(e.target.value)}>{templateCatalog.map(c=><option key={c.key} value={c.key}>{c.kind==='object_nda_clause'?'Aanvullende NDA · ':''}{c.title}</option>)}</select></label>
   <section className="rounded-md border p-3 space-y-2" aria-label="Conceptbestand importeren">
    <h3 className="text-sm font-medium">Bestaande conceptteksten importeren</h3>
-   <p className="text-xs text-muted-foreground">Selecteer het JSON-conceptpakket. Het bestand blijft lokaal in deze sessie; alleen jouw expliciete keuze vult het geselecteerde lege document. Opslaan, beoordelen en vrijgeven blijven afzonderlijke stappen.</p>
+   <p className="text-xs text-muted-foreground">Selecteer het JSON-conceptpakket. Het bestand blijft lokaal in deze sessie totdat je expliciet een concept opslaat. Je kunt ontbrekende concepten in één keer opslaan. Bestaande documenten worden niet overschreven; beoordeling en vrijgave blijven afzonderlijke stappen.</p>
    <label className="block text-sm">Conceptbestand<input type="file" accept=".json,application/json" className="block w-full text-sm mt-1" disabled={busy||dirty||importBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void loadBundle(file);}}/></label>
    {importBusy&&<p role="status" className="text-sm">Conceptbestand controleren…</p>}
    {importError&&<p role="alert" className="text-sm text-destructive">{importError}</p>}
    {bundle&&<><p className="text-sm">{bundle.documents.length} conceptteksten beschikbaar in dit bestand.</p>
     {current?.concept?<p className="text-xs text-muted-foreground">Dit document heeft al een concept. Import overschrijft bestaande teksten niet.</p>:!imported?<p className="text-xs text-muted-foreground">Dit document staat niet in het gekozen bestand.</p>:null}
     <Button type="button" size="sm" variant="outline" disabled={!current||!!current.concept||!imported||busy||dirty||importBusy} onClick={()=>{if(!current||current.concept||!imported||busy||dirty)return;setTitle(imported.title);setText(imported.text);setConfirm(false);setMessage('Concepttekst overgenomen. Nog niet opgeslagen of beoordeeld.');}}>Concept overnemen</Button>
-    <Button type="button" size="sm" variant="ghost" disabled={importBusy} onClick={()=>{importSequence.current++;setBundle(null);setImportError('');}}>Bestand sluiten</Button>
+    <div className="space-y-2 border-t pt-2">
+     <p className="text-xs text-muted-foreground">De batch controleert alle gekozen documenten eerst. Alleen ontbrekende concepten worden opgeslagen en afzonderlijk teruggelezen. Bij een afwijking stopt de import.</p>
+     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={batchConfirm} disabled={busy||dirty||importBusy||!current} onChange={e=>setBatchConfirm(e.target.checked)}/>Ik wil uitsluitend ontbrekende documenten als concept opslaan.</label>
+     <Button type="button" size="sm" disabled={busy||dirty||importBusy||!current||!batchConfirm} onClick={()=>void importBatch()}>Ontbrekende concepten opslaan</Button>
+    </div>
+    <Button type="button" size="sm" variant="ghost" disabled={busy||importBusy} onClick={()=>{importSequence.current++;setBundle(null);setImportError('');setBatchConfirm(false);}}>Bestand sluiten</Button>
    </>}
+   {batchStatus&&<div role="status" className="space-y-1 text-xs"><p>{batchStatus}</p><p>{batchReport.saved.length} teruggelezen · {batchReport.skipped.length} bestaande concepten behouden.</p></div>}
   </section>
   {busy&&!current&&<p role="status">Document laden…</p>}
   {error&&<p role="alert" className="text-sm text-destructive break-words">{error}</p>}
