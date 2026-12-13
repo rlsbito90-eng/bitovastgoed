@@ -86,6 +86,8 @@ on:
       - 'scripts/portal/install-brokerage-role-evidence-closed.sql'
       - 'scripts/portal/check-brokerage-role-evidence-existing-security.sql'
       - 'scripts/portal/*brokerage-role-confirmation-gates.*'
+      - 'scripts/portal/*brokerage-role-confirmation-gates-*.sql'
+      - 'scripts/portal/*brokerage-role-confirmation-gates-*.mjs'
       - 'scripts/portal/*brokerage-role-session-nonsuper-rollback.*'
       - 'scripts/portal/*brokerage-role-session-closed-install.*'
       - 'scripts/portal/install-brokerage-role-session-closed.sql'
@@ -254,5 +256,10 @@ jobs:
         run: node --test scripts/portal/test-brokerage-role-session-closed-install.mjs
       - name: Validate existing-security projection and detect unintended grants
         run: node scripts/portal/test-brokerage-role-session-existing-security.mjs
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+
+      - name: Validate concurrent legal writers against exact command bodies
+        run: node scripts/portal/test-brokerage-role-confirmation-gates.mjs --concurrency
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
