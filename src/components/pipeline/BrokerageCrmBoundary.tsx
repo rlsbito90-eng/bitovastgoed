@@ -12,8 +12,9 @@ import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/bro
 import {OBJECT_PREVIEW_COLUMNS,PARTY_PREVIEW_COLUMNS,objectPreviewRow,partyPreviewRow} from '@/lib/portal/legalDraftBundleObjectPreview';
 import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
 import {maakTemplateClient} from '@/lib/portal/agreementTemplateClient';
-// Closed pending integrated acceptance; no new API, roles or database grants.
-export const OBJECT_DOCUMENT_PREVIEW_APPROVED=false;
+// Internal release candidate: existing verified read-only ports, no new API or grants.
+export const OBJECT_DOCUMENT_PREVIEW_APPROVED=true;
+export const isObjectDocumentPreviewEnabled=(preview:unknown,operator:unknown)=>OBJECT_DOCUMENT_PREVIEW_APPROVED&&preview==='true'&&operator==='true';
 import {BrokerageCandidateProvider,createBrokerageDraftVault,createBrokerageWriteFence,brokerageSessionContinuity,type BrokerageContextValue} from './BrokerageReviewContext';
 // Source-controlled release gate, not a localStorage/query-string toggle.
 export const ROLE_SESSION_CRM_UI_APPROVED=false;
@@ -31,10 +32,10 @@ export function isBrokerageCandidateUiAllowed(args:{approved:boolean;origin:stri
 export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
  const origin=typeof window==='undefined'?'':window.location.origin;
  if(!BROKERAGE_CRM_UI_APPROVED||origin!=='https://bitovastgoed.vercel.app'||IS_OFFLINE_PREVIEW)return <>{children}</>;
- return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)} roleMode={roleSessionUiMode(import.meta.env.VITE_CONNECT_ROLE_SESSION_ENABLED,import.meta.env.VITE_CONNECT_ROLE_SESSION_DRAFT_WRITE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
+ return <BrokerageCandidateBoundary approved={BROKERAGE_CRM_UI_APPROVED} origin={origin} writeApproved={isBrokerageWriterUiEnabled(import.meta.env.VITE_CONNECT_BROKERAGE_DRAFT_WRITE_ENABLED)} roleMode={roleSessionUiMode(import.meta.env.VITE_CONNECT_ROLE_SESSION_ENABLED,import.meta.env.VITE_CONNECT_ROLE_SESSION_DRAFT_WRITE_ENABLED)} objectPreviewApproved={isObjectDocumentPreviewEnabled(import.meta.env.VITE_CONNECT_OBJECT_DOCUMENT_PREVIEW_ENABLED,import.meta.env.VITE_CONNECT_OPERATOR_PROFILE_ENABLED)}>{children}</BrokerageCandidateBoundary>;
 }
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
-export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false,roleMode='closed'}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean;roleMode?:RoleMode}){
+export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false,roleMode='closed',objectPreviewApproved=false}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean;roleMode?:RoleMode;objectPreviewApproved?:boolean}){
  const auth=useAuth();
  const {relaties,objecten,deals}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
@@ -57,7 +58,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
   document.addEventListener('visibilitychange',onVisible);
   return ()=>{window.removeEventListener(BROKERAGE_DIRECTORY_CHANGED,refresh);document.removeEventListener('visibilitychange',onVisible);};
  },[allowed,refresh]);
- const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved,roleMode}),[allowed,subject,token,origin,writeApproved,roleMode,directorySignal,revision]);
+ const scope=useMemo(()=>({allowed,subject,token,origin,writeApproved,roleMode,objectPreviewApproved}),[allowed,subject,token,origin,writeApproved,roleMode,objectPreviewApproved,directorySignal,revision]);
  const active=useRef(scope);active.current=scope;
  // Only one uninterrupted admin session can own a vault. Role/subject/session
  // changes or absent continuity claims synchronously erase its contents.
@@ -121,7 +122,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
      if(result.error||!Array.isArray(result.data)||result.count!==result.data.length)throw Error('Biedingen niet beschikbaar');
      return brokerageBidChoices(result.data,objectId,options.relations);
     }};
-    if(OBJECT_DOCUMENT_PREVIEW_APPROVED&&import.meta.env.VITE_CONNECT_OBJECT_DOCUMENT_PREVIEW_ENABLED==='true'){
+    if(OBJECT_DOCUMENT_PREVIEW_APPROVED&&scope.objectPreviewApproved===true){
      const token=async()=>{await verify();return scope.token;};
      const operator=maakOperatorProfileProductionCandidateClient(scope.origin,token);
      const templates=maakTemplateClient(token);
