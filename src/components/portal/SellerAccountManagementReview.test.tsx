@@ -1,0 +1,15 @@
+// @vitest-environment jsdom
+import {describe,it,expect,vi,afterEach} from 'vitest';
+import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
+import SellerAccountManagementReview from './SellerAccountManagementReview';
+const id=(n:number)=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const applicant={id:id(1),label:'Demo aanvrager',relaties:[{id:id(2),label:'Demo relatie',contacts:[{id:id(3),label:'Demo contact'}]}]};
+const data={accounts:[{id:id(4),relatieId:id(2),contactId:id(3),email:'a@example.invalid',status:'approved',revision:1,releases:[{id:id(5),objectId:id(6),actief:true,titel:'Demo dossier'}]}]};
+const choice={id:id(7),accountId:id(4),label:'Tweede dossier',projectie:{titel:'Tweede dossier',regio:'Brabant',vraagprijs:1250000,status:'gepubliceerd' as const,interesse:1,bezichtigingen:0,biedingen:[],documenten:[]}};
+afterEach(cleanup);
+function fixture(enabled=true){const send=vi.fn(async(cmd:{actie:string})=>cmd.actie==='lezen'?data:{ok:true});const p={enabled,sessionKey:'a',send,applicants:[applicant],releaseChoices:[choice]};return {send,p,...render(<SellerAccountManagementReview {...p}/>)}}
+describe('seller account admin review UI',()=>{
+ it('closed UI never loads data',()=>{const f=fixture(false);expect(screen.getByText('Verkopersaccounts zijn nog niet vrijgegeven.')).toBeTruthy();expect(f.send).not.toHaveBeenCalled()});
+ it('requires explicit scope and authority to approve',async()=>{const f=fixture();fireEvent.click(screen.getByText('Verkopersaccounts laden'));await screen.findByText('a@example.invalid',{selector:'strong'});fireEvent.change(screen.getByLabelText('Geverifieerde aanvrager'),{target:{value:id(1)}});fireEvent.change(screen.getByLabelText('CRM-relatie'),{target:{value:id(2)}});fireEvent.change(screen.getByLabelText('Contactpersoon'),{target:{value:id(3)}});expect((screen.getByText('Account goedkeuren') as HTMLButtonElement).disabled).toBe(true);fireEvent.click(screen.getByLabelText('Bevoegdheid gecontroleerd'));fireEvent.click(screen.getByText('Account goedkeuren'));await waitFor(()=>expect(f.send).toHaveBeenCalledWith({actie:'goedkeuren',subject:id(1),relatieId:id(2),contactId:id(3),bevoegdheidGecontroleerd:true},expect.any(AbortSignal)))});
+ it('previews release and confirms separately, then clears on session switch',async()=>{const f=fixture();fireEvent.click(screen.getByText('Verkopersaccounts laden'));await screen.findByText('Demo dossier · Vrijgegeven');fireEvent.change(screen.getByLabelText('Verkopersaccount'),{target:{value:id(4)}});fireEvent.change(screen.getByLabelText('Verkoopdossier'),{target:{value:id(7)}});fireEvent.click(screen.getByLabelText('Ik heb exact deze dossierinformatie gecontroleerd'));fireEvent.click(screen.getByText('Dossier vrijgeven'));expect(f.send).toHaveBeenCalledTimes(1);fireEvent.click(screen.getByText('Bevestigen'));await waitFor(()=>expect(f.send).toHaveBeenCalledWith(expect.objectContaining({actie:'vrijgeven',objectId:id(7),expectedRevision:1}),expect.any(AbortSignal)));f.rerender(<SellerAccountManagementReview {...f.p} sessionKey="b"/>);expect(screen.queryByText('Demo dossier · Vrijgegeven')).toBeNull()});
+});
