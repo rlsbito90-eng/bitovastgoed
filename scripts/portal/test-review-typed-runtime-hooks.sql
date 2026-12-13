@@ -33,6 +33,7 @@ CREATE FUNCTION bito_portal_private.lock_commercial_candidate(o uuid,r uuid) RET
 CREATE FUNCTION bito_portal_private.lock_current_release(p_id uuid,p_revision integer) RETURNS uuid LANGUAGE sql AS $locker$ SELECT p.object_id FROM bito_portal_private.publications p WHERE p.id=p_id AND p.status='gepubliceerd' AND p.released_revision=p_revision FOR SHARE OF p $locker$;
 \ir review-typed-runtime-source.sql
 \ir review-typed-runtime-hooks.sql
+\ir test-review-typed-runtime-config-receipts-setup.sql
 CREATE FUNCTION bito_portal_private.fixture_pin_typed() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  INSERT INTO bito_portal_private.exclusive_release_pins SELECT NEW.publication_id,NEW.revision,m.mandate_id
@@ -77,6 +78,25 @@ BEGIN
  INSERT INTO bito_portal_private.platform_document_activations VALUES(platform);
  UPDATE bito_portal_private.accounts SET identity_issuer='fixture-issuer',identity_subject='fixture-subject' WHERE id=a;
  UPDATE bito_portal_private.publications SET status='gepauzeerd' WHERE id IN (p,sp);
+ -- Actual typed configuration save and review; rollback just this test branch
+ -- to retain the baseline configuration IDs used by the remaining assertions.
+ BEGIN
+  DECLARE chosen jsonb; saved jsonb; reviewed jsonb;
+  BEGIN
+   SELECT snapshot->'selection' INTO STRICT chosen FROM bito_portal_private.object_terms_config_reviews WHERE id=cfg;
+   DELETE FROM bito_portal_private.object_terms_config_reviews WHERE id=cfg;
+   DELETE FROM bito_portal_private.object_terms_configs WHERE publication_id=p;
+   saved:=bito_portal_private.runtime_object_config(actor,jsonb_build_object('actie','opslaan','publicationId',p,'objectId',o,'expectedPublicationRevision',2,'expectedConfigRevision',0,'selection',chosen));
+   IF saved->'config'->>'revision' IS DISTINCT FROM '1' OR saved->'config'->>'reviewed' IS DISTINCT FROM 'false' OR saved->'config'->'selection' IS DISTINCT FROM chosen THEN RAISE EXCEPTION 'Typed config save failed';END IF;
+   reviewed:=bito_portal_private.runtime_object_config(actor,jsonb_build_object('actie','beoordelen','publicationId',p,'objectId',o,'expectedPublicationRevision',2,'expectedConfigRevision',1,'reviewer','Fictief','reference','Fixture actual config'));
+   IF reviewed->'config'->>'reviewed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Typed config review failed';END IF;
+   BEGIN
+    PERFORM bito_portal_private.runtime_object_config(actor,jsonb_build_object('actie','opslaan','publicationId',p,'objectId',o,'expectedPublicationRevision',2,'expectedConfigRevision',1,'selection','{"clauses":[],"fee":{"vereist":false}}'::jsonb));
+    RAISE EXCEPTION 'Legacy selection accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+   RAISE EXCEPTION 'rollback_config_fixture' USING ERRCODE='P0002';
+  END;
+ EXCEPTION WHEN no_data_found THEN IF SQLERRM<>'rollback_config_fixture' THEN RAISE;END IF;
+ END;
  -- Failed source/role checks must not leave new release or terms writes.
  BEGIN
  UPDATE bito_portal_private.fixture_role_refs SET permitted=false WHERE object_id=o;
@@ -100,8 +120,15 @@ BEGIN
  jsonb_build_object('bedrag',285000,'karakter','indicatief','kosten','kk','financiering','geen','dd','ja','geldigTot',to_char((now() at time zone 'Europe/Amsterdam')::date+5,'YYYY-MM-DD'),'levering',NULL,'voorwaarden','Fictief'));
  BEGIN PERFORM bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',cmd);RAISE EXCEPTION 'Prior publication receipt accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  IF EXISTS(SELECT 1 FROM public.biedingen) OR EXISTS(SELECT 1 FROM public.object_pipeline) OR EXISTS(SELECT 1 FROM bito_portal_private.bid_receipts) THEN RAISE EXCEPTION 'Denied bid left rows';END IF;
- FOR v IN SELECT * FROM bito_portal_private.terms_versions WHERE id IN(pin.object_nda_version,pin.buyer_fee_version) LOOP
- INSERT INTO bito_portal_private.terms_evidence VALUES(gen_random_uuid(),v.id,v.terms_hash,a,b,c,true,clock_timestamp(),NULL,p,3,CASE WHEN v.kind='buyer_fee' THEN 200 ELSE NULL END);
+ -- Actual investor read/accept path, NDA first and then fee, not direct inserts.
+ FOR v IN SELECT * FROM bito_portal_private.terms_versions WHERE id IN(pin.object_nda_version,pin.buyer_fee_version) ORDER BY CASE kind WHEN 'object_nda' THEN 0 ELSE 1 END LOOP
+  result:=bito_portal_private.runtime_v1_terms('fixture-issuer','fixture-subject','fixture@example.invalid','object',jsonb_build_object('actie','lezen','soort',v.kind,'id',p,'revision',3));
+  IF result->>'status' IS DISTINCT FROM 'akkoord_verplicht' OR result->>'hash' IS DISTINCT FROM v.terms_hash THEN RAISE EXCEPTION 'Typed receipt read mismatch';END IF;
+  BEGIN
+   PERFORM bito_portal_private.runtime_v1_terms('fixture-issuer','fixture-subject','fixture@example.invalid','object',jsonb_build_object('actie','bevestigen','soort',v.kind,'id',p,'revision',3,'versie',v.id,'hash',repeat('0',64),'bevoegd',true,'akkoord',true));
+   RAISE EXCEPTION 'Wrong hash accepted';EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'terms_revision_conflict' THEN RAISE;END IF;END;
+  result:=bito_portal_private.runtime_v1_terms('fixture-issuer','fixture-subject','fixture@example.invalid','object',jsonb_build_object('actie','bevestigen','soort',v.kind,'id',p,'revision',3,'versie',v.id,'hash',v.terms_hash,'bevoegd',true,'akkoord',true));
+  IF result->>'status' IS DISTINCT FROM 'geaccepteerd' OR result->>'bewijs' IS NULL THEN RAISE EXCEPTION 'Typed receipt acceptance failed';END IF;
  END LOOP;
  result:=bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',cmd);
  again:=bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',cmd);
@@ -116,5 +143,5 @@ BEGIN
  IF nextpin.buyer_fee_version=pin.buyer_fee_version OR nextpin.object_nda_version=pin.object_nda_version THEN RAISE EXCEPTION 'Republished terms reused';END IF;
  BEGIN PERFORM bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',jsonb_set(jsonb_set(cmd,'{revision}','5'),'{requestId}',to_jsonb(gen_random_uuid())));RAISE EXCEPTION 'Old receipt accepted after republish';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $test$;
-\echo 'PASS: exact publication, pin and bid command sources; typed guards, rollback, fresh per-release terms, revoked NDA denial and idempotent bid'
+\echo 'PASS: exact typed configuration save/review, publication, investor read/accept, pin and bid command sources; rollback, fresh terms, revoked NDA denial and idempotent bid'
 \ir test-review-typed-runtime-evaluator.sql

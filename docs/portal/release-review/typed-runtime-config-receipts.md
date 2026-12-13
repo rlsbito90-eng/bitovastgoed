@@ -1,0 +1,7 @@
+# Closed runtime config and receipt review
+
+Production command sources captured read-only: runtime_object_config 13b476885a2ef44954bceb1d007f0e36; runtime_object_terms f19ad83d46ee879137b1bed04e01d68c; runtime_v1_terms 323d912a371ec302efece47a28c6066d.
+
+This revision connects the typed document composer to the exact configuration save/review command and adds an exact publication and receipt assertion to the existing investor object-terms read/accept command. The new receipt assertion permits an investor to accept NDA before fee; it does not demand both receipts before the first can be registered. The existing platform, identity and eligibility guards remain. A wrong hash cannot create evidence. Per-release evidence is required on replay and on subsequent bid. The isolated fixture exercises actual SQL command bodies, with synthetic existing identity/role dependencies.
+
+**Not an installer.** The current application transport still has the legacy selection/result contract, so typed fields need a versioned UI/HTTP contract before deployment. Dedicated restricted role execution of these new entry points, full writer inventory and managed auth invalidation, interest/media/read paths, administrative session context and actual installer rights are still release blockers. No new function rights, production commands, table triggers, or access settings have been changed. Production role/mandate proof remains mandatory; online receipt alone is not automatically equivalent to separately reviewed engagement evidence.
