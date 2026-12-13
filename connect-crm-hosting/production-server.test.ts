@@ -168,7 +168,7 @@ it('uses only the existing legal transport for a separately scoped profile candi
   return {rows:[{result:{status:'concept_only',profile}}]};
  })}])) as InternalHttpDbs;
  const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,'durable-v2',undefined,undefined,true);
- expect(OPERATOR_PROFILE_PRODUCTION_APPROVED).toBe(false);
+ expect(OPERATOR_PROFILE_PRODUCTION_APPROVED).toBe(true);
  expect((await server(req('templates',{actie:'lezen',key:'platform_nda_nl'}))).status).toBe(404);
  expect(events).toHaveLength(0);
  expect((await server(req('bedrijfsconcept',{actie:'goedkeuren'}))).status).toBe(400);
@@ -177,4 +177,10 @@ it('uses only the existing legal transport for a separately scoped profile candi
  expect(response.status).toBe(200);expect(await response.json()).toEqual({status:'concept_only',profile:{...fields,revision:1}});
  expect(events.filter(e=>e.port==='legal').map(e=>e.sql)).toEqual([OPERATOR_PROFILE_SQL.append,OPERATOR_PROFILE_SQL.read]);
  expect(()=>makeReviewedInternalRuntime(env,identity,()=>dbs,true,'legacy',undefined,undefined,true)).toThrow();
+});
+
+it('does not open the production profile endpoint without a pinned production deployment and explicit flag',async()=>{
+ const entry=makeProductionCrmEntry({...env,BITO_CONNECT_INTERNAL_ENABLED:'true',BITO_CONNECT_INTERNAL_OPERATOR_PROFILE_ENABLED:'true'});
+ expect((await entry(req('bedrijfsconcept',{actie:'lezen'}))).status).toBe(503);
+ expect(provider.create).not.toHaveBeenCalled();
 });
