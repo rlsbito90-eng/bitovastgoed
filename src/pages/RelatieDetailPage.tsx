@@ -28,6 +28,7 @@ import RelatieFormDialog from '@/components/forms/RelatieFormDialog';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import ZoekprofielFormDialog from '@/components/forms/ZoekprofielFormDialog';
 import InlineRelatieClassificatie from '@/components/relatie/InlineRelatieClassificatie';
+import {juridischeHoedanigheidLabels} from '@/lib/relaties/juridischeHoedanigheid';
 import InlineRelatieSectie, { type InlineRelatieVeld } from '@/components/relatie/InlineRelatieSectie';
 import ContactpersonenPanel from '@/components/relatie/ContactpersonenPanel';
 import ZoekprofielDetails from '@/components/relatie/ZoekprofielDetails';
@@ -75,6 +76,7 @@ const DEALSTRUCTUUR_LABELS: Record<string, string> = {
 
 const BEDRIJFSVELDEN: readonly InlineRelatieVeld[] = [
   {key:'bedrijfsnaam',label:'Bedrijfsnaam'},
+  {key:'juridischeHoedanigheid',label:'Gebruikelijke juridische hoedanigheid',kind:'select',options:Object.entries(juridischeHoedanigheidLabels).map(([value,label])=>({value,label})),note:'Voorstel voor conceptdocumenten; per transactie aanpasbaar.'},
   {key:'kvkNummer',label:'KVK-nummer'},
   {key:'website',label:'Website',kind:'url'},
   {key:'linkedinUrl',label:'LinkedIn',kind:'url'},
