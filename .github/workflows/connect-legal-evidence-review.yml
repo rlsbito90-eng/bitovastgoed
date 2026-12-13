@@ -61,6 +61,8 @@ on:
       - 'src/lib/portal/server/externalPilotJourney.test.ts'
       - 'src/lib/portal/server/pilotOnboardingHttp*'
       - 'src/lib/portal/legalDraftBundle*'
+      - 'src/lib/portal/server/legalDraftBundleOperatorReviewPort*'
+      - 'src/lib/portal/server/connectInternalComposition.test.ts'
       - 'src/lib/portal/brokerageRolePolicyReview*'
       - 'src/lib/portal/brokerageRoleConfirmationReview*'
       - 'src/lib/portal/brokerageRoleDraftContract*'
