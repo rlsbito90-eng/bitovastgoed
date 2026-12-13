@@ -190,8 +190,8 @@ try{
   await page.getByLabel('CRM-relatie').selectOption({label:'Fictieve relatie A'});
   await page.getByLabel('Contactpersoon').selectOption({label:'Fictief contact A'});
   await page.getByLabel('Bevoegdheid gecontroleerd').check();await page.getByRole('button',{name:'Account goedkeuren'}).click();
-  await page.getByLabel('Verkopersaccount',{exact:true}).selectOption({label:'verkoper-a@example.invalid'});
-  await page.getByLabel('Verkoopdossier',{exact:true}).selectOption({label:'V3 fictief bedrijfsgebouw A'});
+  await page.getByRole('region',{name:'Verkoopdossier vrijgeven'}).getByRole('combobox').nth(0).selectOption({label:'verkoper-a@example.invalid'});
+  await page.getByRole('region',{name:'Verkoopdossier vrijgeven'}).getByRole('combobox').nth(1).selectOption({label:'V3 fictief bedrijfsgebouw A'});
   await page.getByLabel('Ik heb exact deze dossierinformatie gecontroleerd').check();await page.getByRole('button',{name:'Dossier vrijgeven',exact:true}).click();
   await page.getByRole('button',{name:'Bevestigen',exact:true}).click();
   await page.getByText('V3 fictief bedrijfsgebouw A · Vrijgegeven',{exact:true}).waitFor();
