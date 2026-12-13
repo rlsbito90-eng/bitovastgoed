@@ -19,7 +19,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - run: npx tsc -p tsconfig.portal.json --noEmit
-      - run: npx vitest run portal src/lib/portal
+      - run: npx vitest run portal src/lib/portal src/pages/ConnectWorkspacePage.test.tsx
+      - run: npx tsc -p tsconfig.app.json --noEmit
       - run: npm run build:portal
       - run: bash scripts/portal/verify-connect-bundle.sh
       - run: npm exec -- playwright install --with-deps chromium

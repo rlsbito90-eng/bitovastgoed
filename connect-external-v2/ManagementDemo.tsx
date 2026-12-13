@@ -1,0 +1,9 @@
+import {useState} from 'react';
+import ConnectManagementOverview,{type ManagementAction,type ManagementModule} from '../src/components/portal/ConnectManagementOverview';
+import {CONNECT_SECTIONS} from '../src/lib/portal/connectNavigation';
+const modules=CONNECT_SECTIONS.filter((s):s is Exclude<typeof s,{id:'overzicht'}>=>s.id!=='overzicht') satisfies readonly ManagementModule[];
+const detail:Record<ManagementAction['module'],string[]>={publicaties:['Fictief bedrijfsgebouw A · concept','Fictief woongebouw B · gepubliceerd'],investeerders:['Demo-investeerder 01 · in beoordeling','Demo-investeerder 02 · goedgekeurd'],reacties:['Interesse · Demo-investeerder 01','Bezichtiging · Demo-investeerder 02','Bod · € 1.180.000 · indicatief'],mandaten:['Fictief bedrijfsgebouw A · in beoordeling'],akkoorden:['Algemene NDA · fictief bewijs','Koperfee-overeenkomst · fictief bewijs'],documenten:['Gebruiksvoorwaarden · fictieve versie','Algemene NDA · fictieve versie'],instellingen:['Platformtoegang gesloten','Geen live verkopersaccounts of schrijfrechten']};
+export default function ManagementDemo(){
+ const [selected,setSelected]=useState<ManagementAction|null>(null);
+ return <main className="cm-demo-shell"><ConnectManagementOverview modules={modules} admin objectCount={3} relationCount={5} loading={false} link={(a,children,className)=><button type="button" className={className} onClick={()=>setSelected(a)}>{children}</button>}>{selected&&<section className="cm-demo-detail" aria-label="Fictieve beheerwerkruimte"><h3>{selected.label}</h3><p>Uitsluitend demonstratiegegevens. Geen echte wijziging of vrijgave mogelijk.</p><ul>{detail[selected.module].filter(x=>!selected.reaction||x.toLowerCase().startsWith(selected.reaction)).map(x=><li key={x}>{x}</li>)}</ul><button className="secondary" onClick={()=>setSelected(null)}>Werkruimte sluiten</button></section>}</ConnectManagementOverview></main>
+}

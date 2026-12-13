@@ -145,6 +145,17 @@ try{
   await page.getByText('Bito Connect is nog niet geopend.').waitFor();
   assert.equal(await page.getByRole('button',{name:'Toegang aanvragen',exact:true}).count(),0);
   assert.deepEqual(network,[]);assert.deepEqual(failures,[]);
+  await page.getByRole('button',{name:'Demo beheercentrum',exact:true}).click();
+  await page.getByRole('heading',{name:'Beheercentrum'}).waitFor();
+  await page.getByRole('button',{name:'Biedingen beoordelen'}).click();
+  const management=page.getByRole('region',{name:'Fictieve beheerwerkruimte'});
+  await management.getByText('Bod · € 1.180.000 · indicatief').waitFor();
+  assert.equal(await management.getByText(/Bezichtiging/).count(),0);
+  await page.getByRole('button',{name:'Werkruimte sluiten'}).click();
+  assert.equal(await management.count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.screenshot({path:path.resolve(root,'../review-artifacts/beheercentrum-'+width+'.png'),fullPage:true});
+  assert.deepEqual(network,[]);assert.deepEqual(failures,[]);
   await page.close();
  }
  console.log('Offline investor commercial flow and seller mandate review passed on desktop and mobile');

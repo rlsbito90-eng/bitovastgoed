@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import PortalApp from '../portal/PortalApp';
 import SellerMandate from '../portal/SellerMandate';
 import SellerDashboard from '../portal/SellerDashboard';
+import ManagementDemo from './ManagementDemo';
 import {sellerCommand, sellerResponse, type SellerResponse} from '../portal/mandateLinkContract';
 import type {PortalAuth} from '../portal/authClient';
 import type {ConnectPropositie,Presentatie} from '../portal/presentatie';
@@ -124,9 +125,10 @@ async function start(){
  const sellerMode=location.hash==='#review-seller'||location.hash==='#review-seller-expired';
  const dashboardMode=location.hash==='#review-seller-a'||location.hash==='#review-seller-b';
  const closed=location.hash==='#review-closed';
+ const management=location.hash==='#review-management';
  if(location.hash==='#review-frontpage')account=null;
  if(sellerMode)installSellerFixture(location.hash==='#review-seller-expired');
- else if(!dashboardMode&&!closed)await prepare();
+ else if(!dashboardMode&&!closed&&!management)await prepare();
  const root=document.getElementById('root');if(!root)throw Error('Demo root ontbreekt');
  createRoot(root).render(<>
   <div style={{background:'#fff1d8',color:'#553b15',padding:12,textAlign:'center',fontWeight:650}}>FICTIEVE OFFLINE DEMO — geen echte gegevens, e-mails, biedingen of rechtsgeldige akkoorden. Herladen wist wijzigingen.
@@ -136,11 +138,12 @@ async function start(){
     <button type="button" onClick={()=>go('review-seller-a')}>Verkopersdashboard A</button>
     <button type="button" onClick={()=>go('review-seller-b')}>Verkopersdashboard B</button>
     <button type="button" onClick={()=>go('review-closed')}>Gesloten toegang</button>
+    <button type="button" onClick={()=>go('review-management')}>Demo beheercentrum</button>
     <button type="button" onClick={()=>go('review-seller')}>Demo verkoper</button>
     <button type="button" onClick={()=>go('review-seller-expired')}>Demo verlopen verkoperslink</button>
    </div>
   </div>
-  {sellerMode?<SellerMandate token={sellerToken}/>:dashboardMode?<SellerDashboard load={location.hash==='#review-seller-a'?sellerA:sellerB} sessionKey={location.hash}/>:<PortalApp auth={closed?null:auth}/>}
+  {management?<ManagementDemo/>:sellerMode?<SellerMandate token={sellerToken}/>:dashboardMode?<SellerDashboard load={location.hash==='#review-seller-a'?sellerA:sellerB} sessionKey={location.hash}/>:<PortalApp auth={closed?null:auth}/>}
  </>);
 }
 void start().catch(()=>{const root=document.getElementById('root');if(root)root.textContent='Fictieve demo kan niet worden geopend.';});
