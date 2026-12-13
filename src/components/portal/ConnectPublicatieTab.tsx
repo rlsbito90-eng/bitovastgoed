@@ -13,6 +13,7 @@ import ConnectMandaatLink from './ConnectMandaatLink';
 import ConnectMandaat from './ConnectMandaat';
 import ConnectMandaatVerlenging from './ConnectMandaatVerlenging';
 import {maakObjectConfigClient} from '@/lib/portal/objectTermsConfigClient';
+import {maakTypedObjectConfigClient} from '@/lib/portal/typedObjectConfigReview';
 import PublicatieBeheer from './PublicatieBeheer';
 import {maakConnectPublicatieClient,type PublicatieWorkspace,type PublicatieCommand} from '@/lib/portal/connectPublicatieClient';
 
@@ -47,6 +48,8 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
  const client=useMemo(()=>maakConnectPublicatieClient(token),[token]);
  const objectConfigClient=useMemo(()=>maakObjectConfigClient(token),[token]);
  const versioned=import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true';
+ const typedClient=useMemo(()=>maakTypedObjectConfigClient(token),[token]);
+ const typedReview=import.meta.env.VITE_CONNECT_TYPED_TERMS_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.hostname.endsWith('.invalid');
  const allowed=auth.heeftToegang&&!auth.loading&&Boolean(auth.user);
  useEffect(()=>{
   request.current?.abort();setWorkspace(null);setError(false);
@@ -85,7 +88,7 @@ export default function ConnectPublicatieTab({objectId,onderdeel='publicatie'}:{
   <ConnectMandaatVerlenging key={objectId} workspace={workspace} busy={busy} onCommand={command}/>
   <ConnectMandaatLink key={objectId+':'+auth.user?.id} workspace={workspace} onChanged={()=>setRefresh(n=>n+1)}/></section>}
   {isPublicatie&&workspace?.concept&&!error&&<section aria-label="Publicatie en documenten" className="min-w-0"><PublicatieBeheer mandaatGeldig={workspace.mandaat?.status==='actief'||(workspace.mandaat?.status==='akkoord'&&(!workspace.mandaat.start||Date.parse(workspace.mandaat.start)<=Date.now()))} voorstellen={voorstellen} concept={workspace.concept} presentatie={projectPresentatie(workspace.kenmerken)} relatieOpties={workspace.relatieOpties} accountOpties={workspace.accountOpties}
-    versionedClient={versioned?objectConfigClient:undefined} kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
+    versionedClient={versioned&&!typedReview?objectConfigClient:undefined} typedReviewClient={typedReview?typedClient:undefined} kenmerken={workspace.kenmerken} voorwaarden={workspace.voorwaarden??null} mediaSelectie={workspace.mediaSelectie} mediaOpties={dossierMediaOpties(objectId,store.getFotosVoorObject(objectId),store.getDocumentenVoorObject(objectId))} mediaVoorselectie={workspace.mediaVoorselectie??undefined} parentBusy={busy}
     onToestemmingKoppelen={()=>command({actie:'toestemming_koppelen',id:workspace.concept!.id,expectedRevision:workspace.concept!.revision})} onOpslaanGeheel={input=>command({actie:'opslaan_geheel',...input})} onOpslaan={input=>command({actie:'opslaan',...input})} onStatus={input=>command(input.actie==='publiceren'?{actie:'publiceren',id:input.id,expectedRevision:input.expectedRevision,expectedConfigRevision:input.expectedConfigRevision}:{actie:input.actie,id:input.id,expectedRevision:input.expectedRevision})}/></section>}
 
 

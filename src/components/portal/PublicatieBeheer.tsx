@@ -6,6 +6,8 @@ import DossierVoorstelLijst from './DossierVoorstelLijst';
 import type {DossierVoorstellen} from '@/lib/portal/dossierVoorstellen';
 import type {Presentatie} from '../../../portal/presentatie';
 import ConnectVersionedObjectSettings from './ConnectVersionedObjectSettings';
+import ConnectTypedObjectSettingsReview from './ConnectTypedObjectSettingsReview';
+import type {maakTypedObjectConfigClient} from '@/lib/portal/typedObjectConfigReview';
 import type {maakObjectConfigClient} from '@/lib/portal/objectTermsConfigClient';
 import ConnectAgreementSettings from './ConnectAgreementSettings';
 import {maakAgreementConcept,finaliseerAgreementConcept,type AgreementDraft} from '@/lib/portal/agreementPolicy';
@@ -27,6 +29,7 @@ interface Props {
   kenmerken?:CommercialFacts;
   voorwaarden?:AgreementDraft|null;
   versionedClient?:ReturnType<typeof maakObjectConfigClient>;
+  typedReviewClient?:ReturnType<typeof maakTypedObjectConfigClient>;
   mediaSelectie?:MediaSelectieItem[];
   mediaVoorselectie?:MediaSelectieItem[];
   mediaOpties?:DossierMediaOptie[];
@@ -58,7 +61,7 @@ function EditorPanel({title,summary,open,onToggle,children}:{title:string;summar
 export default function PublicatieBeheer(props:Props){
   return <PublicatieEditor key={props.concept.id+':'+props.concept.revision} {...props}/>;
 }
-function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden,versionedClient,mediaSelectie,mediaVoorselectie,mediaOpties,parentBusy,mandaatGeldig,onToestemmingKoppelen,onOpslaanGeheel,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
+function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden,versionedClient,typedReviewClient,mediaSelectie,mediaVoorselectie,mediaOpties,parentBusy,mandaatGeldig,onToestemmingKoppelen,onOpslaanGeheel,relatieOpties,accountOpties,onOpslaan,onStatus}:Props){
   const [draft,setDraft]=useState<Wijzigingen>({niveau:concept.niveau,inhoud:{...concept.inhoud},teaser:concept.teaser?{...concept.teaser}:null,relatieMachtigingen:[...concept.relatieMachtigingen],accountMachtigingen:[...concept.accountMachtigingen]});
   const [coreDirty,setDirty]=useState(false);
   const [facts,setFacts]=useState(kenmerken);
@@ -72,9 +75,10 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
   const mediaDirty=integrated&&JSON.stringify(media)!==JSON.stringify(mediaVoorselectie??mediaSelectie);
   const saveMedia=mediaDirty||(pendingReview&&mediaReviewed);
   const [versionedReady,setVersionedReady]=useState<number|null>(null);
-  const agreementEnabled=!versionedClient&&integrated&&voorwaarden!==undefined;
+  const hasVersioned=!!(versionedClient||typedReviewClient);
+  const agreementEnabled=!hasVersioned&&integrated&&voorwaarden!==undefined;
   const agreementDirty=agreementEnabled&&JSON.stringify(agreements)!==JSON.stringify(voorwaarden);
-  const agreementReady=versionedClient?versionedReady!==null:!agreementEnabled||(()=>{try{finaliseerAgreementConcept(agreements);return true;}catch{return false;}})();
+  const agreementReady=hasVersioned?versionedReady!==null:!agreementEnabled||(()=>{try{finaliseerAgreementConcept(agreements);return true;}catch{return false;}})();
   const dirty=coreDirty||factsDirty||saveMedia||agreementDirty;
   const currentPresentation=integrated?projectPresentatie(facts):presentatie;
   const [busy,setBusy]=useState(false);
@@ -128,7 +132,7 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
       const base={id:concept.id,expectedRevision:concept.revision,wijzigingen};
       const result=action==='opslaan'?(integrated&&onOpslaanGeheel?
         await onOpslaanGeheel({...base,kenmerken:commercialFactsSchema.parse(facts),...(agreementEnabled?{voorwaarden:agreements}:{}),...(saveMedia?{media:{selectie:valideerMediaSelectie(media,mediaOpties??[]),beoordeeld:true as const}}:{})}):
-        await onOpslaan(base)):await onStatus({id:concept.id,expectedRevision:concept.revision,actie:action,...(action==='publiceren'&&versionedClient&&versionedReady!==null?{expectedConfigRevision:versionedReady}:{})});
+        await onOpslaan(base)):await onStatus({id:concept.id,expectedRevision:concept.revision,actie:action,...(action==='publiceren'&&hasVersioned&&versionedReady!==null?{expectedConfigRevision:versionedReady}:{})});
       setNotice(result.ok?'Opdracht verwerkt. Vernieuw het dossier voor de actuele versie.':'Opdracht niet verwerkt. Controleer de actuele gegevens.');
       if(result.ok)setConfirmed(false);
       // Keep dirty until parent loads new server revision.
@@ -165,10 +169,11 @@ function PublicatieEditor({concept,presentatie,voorstellen,kenmerken,voorwaarden
         {!dirty&&!busy&&<ConnectDocumentDownload concept={concept} presentatie={presentatie}/>}
         {dirty&&<p className="text-xs text-muted-foreground">Sla het concept op om documenten van de actuele versie te genereren.</p>}
       </EditorPanel>
-      <EditorPanel title="Commerciële voorwaarden" summary={versionedClient&&!termsOpened?'Open om voorwaarden te laden':agreementReady?'Lokale voorwaardencontrole gereed':'Voorwaarden controleren'} {...panel('voorwaarden')}>
+      <EditorPanel title="Commerciële voorwaarden" summary={hasVersioned&&!termsOpened?'Open om voorwaarden te laden':agreementReady?'Lokale voorwaardencontrole gereed':'Voorwaarden controleren'} {...panel('voorwaarden')}>
         {agreementEnabled&&<ConnectAgreementSettings value={agreements} disabled={locked} onChange={next=>{setAgreements(next);setConfirmed(false);}}/>}
-        {versionedClient&&termsOpened&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} indicatieveKoopsom={concept.inhoud.vraagprijs} disabled={locked||preview} onReady={onVersionedReady}/></div>}
-        {!agreementEnabled&&!versionedClient&&<p className="text-sm text-muted-foreground">Geen afzonderlijke voorwaardeneditor beschikbaar.</p>}
+        {typedReviewClient&&termsOpened&&<ConnectTypedObjectSettingsReview client={typedReviewClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} indicatieveKoopsom={concept.inhoud.vraagprijs} disabled={locked||preview} onReady={onVersionedReady}/>}
+        {!typedReviewClient&&versionedClient&&termsOpened&&<div><ConnectVersionedObjectSettings client={versionedClient} publicationId={concept.id} objectId={concept.objectId} publicationRevision={concept.revision} indicatieveKoopsom={concept.inhoud.vraagprijs} disabled={locked||preview} onReady={onVersionedReady}/></div>}
+        {!agreementEnabled&&!hasVersioned&&<p className="text-sm text-muted-foreground">Geen afzonderlijke voorwaardeneditor beschikbaar.</p>}
       </EditorPanel>
       <EditorPanel title="Publicatiecontrole" summary={checks.filter(c=>c.ok).length+' van '+checks.length+' controles gereed'} {...panel('controle')}>
         {editable&&<section aria-label="Publicatiecontrole" className="rounded-lg border p-3 space-y-2"><h3 className="font-medium text-sm">Voor publicatie</h3><div className="grid gap-2 sm:grid-cols-2">{checks.map(c=><div key={c.label} className="flex gap-2 text-sm"><span aria-hidden="true">{c.ok?'✓':'○'}</span><div><p className="font-medium">{c.label}</p><p className="text-xs text-muted-foreground">{c.detail}</p></div></div>)}</div><p className="text-xs text-muted-foreground">Dit is een lokale controle van het geladen concept. De server beslist over de actuele rechten, revisies en vrijgave.</p></section>}

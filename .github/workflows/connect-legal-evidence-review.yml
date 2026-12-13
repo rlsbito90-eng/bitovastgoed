@@ -56,6 +56,10 @@ on:
       - 'src/test/vastgoedrekenen/fees/**'
       - 'src/components/vastgoedrekenen/ScenarioEditor.tsx'
       - 'src/components/portal/ConnectVersionedObjectSettings*'
+      - 'src/components/portal/ConnectTypedObjectSettingsReview*'
+      - 'src/components/portal/ConnectPublicatieTab.tsx'
+      - 'src/lib/portal/typedObjectConfigReview*'
+      - 'src/lib/portal/server/typedObjectConfigReview*'
       - 'src/components/portal/PublicatieBeheer.tsx'
       - 'src/lib/portal/server/pilotPublicationScope*'
       - 'src/lib/portal/server/productionPilotPolicy*'
@@ -158,6 +162,8 @@ jobs:
         run: npm test -- src/test/vastgoedrekenen/fees src/test/vastgoedrekenen/saveGuards.test.ts
       - name: Preserve current CRM Maps and bid deadline regressions
         run: npm test -- src/lib/maps.test.ts src/test/bidDeadlineIntegration.test.ts src/test/bidDeadlinePushPolicy.test.ts src/lib/biedingen/offerBook.test.ts
+      - name: Typed review editor and closed HTTP contract
+        run: npm test -- src/lib/portal/server/typedObjectConfigReview.test.ts src/components/portal/ConnectTypedObjectSettingsReview.test.tsx
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 

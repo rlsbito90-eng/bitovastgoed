@@ -37,14 +37,19 @@ CREATE OR REPLACE FUNCTION bito_portal_private.runtime_object_config(p_actor uui
  SET search_path TO ''
 AS $function$
 declare p bito_portal_private.publications%rowtype; c bito_portal_private.object_terms_configs%rowtype; r bito_portal_private.object_terms_config_reviews%rowtype;
- act text:=p_cmd->>'actie'; pub uuid:=(p_cmd->>'publicationId')::uuid; chosen jsonb; assembled jsonb; snapshot jsonb; sources jsonb; refs jsonb; n timestamptz;
+ act text:=p_cmd->>'actie'; pub uuid:=(p_cmd->>'publicationId')::uuid; chosen jsonb; assembled jsonb; snapshot jsonb; sources jsonb; refs jsonb; n timestamptz; profile_revision integer; current_config boolean:=false; legal_context jsonb;
 begin
  if not exists(select 1 from public.user_roles where user_id=p_actor and role='admin') then raise exception 'internal_actor_required' using errcode='42501';end if;
  if p_cmd is null or jsonb_typeof(p_cmd) is distinct from 'object' or octet_length(p_cmd::text)>65536 or pub is null or act is null then raise exception 'invalid_command';end if;
- if act in ('opslaan','beoordelen') then perform bito_portal_private.review_typed_source_gate();end if;
+ perform bito_portal_private.review_typed_source_gate();
  perform pg_advisory_xact_lock(hashtextextended(pub::text,739146));
  select * into p from bito_portal_private.publications where id=pub;
  if not found or p.object_id is distinct from (p_cmd->>'objectId')::uuid then raise exception 'object_scope_denied';end if;
+ PERFORM bito_portal_private.review_role_assert_action(p.object_id,NULL,'publication');
+ n:=clock_timestamp();refs:=bito_portal_private.review_role_required_refs(p.object_id,n);
+ SELECT revision INTO profile_revision FROM bito_portal_private.operator_profile_revisions ORDER BY revision DESC LIMIT 1;
+ IF profile_revision IS NULL OR NOT EXISTS(SELECT 1 FROM bito_portal_private.operator_profile_revisions WHERE revision=profile_revision AND bito_portal_private.operator_fields_valid(fields)) THEN RAISE EXCEPTION 'current_operator_profile_required' USING ERRCODE='42501';END IF;
+ legal_context:=jsonb_build_object('roleRevision',(refs->>'role_revision')::integer,'side',refs->>'side','operatorRevision',profile_revision,'buyerReleaseId',refs->'buyer_release_id');
  select * into c from bito_portal_private.object_terms_configs where publication_id=pub;
  if act='lezen' then
   if (select count(*) from jsonb_object_keys(p_cmd))<>3 then raise exception 'invalid_command';end if;
@@ -53,8 +58,6 @@ begin
   if act='opslaan' then
    if (select count(*) from jsonb_object_keys(p_cmd))<>6 then raise exception 'invalid_command';end if;
    chosen:=p_cmd->'selection';
-   PERFORM bito_portal_private.review_role_assert_action(p.object_id,NULL,'publication');
-   n:=clock_timestamp();refs:=bito_portal_private.review_role_required_refs(p.object_id,n);
    assembled:=bito_portal_private.review_compose_typed_terms(chosen,pub,p.object_id,(refs->>'role_revision')::integer,refs->>'side',(refs->>'buyer_release_id')::uuid,n);
    if c.publication_id is null then
     insert into bito_portal_private.object_terms_configs(publication_id,revision,selection,sources,nda_text,fee_text,fee_bps,fee_actions,edited_by)
@@ -65,7 +68,6 @@ begin
   else
    if (select count(*) from jsonb_object_keys(p_cmd))<>7 or c.publication_id is null then raise exception 'invalid_command';end if;
    snapshot:=jsonb_build_object('selection',c.selection,'sources',c.sources,'nda',c.nda_text,'fee',c.fee_text,'percentageBp',c.fee_bps,'voor',c.fee_actions);
-   PERFORM bito_portal_private.review_role_assert_action(p.object_id,NULL,'publication');
    PERFORM bito_portal_private.review_typed_config_before_pin(pub,p.object_id,snapshot);
    insert into bito_portal_private.object_terms_config_reviews(publication_id,config_revision,snapshot,reviewer,reference,recorded_by)
    values(pub,c.revision,snapshot,trim(p_cmd->>'reviewer'),trim(p_cmd->>'reference'),p_actor) on conflict(publication_id,config_revision) do nothing;
@@ -74,10 +76,17 @@ begin
   end if;
  else raise exception 'invalid_command';end if;
  select * into r from bito_portal_private.object_terms_config_reviews where publication_id=pub and config_revision=c.revision;
+ IF c.publication_id IS NOT NULL AND c.selection->>'schema'='typed_v1' THEN
+  BEGIN
+   assembled:=bito_portal_private.review_compose_typed_terms(c.selection,pub,p.object_id,(refs->>'role_revision')::integer,refs->>'side',(refs->>'buyer_release_id')::uuid,clock_timestamp());
+   current_config:=assembled IS NOT DISTINCT FROM jsonb_build_object('selection',c.selection,'sources',c.sources,'nda',c.nda_text,'fee',c.fee_text,'percentageBp',c.fee_bps,'voor',c.fee_actions);
+  EXCEPTION WHEN insufficient_privilege OR raise_exception THEN current_config:=false;
+  END;
+ END IF;
  select coalesce(jsonb_agg(jsonb_build_object('key',x.template_key,'version',x.official_version,'releaseId',x.id) order by x.template_key),'[]'::jsonb) into sources from (
-  select distinct on(d.template_key) d.template_key,d.official_version,d.id from bito_portal_private.agreement_document_releases d where d.template_key='buyer_fee_nl' or d.template_key~'^object_nda_c0[1-8]_nl$' order by d.template_key,d.official_version desc) x;
- return jsonb_build_object('publicationId',pub,'objectId',p.object_id,'publicationRevision',p.revision,'available',sources,'config',case when c.publication_id is null then null else jsonb_build_object('revision',c.revision,'selection',c.selection,'sources',c.sources,'nda',c.nda_text,'fee',c.fee_text,'reviewed',r.id is not null) end);
-end $function$
+  select distinct on(d.template_key) d.template_key,d.official_version,d.id from bito_portal_private.agreement_document_releases d where d.template_key='buyer_fee_nl' or d.template_key~'^object_nda_c0[1-7]_nl$' order by d.template_key,d.official_version desc) x;
+ return jsonb_build_object('publicationId',pub,'objectId',p.object_id,'publicationRevision',p.revision,'available',sources,'legalContext',legal_context,'configRevision',coalesce(c.revision,0),'config',case when c.publication_id is null or c.selection->>'schema' IS DISTINCT FROM 'typed_v1' then null else jsonb_build_object('revision',c.revision,'selection',c.selection,'sources',c.sources,'nda',c.nda_text,'fee',c.fee_text,'current',current_config,'reviewed',current_config and r.id is not null and r.snapshot IS NOT DISTINCT FROM assembled) end);
+end $function$;
 
 CREATE OR REPLACE FUNCTION bito_portal_private.runtime_object_terms(p_issuer text, p_subject text, p_command jsonb)
  RETURNS jsonb
@@ -132,7 +141,7 @@ begin
  if proof is not null then perform bito_portal_private.review_typed_receipt_context(p,rev,obj,a.id,a.relatie_id,a.contactpersoon_id,k,proof);end if;
  select accepted_at into proof_at from bito_portal_private.terms_evidence where id=proof;
  return jsonb_build_object('id',p,'revision',rev,'soort',k,'nummer',v.version_no,'status',case when proof is null then 'akkoord_verplicht' else 'geaccepteerd' end,'versie',v.id,'hash',v.terms_hash,'tekst',v.terms,'bewijs',proof,'datum',proof_at)||case when fee_bps is null then '{}'::jsonb else jsonb_build_object('percentageBp',fee_bps) end;
-end $function$
+end $function$;
 
 CREATE OR REPLACE FUNCTION bito_portal_private.runtime_v1_terms(p_issuer text, p_subject text, p_email text, p_kind text, p_command jsonb)
  RETURNS jsonb
@@ -151,6 +160,6 @@ begin
  else raise exception 'invalid_command';end if;
  if not bito_portal_private.runtime_live_access(p_issuer,p_subject,p_email) then raise exception 'terms_not_available' using errcode='42501';end if;
  return result;
-end $function$
+end $function$;
 
 REVOKE ALL ON FUNCTION bito_portal_private.runtime_object_config(uuid,jsonb),bito_portal_private.runtime_object_terms(text,text,jsonb),bito_portal_private.runtime_v1_terms(text,text,text,text,jsonb) FROM PUBLIC;
