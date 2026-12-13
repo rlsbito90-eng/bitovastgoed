@@ -77,6 +77,10 @@ on:
       - 'src/lib/portal/server/brokerageRoleDraftReviewPort*'
       - 'src/lib/portal/server/identityVerifier*'
       - 'portal-server/*production-role-session-*.mjs'
+      - 'portal-server/*production-typed-runtime-*.mjs'
+      - 'portal-server/production-internal-db.mjs'
+      - 'connect-crm-hosting/production-server.ts'
+      - 'src/lib/portal/server/typedRuntimePort.ts'
       - 'src/lib/portal/server/connectInternalComposition.ts'
       - 'src/lib/portal/server/internalPublicationHttp.ts'
       - 'src/components/pipeline/BrokerageRoleDraftPanel*'
@@ -164,6 +168,8 @@ jobs:
         run: npm test -- src/lib/maps.test.ts src/test/bidDeadlineIntegration.test.ts src/test/bidDeadlinePushPolicy.test.ts src/lib/biedingen/offerBook.test.ts
       - name: Typed review editor and closed HTTP contract
         run: npm test -- src/lib/portal/server/typedObjectConfigReview.test.ts src/components/portal/ConnectTypedObjectSettingsReview.test.tsx
+      - name: Closed typed runtime production transport and existing port regression
+        run: node --test portal-server/test-production-typed-runtime-queries.mjs portal-server/test-production-internal-db.mjs
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 

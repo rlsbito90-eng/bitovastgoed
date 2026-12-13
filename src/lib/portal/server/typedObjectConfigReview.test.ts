@@ -1,6 +1,8 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
 import {maakInternalPublicationHttp} from './internalPublicationHttp';
+import {maakTypedRuntimePort} from './typedRuntimePort';
+import {TYPED_RUNTIME_SQL} from '../../../../portal-server/production-typed-runtime-queries.mjs';
 import {typedSelection,typedConfigWorkspace,matchesTypedCommand,STANDARD_TYPED_PAYMENT,maakTypedObjectConfigClient,type TypedConfigWorkspace} from '../typedObjectConfigReview';
 const id=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const scope={publicationId:id(1),objectId:id(2)},context={roleRevision:1,operatorRevision:1,side:'verkoper' as const,buyerReleaseId:null};
@@ -39,4 +41,14 @@ describe('typed object config review contract',()=>{
   expect((await maakInternalPublicationHttp({...base,objectConfig:undefined})(request(origin))).status).toBe(503);
   expect(port).toHaveBeenCalledTimes(1);
  });
+});
+
+it('passes only fixed actor/session-bound commands through the actual typed port',async()=>{
+ const legal={query:vi.fn(async()=>({rows:[{result:w}]}))},pub={query:vi.fn(async()=>({rows:[]}))};
+ const port=maakTypedRuntimePort(legal,pub);
+ expect(await port.config(id(9),id(10),save)).toEqual(w);
+ expect(legal.query).toHaveBeenCalledWith(TYPED_RUNTIME_SQL.config,[id(9),id(10),JSON.stringify(save)]);
+ await expect(port.config(id(9),'',save)).rejects.toThrow();
+ expect(legal.query).toHaveBeenCalledTimes(1);expect(pub.query).not.toHaveBeenCalled();
+ expect(()=>maakTypedRuntimePort(legal,legal)).toThrow();
 });

@@ -8,6 +8,7 @@ import {createBrokerageProductionDbFactories} from '../portal-server/production-
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
 import {makeInternalIngressKey} from '../portal-server/internal-ingress.mjs';
 import {productionEdgeReview} from '../portal-server/internal-production-edge-review.mjs';
+import {TYPED_RUNTIME_PRODUCTION_APPROVED} from '../portal-server/production-typed-runtime-queries.mjs';
 
 type Env=Record<string,string|undefined>;
 type Release={crmOrigin:string;crmProjectRef:string;externalProjectRef:string};
@@ -20,7 +21,8 @@ const APPROVED_INTERNAL_EDGE=true;
 // Closed storage installed and verified. Candidate source gate only; exact
 // deployment pin and explicit deployment environment flag are still required.
 export const OPERATOR_PROFILE_PRODUCTION_APPROVED=true;
-export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false){
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false,typedRuntimeProduction=false){
+ if(typedRuntimeProduction&&(!TYPED_RUNTIME_PRODUCTION_APPROVED||operatorProduction||roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Typed runtime production is closed');
  if(operatorProduction&&(roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Operator profile requires isolated durable-v2 runtime');
  if(roleDraftProduction&&(brokerageProduction||slot!=='durable-v2'))throw Error('Role concept requires isolated durable-v2 runtime');
  if(brokerageProduction&&slot!=='durable-v2')throw Error('Commercial register requires durable-v2');
@@ -34,7 +36,7 @@ export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()
   global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
  });
  return maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
-  createDbs,brokerageProduction,roleDraftProduction,operatorProduction,
+  createDbs,brokerageProduction,roleDraftProduction,operatorProduction,typedRuntimeProduction,
   lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
   trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
  },slot==='durable-v2'?'production-candidate':undefined);
@@ -45,6 +47,7 @@ export function makeProductionCrmEntry(env:Env){
  let roleHandle:((r:Request)=>Promise<Response>)|undefined;
  let brokerageHandle:((r:Request)=>Promise<Response>)|undefined;
  let operatorHandle:((r:Request)=>Promise<Response>)|undefined;
+ let typedHandle:((r:Request)=>Promise<Response>)|undefined;
  return async(r:Request)=>{
   try{
    const diagnostic=productionEdgeReview(env,r);
@@ -84,6 +87,14 @@ export function makeProductionCrmEntry(env:Env){
      releaseIdentity=current;
     }
     return await brokerageHandle(r);
+   }
+   // This separate, explicitly closed path never changes existing CRM
+   // handlers when the candidate flag is absent or not authorized.
+   const typedPath=['/api/internal/connect/objectvoorwaarden','/api/internal/connect/publicatie'].includes(new URL(r.url).pathname);
+   if(typedPath&&env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_ENABLED==='true'){
+    if(!TYPED_RUNTIME_PRODUCTION_APPROVED||release.slot!=='durable-v2'||env.BITO_CONNECT_INTERNAL_TYPED_RUNTIME_EXPECTED_COMMIT!==release.commit)return unavailable();
+    if(!typedHandle){const factories=createInternalProductionDbFactories(env);typedHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,undefined,undefined,false,true);releaseIdentity=current;}
+    return await typedHandle(r);
    }
    if(!handle){
     const factories=createInternalProductionDbFactories(env);
