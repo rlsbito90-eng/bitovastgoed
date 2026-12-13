@@ -9,6 +9,7 @@ import { isCommercielePrioriteit } from '@/lib/commercielePrioriteit';
 
 import { leesCommercieleRollen, schrijfCommercieleRollen } from '@/lib/relaties/commercieleRollen';
 import { numeriekPatchVeld } from '@/lib/relaties/numeriekPatchVeld';
+import {leesJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
 import { leesPartijprofiel, leesVastgoedStrategieen, schrijfPartijprofiel, schrijfVastgoedStrategieen } from '@/lib/relaties/partijprofiel';
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -95,6 +96,7 @@ const relatieFromDb = (r: any): Relatie => ({
   type: r.type_partij ?? 'belegger',
   commercialRoles: leesCommercieleRollen(r.commercial_roles),
   partijprofiel: leesPartijprofiel(r.partijprofiel),
+  juridischeHoedanigheid: leesJuridischeHoedanigheid(r.juridische_hoedanigheid),
   vastgoedStrategieen: leesVastgoedStrategieen(r.vastgoed_strategieen),
   investeerderSubtype: r.investeerder_subtype ?? undefined,
   telefoon: r.telefoon ?? '',
@@ -164,6 +166,7 @@ const relatieToDb = (r: Partial<Relatie>) => cleanPayload({
   type_partij: r.type,
   commercial_roles: schrijfCommercieleRollen(r.commercialRoles),
   partijprofiel: schrijfPartijprofiel(r.partijprofiel),
+  juridische_hoedanigheid: r.juridischeHoedanigheid,
   vastgoed_strategieen: schrijfVastgoedStrategieen(r.vastgoedStrategieen),
   investeerder_subtype: r.investeerderSubtype !== undefined ? (r.investeerderSubtype || null) : undefined,
   telefoon: r.telefoon !== undefined ? (r.telefoon || null) : undefined,
@@ -970,7 +973,7 @@ interface DataStore {
 
   // Relaties
   addRelatie: (r: Omit<Relatie, 'id'>) => Promise<Relatie | null>;
-  updateRelatie: (id: string, r: Partial<Relatie>) => Promise<void>;
+  updateRelatie: (id: string, r: Partial<Relatie>, expectedUpdatedAt?:string) => Promise<void>;
   deleteRelatie: (id: string) => Promise<void>;
   bulkInsertRelaties: (rows: Partial<Relatie>[]) => Promise<{ ok: number; fout: number }>;
 
@@ -1198,8 +1201,10 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
     return nieuw;
   }, []);
 
-  const updateRelatie = useCallback(async (id: string, r: Partial<Relatie>) => {
-    const { data, error } = await supabase.from('relaties').update(relatieToDb(r) as any).eq('id', id).select().single();
+  const updateRelatie = useCallback(async (id: string, r: Partial<Relatie>, expectedUpdatedAt?:string) => {
+    let query=supabase.from('relaties').update(relatieToDb(r) as any).eq('id',id);
+    if(expectedUpdatedAt)query=query.eq('updated_at',expectedUpdatedAt).is('soft_deleted_at',null);
+    const { data, error } = await query.select().single();
     throwIfError(error);
     setRelaties(prev => prev.map(x => x.id === id ? relatieFromDb(data) : x));
   }, []);
