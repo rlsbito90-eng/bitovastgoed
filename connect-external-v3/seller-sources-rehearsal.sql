@@ -45,6 +45,23 @@ create function seller_v3_review.current_photos(p_object uuid,p_relation uuid)
  order by m.position
 $$;
 revoke all on function seller_v3_review.current_photos(uuid,uuid) from public;
+-- Only the explicitly structured commercial conditions; never original communication or raw notes.
+create function seller_v3_review.project_conditions(p_raw jsonb) returns jsonb language plpgsql stable set search_path='' as $$
+declare c jsonb; out jsonb:='[]'::jsonb; d text; clean text;
+begin
+ if p_raw is null then return 'null'::jsonb;end if;
+ if jsonb_typeof(p_raw)<>'array' or jsonb_array_length(p_raw)>30 then raise exception 'condition_review_required';end if;
+ for c in select value from jsonb_array_elements(p_raw) loop
+  if jsonb_typeof(c)<>'object' or coalesce(c->>'type','') not in ('bezichtiging','bouwkundige_keuring','technisch_onderzoek','bodemonderzoek','juridisch_onderzoek','fiscaal_onderzoek','taxatie','vergunning','bestemmingswijziging','lege_oplevering','behoud_huur','interne_goedkeuring','verkoop_ander_vastgoed','overig') or coalesce(c->>'karakter','') not in ('onbekend','voorbehoud','transactiebepaling') then raise exception 'condition_review_required';end if;
+  d:=nullif(trim(c->>'deadline'),''); if d is not null and (d !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or to_char(d::date,'YYYY-MM-DD')<>d) then raise exception 'condition_review_required';end if;
+  clean:=nullif(trim(c->>'toelichting'),''); if length(clean)>1000 then raise exception 'condition_review_required';end if;
+  out:=out||jsonb_build_array(jsonb_build_object('type',c->>'type','karakter',c->>'karakter','deadline',d,'toelichting',clean));
+ end loop;return out;
+end $$;
+create function seller_v3_review.omit_condition_texts(p_projection jsonb) returns jsonb language sql immutable set search_path='' as $$
+ select jsonb_set(p_projection,'{biedingen}',coalesce((select jsonb_agg(case when jsonb_typeof(b->'details'->'aanvullendeVoorwaarden')='array' then jsonb_set(b,'{details,aanvullendeVoorwaarden}',coalesce((select jsonb_agg(jsonb_set(c,'{toelichting}','null'::jsonb) order by ci) from jsonb_array_elements(b->'details'->'aanvullendeVoorwaarden') with ordinality as y(c,ci)),'[]'::jsonb)) else b end order by bi) from jsonb_array_elements(p_projection->'biedingen') with ordinality as x(b,bi)),'[]'::jsonb))
+$$;
+revoke all on function seller_v3_review.project_conditions(jsonb),seller_v3_review.omit_condition_texts(jsonb) from public;
 create function seller_v3_review.source_projection(p_actor uuid,p_account uuid,p_object uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare a seller_v3_review.accounts%rowtype; p record; n_interest bigint; n_view bigint; bids jsonb; n_bids bigint;
 begin
@@ -61,7 +78,7 @@ begin
  -- Only structured commercial facts: no buyer identities, free text, internal notes or proposals.
  select count(*),coalesce(jsonb_agg(jsonb_build_object('referentie','B-'||x.seq,'bedrag',x.bedrag,'status',x.status,'details',x.details) order by x.seq),'[]'::jsonb) into n_bids,bids
  from (select row_number() over(order by br.received_at,br.id) seq,b.bedrag,case when b.status::text in ('geaccepteerd','afgewezen','ingetrokken','verlopen') then b.status::text else b.bod_karakter::text end status,
- jsonb_build_object('karakter',b.bod_karakter::text,'processtatus',b.status::text,'bieddatum',to_char(b.bieddatum,'YYYY-MM-DD'),'geldigTot',to_char(b.geldig_tot,'YYYY-MM-DD'),'geldigTotTijd',case when b.geldig_tot is not null then to_char(b.geldig_tot_tijd,'HH24:MI') else null end,'levering',to_char(b.gewenste_levering,'YYYY-MM-DD'),'financiering',case when b.financieringsvoorbehoud::text in ('geen','ja','onbekend','nader_te_bepalen') then b.financieringsvoorbehoud::text else null end,'dd',case when b.dd_voorbehoud::text in ('geen','ja','onbekend','nader_te_bepalen') then b.dd_voorbehoud::text else null end,'prijsconditie',case when lower(trim(b.kosten_type)) in ('kk','k.k.') then 'k.k.' when lower(trim(b.kosten_type)) in ('von','v.o.n.') then 'v.o.n.' else null end) details
+ jsonb_build_object('karakter',b.bod_karakter::text,'processtatus',b.status::text,'bieddatum',to_char(b.bieddatum,'YYYY-MM-DD'),'geldigTot',to_char(b.geldig_tot,'YYYY-MM-DD'),'geldigTotTijd',case when b.geldig_tot is not null then to_char(b.geldig_tot_tijd,'HH24:MI') else null end,'levering',to_char(b.gewenste_levering,'YYYY-MM-DD'),'financiering',case when b.financieringsvoorbehoud::text in ('geen','ja','onbekend','nader_te_bepalen') then b.financieringsvoorbehoud::text else null end,'dd',case when b.dd_voorbehoud::text in ('geen','ja','onbekend','nader_te_bepalen') then b.dd_voorbehoud::text else null end,'prijsconditie',case when lower(trim(b.kosten_type)) in ('kk','k.k.') then 'k.k.' when lower(trim(b.kosten_type)) in ('von','v.o.n.') then 'v.o.n.' else null end,'aanvullendeVoorwaarden',seller_v3_review.project_conditions(b.extra_voorwaarden),'waarborgsom',jsonb_build_object('bedrag',case when b.waarborgsom_bedrag between 0 and 10000000000 then b.waarborgsom_bedrag else null end,'percentage',case when b.waarborgsom_pct between 0 and 100 then b.waarborgsom_pct else null end)) details
  from bito_portal_private.bid_receipts br join public.biedingen b on b.id=br.bid_id and b.object_id=p_object
  where br.publication_id=p.id and br.revision=p.revision and b.richting::text='van_koper' and b.currency='EUR' and b.bedrag between 1 and 10000000000 and b.bedrag=trunc(b.bedrag) and b.bod_karakter::text in ('indicatief','formeel') and b.status::text in ('ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken','verlopen')) x;
  if n_bids>100 then raise exception 'bid_limit';end if;
@@ -88,8 +105,8 @@ create function seller_v3_review.release_source(p_actor uuid,p_account uuid,p_ob
 declare current_projection jsonb;
 begin
  current_projection:=seller_v3_review.source_projection(p_actor,p_account,p_object);
- if current_projection is null or current_projection is distinct from p_preview then raise exception 'source_preview_conflict';end if;
- return seller_v3_review.release(p_actor,p_account,p_object,p_expected,current_projection);
+ if current_projection is null or (current_projection is distinct from p_preview and seller_v3_review.omit_condition_texts(current_projection) is distinct from p_preview) then raise exception 'source_preview_conflict';end if;
+ return seller_v3_review.release(p_actor,p_account,p_object,p_expected,p_preview);
 end $$;
 revoke all on function seller_v3_review.request_access(text,uuid,text),seller_v3_review.approve_application(uuid,text,uuid,uuid,uuid,text),seller_v3_review.source_projection(uuid,uuid,uuid),seller_v3_review.source_directory(uuid),seller_v3_review.release_source(uuid,uuid,uuid,integer,jsonb) from public;
 

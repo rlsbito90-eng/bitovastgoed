@@ -1,4 +1,5 @@
 import type {SellerBid} from './sellerDashboardContract';
+import {conditionLabels,conditionCharacter} from './sellerConditionPresentation';
 const money=(n:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 const date=(v:string|null|undefined)=>v?v.split('-').reverse().join('-'):'Niet gespecificeerd';
 const conditions={geen:'Geen',ja:'Ja',onbekend:'Onbekend',nader_te_bepalen:'Nader te bepalen'};
@@ -19,9 +20,13 @@ export function bidFacts(b:SellerBid){
  ['Geldig tot',d?.geldigTot?date(d.geldigTot)+(d.geldigTotTijd?' · '+d.geldigTotTijd+' uur (NL)':' · tijd niet opgegeven'):'Niet gespecificeerd'],
  ['Financieringsvoorbehoud',d?.financiering?conditions[d.financiering]:'Niet gespecificeerd'],
  ['Due diligence-voorbehoud',d?.dd?conditions[d.dd]:'Niet gespecificeerd'],
- ['Gewenste levering',date(d?.levering)],['Prijsconditie',d?.prijsconditie??'Niet gespecificeerd']];
+ ['Gewenste levering',date(d?.levering)],['Prijsconditie',d?.prijsconditie??'Niet gespecificeerd'],...(d?.waarborgsom?[['Waarborgsom',[d.waarborgsom.bedrag!==null?money(d.waarborgsom.bedrag):null,d.waarborgsom.percentage!==null?d.waarborgsom.percentage.toLocaleString('nl-NL')+'%':null].filter(Boolean).join(' · ')||'Niet gespecificeerd']]:[])];
+}
+export function AdditionalConditions({bid}:{bid:SellerBid}){
+ const c=bid.details?.aanvullendeVoorwaarden;
+ return <div className="sd-extra-conditions"><h5>Aanvullende voorwaarden</h5>{c==null?<p>Niet vastgesteld of niet gedeeld.</p>:c.length===0?<p>Geen aanvullende gestructureerde voorwaarden vastgelegd.</p>:<ul>{c.map((v,i)=><li key={i}><strong>{conditionLabels[v.type]}</strong><span>{conditionCharacter[v.karakter]}{v.deadline?' · Uiterlijk '+date(v.deadline):''}</span>{v.toelichting&&<p>{v.toelichting}</p>}</li>)}</ul>}</div>
 }
 export default function SellerBidComparison({bids}:{bids:SellerBid[]}){
  if(!bids.some(b=>b.details))return null;
- return <section className="sd-bid-compare" aria-label="Biedingen vergelijken"><h4>Biedingen vergelijken</h4><p>Beoordeel naast de koopsom ook de voorwaarden en levering. Een formeel bod is niet automatisch onvoorwaardelijk.</p><div className="sd-bid-cards">{bids.map(b=><article key={b.referentie} className="sd-bid-card"><header><span>{b.referentie}</span><strong>{money(b.bedrag)}</strong>{deadlinePassed(b)&&comparableBid({...b,details:b.details?{...b.details,geldigTot:null,geldigTotTijd:null}:undefined})&&<small>Opgegeven termijn verstreken</small>}</header><dl>{bidFacts(b).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></article>)}</div><p>Dit is de laatst vrijgegeven stand. Aanvullende voorwaarden kunnen van toepassing zijn; bespreek de volledige bieding met je adviseur.</p></section>
+ return <section className="sd-bid-compare" aria-label="Biedingen vergelijken"><h4>Biedingen vergelijken</h4><p>Beoordeel naast de koopsom ook de voorwaarden en levering. Een formeel bod is niet automatisch onvoorwaardelijk.</p><div className="sd-bid-cards">{bids.map(b=><article key={b.referentie} className="sd-bid-card"><header><span>{b.referentie}</span><strong>{money(b.bedrag)}</strong>{deadlinePassed(b)&&comparableBid({...b,details:b.details?{...b.details,geldigTot:null,geldigTotTijd:null}:undefined})&&<small>Opgegeven termijn verstreken</small>}</header><dl>{bidFacts(b).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><AdditionalConditions bid={b}/></article>)}</div><p>Dit is de laatst vrijgegeven stand. Aanvullende voorwaarden kunnen van toepassing zijn; bespreek de volledige bieding met je adviseur.</p></section>
 }

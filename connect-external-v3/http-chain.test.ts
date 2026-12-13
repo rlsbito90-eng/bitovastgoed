@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
+import {omitConditionTexts} from '../portal/sellerConditionPresentation';
 import {readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {createRequire} from 'node:module';
@@ -52,8 +53,12 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    expect(source.projectie.biedingen).toHaveLength(1);expect(source.projectie.biedingen[0].details).toMatchObject({financiering:'ja',dd:'geen',geldigTot:'2027-01-15',geldigTotTijd:'17:00',levering:'2027-04-01',prijsconditie:'k.k.'});
    await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...source.projectie,biedingen:source.projectie.biedingen.map(b=>({...b,details:{...b.details!,financiering:'geen'}}))},gecontroleerd:true})).rejects.toThrow();
    await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...source.projectie,interesse:99},gecontroleerd:true})).rejects.toThrow();
-   const release=sellerAdminResult.parse(await manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:source.projectie,gecontroleerd:true})).id!;
+   expect(source.projectie.biedingen[0].details?.aanvullendeVoorwaarden?.[0]).toMatchObject({type:'overig',toelichting:'75% voorverkoop'});
+   const safe=omitConditionTexts(source.projectie);
+   await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...safe,biedingen:safe.biedingen.map(b=>({...b,details:{...b.details!,aanvullendeVoorwaarden:b.details!.aanvullendeVoorwaarden!.map(c=>({...c,toelichting:'Manipulated text'}))}}))},gecontroleerd:true})).rejects.toThrow();
+   const release=sellerAdminResult.parse(await manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:safe,gecontroleerd:true})).id!;
    const dashboard=await readA();expect(dashboard.items).toHaveLength(1);expect(dashboard.items[0].titel).toBe('Bron A');expect(JSON.stringify(dashboard)).not.toContain('DO NOT SHARE');await expect(readB()).rejects.toThrow();
+   expect(dashboard.items[0].biedingen[0].details?.aanvullendeVoorwaarden?.[0]?.toelichting).toBeNull();expect(dashboard.items[0].biedingen[0].details?.waarborgsom?.percentage).toBe(10);expect(JSON.stringify(dashboard)).not.toContain('75% voorverkoop');
    const photo=dashboard.items[0].fotos?.[0];expect(photo).toBeTruthy();expect(dashboard.items[0].fotos).toHaveLength(1);
    const getA=maakSellerPhotoClient(async()=> 'a.b.c',sellerSend),getB=maakSellerPhotoClient(async()=> 'b.b.c',sellerSend),signal=new AbortController().signal;
    expect((await getA(release,photo!,signal)).size).toBe(photo!.bytes);
