@@ -1,0 +1,14 @@
+import {z} from 'zod';
+// Strict, minimal seller-visible projection. Never include buyer identity, CRM IDs,
+// internal notes, or private documents. This is a review contract, not an active route.
+export const sellerDossier=z.object({
+ id:z.string().uuid(),titel:z.string().trim().min(1).max(160),regio:z.string().trim().min(1).max(100),
+ vraagprijs:z.number().int().positive().max(10000000000).nullable(),
+ status:z.enum(['in_voorbereiding','gepubliceerd','in_onderhandeling','afgerond']),
+ interesse:z.number().int().min(0).max(100000),bezichtigingen:z.number().int().min(0).max(100000),
+ biedingen:z.array(z.object({referentie:z.string().regex(/^B-[0-9]{1,6}$/),bedrag:z.number().int().positive().max(10000000000),status:z.enum(['indicatief','definitief','ingetrokken','afgewezen','geaccepteerd'])}).strict()).max(100),
+ documenten:z.array(z.object({titel:z.string().trim().min(1).max(120),status:z.enum(['ontvangen','in_beoordeling','vrijgegeven','ontbreekt'])}).strict()).max(50)
+}).strict();
+export const sellerDashboard=z.object({items:z.array(sellerDossier).max(100)}).strict().superRefine((v,ctx)=>{if(new Set(v.items.map(i=>i.id)).size!==v.items.length)ctx.addIssue({code:'custom',message:'Duplicate dossier'})});
+export type SellerDashboardData=z.infer<typeof sellerDashboard>;
+export type SellerDossier=z.infer<typeof sellerDossier>;
