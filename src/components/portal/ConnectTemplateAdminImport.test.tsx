@@ -70,3 +70,17 @@ it('imports missing concepts only after explicit batch confirmation and refreshe
  expect(request.mock.calls.filter(([c])=>c.actie==='opslaan').map(([c])=>c.key)).toEqual([key]);
  expect(request.mock.calls.every(([c])=>['lezen','opslaan'].includes(c.actie))).toBe(true);
 });
+
+it('keeps the production concept workspace editable without exposing legal review or approval controls',async()=>{
+ const concept={key,kind:'platform_nda' as const,language:'nl' as const,title:'Bestaand',text:'Fictieve overeenkomst',revision:1};
+ const request=vi.fn<TemplateClient['request']>().mockResolvedValue({...empty,concept});
+ render(<TemplateEditor client={{request}} conceptOnly/>);
+ await screen.findByDisplayValue(concept.text);
+ expect(screen.getByText('Conceptbeheer · juridische beoordeling en vrijgave blijven gesloten.')).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Beoordeling registreren'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Snapshot goedkeuren'})).toBeNull();
+ expect(screen.getByRole('button',{name:'Concept opslaan'})).toBeDisabled();
+ fireEvent.change(screen.getByLabelText('Volledige overeenkomst'),{target:{value:'Nieuw fictief concept'}});
+ expect(screen.getByRole('button',{name:'Concept opslaan'})).toBeEnabled();
+ expect(request).toHaveBeenCalledTimes(1);
+});
