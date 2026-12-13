@@ -146,3 +146,4 @@ END $test$;
 \echo 'PASS: exact typed configuration save/review, publication, investor read/accept, pin and bid command sources; rollback, fresh terms, revoked NDA denial and idempotent bid'
 \ir test-review-typed-runtime-evaluator.sql
 \ir test-review-typed-runtime-session-config.sql
+\ir test-review-typed-runtime-read-status.sql

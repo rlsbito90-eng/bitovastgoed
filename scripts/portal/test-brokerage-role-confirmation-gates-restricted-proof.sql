@@ -88,6 +88,23 @@ DO $acl$ DECLARE t text; f text;BEGIN
  OR has_function_privilege('anon','bito_portal_private.fixture_restricted_role_assert(uuid,uuid,text)','EXECUTE') OR has_function_privilege('authenticated','bito_portal_private.fixture_restricted_role_assert(uuid,uuid,text)','EXECUTE')
  OR has_function_privilege('service_role','bito_portal_private.fixture_restricted_role_assert(uuid,uuid,text)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected proof boundary ACL';END IF;
 END $acl$;
+-- Stable read-role helper uses the same verified role sources, without acquiring the action lock.
+ALTER FUNCTION bito_portal_private.review_role_required_refs(uuid,timestamptz) STABLE;
+ALTER FUNCTION bito_portal_private.review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz) STABLE;
+ALTER FUNCTION bito_portal_private.review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz) STABLE;
+ALTER FUNCTION bito_portal_private.review_role_obligation_inventory(uuid) STABLE;
+\i scripts/portal/review-typed-read-role.sql
+GRANT EXECUTE ON FUNCTION bito_portal_private.review_typed_read_role(uuid,timestamptz) TO typed_role_proof_validator;
+SET LOCAL ROLE typed_role_proof_validator;
+DO $read$ BEGIN
+ IF bito_portal_private.review_typed_read_role('20000000-0000-4000-8000-000000000006',clock_timestamp())->>'side' IS DISTINCT FROM 'verkoper' OR bito_portal_private.review_typed_read_role('20000000-0000-4000-8000-000000000007',clock_timestamp())->>'side' IS DISTINCT FROM 'koper' THEN RAISE EXCEPTION 'Current read role mismatch';END IF;
+END $read$;
+RESET ROLE;
+DROP FUNCTION bito_portal_private.review_typed_read_role(uuid,timestamptz);
+ALTER FUNCTION bito_portal_private.review_role_required_refs(uuid,timestamptz) VOLATILE;
+ALTER FUNCTION bito_portal_private.review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz) VOLATILE;
+ALTER FUNCTION bito_portal_private.review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz) VOLATILE;
+ALTER FUNCTION bito_portal_private.review_role_obligation_inventory(uuid) VOLATILE;
 -- Earlier fixture reconciled both brokerage roles, reviewed mandates, and
 -- created verified buyer proof. Test the actual evaluators, not stand-ins.
 SET LOCAL ROLE typed_role_proof_caller;

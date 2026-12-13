@@ -144,7 +144,7 @@ begin
  p:=(p_cmd->>'id')::uuid;rev:=(p_cmd->>'revision')::integer;
  -- Serialize mutating submissions with publication changes, account transitions,
  -- contact blocks and seller permission changes. Recheck after acquiring locks.
- if act='bod' then perform bito_portal_private.review_typed_source_gate();end if;
+ if act in ('interesse','bezichtiging','bod') then perform bito_portal_private.review_typed_source_gate();end if;
  if act in ('interesse','bezichtiging','bod') then
   obj:=bito_portal_private.lock_current_release(p,rev);
   if obj is null then raise exception 'terms_not_available';end if;
