@@ -56,6 +56,23 @@ export function applySplitPaymentVariant(text:string,raw:unknown){
  if(text.split(trigger).length!==2||text.split(failure).length!==2||!text.includes(splitPaymentText(p)))throw Error('payment_variant_source_changed');
  return text.replace(trigger,()=> 'In afwijking van de standaardregeling stellen partijen een betaling in twee termijnen voor: de eerste termijn bij of na ondertekening van de koopovereenkomst, het restant na notariële levering. Deze variant vereist afzonderlijke juridische beoordeling en uitdrukkelijk akkoord.').replace(failure,()=>splitNoDeliveryText(p));
 }
+// Separate full-payment proposal, not a split with an invalid 100% first term.
+export const fullSigningPaymentSchema=z.object({
+ noDelivery:z.enum(['terugbetalen','maatwerk']),
+ noDeliveryTerms:safe.optional()
+}).strict().superRefine((v,ctx)=>{
+ if((v.noDelivery==='maatwerk')!==!!v.noDeliveryTerms)ctx.addIssue({code:'custom',path:['noDeliveryTerms'],message:'Leg de gevolgen bij uitblijven van levering expliciet vast.'});
+});
+export type FullSigningPayment=z.infer<typeof fullSigningPaymentSchema>;
+export const FULL_SIGNING_PAYMENT='100% van de op de getekende koopovereenkomst berekende vergoeding bij ondertekening van de koopovereenkomst, op basis van de factuur. Bij levering wordt de definitieve vergoeding berekend op de overeengekomen grondslag en de reeds betaalde vergoeding verrekend.';
+export function applyFullSigningPaymentVariant(text:string,raw:unknown){
+ const p=fullSigningPaymentSchema.parse(raw);
+ const trigger='De succesvergoeding is uitsluitend verschuldigd bij succesvolle voltooiing van de concreet door Bemiddelaar aangebrachte transactie; bij een directe vastgoedkoop is dat de notariële levering.';
+ const failure='Zonder geslaagde transactie is geen succesfee verschuldigd, behoudens een afzonderlijk overeengekomen en rechtsgeldige regeling.';
+ if(text.split(trigger).length!==2||text.split(failure).length!==2||!text.includes(FULL_SIGNING_PAYMENT))throw Error('payment_variant_source_changed');
+ const noDelivery=p.noDelivery==='terugbetalen'?'Als de levering definitief uitblijft, wordt de volledige betaalde vergoeding terugbetaald en is geen restant verschuldigd.':'Als levering definitief uitblijft geldt uitsluitend de volgende voorgestelde regeling, onder voorbehoud van afzonderlijke juridische beoordeling: '+p.noDeliveryTerms;
+ return text.replace(trigger,()=> 'In afwijking van de standaardregeling stellen partijen voor dat de volledige vergoeding bij ondertekening van de koopovereenkomst wordt betaald. Deze variant vereist afzonderlijke juridische beoordeling en uitdrukkelijk akkoord.').replace(failure,()=>noDelivery);
+}
 export function describeObjectPreviewError(error:unknown):string{
  if(error instanceof z.ZodError){
   const paths=error.issues.map(i=>i.path.join('.')).filter(Boolean);
