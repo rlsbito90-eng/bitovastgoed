@@ -17,8 +17,9 @@ const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,header
 // documented edge header behavior supports this adapter. Before promotion,
 // the final exact Production deployment must pass the same six cases.
 const APPROVED_INTERNAL_EDGE=true;
-// Separate explicit internal release required; no new DB login or external access.
-export const OPERATOR_PROFILE_PRODUCTION_APPROVED=false;
+// Closed storage installed and verified. Candidate source gate only; exact
+// deployment pin and explicit deployment environment flag are still required.
+export const OPERATOR_PROFILE_PRODUCTION_APPROVED=true;
 export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false){
  if(operatorProduction&&(roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Operator profile requires isolated durable-v2 runtime');
  if(roleDraftProduction&&(brokerageProduction||slot!=='durable-v2'))throw Error('Role concept requires isolated durable-v2 runtime');
