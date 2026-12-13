@@ -68,7 +68,7 @@ begin
     end;
    end loop;
   end if;
-  out:=out||jsonb_build_array(jsonb_build_object('type',c->>'type','karakter',c->>'karakter','deadline',d,'toelichting',clean,'afhandeling',outcome));idx:=idx+1;
+  out:=out||jsonb_build_array(jsonb_build_object('type',c->>'type','karakter',c->>'karakter','deadline',d,'toelichting',clean,'afhandeling',outcome)||case when c->>'juridischKarakter' in ('ontbindend','opschortend','niet_vastgesteld') and (c->>'karakter'='voorbehoud' or c->>'juridischKarakter'='niet_vastgesteld') then jsonb_build_object('juridischKarakter',c->>'juridischKarakter') else '{}'::jsonb end);idx:=idx+1;
  end loop;return out;
 end $$;
 create function seller_v3_review.omit_condition_texts(p_projection jsonb) returns jsonb language sql immutable set search_path='' as $$

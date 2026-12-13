@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {progressLabels,type ActivityKind,type ActivityPage} from './activityContract';
 import {dateLabel} from './viewingMoments';
 import {euro} from './presentatie';
+import {BuyerConditionSummary} from './BuyerConditionEditor';
 const kinds={interesse:'Interesse',bezichtiging:'Bezichtigingsaanvraag',bod:'Bieding'} as const;
 const reserves={geen:'Geen',ja:'Ja',nader_te_bepalen:'Nader te bepalen'} as const;
 const costs={kk:'k.k.',von:'v.o.n.',nader:'Nader overeen te komen'} as const;
@@ -21,7 +22,7 @@ export default function MijnActiviteiten({load}:{load:(cursor:string|null,type:A
  <button className="secondary" aria-expanded={expanded===i.referentie} onClick={()=>setExpanded(old=>old===i.referentie?null:i.referentie)}>{expanded===i.referentie?'Details sluiten':'Bekijk registratie'}</button>
  {expanded===i.referentie&&<div className="connect-activity-detail"><p style={{overflowWrap:'anywhere'}}>Ontvangstreferentie: {i.referentie}</p><p>Publicatieversie {i.revision}</p>{!i.publicatieId&&<p>Je oorspronkelijke inzending blijft zichtbaar; objectgegevens en voortgang zijn niet beschikbaar.</p>}
  {i.momenten.length>0&&<ul>{i.momenten.map(m=><li key={m.datum+m.tijd}>{dateLabel(m.datum)} · {m.tijd} uur</li>)}</ul>}{i.voorkeur&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{i.voorkeur}</p>}
- {i.bod&&<><p>Karakter: {i.bod.karakter}</p><p>Financiering: {reserves[i.bod.financiering]} · Due diligence: {reserves[i.bod.dd]}</p><p>Geldig t/m {dateLabel(i.bod.geldigTot)}</p>{i.bod.levering&&<p>Gewenste levering: {dateLabel(i.bod.levering)}</p>}{i.bod.voorwaarden&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{i.bod.voorwaarden}</p>}<small>Dit is je oorspronkelijke voorstel, geen bevestiging van aanvaarding of actuele onderhandelingspositie.</small></>}
+ {i.bod&&<><p>Karakter: {i.bod.karakter}</p><p>Financiering: {reserves[i.bod.financiering]} · Due diligence: {reserves[i.bod.dd]}</p><p>Geldig t/m {dateLabel(i.bod.geldigTot)}</p>{i.bod.levering&&<p>Gewenste levering: {dateLabel(i.bod.levering)}</p>}<BuyerConditionSummary value={i.bod.extraVoorwaarden}/>{i.bod.voorwaarden&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{i.bod.voorwaarden}</p>}<small>Dit is je oorspronkelijke voorstel, geen bevestiging van aanvaarding of actuele onderhandelingspositie.</small></>}
  </div>}</article>)}
  {page?.nextCursor&&<button className="secondary" disabled={busy} onClick={()=>void refresh(page.nextCursor)}>Oudere activiteiten</button>}
  </section>;

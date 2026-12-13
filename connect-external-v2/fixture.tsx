@@ -74,7 +74,7 @@ const agreement:AgreementClient={
  async interest(id,revision){const existing=activities.find(a=>a.type==='interesse'&&a.publicatieId===id);if(existing)return {ok:true,id,revision,bewijs:existing.referentie};const a={...activityBase(id,revision),type:'interesse' as const};activities.unshift(a);return {ok:true,id,revision,bewijs:a.referentie};},
  async viewingStatus(id,revision){return viewingStatus(id,revision);},
  async viewing(id,revision,momenten,voorkeur){if(!own('buyer_fee',id))return viewingStatus(id,revision);if(!activities.some(a=>a.type==='bezichtiging'&&a.publicatieId===id))activities.unshift({...activityBase(id,revision),type:'bezichtiging',momenten,voorkeur});return viewingStatus(id,revision);},
- async bidStatus(id,revision){return {ok:true,id,revision,status:own('buyer_fee',id)?'toegestaan':'fee_verplicht',vandaag:today,bewijs:null,bod:null};},
+ async bidStatus(id,revision){return {ok:true,id,revision,status:own('buyer_fee',id)?'toegestaan':'fee_verplicht',vandaag:today,gestructureerdeVoorwaarden:true,bewijs:null,bod:null};},
  async bid(id,revision,requestId,bod){if(!own('buyer_fee',id))return {ok:true,id,revision,status:'fee_verplicht',vandaag:today,bewijs:null,bod:null};const existing=activities.find(x=>x.referentie===requestId);if(!existing)activities.unshift({...activityBase(id,revision),referentie:requestId,type:'bod',bod});return {ok:true,id,revision,status:'toegestaan',vandaag:today,bewijs:requestId,bod:existing?.bod??bod};}
 };
 activities.push({...activityBase(uid(1),1),type:'interesse',status:'in_behandeling'});

@@ -1,0 +1,7 @@
+import {z} from 'zod';
+export const conditionTypes=['bezichtiging','bouwkundige_keuring','technisch_onderzoek','bodemonderzoek','juridisch_onderzoek','fiscaal_onderzoek','taxatie','vergunning','bestemmingswijziging','lege_oplevering','behoud_huur','interne_goedkeuring','verkoop_ander_vastgoed','overig'] as const;
+export const legalKinds={ontbindend:'Ontbindende voorwaarde',opschortend:'Opschortende voorwaarde',niet_vastgesteld:'Juridische aard niet vastgesteld'} as const;
+export const buyerCondition=z.object({type:z.enum(conditionTypes),karakter:z.enum(['onbekend','voorbehoud','transactiebepaling']),juridischKarakter:z.enum(['ontbindend','opschortend','niet_vastgesteld']).optional(),toelichting:z.string().trim().max(400),deadline:z.iso.date().nullable()}).strict().refine(c=>!c.juridischKarakter||c.juridischKarakter==='niet_vastgesteld'||c.karakter==='voorbehoud','Juridische aard vereist een voorbehoud').refine(c=>c.type!=='overig'||c.toelichting.length>0,'Beschrijf de maatwerkvoorwaarde');
+export const buyerConditions=z.array(buyerCondition).max(10).nullable();
+export type BuyerCondition=z.infer<typeof buyerCondition>;
+export const conditionKind=(c:Pick<BuyerCondition,'karakter'|'juridischKarakter'>)=>c.juridischKarakter&&c.juridischKarakter!=='niet_vastgesteld'?legalKinds[c.juridischKarakter]:c.karakter==='voorbehoud'?'Voorbehoud · juridische aard niet vastgesteld':c.karakter==='transactiebepaling'?'Transactiebepaling':'Karakter niet vastgesteld';

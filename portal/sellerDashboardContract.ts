@@ -4,7 +4,7 @@ import {z} from 'zod';
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v);
 const condition=z.enum(['geen','ja','onbekend','nader_te_bepalen']).nullable();
 const conditionOutcome=z.enum(['open','vervuld','vervallen','niet_voldaan']).nullable();
-export const sellerCondition=z.object({type:z.enum(['bezichtiging','bouwkundige_keuring','technisch_onderzoek','bodemonderzoek','juridisch_onderzoek','fiscaal_onderzoek','taxatie','vergunning','bestemmingswijziging','lege_oplevering','behoud_huur','interne_goedkeuring','verkoop_ander_vastgoed','overig']),karakter:z.enum(['onbekend','voorbehoud','transactiebepaling']),deadline:date.nullable(),toelichting:z.string().trim().min(1).max(1000).nullable(),afhandeling:conditionOutcome.optional()}).strict();
+export const sellerCondition=z.object({type:z.enum(['bezichtiging','bouwkundige_keuring','technisch_onderzoek','bodemonderzoek','juridisch_onderzoek','fiscaal_onderzoek','taxatie','vergunning','bestemmingswijziging','lege_oplevering','behoud_huur','interne_goedkeuring','verkoop_ander_vastgoed','overig']),karakter:z.enum(['onbekend','voorbehoud','transactiebepaling']),deadline:date.nullable(),juridischKarakter:z.enum(['ontbindend','opschortend','niet_vastgesteld']).optional(),toelichting:z.string().trim().min(1).max(1000).nullable(),afhandeling:conditionOutcome.optional()}).strict();
 export const sellerBidDetails=z.object({
  karakter:z.enum(['indicatief','formeel']),
  processtatus:z.enum(['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken','verlopen']),

@@ -1,4 +1,5 @@
 import type {SellerBid} from './sellerDashboardContract';
+import {conditionKind} from './buyerConditions';
 import {conditionLabels,conditionCharacter} from './sellerConditionPresentation';
 const money=(n:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 const date=(v:string|null|undefined)=>v?v.split('-').reverse().join('-'):'Niet gespecificeerd';
@@ -25,7 +26,7 @@ export function bidFacts(b:SellerBid){
 }
 export function AdditionalConditions({bid}:{bid:SellerBid}){
  const c=bid.details?.aanvullendeVoorwaarden;
- return <div className="sd-extra-conditions"><h5>Aanvullende voorwaarden</h5>{c==null?<p>Niet vastgesteld of niet gedeeld.</p>:c.length===0?<p>Geen aanvullende gestructureerde voorwaarden vastgelegd.</p>:<ul>{c.map((v,i)=><li key={i}><strong>{conditionLabels[v.type]}</strong><span>{conditionCharacter[v.karakter]}{v.deadline?' · Uiterlijk '+date(v.deadline):''}</span>{v.toelichting&&<p>{v.toelichting}</p>}{bid.status==='geaccepteerd'&&<span>Afhandeling: {v.afhandeling?outcomes[v.afhandeling]:'Niet vastgesteld'}</span>}</li>)}</ul>}</div>
+ return <div className="sd-extra-conditions"><h5>Aanvullende voorwaarden</h5>{c==null?<p>Niet vastgesteld of niet gedeeld.</p>:c.length===0?<p>Geen aanvullende gestructureerde voorwaarden vastgelegd.</p>:<ul>{c.map((v,i)=><li key={i}><strong>{conditionLabels[v.type]}</strong><span>{v.juridischKarakter?conditionKind(v):conditionCharacter[v.karakter]}{v.deadline?' · Uiterlijk '+date(v.deadline):''}</span>{v.toelichting&&<p>{v.toelichting}</p>}{bid.status==='geaccepteerd'&&<span>Afhandeling: {v.afhandeling?outcomes[v.afhandeling]:'Niet vastgesteld'}</span>}</li>)}</ul>}</div>
 }
 export default function SellerBidComparison({bids}:{bids:SellerBid[]}){
  if(!bids.some(b=>b.details))return null;

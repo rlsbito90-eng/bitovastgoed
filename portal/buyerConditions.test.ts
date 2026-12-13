@@ -1,0 +1,5 @@
+import {describe,it,expect} from 'vitest';
+import {buyerConditions,conditionKind} from './buyerConditions';
+import {bidDraftSchema} from './bidContract';
+const c={type:'overig',karakter:'voorbehoud',juridischKarakter:'opschortend',toelichting:'75% voorverkoop',deadline:'2027-05-01'};
+describe('buyer conditions',()=>{it('preserves unknown, none and structured proposals',()=>{for(const v of [null,[],[c]])expect(buyerConditions.parse(v)).toEqual(v);expect(conditionKind(buyerConditions.parse([c])![0])).toBe('Opschortende voorwaarde')});it('rejects unknown private fields, invalid dates and missing custom text',()=>{for(const v of [{...c,internal:'private'},{...c,deadline:'2027-02-31'},{...c,toelichting:' '},{...c,karakter:'transactiebepaling'}])expect(buyerConditions.safeParse([v]).success).toBe(false)});it('keeps old proposal wire contract unchanged',()=>{const v={bedrag:1000000,karakter:'formeel',kosten:'kk',financiering:'geen',dd:'ja',geldigTot:'2027-02-01',levering:null,voorwaarden:''};expect(bidDraftSchema.parse(v)).toEqual(v);expect(bidDraftSchema.parse({...v,extraVoorwaarden:[c]}).extraVoorwaarden).toEqual([c])})});

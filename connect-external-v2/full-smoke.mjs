@@ -70,9 +70,10 @@ try{
   await bid.getByLabel('Financieringsvoorbehoud').selectOption('ja');
   await bid.getByLabel('Due diligence').selectOption('ja');
   await bid.getByLabel('Geldig tot en met').fill(new Date(Date.now()+7*86400000).toISOString().slice(0,10));
+  await bid.getByRole('button',{name:'+ Voorwaarde toevoegen',exact:true}).click();await bid.getByLabel('Aard voorwaarde 1',{exact:true}).selectOption('opschortend');await bid.getByLabel('Toelichting voorwaarde 1',{exact:true}).fill('75% voorverkoop (fictief kopersbod)');
   await bid.getByLabel('Extra voorwaarden / toelichting (optioneel)').fill('Fictief indicatief voorstel');
   await bid.getByRole('button',{name:'Bod controleren'}).click();
-  await bid.getByRole('heading',{name:'Controleer je bod'}).waitFor();
+  await bid.getByRole('heading',{name:'Controleer je bod'}).waitFor();await bid.getByText('75% voorverkoop (fictief kopersbod)',{exact:true}).waitFor();
   assert.equal(await bid.getByRole('button',{name:'Bod definitief versturen'}).isDisabled(),true);
   await bid.getByRole('checkbox',{name:/Ik bevestig dat dit mijn voorstel/}).check();
   await bid.getByRole('button',{name:'Bod definitief versturen'}).click();
@@ -84,7 +85,7 @@ try{
   await offer.getByRole('heading',{name:'Appartementencomplex – Brabant'}).waitFor();
   assert.equal(await offer.count(),1);
   await offer.getByRole('button',{name:'Bekijk registratie'}).click();
-  await offer.getByText('Fictief indicatief voorstel',{exact:true}).waitFor();
+  await offer.getByText('Fictief indicatief voorstel',{exact:true}).waitFor();await offer.getByText('75% voorverkoop (fictief kopersbod)',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Mijn overeenkomsten'}).click();
   const group=page.getByRole('region',{name:'Appartementencomplex – Brabant'});
   await group.getByRole('button',{name:/Koperfee-overeenkomst/}).waitFor();

@@ -1,0 +1,18 @@
+import type {BuyerCondition} from './buyerConditions';
+import {conditionKind} from './buyerConditions';
+import {conditionLabels} from './sellerConditionPresentation';
+export function BuyerConditionSummary({value}:{value:BuyerCondition[]|null|undefined}){
+ if(value===undefined)return null;
+ return <section aria-label="Aanvullende biedingsvoorwaarden"><h4>Aanvullende voorwaarden</h4>{value===null?<p>Niet vastgesteld</p>:value.length===0?<p>Geen aanvullende gestructureerde voorwaarden</p>:<ul>{value.map((c,i)=><li key={i}><strong>{conditionLabels[c.type]}</strong><p>{conditionKind(c)}{c.deadline?' · Uiterlijk '+c.deadline:''}</p>{c.toelichting&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{c.toelichting}</p>}</li>)}</ul>}</section>
+}
+export default function BuyerConditionEditor({value,onChange,today}:{value:BuyerCondition[]|null;onChange:(v:BuyerCondition[]|null)=>void;today:string}){
+ const patch=(i:number,p:Partial<BuyerCondition>)=>onChange((value??[]).map((c,j)=>i===j?{...c,...p}:c));
+ const add=()=>onChange([...(value??[]),{type:'overig',karakter:'onbekend',toelichting:'',deadline:null}]);
+ return <section className="buyer-conditions" aria-label="Aanvullende voorwaarden invoeren"><h4>Aanvullende voorwaarden</h4><p>Voeg per voorwaarde een afzonderlijke afspraak toe. De juridische werking is pas vastgesteld wanneer partijen de uiteindelijke overeenkomst hebben beoordeeld.</p>
+ <label htmlFor="buyer-condition-mode">Aanvullende voorwaarden vastleggen</label><select id="buyer-condition-mode" value={value===null?'onbekend':value.length?'aanwezig':'geen'} onChange={e=>e.target.value==='aanwezig'?add():onChange(e.target.value==='geen'?[]:null)}><option value="onbekend">Nog niet vastgesteld</option><option value="geen">Geen aanvullende voorwaarden</option><option value="aanwezig">Aanvullende voorwaarden aanwezig</option></select>
+ {(value??[]).map((c,i)=><fieldset key={i} className="buyer-condition-entry"><legend>Voorwaarde {i+1}</legend><label htmlFor={'bc-type-'+i}>Type voorwaarde {i+1}</label><select id={'bc-type-'+i} value={c.type} onChange={e=>patch(i,{type:e.target.value as BuyerCondition['type']})}>{Object.entries(conditionLabels).map(([k,v])=><option key={k} value={k}>{k==='overig'?'Overig / commercieel maatwerk':v}</option>)}</select>
+ <label htmlFor={'bc-kind-'+i}>Aard voorwaarde {i+1}</label><select id={'bc-kind-'+i} value={c.karakter==='voorbehoud'?(c.juridischKarakter??'niet_vastgesteld'):c.karakter} onChange={e=>{const v=e.target.value;patch(i,v==='onbekend'||v==='transactiebepaling'?{karakter:v,juridischKarakter:undefined}:{karakter:'voorbehoud',juridischKarakter:v as BuyerCondition['juridischKarakter']})}}><option value="onbekend">Niet vastgesteld</option><option value="niet_vastgesteld">Voorbehoud (juridische aard nog open)</option><option value="ontbindend">Ontbindende voorwaarde</option><option value="opschortend">Opschortende voorwaarde</option><option value="transactiebepaling">Overige transactiebepaling</option></select>
+ <label htmlFor={'bc-text-'+i}>Toelichting voorwaarde {i+1}</label><textarea id={'bc-text-'+i} rows={2} maxLength={400} value={c.toelichting} onChange={e=>patch(i,{toelichting:e.target.value})} placeholder="Bijv. minimaal 75% voorverkoop"/><label htmlFor={'bc-date-'+i}>Uiterste datum voorwaarde {i+1} (optioneel)</label><input id={'bc-date-'+i} type="date" min={today} value={c.deadline??''} onChange={e=>patch(i,{deadline:e.target.value||null})}/><button type="button" className="secondary" onClick={()=>onChange((value??[]).filter((_,j)=>i!==j))}>Voorwaarde {i+1} verwijderen</button></fieldset>)}
+ <button type="button" className="secondary" disabled={(value?.length??0)>=10} onClick={add}>+ Voorwaarde toevoegen</button>
+ </section>
+}

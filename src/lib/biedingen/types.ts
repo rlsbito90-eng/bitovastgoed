@@ -69,6 +69,7 @@ export type ExtraVoorwaardeType = keyof typeof EXTRA_VOORWAARDEN_LABELS;
 export interface ExtraVoorwaarde {
   type: ExtraVoorwaardeType;
   karakter: 'onbekend' | 'voorbehoud' | 'transactiebepaling';
+  juridischKarakter?: 'ontbindend' | 'opschortend' | 'niet_vastgesteld';
   toelichting: string;
   deadline: string | null;
 }
