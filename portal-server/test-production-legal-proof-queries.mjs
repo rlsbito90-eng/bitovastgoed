@@ -25,3 +25,21 @@ test('existing verified transaction checks exact role, does not replay proof com
   current=role;await assert.rejects(fn({...args,begin}));assert.equal(calls.filter(s=>s===args.statement).length,1);
  }
 });
+
+import {OPERATOR_PROFILE_SQL} from './production-operator-profile-queries.mjs';
+test('operator profile SQL is confined to durable legal transport and exact parameter set',async()=>{
+ const fields={legalName:'Fictieve Exploitant BV',place:'Teststad',address:'Teststraat 1',kvk:'12345678',contact:'contact@example.invalid',privacyContact:'privacy@example.invalid'};
+ const read=[id,id],write=[id,id,0,JSON.stringify(fields),true];
+ for(const [s,v] of [[OPERATOR_PROFILE_SQL.read,read],[OPERATOR_PROFILE_SQL.append,write]]){
+  assert.doesNotThrow(()=>assertInternalProductionQuery('legal',s,v,'durable-v2'));
+  assert.throws(()=>assertInternalProductionQuery('legal',s,v,'legacy'));
+  assert.throws(()=>assertInternalProductionQuery('account',s,v,'durable-v2'));
+  assert.throws(()=>assertInternalProductionQuery('legal',s+';',v,'durable-v2'));
+  assert.throws(()=>assertFreshStagingQuery('legal',s,v));
+ }
+ for(const v of [[...write.slice(0,4),false],[id,id,-1,write[3],true],[id,id,0,JSON.stringify({...fields,approved:true}),true],[id,id,0,JSON.stringify({...fields,kvk:'1234567'}),true],[id,id,0,JSON.stringify({...fields,legalName:'[open]'}),true],[id,'bad',0,write[3],true]])assert.throws(()=>assertInternalProductionQuery('legal',OPERATOR_PROFILE_SQL.append,v,'durable-v2'));
+ let calls=0;
+ const begin=async f=>f({unsafe:async(s)=>{if(s.includes('current_user'))return [{current_role:'bito_portal_v2_legal',login_role:'bito_portal_v2_legal',db:'postgres'}];if(s===OPERATOR_PROFILE_SQL.append){calls++;throw Error('uncertain');}return []}});
+ await assert.rejects(runInternalProductionCommand({kind:'legal',statement:OPERATOR_PROFILE_SQL.append,values:write,slot:'durable-v2',begin}));
+ assert.equal(calls,1);
+});
