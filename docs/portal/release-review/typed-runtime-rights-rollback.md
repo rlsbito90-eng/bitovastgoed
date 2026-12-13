@@ -1,0 +1,8 @@
+# Combined rights rollback — final permission candidate
+
+Extends the exact structural SQL blob 688687434a29677db9113872d72695d31c867b17, which was executed and rolled back on CRM production on 2026-12-13 with all 26 independent checks matching. This package is rollback-only and must not be used as a permanent installer.
+
+The new read-only NOLOGIN validator uses 27 private table SELECT policies and three column-scoped CRM sources. Seven context-specific security-definer facades are owned by this restricted validator, not postgres. Existing legal/publication executors receive only the named session-bound entry points and missing admin-read policy; the latter was identified in the actual catalog. The direct legacy config grant is revoked during the trial; the original publication command rejects sessionless publish/pause/archive and the session facade calls a separate owner-only implementation. Legacy reads and unrelated commands remain available. No login-role creation, auth data change, official document release, or external activation. All grants, policy and DDL changes must roll back.
+
+This validates the actual catalog and negative authorization cases without inserting synthetic data into production. A positive actual legal journey still requires the separate real evidence/configuration and provider identity acceptance; isolated positive fixtures passed previously. Permanent database and application cutover must be coordinated; a permanent install of this script alone would deny legacy publication and config writes. No change to production source gate or Vercel release. No claim of permanent installation.
+

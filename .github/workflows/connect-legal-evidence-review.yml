@@ -314,3 +314,6 @@ jobs:
 
       - name: Validate structural rollback-only production package source and scope
         run: node --test scripts/portal/test-review-typed-runtime-structural-production-rollback.mjs
+
+      - name: Validate combined rollback-only runtime rights package
+        run: node --test scripts/portal/test-review-typed-runtime-rights-production-rollback.mjs
