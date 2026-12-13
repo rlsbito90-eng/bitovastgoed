@@ -2,7 +2,7 @@
 import {describe,it,expect,vi,beforeEach} from 'vitest';
 const provider=vi.hoisted(()=>({create:vi.fn(),claims:vi.fn(),user:vi.fn(),directory:vi.fn()}));
 vi.mock('@supabase/supabase-js',()=>({createClient:provider.create}));
-import {makeProductionCrmEntry,makeReviewedInternalRuntime} from './production-server';
+import {makeProductionCrmEntry,makeReviewedInternalRuntime,OPERATOR_PROFILE_PRODUCTION_APPROVED} from './production-server';
 import {APPROVED_PRODUCTION_IDENTITY as identity} from '../portal-server/production-boundary.mjs';
 import {ROLE_SESSION_SQL,assertRoleSessionQuery} from '../portal-server/production-role-session-queries.mjs';
 import {BROKERAGE_SQL,assertBrokerageProductionQuery} from '../portal-server/production-brokerage-queries.mjs';
@@ -152,4 +152,29 @@ describe('actual production runtime assembly with synthetic verified sessions',(
   expect(()=>makeReviewedInternalRuntime(env,identity,()=>{throw Error('no db');},false)).toThrow();
   expect(provider.create).not.toHaveBeenCalled();
  });
+});
+
+import {OPERATOR_PROFILE_SQL} from '../portal-server/production-operator-profile-queries.mjs';
+it('uses only the existing legal transport for a separately scoped profile candidate, with real session verification and readback',async()=>{
+ const fields={legalName:'Fictieve Exploitant BV',place:'Teststad',address:'Teststraat 1',kvk:'12345678',contact:'contact@example.invalid',privacyContact:'privacy@example.invalid'};
+ let profile:Record<string,unknown>|null=null;
+ const events:{port:string;sql:string;values:readonly (string|number|boolean|null)[]}[]=[];
+ const dbs=Object.fromEntries(INTERNAL_HTTP_PORTS.map(port=>[port,{query:vi.fn(async(sql:string,values:readonly (string|number|boolean|null)[])=>{
+  assertInternalProductionQuery(port,sql,values,'durable-v2');events.push({port,sql,values});
+  if(sql===INTERNAL_BUDGET_SQL||sql===CRM_LIVE_SESSION_SQL)return {rows:[{allowed:true}]};
+  expect(values.slice(0,2)).toEqual([actor,session]);
+  if(sql===OPERATOR_PROFILE_SQL.append)profile={...JSON.parse(String(values[3])),revision:Number(values[2])+1};
+  else expect(sql).toBe(OPERATOR_PROFILE_SQL.read);
+  return {rows:[{result:{status:'concept_only',profile}}]};
+ })}])) as InternalHttpDbs;
+ const server=makeReviewedInternalRuntime(env,identity,()=>dbs,true,'durable-v2',undefined,undefined,true);
+ expect(OPERATOR_PROFILE_PRODUCTION_APPROVED).toBe(false);
+ expect((await server(req('templates',{actie:'lezen',key:'platform_nda_nl'}))).status).toBe(404);
+ expect(events).toHaveLength(0);
+ expect((await server(req('bedrijfsconcept',{actie:'goedkeuren'}))).status).toBe(400);
+ expect(events.every(e=>e.port==='account'||e.port==='internalBudget')).toBe(true);
+ const response=await server(req('bedrijfsconcept',{actie:'concept_opslaan',expectedRevision:0,fields,bevestigd:true}));
+ expect(response.status).toBe(200);expect(await response.json()).toEqual({status:'concept_only',profile:{...fields,revision:1}});
+ expect(events.filter(e=>e.port==='legal').map(e=>e.sql)).toEqual([OPERATOR_PROFILE_SQL.append,OPERATOR_PROFILE_SQL.read]);
+ expect(()=>makeReviewedInternalRuntime(env,identity,()=>dbs,true,'legacy',undefined,undefined,true)).toThrow();
 });
