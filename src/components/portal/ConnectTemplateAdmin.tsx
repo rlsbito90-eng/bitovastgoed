@@ -10,8 +10,8 @@ import ConnectDocumentVersions from './ConnectDocumentVersions';
 import {ConnectLegalOperatorPreview} from './ConnectTemplateAdminOperatorPreview';
 import type {OperatorPort} from '@/lib/portal/legalDraftBundleOperatorProfile';
 import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
-// Closed pending explicit release of the paired database and server candidate.
-export const OPERATOR_PROFILE_UI_APPROVED=false;
+// Paired internal release candidate; deployment flag remains required.
+export const OPERATOR_PROFILE_UI_APPROVED=true;
 export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
