@@ -64,6 +64,28 @@ DO $$BEGIN
  THEN RAISE EXCEPTION 'Unexpected privilege';END IF;
 END$$;
 `);
+
+const coverage=readFileSync(new URL('./review-typed-runtime-source-coverage.sql',import.meta.url),'utf8');
+const privateNames=["accounts","agreement_document_releases","agreement_template_drafts","agreement_template_reviews","agreement_template_versions","brokerage_revisions","brokerage_role_confirmations","brokerage_role_conflict_reviews","brokerage_role_drafts","brokerage_role_evidence","brokerage_role_evidence_reviews","brokerage_role_evidence_withdrawals","brokerage_role_mandate_bindings","brokerage_streams","contact_access_events","exclusive_mandates","exclusive_release_pins","mandate_invites","mandate_renewal_proposals","media_drafts","media_releases","object_fee_metadata","object_terms_config_pins","object_terms_config_reviews","object_terms_configs","onboarding_corrections","onboarding_evidence_replacements","onboarding_nda_bindings","onboarding_nda_evidence","onboarding_reactivations","operator_profile_revisions","pilot_legal_evidence","platform_document_activations","prepared_media","prepared_media_source_bindings","publication_account_grants","publication_drafts","publication_relation_grants","publication_versions","publications","released_brochures","seller_permissions","settings","terms_evidence","terms_evidence_withdrawals","terms_release_pins","terms_version_withdrawals","terms_versions"];
+const crmNames=["objecten","relaties","relatie_contactpersonen","user_roles"];
+// Minimal production-shaped columns; data entirely fictional. A cascaded
+// delete and a separate existing BEFORE trigger model indirect writers.
+const crmSetup=`
+CREATE TABLE public.relaties(id integer PRIMARY KEY,soft_deleted_at timestamptz,bedrijfsnaam text,kvk_nummer text,vestigingsadres text,vestigingspostcode text,vestigingsplaats text,vestigingsland text,notitie text);
+CREATE TABLE public.objecten(id integer PRIMARY KEY,status text,is_archived boolean,soft_deleted_at timestamptz,verkoper_relatie_id integer,eigenaar_relatie_id integer,aanbieder_relatie_id integer,notitie text);
+CREATE TABLE public.relatie_contactpersonen(id integer PRIMARY KEY,relatie_id integer REFERENCES public.relaties(id) ON DELETE CASCADE,email text,naam text,notitie text);
+CREATE TABLE public.user_roles(user_id integer,role text,notitie text);
+INSERT INTO public.relaties(id,bedrijfsnaam,notitie) VALUES(1,'Fictief','oud');
+INSERT INTO public.objecten(id,status,is_archived,verkoper_relatie_id,notitie) VALUES(1,'beschikbaar',false,1,'oud');
+INSERT INTO public.relatie_contactpersonen VALUES(1,1,'test@example.invalid','Fictief','oud');
+INSERT INTO public.user_roles VALUES(1,'admin','oud');
+CREATE FUNCTION public.fixture_existing_rewrite() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$BEGIN IF NEW.notitie='archive_by_trigger' THEN NEW.is_archived:=true;END IF;RETURN NEW;END$$;
+CREATE TRIGGER fixture_existing_rewrite BEFORE UPDATE ON public.objecten FOR EACH ROW EXECUTE FUNCTION public.fixture_existing_rewrite();
+`;
+run(crmSetup+privateNames.map(t=>'CREATE TABLE bito_portal_private.'+t+'(id integer PRIMARY KEY,revision integer); INSERT INTO bito_portal_private.'+t+' VALUES(1,1);').join('\n')+
+ crmNames.map(t=>'ALTER TABLE public.'+t+' ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_crm_writer ON public.'+t+' TO typed_writer_exec USING(true) WITH CHECK(true); GRANT SELECT,INSERT,UPDATE,DELETE ON public.'+t+' TO typed_writer_exec;').join('\n')+
+ privateNames.map(t=>'ALTER TABLE bito_portal_private.'+t+' ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_private_writer ON bito_portal_private.'+t+' TO typed_writer_exec USING(true) WITH CHECK(true); GRANT SELECT,INSERT,UPDATE,DELETE ON bito_portal_private.'+t+' TO typed_writer_exec;').join('\n')+coverage);
+
 const gate="SET SESSION AUTHORIZATION typed_gate_exec; ";
 const writer="SET SESSION AUTHORIZATION typed_writer_exec; ";
 const check="SELECT bito_portal_private.review_typed_source_gate();";
@@ -89,7 +111,37 @@ try{
  run(gate+'BEGIN ISOLATION LEVEL REPEATABLE READ; '+check,'42501');
  run(gate+'UPDATE bito_portal_private.fixture_source SET revision=99;','42501');
  run('SET SESSION AUTHORIZATION typed_untrusted; '+check,'42501');
+
+ // Check every private source, then confirm normal CRM note edits continue.
+ await hold(gate+'BEGIN; '+check,()=>{
+  for(const t of privateNames)run(writer+'UPDATE bito_portal_private.'+t+' SET revision=2 WHERE id=1;','55P03');
+  for(const t of crmNames)run(writer+"UPDATE public."+t+" SET notitie='vrij';");
+  run(writer+"UPDATE public.objecten SET status='verkocht' WHERE id=1;",'55P03');
+  run(writer+"UPDATE public.objecten SET notitie='archive_by_trigger' WHERE id=1;",'55P03');
+  run(writer+"UPDATE public.relaties SET bedrijfsnaam='Gewijzigd' WHERE id=1;",'55P03');
+  run(writer+"UPDATE public.relatie_contactpersonen SET email='new@example.invalid' WHERE id=1;",'55P03');
+  run(writer+"UPDATE public.user_roles SET role='medewerker' WHERE user_id=1;",'55P03');
+  run(writer+"DELETE FROM public.relaties WHERE id=1;",'55P03');
+  run(writer+"INSERT INTO public.relaties(id) VALUES(2);",'55P03');
+  run('TRUNCATE public.relaties CASCADE;','55P03|lock timeout');
+  return 'ROLLBACK';
+ });
+ assert.equal(run("SELECT status||':'||is_archived||':'||notitie FROM public.objecten WHERE id=1;"),'beschikbaar:false:vrij');
+ assert.equal(run("SELECT bedrijfsnaam||':'||notitie FROM public.relaties WHERE id=1;"),'Fictief:vrij');
+ assert.equal(run("SELECT count(*) FROM public.relatie_contactpersonen;"),'1');
+ await hold(writer+"BEGIN; UPDATE public.relatie_contactpersonen SET email='changed@example.invalid' WHERE id=1;",()=>{
+  run(gate+check,'55P03');return 'ROLLBACK';
+ });
+ await hold(writer+"BEGIN; UPDATE public.objecten SET notitie='ordinary' WHERE id=1;",()=>{
+  run(gate+check);return 'COMMIT';
+ });
+ await hold(writer+'BEGIN; DELETE FROM public.relaties WHERE id=1;',()=>{
+  run(gate+check,'55P03');return 'ROLLBACK';
+ });
+ assert.equal(run("SELECT count(*) FROM public.relatie_contactpersonen;"),'1');
+ console.log('PASS: all 48 private sources, four scoped CRM tables, normal notes, indirect BEFORE rewrite and cascade rollback');
+
  console.log('PASS: shared source writers, exclusive action, non-superuser gate without table grants, rollback and old snapshot denial');
 }finally{
- run('DROP SCHEMA bito_portal_private CASCADE; DROP ROLE typed_gate_exec,typed_writer_exec,typed_untrusted;');
+ run('DROP TABLE public.relatie_contactpersonen,public.objecten,public.relaties,public.user_roles CASCADE; DROP FUNCTION public.fixture_existing_rewrite(); DROP SCHEMA bito_portal_private CASCADE; DROP ROLE typed_gate_exec,typed_writer_exec,typed_untrusted;');
 }
