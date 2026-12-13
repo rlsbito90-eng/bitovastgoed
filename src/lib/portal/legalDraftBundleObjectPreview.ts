@@ -26,7 +26,7 @@ const sellerEngagement=z.object({work:term,exclusivity:term,duration:term,refere
 const mandate=z.object({channels:term,days:z.number().int().min(1).max(3650),start:z.enum(['publicatie','akkoord']),exceptions:term,deadline:z.string(),audience:term,locationVisibility:term,mediaScope:term}).strict();
 const clause=z.object({key:z.enum(['c01','c02','c03','c04','c05','c06','c07','c08']),value:z.string().optional()}).strict();
 export const objectPreviewInput=z.object({
- objectId:id,sellerId:id,side:z.enum(['koper','verkoper']),transactionScope:term,
+ objectId:id,sellerId:id,side:z.enum(['koper','verkoper']),expectedObjectUpdatedAt:z.string().min(1),expectedSellerUpdatedAt:z.string().min(1),transactionScope:term,
  sellerRepresentative:line,buyerRepresentative:line.optional(),fee:feeSelection.optional(),
  sellerEngagement:sellerEngagement.optional(),mandate,clauses:z.array(clause).max(8),
  // Explicit acknowledgement of proposed terms and unverified legal authority.
@@ -64,9 +64,9 @@ async function inventory(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:Ab
 async function readSources(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:AbortSignal){
  check(signal);
  const object=objectPreviewRow.parse(await ports.object(x.objectId,signal));check(signal);
- if(object.id!==x.objectId||object.is_archived||![object.verkoper_relatie_id,object.eigenaar_relatie_id].includes(x.sellerId))throw Error('seller_object_scope_mismatch');
+ if(object.id!==x.objectId||object.updated_at!==x.expectedObjectUpdatedAt||object.is_archived||![object.verkoper_relatie_id,object.eigenaar_relatie_id].includes(x.sellerId))throw Error('seller_object_scope_mismatch');
  const seller=partyPreviewRow.parse(await ports.party(x.sellerId,signal));check(signal);
- if(seller.id!==x.sellerId)throw Error('seller_identity_mismatch');
+ if(seller.id!==x.sellerId||seller.updated_at!==x.expectedSellerUpdatedAt)throw Error('seller_identity_mismatch');
  const buyer=x.side==='koper'&&x.fee?partyPreviewRow.parse(await ports.party(x.fee.payerId,signal)):null;check(signal);
  if(buyer&&buyer.id!==x.fee?.payerId)throw Error('buyer_identity_mismatch');
  const profile=validateOperatorResult({actie:'lezen'},await ports.operator({actie:'lezen'},signal)).profile;check(signal);
@@ -96,6 +96,7 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const buyerIdentity=s.buyer?partyIdentity(s.buyer,x.buyerRepresentative!):null;
  const scope=objectLabel+'; directe vastgoedkoop; '+x.transactionScope;
  const role=x.side==='koper'?'kopersbemiddeling':'verkopersbemiddeling';
+ if(x.side==='verkoper'&&x.fee!.work!==x.sellerEngagement!.work)throw Error('conflicting_work_scope');
  const plans:{key:LegalPreviewKey;values:Record<string,unknown>}[]=[
  {key:'seller_mandate_nl',values:{seller_identity:sellerIdentity,mandate_scope:scope+'; eigendom en bevoegdheid nog te verifiëren',brokerage_role:role,channels:x.mandate.channels,publication_days:x.mandate.days,start_mode:x.mandate.start,exceptions:x.mandate.exceptions,publication_deadline:x.mandate.deadline,audience:x.mandate.audience,location_visibility:x.mandate.locationVisibility,media_nda_scope:x.mandate.mediaScope}}
  ];
