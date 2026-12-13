@@ -35,3 +35,13 @@ jobs:
       - run: psql -X -v ON_ERROR_STOP=1 -f connect-external-v3/seller-access-fixture.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - run: npx vitest run connect-external-v3/http-chain.test.ts
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          BITO_SELLER_CHAIN_CI: '1'

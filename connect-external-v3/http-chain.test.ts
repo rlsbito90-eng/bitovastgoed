@@ -1,0 +1,62 @@
+// @vitest-environment node
+import {describe,it,expect} from 'vitest';
+import {readFile} from 'node:fs/promises';
+import {resolve,dirname} from 'node:path';
+import {createRequire} from 'node:module';
+import {maakSellerDashboardTransportReview,SELLER_REVIEW_READ_SQL,SELLER_REVIEW_REQUEST_SQL} from '../src/lib/portal/server/sellerDashboardTransportReview';
+import {maakSellerAdminTransportReview,SELLER_ADMIN_REVIEW_SQL} from '../src/lib/portal/server/sellerAdminTransportReview';
+import {maakSellerAccessRequestClient,maakSellerDashboardClient} from '../portal/sellerDashboardClient';
+import {maakSellerAdminReviewClient,sellerAdminState,sellerSourceDirectory,sellerAdminResult} from '../src/lib/portal/sellerAdminReviewContract';
+const require=createRequire(import.meta.url);
+const postgres=require('../portal-server/node_modules/postgres');
+const allowed=process.env.BITO_SELLER_CHAIN_CI==='1';
+const externalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',internalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1',origin='https://seller.example.invalid',crmOrigin='https://crm.example.invalid';
+const actor='40000000-0000-4000-8000-000000000001',employee='40000000-0000-4000-8000-000000000002',a='50000000-0000-4000-8000-000000000004',b='50000000-0000-4000-8000-000000000005',sessionId='60000000-0000-4000-8000-000000000001';
+const relation='10000000-0000-4000-8000-000000000001',contact='20000000-0000-4000-8000-000000000001',object='30000000-0000-4000-8000-000000000001';
+async function expand(file:string):Promise<string>{
+ const raw=await readFile(file,'utf8');let out='';
+ for(const line of raw.split('\n')){if(line.startsWith('\\ir ')){out+=await expand(resolve(dirname(file),line.slice(4).trim()));continue}if(line.startsWith('\\set '))continue;out+=line+'\n'}return out;
+}
+describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
+ it('runs seller request, CRM review, scoped publication release, two sellers and revocation through actual clients and handlers',async()=>{
+  if(process.env.CI!=='true'||process.env.PGHOST!=='127.0.0.1'||process.env.PGDATABASE!=='portal_ci'||!/^\d+$/.test(process.env.PGPORT??''))throw Error('Disposable localhost CI database required');
+  const sql=postgres({host:process.env.PGHOST,port:Number(process.env.PGPORT),database:'portal_ci',username:process.env.PGUSER,password:process.env.PGPASSWORD,max:1,prepare:false});
+  try{
+   const before=await sql`select current_database() db,to_regclass('public.objecten') existing,to_regnamespace('seller_v3_review') review`;
+   expect(before[0]).toMatchObject({db:'portal_ci',existing:null,review:null});
+   const fixture=await expand(resolve('connect-external-v3/seller-access-fixture.sql'));
+   const boundary=fixture.lastIndexOf('\nrollback;');if(boundary<0||!fixture.includes('PASS: verified request'))throw Error('Unexpected rehearsal fixture');
+   // Same connection and same transaction as the independently tested SQL fixture.
+   // No real credentials, provider calls or network transport.
+   await sql.unsafe(fixture.slice(0,boundary)).simple();
+   const scoped=(role:'seller_v3_ci_reader'|'seller_v3_ci_admin',statements:readonly string[])=>({query:async(statement:string,values:readonly unknown[])=>{
+    if(!statements.includes(statement))throw Error('Unexpected SQL');
+    await sql.unsafe('savepoint seller_http');
+    try{await sql.unsafe('set local role '+role);const rows=await sql.unsafe(statement,[...values]);await sql.unsafe('reset role');await sql.unsafe('release savepoint seller_http');return {rows}}catch(e){await sql.unsafe('rollback to savepoint seller_http');await sql.unsafe('release savepoint seller_http');throw e}
+   }});
+   const verifyExternal=async(t:string)=>t==='a.b.c'?{issuer:externalIssuer,subject:a,emailVerified:true,sessionId}:t==='b.b.c'?{issuer:externalIssuer,subject:b,emailVerified:true,sessionId}:null;
+   const lookup=async(i:string,s:string)=>i===externalIssuer&&[a,b].includes(s)?{issuer:i,subject:s,emailVerified:true,email:s===a?'a@example.invalid':'b@example.invalid'}:null;
+   const seller=maakSellerDashboardTransportReview({enabled:true,origin,externalIssuer,internalIssuer,verify:verifyExternal,lookup,allowRequest:async()=>true,db:scoped('seller_v3_ci_reader',[SELLER_REVIEW_READ_SQL,SELLER_REVIEW_REQUEST_SQL])});
+   const admin=maakSellerAdminTransportReview({enabled:true,origin:crmOrigin,externalIssuer,internalIssuer,verify:async t=>({issuer:internalIssuer,subject:t==='e.b.c'?employee:actor,emailVerified:true,sessionId}),lookup,isAdmin:async id=>id===actor,allowRequest:async()=>true,db:scoped('seller_v3_ci_admin',Object.values(SELLER_ADMIN_REVIEW_SQL))});
+   const send=(handler:(r:Request)=>Promise<Response>,host:string)=>((path:string,init:RequestInit)=>{const headers=new Headers(init.headers);headers.set('Origin',host);return handler(new Request(host+path,{...init,headers}))}) as typeof fetch;
+   const sellerSend=send(seller,origin),adminSend=send(admin,crmOrigin);
+   const requestA=maakSellerAccessRequestClient(async()=> 'a.b.c',sellerSend),requestB=maakSellerAccessRequestClient(async()=> 'b.b.c',sellerSend);
+   const readA=maakSellerDashboardClient(async()=> 'a.b.c',sellerSend),readB=maakSellerDashboardClient(async()=> 'b.b.c',sellerSend),manage=maakSellerAdminReviewClient(async()=> 'm.b.c',adminSend),staff=maakSellerAdminReviewClient(async()=> 'e.b.c',adminSend);
+   await expect(readA()).rejects.toThrow();expect(await requestA()).toBe(true);expect(await requestB()).toBe(true);
+   await expect(staff({actie:'bronnen'})).rejects.toThrow();
+   const directory=sellerSourceDirectory.parse(await manage({actie:'bronnen'}));
+   expect(directory.applicants.find(x=>x.id===a)?.relaties[0]?.contacts[0]?.id).toBe(contact);
+   const approval=sellerAdminResult.parse(await manage({actie:'goedkeuren',subject:a,relatieId:relation,contactId:contact,bevoegdheidGecontroleerd:true}));
+   const account=approval.id!;expect(account).toBeTruthy();expect(await readA()).toEqual({items:[]});
+   const source=sellerSourceDirectory.parse(await manage({actie:'bronnen'})).releaseChoices.find(x=>x.accountId===account&&x.id===object)!;
+   expect(source.projectie.biedingen).toHaveLength(1);
+   await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...source.projectie,interesse:99},gecontroleerd:true})).rejects.toThrow();
+   const release=sellerAdminResult.parse(await manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:source.projectie,gecontroleerd:true})).id!;
+   const dashboard=await readA();expect(dashboard.items).toHaveLength(1);expect(dashboard.items[0].titel).toBe('Bron A');expect(JSON.stringify(dashboard)).not.toContain('DO NOT SHARE');await expect(readB()).rejects.toThrow();
+   const state=sellerAdminState.parse(await manage({actie:'lezen'}));expect(state.accounts.find(x=>x.id===account)?.releases[0]?.actief).toBe(true);
+   await manage({actie:'intrekken',accountId:account,releaseId:release});expect(await readA()).toEqual({items:[]});
+   await manage({actie:'opschorten',accountId:account,expectedRevision:1});await expect(readA()).rejects.toThrow();
+   console.log('PASS actual HTTP clients + admin/seller handlers + execute-only PostgreSQL: request, release, isolation, revocation');
+  }finally{await sql.unsafe('rollback');const after=await sql`select to_regnamespace('seller_v3_review') review,to_regclass('public.objecten') objects`;expect(after[0]).toEqual({review:null,objects:null});await sql.end()}
+ },30000);
+});
