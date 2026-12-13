@@ -288,3 +288,64 @@ it('resolves the sole linked primary person on a nameless relation and preserves
  expect(old.objectDocumentDraftVault!.read(objectId)).toBeUndefined();
  await expect(old.objectDocumentPreview!.party(seller,signal)).rejects.toThrow('Sessie gewijzigd');
 });
+
+
+describe('foreground continuity of the commercial dossier',()=>{
+ const foreground=async()=>{await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});};
+ it('keeps the exact provider, mounted concept, confirmation and form on ordinary tab return; actual directory changes still revoke old ports',async()=>{
+  mocks.auth=user('A','token-A');mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+  const first={...directory('Verified list'),sourceFingerprint:'directory-1'};
+  const second={...directory('Changed list'),sourceFingerprint:'directory-2'};
+  const pending=deferred();
+  mocks.load.mockResolvedValueOnce(first).mockReturnValueOnce(pending.promise).mockResolvedValue(second);
+  const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  function Concept(){
+   const [generated,setGenerated]=useState(false);
+   return <><button onClick={()=>setGenerated(true)}>Generate fixture</button>{generated&&<article>Generated internal concept</article>}<input aria-label="Retained input" defaultValue=""/><input type="checkbox" aria-label="Retained confirmation"/></>;
+  }
+  function Dossier(){const ctx=useBrokerageReview();return <><Child/>{ctx&&<Concept/>}</>;}
+  try{
+   render(<BrokerageCandidateBoundary approved origin={origin} objectPreviewApproved><Dossier/></BrokerageCandidateBoundary>);
+   await screen.findByText('Verified list');
+   const original=captured!;
+   fireEvent.click(screen.getByText('Generate fixture'));
+   fireEvent.change(screen.getByLabelText('Retained input'),{target:{value:'Fictieve ingevulde tekst'}});
+   fireEvent.click(screen.getByLabelText('Retained confirmation'));
+   const node=screen.getByText('Generated internal concept');
+   await foreground();
+   await waitFor(()=>expect(mocks.load).toHaveBeenCalledTimes(2));
+   expect(captured).toBe(original);expect(screen.getByText('Generated internal concept')).toBe(node);
+   // New commands must not dispatch until the foreground RLS check completes.
+   mocks.delegate.mockResolvedValue({actie:'lezen'});
+   const command=original.client({actie:'lezen',objectId:'20000000-0000-4000-8000-000000000001',after:null});
+   expect(mocks.delegate).not.toHaveBeenCalled();
+   await act(async()=>{pending.resolve({...first});});
+   await command;
+   expect(captured).toBe(original);expect(screen.getByText('Generated internal concept')).toBe(node);
+   expect(screen.getByLabelText('Retained input')).toHaveValue('Fictieve ingevulde tekst');
+   expect(screen.getByLabelText('Retained confirmation')).toBeChecked();
+   expect(mocks.delegate).toHaveBeenCalledTimes(1);
+   await foreground();
+   await screen.findByText('Changed list');
+   expect(screen.queryByText('Generated internal concept')).toBeNull();
+   await expect(original.client({actie:'lezen',objectId:'20000000-0000-4000-8000-000000000001',after:null})).rejects.toThrow('Sessie gewijzigd');
+  }finally{visibility.mockRestore();}
+ });
+ it('fails closed on a foreground admin revocation, including old clients',async()=>{
+  mocks.auth=user('A','token-A');
+  mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+  mocks.load.mockResolvedValue({...directory('Verified directory'),sourceFingerprint:'1'});
+  const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  try{
+   render(<BrokerageCandidateBoundary approved origin={origin}><Child/></BrokerageCandidateBoundary>);
+   await screen.findByText('Verified directory');
+   const original=captured!;
+   mocks.from.mockImplementation(()=>({select:()=>({eq:()=>({abortSignal:async()=>({data:[],error:null})})})}));
+   await foreground();
+   await screen.findByText('Register gesloten');
+   expect(mocks.load).toHaveBeenCalledTimes(1);
+   await expect(original.client({actie:'lezen',objectId:'20000000-0000-4000-8000-000000000001',after:null})).rejects.toThrow('Sessie gewijzigd');
+   expect(mocks.delegate).not.toHaveBeenCalled();
+  }finally{visibility.mockRestore();}
+ });
+});
