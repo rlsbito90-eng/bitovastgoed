@@ -2,7 +2,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {render,screen,fireEvent,cleanup,waitFor,act} from '@testing-library/react';
 import BrokerageObjectPanel from './BrokerageObjectPanel';
-import {BrokerageReviewProvider,type BrokerageContextValue} from './BrokerageReviewContext';
+import {BrokerageReviewProvider,BrokerageCandidateProvider,type BrokerageContextValue} from './BrokerageReviewContext';
 afterEach(cleanup);
 const id='20000000-0000-4000-8000-000000000001';
 const origin='https://review.invalid';
@@ -42,4 +42,19 @@ it('mounts role concept in the same object panel, without writing or inferring t
  expect(commercial).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Afspraken laden'}));await screen.findByText('Geen afspraken geregistreerd.');
  expect(commercial).toHaveBeenCalledTimes(1);expect(roleClient).toHaveBeenCalledTimes(1);
+});
+
+it('loads commercial agreements when the authenticated dossier is mounted and re-opened',async()=>{
+ const client=vi.fn().mockResolvedValue({actie:'lezen',objectId:id,items:[]});
+ const context:BrokerageContextValue={client,relations:[],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,loadBids:vi.fn().mockResolvedValue([])};
+ const view=()=> <BrokerageCandidateProvider origin="https://bitovastgoed.vercel.app" value={context} directoryRefresh={{status:'ready',refresh:vi.fn()}}><BrokerageObjectPanel objectId={id}/></BrokerageCandidateProvider>;
+ const first=render(view());
+ await screen.findByText('Geen afspraken geregistreerd.');
+ expect(screen.getByRole('button',{name:'Nieuwe afspraak'})).toBeEnabled();
+ expect(client).toHaveBeenCalledTimes(1);
+ first.unmount();
+ render(view());
+ await screen.findByText('Geen afspraken geregistreerd.');
+ expect(client).toHaveBeenCalledTimes(2);
+ expect(client.mock.calls.every(([c])=>c.actie==='lezen'&&c.objectId===id)).toBe(true);
 });

@@ -6,7 +6,7 @@ import {Button} from '@/components/ui/button';
 import {commercialFeePresets,suggestedCommercialFeeBp} from '@/lib/courtageStaffel';
 import {brokerageCommand,brokeragePayload,validateBrokerageResult,revisionPayload,type BrokerageClient,type BrokerageCommand,type BrokeragePayload,type BrokerageSummary,type BrokerageRevision} from '@/lib/portal/brokerageRegisterContract';
 export type BrokerageChoice={id:string;label:string;relationId?:string;dealId?:string|null;basisCents?:number|null};
-export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;draftOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;readOnly?:boolean};
+export type BrokerageRegisterProps={objectId:string;client:BrokerageClient;relations:readonly BrokerageChoice[];bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[];askingPrice?:number|null;autoLoad?:boolean;draftOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;readOnly?:boolean};
 const money=(c:number)=> (c/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
 const fmt=(n:number)=>(n/100).toLocaleString('nl-NL',{maximumFractionDigits:2});
 const statusLabels={concept:'Concept',voorgesteld:'Voorgesteld',akkoord_gecontroleerd:'Akkoord gecontroleerd',ingetrokken:'Ingetrokken'};
@@ -93,7 +93,13 @@ function Register(props:BrokerageRegisterProps){
  const ref=useRef<AbortController|null>(null),lock=useRef(false);
  const writeState=props.writeReview?.state(objectId)??null;
  const writeBlocked=unknown||writeState!==null;
- useEffect(()=>{setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);setReviewReady(false);setReceipt(null);lock.current=false;return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};},[client,objectId]);
+ useEffect(()=>{
+  setBusy(false);setItems(null);setHistory([]);setSelected(null);setEditing(false);setError('');setUnknown(false);setReviewReady(false);setReceipt(null);lock.current=false;
+  // A fresh object/session scope may automatically read, never submit or acknowledge a write.
+  // Leave an in-flight write alone; the manual refresh remains available after it settles.
+  if(props.autoLoad&&props.writeReview?.state(objectId)!=='pending')void run({actie:'lezen',objectId,after:null});
+  return ()=>{ref.current?.abort();ref.current=null;lock.current=false;};
+ },[client,objectId,props.autoLoad]);
  async function run(c:BrokerageCommand){
   if(lock.current||(c.actie==='registreren'&&(props.readOnly||unknown||props.writeReview?.state(objectId))))return;
   if(c.actie==='registreren'){setReviewReady(false);setReceipt(null);}
