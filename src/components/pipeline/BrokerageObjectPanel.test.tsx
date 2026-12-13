@@ -73,25 +73,23 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  render(<BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id}/></BrokerageReviewProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
  await screen.findByText('Fictief bedrijfsgebouw · Testlaan 10 · Teststad');
- fireEvent.change(screen.getByLabelText('Verkopende partij'),{target:{value:seller}});
+ expect(screen.getByLabelText('Verkopende partij')).toHaveValue(seller);
  fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'onderneming'}});
+ expect(screen.getByLabelText('Bevoegde vertegenwoordiger verkoper (te controleren)')).toHaveValue('CRM-contact');
  expect(screen.getByText('KvK-nummer: 12345678 · CRM')).toBeVisible();
  fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'consument'}});
  expect(screen.queryByText('KvK-nummer: 12345678 · CRM')).toBeNull();
  expect(screen.getByText('Consumentenvariant: aanvullende juridische beoordeling vereist. Uitsluitend intern concept, niet voor ondertekening of verzending.')).toBeVisible();
  fireEvent.change(screen.getByLabelText('Voorgestelde bemiddelingszijde'),{target:{value:'koper'}});
- for(const [label,value] of [
-  ['Transactieomvang en verkoopdoel','Volledige directe vastgoedkoop'],
-  ['Volledige naam verkoper (natuurlijke persoon, handelt zelf)','Fictieve Particuliere Verkoper'],
-  ['Distributiekanalen','Bito Connect'],
-  ['Publicatieduur in dagen','45'],
-  ['Startmoment','publicatie'],
-  ['Uiterste publicatiedatum','2027-01-31'],
-  ['Uitzonderingen op publicatie-exclusiviteit','Bestaande relaties uitgezonderd'],
-  ['Doelgroep','Geselecteerde zakelijke relaties'],
-  ['Locatiezichtbaarheid','Alleen regio'],
-  ['Toegestane media, documenten en NDA','Geen huurdersgegevens']
- ])fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ expect(screen.getByLabelText('Publicatieduur in dagen')).toHaveValue(45);
+ expect(screen.getByLabelText('Startmoment')).toHaveValue('publicatie');
+ expect(screen.getByLabelText('Standaardkeuze Distributiekanalen')).toHaveValue(proposedObjectDefaults.channels);
+ expect(screen.queryByLabelText('Maatwerk – Distributiekanalen')).toBeNull();
+ fireEvent.change(screen.getByLabelText('Volledige naam verkoper (natuurlijke persoon, handelt zelf)'),{target:{value:'Fictieve Particuliere Verkoper'}});
+ fireEvent.change(screen.getByLabelText('Uiterste publicatiedatum'),{target:{value:'2027-01-31'}});
+ fireEvent.change(screen.getByLabelText('Standaardkeuze Distributiekanalen'),{target:{value:''}});
+ fireEvent.change(screen.getByLabelText('Maatwerk – Distributiekanalen'),{target:{value:'Bito Connect'}});
+
  fireEvent.click(screen.getByLabelText('Afwijkende geheimhoudingstermijn'));
  fireEvent.change(screen.getByLabelText('jaren'),{target:{value:'3'}});
  const generate=screen.getByRole('button',{name:'Conceptpakket samenstellen'});
@@ -106,6 +104,50 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  expect(operator.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
  expect(request.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
  expect(screen.queryByRole('button',{name:/vrijgeven|goedkeuren/i})).toBeNull();
- fireEvent.change(screen.getByLabelText('Doelgroep'),{target:{value:'Andere doelgroep'}});
+ fireEvent.change(screen.getByLabelText('Standaardkeuze Doelgroep'),{target:{value:''}});
+ fireEvent.change(screen.getByLabelText('Maatwerk – Doelgroep'),{target:{value:'Andere doelgroep'}});
  expect(screen.queryByLabelText('Samengesteld objectspecifiek conceptpakket')).toBeNull();expect(generate).toBeDisabled();
+});
+
+import {proposedObjectDefaults,DEFAULT_PAYMENT,splitPaymentText} from '@/lib/portal/legalDraftBundleObjectDefaults';
+it('auto-selects the unique linked parties and fee revision, offers default or split payments and keeps all terms as concepts',async()=>{
+ const seller='20000000-0000-4000-8000-000000000002',buyer='20000000-0000-4000-8000-000000000003',stream='20000000-0000-4000-8000-000000000004',at='2026-01-01T10:00:00Z';
+ const object=vi.fn().mockResolvedValue({id,objectnaam:'Fictief bedrijfsgebouw',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:seller,eigenaar_relatie_id:seller,is_archived:false,soft_deleted_at:null,updated_at:at});
+ const party=vi.fn(async (p:string)=>({id:p,bedrijfsnaam:p===seller?'Fictieve Verkoper BV':'Fictieve Koper BV',kvk_nummer:'12345678',vestigingsadres:'Teststraat 1',vestigingspostcode:'1234 AB',vestigingsplaats:'Teststad',vestigingsland:'Nederland',contactpersoon:p===seller?'Verkoper contact':'Koper contact',soft_deleted_at:null,updated_at:at}));
+ const operator=vi.fn(async(c:any)=>{expect(c.actie).toBe('lezen');return {status:'concept_only',profile:{revision:1,legalName:'Fictieve Exploitant BV',place:'Teststad',address:'Teststraat 1',kvk:'12345678',contact:'contact@example.invalid',privacyContact:'privacy@example.invalid'}};});
+ const summary={id:stream,object_id:id,payer_id:buyer,payer_side:'koper',revision:1,status:'concept',gross_cents:570000,bito_share_bp:10000};
+ const row={stream_id:stream,revision:1,status:'concept',basis_kind:'bod',basis_cents:28500000,basis_description:'Fictief bod',rate_bp:200,fixed_cents:null,gross_cents:570000,bito_share_bp:10000,partner_allocations:[],bid_id:'20000000-0000-4000-8000-000000000005',deal_id:null,exact_terms:'Afwijkende afspraak moet eerst worden gecontroleerd.',evidence_reference:null,change_reason:'Fictieve afspraak',created_by:'20000000-0000-4000-8000-000000000006',created_at:at};
+ const client=vi.fn(async(c:any)=>{if(c.actie==='lezen')return {actie:'lezen',objectId:id,items:[summary]};if(c.actie==='historie')return {actie:'historie',objectId:id,streamId:stream,items:[row]};throw Error('Unexpected write');});
+ const trigger='De succesvergoeding is uitsluitend verschuldigd bij succesvolle voltooiing van de concreet door Bemiddelaar aangebrachte transactie; bij een directe vastgoedkoop is dat de notariële levering.';
+ const failure='Zonder geslaagde transactie is geen succesfee verschuldigd, behoudens een afzonderlijk overeengekomen en rechtsgeldige regeling.';
+ const request=vi.fn(async(c:any)=>{expect(c.actie).toBe('lezen');const d=legalFieldRegistry[c.key as LegalPreviewKey];return {key:c.key,concept:{key:c.key,kind:d.kind,language:'nl',title:c.key,text:'Fictief concept. '+d.fields.map(f=>'['+f.label+']').join(' | ')+(c.key==='buyer_fee_nl'?' de in het akkoordscherm geïdentificeerde zakelijke koper, vertegenwoordigd door de daar genoemde bevoegde persoon. '+trigger+' '+failure:''),revision:1},beoordeeld:false,laatsteVersie:null};});
+ const context:BrokerageContextValue={client:client as any,relations:[{id:seller,label:'Fictieve Verkoper BV'},{id:buyer,label:'Fictieve Koper BV'}],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,objectDocumentPreview:{object,party,brokerage:client as any,operator,templates:{request}}};
+ render(<BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id}/></BrokerageReviewProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
+ await screen.findByText('Afwijkende afspraak moet eerst worden gecontroleerd.');
+ expect(screen.getByLabelText('Verkopende partij')).toHaveValue(seller);
+ expect(screen.getByLabelText('Voorgestelde bemiddelingszijde')).toHaveValue('koper');
+ expect(screen.getByLabelText('Commerciële registratie')).toHaveValue(stream);
+ fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'onderneming'}});
+ fireEvent.change(await screen.findByLabelText('Koper – hoedanigheid'),{target:{value:'onderneming'}});
+ expect(screen.getByLabelText('Bevoegde vertegenwoordiger koper (te controleren)')).toHaveValue('Koper contact');
+ expect(screen.getByLabelText('Betalingsregeling')).toHaveValue('standard');
+ expect(screen.getByText(DEFAULT_PAYMENT)).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Betalingsregeling'),{target:{value:'split'}});
+ fireEvent.change(screen.getByLabelText('Percentage eerste termijn'),{target:{value:'30'}});
+ expect(screen.getByText('Restant: 70%')).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Dagen na levering (0 = bij passeren)'),{target:{value:'14'}});
+ fireEvent.change(screen.getByLabelText('Als levering definitief uitblijft'),{target:{value:'terugbetalen'}});
+ fireEvent.change(screen.getByLabelText('Uiterste publicatiedatum'),{target:{value:'2027-01-31'}});
+ const confirm=()=>fireEvent.click(screen.getByLabelText('Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.'));
+ const generate=screen.getByRole('button',{name:'Conceptpakket samenstellen'});
+ confirm();expect(generate).toBeDisabled();
+ fireEvent.click(screen.getByLabelText('Ik heb deze bestaande voorwaarden gecontroleerd en verwerkt in het concept.'));
+ confirm();expect(generate).toBeEnabled();fireEvent.click(generate);
+ const p=await screen.findByLabelText('Samengesteld objectspecifiek conceptpakket');
+ expect(p).toHaveTextContent(splitPaymentText({firstPercent:30,signingDays:0,deliveryDays:14,noDelivery:'terugbetalen'}));
+ expect(p).toHaveTextContent('wordt de eerste termijn terugbetaald');
+ expect(p).toHaveTextContent('Afwijkende betaling in twee termijnen: uitsluitend concept');
+ expect(p).not.toHaveTextContent(trigger);
+ expect(client.mock.calls.every(([c])=>['lezen','historie'].includes(c.actie))).toBe(true);
 });
