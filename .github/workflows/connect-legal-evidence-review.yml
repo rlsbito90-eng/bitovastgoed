@@ -105,6 +105,7 @@ on:
       - 'portal-server/production-operator-profile-queries.mjs'
       - 'scripts/portal/*operator-profile-production-rollback.*'
       - 'scripts/portal/*review-render-released-template.sql'
+      - 'scripts/portal/*review-typed-*'
       - 'api/internal/connect/bedrijfsconcept.js'
       - 'portal-server/production-brokerage-queries.mjs'
       - 'portal-server/test-production-brokerage-queries.mjs'
@@ -285,5 +286,10 @@ jobs:
         run: |
           createdb typed_render_review
           PGDATABASE=typed_render_review psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-review-render-released-template.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+
+      - name: Validate concurrent typed source writers without gate table privileges
+        run: PGDATABASE=typed_render_review node scripts/portal/test-review-typed-source-concurrency.mjs
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
