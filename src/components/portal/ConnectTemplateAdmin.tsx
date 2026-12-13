@@ -13,7 +13,7 @@ import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDr
 // Paired internal release candidate; deployment flag remains required.
 export const OPERATOR_PROFILE_UI_APPROVED=true;
 // Paired with the closed server gate; no production UI activation yet.
-export const PILOT_DOCUMENT_UI_APPROVED=false;
+export const PILOT_DOCUMENT_UI_APPROVED=true; // paired with exact deployment configuration
 const pilotKeys=['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl'];
 export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort,pilotReview=false}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean;pilotReview?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
