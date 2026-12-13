@@ -16,7 +16,8 @@ import {objectConfigCommand,objectConfigWorkspace,matchesObjectConfig,type Objec
 import {onboardingReviewCommand,onboardingReviewWorkspace,onboardingApproval,onboardingCorrection,reactivationWorkspace,reactivationResult,type OnboardingReviewCommand} from '../onboardingReviewClient';
 import {inboxCommand,inboxPage,inboxTransition,transitionStatus,type InboxCommand} from '../accountInboxClient';
 import type {VerifiedUser} from './identityVerifier';
-type Dependencies={legalConceptOnly?:boolean;roleDraftProduction?:boolean;roleDraftReview?:(actor:string,sessionId:string,command:RoleDraftCommand)=>Promise<unknown>;brokerageProduction?:boolean;brokerageReview?:(actor:string,command:BrokerageCommand)=>Promise<unknown>;registrationRefs?:(actor:string,relationId:string,registration:string)=>Promise<unknown>;registrationProof?:(actor:string,relationId:string,proof:string)=>Promise<Response>;accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
+import {operatorCommand,validateOperatorResult,type OperatorCommand} from '../legalDraftBundleOperatorProfile';
+type Dependencies={operatorReview?:(actor:string,sessionId:string,command:OperatorCommand)=>Promise<unknown>;legalConceptOnly?:boolean;roleDraftProduction?:boolean;roleDraftReview?:(actor:string,sessionId:string,command:RoleDraftCommand)=>Promise<unknown>;brokerageProduction?:boolean;brokerageReview?:(actor:string,command:BrokerageCommand)=>Promise<unknown>;registrationRefs?:(actor:string,relationId:string,registration:string)=>Promise<unknown>;registrationProof?:(actor:string,relationId:string,proof:string)=>Promise<Response>;accountInbox?:(actor:string,command:InboxCommand)=>Promise<unknown>;onboardingReview?:(actor:string,command:OnboardingReviewCommand)=>Promise<unknown>;platformActivation?:(actor:string,command:PlatformActivationCommand)=>Promise<unknown>;objectConfig?:(actor:string,command:ObjectConfigCommand)=>Promise<unknown>;receipts?:(actor:string,relationId:string,cursor:string|null,proof?:string)=>Promise<unknown>;documents?:(actor:string,command:DocumentAdminCommand)=>Promise<unknown>;templates?:(actor:string,command:TemplateCommand)=>Promise<unknown>;sellerOrigin?:string;invite?:(actor:string,command:InviteRequest,hash:string|null)=>Promise<unknown>;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;allowRequest:(request:Request)=>Promise<boolean>;execute:(actor:string,command:PublicatieRequest)=>Promise<unknown>;history?:(actor:string,command:HistoryRequest)=>Promise<unknown>;followup?:(actor:string,command:FollowupRequest)=>Promise<unknown>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
@@ -31,6 +32,8 @@ export function maakInternalPublicationHttp(deps:Dependencies){
  return async(request:Request)=>{
   try{
    const url=new URL(request.url);
+   const operator=url.pathname==='/api/internal/connect/bedrijfsconcept';
+   if(operator&&(!deps.operatorReview||url.origin!==deps.origin||deps.brokerageProduction===true||deps.roleDraftProduction===true||!new URL(deps.origin).hostname.endsWith('.invalid')))return fail(404);
    const roleDraft=url.pathname==='/api/internal/connect/bemiddelingsrol';
    if(roleDraft&&(!deps.roleDraftReview||url.origin!==deps.origin||deps.brokerageProduction===true||!(deps.roleDraftProduction===true?(deps.origin===brokerageTarget.crmOrigin&&deps.internalIssuer==='https://'+brokerageTarget.crmProjectRef+'.supabase.co/auth/v1'&&deps.externalIssuer==='https://'+brokerageTarget.externalProjectRef+'.supabase.co/auth/v1'):new URL(deps.origin).hostname.endsWith('.invalid'))))return fail(404);
    if(deps.roleDraftProduction===true&&!roleDraft)return fail(404);
@@ -56,7 +59,7 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    const history=url.pathname==='/api/internal/connect/voorwaardenhistorie';
    const invite=url.pathname==='/api/internal/connect/mandaatlink';
    const followup=url.pathname==='/api/internal/connect/interesse';
-   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation&&!onboardingReview&&!accountInbox&&!brokerage&&!roleDraft)||url.search)return fail(404);
+   if((url.pathname!=='/api/internal/connect/publicatie'&&!history&&!followup&&!invite&&!templates&&!documents&&!receipts&&!receiptPdf&&!documentPdf&&!objectConfig&&!activation&&!onboardingReview&&!accountInbox&&!brokerage&&!roleDraft&&!operator)||url.search)return fail(404);
    if(request.method!=='POST')return fail(405);
    if(request.headers.get('Origin')!==deps.origin)return fail(403);
    const token=(request.headers.get('Authorization')??'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/i)?.[1];
@@ -64,6 +67,11 @@ export function maakInternalPublicationHttp(deps:Dependencies){
    if(!await deps.allowRequest(request))return fail(429);
    const actor=await deps.verify(token);
    if(!actor||actor.issuer!==deps.internalIssuer||actor.emailVerified!==true||!uuid.test(actor.subject))return fail(401);
+   if(operator){
+    if(typeof actor.sessionId!=='string'||!uuid.test(actor.sessionId))return fail(401);
+    let cmd;try{cmd=operatorCommand.parse(await readBody(request));}catch{return fail(400);}
+    return response(200,validateOperatorResult(cmd,await deps.operatorReview!(actor.subject,actor.sessionId,cmd)));
+   }
    if(roleDraft){if(typeof actor.sessionId!=='string'||!uuid.test(actor.sessionId))return fail(401);let cmd;try{cmd=roleDraftCommand.parse(await readBody(request));}catch{return fail(400);}return response(200,validateRoleDraftResult(cmd,await deps.roleDraftReview!(actor.subject,actor.sessionId,cmd)));}
    if(brokerage){let cmd;try{cmd=brokerageCommand.parse(await readBody(request));}catch{return fail(400);}if(deps.brokerageProduction===true&&cmd.actie==='registreren'&&(!['concept','voorgesteld'].includes(cmd.payload.status)||cmd.payload.evidence_reference!==null))return fail(403);return response(200,validateBrokerageResult(cmd,await deps.brokerageReview!(actor.subject,cmd)));}
    if(accountInbox){if(!deps.accountInbox)return fail(503);let cmd;try{cmd=inboxCommand.parse(await readBody(request));}catch{return fail(400);}const raw=await deps.accountInbox(actor.subject,cmd);if(cmd.actie==='lezen'){const w=inboxPage.parse(raw);return cmd.cursor&&w.items.some(x=>x.id<=cmd.cursor!)?fail(503):response(200,w);}const w=inboxTransition.parse(raw);return w.accountId===cmd.accountId&&w.revision===cmd.expectedRevision+1&&w.status===transitionStatus[cmd.statusActie]?response(200,w):fail(503);}
