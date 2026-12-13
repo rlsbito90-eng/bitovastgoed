@@ -1,8 +1,9 @@
 // Read-only internal concept panel; no approval, save, external access or role registration.
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import type {ObjectDocumentDraftVault} from './BrokerageReviewContext';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {makeObjectDocumentBundle,objectPreviewRow,partyPreviewRow,missingPartyIdentityFields,partyCapacityLabels,type PartyCapacity,type PartyIdentitySupplement,type SupplementalIdentityField,type ObjectPreviewPorts,type ObjectPreviewRow,type PartyPreviewRow} from '@/lib/portal/legalDraftBundleObjectPreview';
+import {makeObjectDocumentBundle,objectPreviewRow,partyPreviewRow,partyDisplayName,missingPartyIdentityFields,partyCapacityLabels,type PartyCapacity,type PartyIdentitySupplement,type SupplementalIdentityField,type ObjectPreviewPorts,type ObjectPreviewRow,type PartyPreviewRow} from '@/lib/portal/legalDraftBundleObjectPreview';
 import {DEFAULT_PAYMENT,DEFAULT_BUYER_WORK,DEFAULT_SELLER_WORK,proposedObjectDefaults,proposedTermChoices,splitPaymentSchema,splitPaymentText,fullSigningPaymentSchema,FULL_SIGNING_PAYMENT,describeObjectPreviewError} from '@/lib/portal/legalDraftBundleObjectDefaults';
 import {validateBrokerageResult,type BrokerageSummary,type BrokerageRevision} from '@/lib/portal/brokerageRegisterContract';
 import {additionalClauseCatalog,type ClauseKey} from '@/lib/portal/agreementTemplates';
@@ -14,7 +15,13 @@ const initialSplit={firstPercent:'50',signingDays:'0',deliveryDays:'14',noDelive
 type PaymentMode='standard'|'split'|'full_signing'|'custom';
 const cls='block w-full rounded-md border bg-background p-2 text-sm';
 type Loaded={object:ObjectPreviewRow;sellers:PartyPreviewRow[];commercial:BrokerageSummary[]};
-export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objectId:string;ports:ObjectPreviewPorts;relations:readonly {id:string;label:string}[]}){
+export type ObjectDocumentDraft={
+ seller:string;side:'koper'|'verkoper'|'';stream:string;buyerId:string|null;fields:Record<Field,string>;
+ days:string;tail:string;deadline:string;start:string;clauses:Partial<Record<ClauseKey,string>>;
+ paymentMode:PaymentMode;split:typeof initialSplit;sellerCapacity:PartyCapacity|'';buyerCapacity:PartyCapacity|'';
+ sellerSupplement:PartyIdentitySupplement;buyerSupplement:PartyIdentitySupplement;
+};
+export function BrokerageObjectDocumentPreview({objectId,ports,relations,draftVault}:{objectId:string;ports:ObjectPreviewPorts;relations:readonly {id:string;label:string}[];draftVault?:ObjectDocumentDraftVault}){
  const [loaded,setLoaded]=useState<Loaded|null>(null),[seller,setSeller]=useState(''),[side,setSide]=useState<'koper'|'verkoper'|''>(''),[stream,setStream]=useState(''),[fields,setFields]=useState(initial);
  const [days,setDays]=useState('45'),[tail,setTail]=useState('12'),[deadline,setDeadline]=useState(''),[start,setStart]=useState('publicatie'),[clauses,setClauses]=useState<Partial<Record<ClauseKey,string>>>({});
  const [paymentMode,setPaymentMode]=useState<PaymentMode>('standard'),[split,setSplit]=useState(initialSplit);
@@ -22,12 +29,14 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
  const [sellerCapacity,setSellerCapacity]=useState<PartyCapacity|''>(''),[buyerCapacity,setBuyerCapacity]=useState<PartyCapacity|''>('');
  const [sellerSupplement,setSellerSupplement]=useState<PartyIdentitySupplement>({}),[buyerSupplement,setBuyerSupplement]=useState<PartyIdentitySupplement>({});
  const [buyerRow,setBuyerRow]=useState<PartyPreviewRow|null>(null),[buyerError,setBuyerError]=useState(false);
+ const [restored,setRestored]=useState(false);
  const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState<Awaited<ReturnType<typeof makeObjectDocumentBundle>>|null>(null);
  const active=useRef<AbortController|null>(null);
- useEffect(()=>()=>active.current?.abort(),[]);
+ useEffect(()=>{const saved=draftVault?.read(objectId);if(saved)void load(saved);return()=>active.current?.abort();},[]);
  function invalidate(){setPreview(null);setConfirmed(false);setError('');}
- async function load(){
-  active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setLoaded(null);setSeller('');setSide('');setStream('');setFields(initial);setDays('45');setTail('12');setDeadline('');setStart('publicatie');setPaymentMode('standard');setSplit(initialSplit);setTermsReviewed(false);setClauses({});setSellerCapacity('');setBuyerCapacity('');setSellerSupplement({});setBuyerSupplement({});setBuyerRow(null);invalidate();
+ function capture():ObjectDocumentDraft{return {seller,side,stream,buyerId:buyerId??null,fields,days,tail,deadline,start,clauses,paymentMode,split,sellerCapacity,buyerCapacity,sellerSupplement,buyerSupplement};}
+ async function load(saved: ObjectDocumentDraft|undefined = loaded?capture():draftVault?.read(objectId)){
+  active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setLoaded(null);setTermsReviewed(false);setBuyerRow(null);setRestored(false);invalidate();
   try{
    const o=objectPreviewRow.parse(await ports.object(objectId,ctrl.signal));
    if(o.id!==objectId||o.is_archived)throw Error('Object niet beschikbaar');
@@ -39,7 +48,20 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
    if(!ctrl.signal.aborted){
     const commercial=r.items.filter(i=>i.status!=='ingetrokken');
     setLoaded({object:o,sellers,commercial});
-    if(sellers.length===1){
+    if(saved){
+     const validSeller=sellers.find(p=>p.id===saved.seller);
+     const validFee=commercial.find(i=>i.id===saved.stream&&i.payer_side===saved.side&&(saved.side==='koper'?i.payer_id===saved.buyerId:i.payer_id===validSeller?.id));
+     const sameBuyer=!!validFee&&saved.side==='koper'&&validFee.payer_id===saved.buyerId;
+     setSeller(validSeller?.id??'');setSide(saved.side);setStream(validFee?.id??'');
+     setFields({...saved.fields,...(!validSeller?{sellerRepresentative:''}:{}),...(!sameBuyer?{buyerRepresentative:''}:{})});
+     setDays(saved.days);setTail(saved.tail);setDeadline(saved.deadline);setStart(saved.start);setClauses(saved.clauses);setPaymentMode(saved.paymentMode);setSplit(saved.split);
+     setSellerCapacity(validSeller?saved.sellerCapacity:'');setSellerSupplement(validSeller?Object.fromEntries(Object.entries(saved.sellerSupplement).filter(([k])=>saved.sellerCapacity&&missingPartyIdentityFields(validSeller,saved.sellerCapacity).includes(k as SupplementalIdentityField))):{});
+     setBuyerCapacity(sameBuyer?saved.buyerCapacity:'');setBuyerSupplement(sameBuyer?saved.buyerSupplement:{});
+     setRestored(true);
+     if(saved.seller&&!validSeller||saved.stream&&!validFee)setError('Je invoer is behouden. De gekoppelde partij of commerciële afspraak is gewijzigd; selecteer de actuele koppeling opnieuw.');
+    }else{
+     setSeller('');setSide('');setStream('');setFields(initial);setDays('45');setTail('12');setDeadline('');setStart('publicatie');setPaymentMode('standard');setSplit(initialSplit);setClauses({});setSellerCapacity('');setBuyerCapacity('');setSellerSupplement({});setBuyerSupplement({});
+     if(sellers.length===1){
      const id=sellers[0].id;setSeller(id);
      const sides=new Set(commercial.map(i=>i.payer_side));
      const proposed=commercial[0]?.payer_side;
@@ -47,6 +69,7 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
       setSide(proposed);setFields(f=>({...f,work:proposed==='koper'?DEFAULT_BUYER_WORK:DEFAULT_SELLER_WORK}));
       if(commercial.length===1)setStream(commercial[0].id);
      }
+    }
     }
    }
   }catch{if(!ctrl.signal.aborted)setError('Object, verkopende partij of commerciële gegevens niet beschikbaar. Controleer het CRM-dossier.');}
@@ -56,15 +79,15 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
  const sellerRow=loaded?.sellers.find(p=>p.id===seller);
  const buyerId=side==='koper'?chosen?.payer_id:undefined;
  useEffect(()=>{
-  setBuyerRow(null);setBuyerError(false);setBuyerCapacity('');setBuyerSupplement({});
-  if(!buyerId)return;
+  setBuyerRow(null);setBuyerError(false);
+  if(!buyerId||!loaded)return;
   const ctrl=new AbortController();
   void ports.party(buyerId,ctrl.signal).then(raw=>{
    const p=partyPreviewRow.parse(raw);if(p.id!==buyerId)throw Error('Onjuiste relatie');
-   if(!ctrl.signal.aborted)setBuyerRow(p);
+   if(!ctrl.signal.aborted){setBuyerRow(p);setBuyerSupplement(s=>Object.fromEntries(Object.entries(s).filter(([k])=>missingPartyIdentityFields(p,buyerCapacity||'onderneming').includes(k as SupplementalIdentityField))));}
   }).catch(()=>{if(!ctrl.signal.aborted)setBuyerError(true);});
   return()=>ctrl.abort();
- },[buyerId,ports]);
+ },[buyerId,ports,!!loaded]);
  const selectedBuyer=buyerRow?.id===buyerId?buyerRow:null;
  useEffect(()=>{
   setFeeSource(null);setFeeSourceError(false);setTermsReviewed(false);
@@ -82,27 +105,63 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
  const matching=loaded?.commercial.filter(i=>i.payer_side===side&&relations.some(r=>r.id===i.payer_id)&&(side==='koper'?i.payer_id!==seller:i.payer_id===seller))??[];
  const conflict=!!loaded&&!!side&&!!seller&&matching.length!==loaded.commercial.length;
  const feeNeeded=side==='verkoper'||!!stream;
+ // Copy input synchronously after each committed render, before a visibility or
+ // directory refresh can unmount this panel. No source data or approval saved.
+ useLayoutEffect(()=>{if(loaded&&draftVault)draftVault.write(objectId,capture());},[loaded,seller,side,stream,fields,days,tail,deadline,start,clauses,paymentMode,split,sellerCapacity,buyerCapacity,sellerSupplement,buyerSupplement,draftVault,objectId]);
+ const missing:string[]=[];
+ if(loaded){
+  if(!sellerRow)missing.push('Gekoppelde verkoper/eigenaar selecteren');
+  if(!sellerCapacity)missing.push('Hoedanigheid verkoper selecteren');
+  if(!side)missing.push('Bemiddelingszijde selecteren');
+  if(conflict)missing.push('Tegenstrijdige commerciële afspraken beoordelen');
+  if(side==='verkoper'&&!chosen)missing.push('Verkoperscourtage selecteren');
+  if(chosen&&!selectedFee)missing.push('Commerciële revisie laden');
+  if(selectedFee?.exact_terms&&!termsReviewed)missing.push('Bestaande commerciële voorwaarden controleren');
+  function checkIdentity(p:PartyPreviewRow|null|undefined,capacity:PartyCapacity|'',who:'Verkoper'|'Koper',supplement:PartyIdentitySupplement,name:string){
+   if(!p||!capacity)return;
+   if(!name.trim())missing.push(who+': volledige naam of bevoegde vertegenwoordiger');
+   if(capacity==='onderneming'&&!p.bedrijfsnaam.trim())missing.push(who+': juridische bedrijfsnaam ontbreekt in CRM (of kies natuurlijke persoon indien van toepassing)');
+   for(const k of missingPartyIdentityFields(p,capacity)){if(!supplement[k]?.trim())missing.push(who+': '+identityLabels[k]);}
+   if(capacity==='onderneming'&&!/^[0-9]{8}$/.test((p.kvk_nummer||supplement.kvk_nummer||'').trim()))missing.push(who+': geldig KvK-nummer (8 cijfers)');
+  }
+  checkIdentity(sellerRow,sellerCapacity,'Verkoper',sellerSupplement,fields.sellerRepresentative);
+  if(buyerId){if(!selectedBuyer)missing.push('Kopergegevens laden');if(!buyerCapacity)missing.push('Hoedanigheid koper selecteren');checkIdentity(selectedBuyer,buyerCapacity,'Koper',buyerSupplement,fields.buyerRepresentative);}
+  const required:Field[]=['transactionScope','channels','exceptions','audience','locationVisibility','mediaScope',...(feeNeeded?['work','basis'] as const:[]),...(side==='verkoper'?['exclusivity','duration','reference','existingRelations'] as const:[])];
+  if(feeNeeded&&paymentMode==='custom')required.push('payment');
+  for(const k of required)if(!fields[k].trim())missing.push(textFields[k]);
+  if(!deadline||!/^\d{4}-\d{2}-\d{2}$/.test(deadline))missing.push('Uiterste publicatiedatum');
+  if(!Number.isInteger(Number(days))||Number(days)<1||Number(days)>3650)missing.push('Geldige publicatieduur');
+  if(!start)missing.push('Startmoment');
+  if(side==='verkoper'&&(!Number.isInteger(Number(tail))||Number(tail)<1||Number(tail)>120))missing.push('Geldige nawerkingsperiode');
+  if(chosen&&(paymentMode==='split'||paymentMode==='full_signing')){
+   if(!split.noDelivery||split.noDelivery==='maatwerk'&&!split.noDeliveryTerms.trim())missing.push('Regeling bij uitblijven levering');
+   if(paymentMode==='split'&&(!Number.isInteger(Number(split.firstPercent))||Number(split.firstPercent)<1||Number(split.firstPercent)>99))missing.push('Percentage eerste termijn tussen 1 en 99');
+   if(paymentMode==='split'&&(!split.signingDays||!split.deliveryDays||Number(split.signingDays)<0||Number(split.deliveryDays)<1||Number(split.signingDays)>90||Number(split.deliveryDays)>90||!Number.isInteger(Number(split.signingDays))||!Number.isInteger(Number(split.deliveryDays))))missing.push('Geldige betalingstermijnen');
+  }
+  for(const clause of additionalClauseCatalog)if(Object.hasOwn(clauses,clause.key)&&clause.parameter&&!clauses[clause.key]?.trim())missing.push(clause.title+': '+clause.parameter);
+ }
  async function generate(){
-  if(!loaded||!sellerRow||!sellerCapacity||!side||!confirmed||busy||conflict||side==='verkoper'&&!chosen||buyerId&&(!selectedBuyer||!buyerCapacity)||chosen&&(!selectedFee||!!selectedFee.exact_terms&&!termsReviewed))return;
+  if(missing.length||!loaded||!sellerRow||!sellerCapacity||!side||!confirmed||busy||conflict||side==='verkoper'&&!chosen||buyerId&&(!selectedBuyer||!buyerCapacity)||chosen&&(!selectedFee||!!selectedFee.exact_terms&&!termsReviewed))return;
   active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setPreview(null);
   try{
    const f=fields;
    const paymentPlan=chosen&&paymentMode==='split'?splitPaymentSchema.parse({firstPercent:Number(split.firstPercent),signingDays:split.signingDays===''?NaN:Number(split.signingDays),deliveryDays:split.deliveryDays===''?NaN:Number(split.deliveryDays),noDelivery:split.noDelivery,...(split.noDelivery==='maatwerk'?{noDeliveryTerms:split.noDeliveryTerms}:{})}):undefined;
    const fullPlan=chosen&&paymentMode==='full_signing'?fullSigningPaymentSchema.parse({noDelivery:split.noDelivery,...(split.noDelivery==='maatwerk'?{noDeliveryTerms:split.noDeliveryTerms}:{})}):undefined;
    const payment=fullPlan?FULL_SIGNING_PAYMENT:paymentPlan?splitPaymentText(paymentPlan):f.payment;
-   const result=await makeObjectDocumentBundle(ports,{objectId,sellerId:seller,side,expectedObjectUpdatedAt:loaded.object.updated_at,expectedSellerUpdatedAt:sellerRow.updated_at,transactionScope:f.transactionScope,sellerCapacity,sellerRepresentative:f.sellerRepresentative,
+   const raw={objectId,sellerId:seller,side,expectedObjectUpdatedAt:loaded.object.updated_at,expectedSellerUpdatedAt:sellerRow.updated_at,transactionScope:f.transactionScope,sellerCapacity,sellerRepresentative:f.sellerRepresentative,
     sellerSupplement,
     ...(side==='koper'&&chosen&&selectedBuyer?{buyerCapacity,buyerRepresentative:f.buyerRepresentative,expectedBuyerUpdatedAt:selectedBuyer.updated_at,buyerSupplement}:{}),
     ...(chosen?{fee:{streamId:chosen.id,payerId:chosen.payer_id,revision:chosen.revision,work:f.work,basis:f.basis,payment,...(paymentPlan?{splitPayment:paymentPlan}:{}),...(fullPlan?{fullSigningPayment:fullPlan}:{}),...(selectedFee?.exact_terms&&termsReviewed?{reviewedExactTerms:selectedFee.exact_terms}:{})}}:{}),
     ...(side==='verkoper'?{sellerEngagement:{work:f.work,exclusivity:f.exclusivity,duration:f.duration,reference:f.reference,tailMonths:Number(tail),existingRelations:f.existingRelations}}:{}),
     mandate:{channels:f.channels,days:Number(days),start,exceptions:f.exceptions,deadline,audience:f.audience,locationVisibility:f.locationVisibility,mediaScope:f.mediaScope},
-    clauses:additionalClauseCatalog.filter(c=>Object.hasOwn(clauses,c.key)).map(c=>c.parameter===null?{key:c.key}:{key:c.key,value:clauses[c.key]}),conceptConfirmed:true},ctrl.signal);
+    clauses:additionalClauseCatalog.filter(c=>Object.hasOwn(clauses,c.key)).map(c=>c.parameter===null?{key:c.key}:{key:c.key,value:clauses[c.key]}),conceptConfirmed:true as const};
+   const result=await makeObjectDocumentBundle(ports,raw,ctrl.signal);
    if(!ctrl.signal.aborted)setPreview(result);
   }catch(e){if(!ctrl.signal.aborted)setError(describeObjectPreviewError(e));}
   finally{if(!ctrl.signal.aborted)setBusy(false);}
  }
  function identity(p:PartyPreviewRow,who:'Verkoper'|'Koper',capacity:PartyCapacity|'',setCapacity:(v:PartyCapacity|'')=>void,supplement:PartyIdentitySupplement,setSupplement:(v:PartyIdentitySupplement)=>void){
-  return <div className="space-y-1 rounded-md border p-2"><p className="text-sm font-medium">{who}: {p.bedrijfsnaam}</p><p className="text-xs">CRM-contactpersoon (geen bewijs van bevoegdheid): {p.contactpersoon??'Onbekend'}</p>
+  return <div className="space-y-1 rounded-md border p-2"><p className="text-sm font-medium">{who}: {partyDisplayName(p)}</p><p className="text-xs">CRM-contactpersoon (geen bewijs van bevoegdheid): {p.contactpersoon??'Onbekend'}</p>
    <label className="block text-sm">{who} – hoedanigheid<select className={cls} disabled={busy} value={capacity} onChange={e=>{setCapacity(e.target.value as PartyCapacity|'');setSupplement({});setFields(f=>({...f,[who==='Verkoper'?'sellerRepresentative':'buyerRepresentative']:e.target.value?(p.contactpersoon?.trim()||(e.target.value!=='onderneming'?p.bedrijfsnaam.trim():'')):''}));invalidate();}}><option value="">Selecteer hoedanigheid</option>{Object.entries(partyCapacityLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
    {capacity&&(['kvk_nummer','vestigingsadres','vestigingsplaats'] as const).filter(k=>capacity==='onderneming'||k!=='kvk_nummer').map(k=>missingPartyIdentityFields(p,capacity).includes(k)?<label key={k} className="block text-sm">{who} – {identityLabels[k]} (aanvulling uitsluitend concept)<Input disabled={busy} value={supplement[k]??''} onChange={e=>{setSupplement({...supplement,[k]:e.target.value});invalidate();}}/></label>:<p key={k} className="text-xs">{identityLabels[k]}: {p[k]} · CRM</p>)}
   </div>;
@@ -118,9 +177,11 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
   <h3 className="font-medium">Objectspecifieke documenten</h3>
   <p className="text-xs text-muted-foreground">Alleen intern concept voor directe vastgoedkoop. CRM-gegevens worden overgenomen; vooraf ingevulde voorwaarden zijn wijzigbare voorstellen, geen reeds overeengekomen afspraken.</p>
   <Button type="button" variant="outline" disabled={busy} onClick={()=>void load()}>{loaded?'Dossierbronnen vernieuwen':'Dossierbronnen laden'}</Button>
+  {draftVault&&<p className="text-xs text-muted-foreground">Invoer blijft binnen deze inlogsessie behouden bij het wisselen van tabblad of dossier. Niet bij volledig herladen, sluiten of afmelden.</p>}
+  {restored&&<p role="status" className="text-sm">Je eerdere invoer is hersteld. De dossierbronnen zijn opnieuw geladen; bevestig de actuele gegevens opnieuw.</p>}
   {loaded&&<>
    <p>{loaded.object.objectnaam} · {loaded.object.adres} · {loaded.object.plaats}</p>
-   <label className="block text-sm">Verkopende partij<select className={cls} disabled={busy} value={seller} onChange={e=>{setSeller(e.target.value);setStream('');setSellerCapacity('');setSellerSupplement({});setBuyerRow(null);setBuyerCapacity('');setBuyerSupplement({});setFields(f=>({...f,sellerRepresentative:'',buyerRepresentative:''}));invalidate();}}><option value="">Selecteer gekoppelde verkoper/eigenaar</option>{loaded.sellers.map(p=><option key={p.id} value={p.id}>{p.bedrijfsnaam}</option>)}</select></label>
+   <label className="block text-sm">Verkopende partij<select className={cls} disabled={busy} value={seller} onChange={e=>{setSeller(e.target.value);setStream('');setSellerCapacity('');setSellerSupplement({});setBuyerRow(null);setBuyerCapacity('');setBuyerSupplement({});setFields(f=>({...f,sellerRepresentative:'',buyerRepresentative:''}));invalidate();}}><option value="">Selecteer gekoppelde verkoper/eigenaar</option>{loaded.sellers.map(p=><option key={p.id} value={p.id}>{partyDisplayName(p)}</option>)}</select></label>
    {sellerRow&&identity(sellerRow,'Verkoper',sellerCapacity,setSellerCapacity,sellerSupplement,setSellerSupplement)}
    <label className="block text-sm">Voorgestelde bemiddelingszijde<select className={cls} disabled={busy} value={side} onChange={e=>{setSide(e.target.value as typeof side);setStream('');setFields(f=>({...f,work:e.target.value==='koper'?DEFAULT_BUYER_WORK:e.target.value==='verkoper'?DEFAULT_SELLER_WORK:''}));setBuyerRow(null);setBuyerCapacity('');setBuyerSupplement({});setFields(f=>({...f,buyerRepresentative:''}));invalidate();}}><option value="">Selecteer</option><option value="koper">Kopersbemiddeling</option><option value="verkoper">Verkopersbemiddeling</option></select></label>
    {conflict&&<p role="alert">Tegenstrijdige actieve commerciële afspraken. Eerst dossier beoordelen.</p>}
@@ -153,7 +214,8 @@ export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objec
    {additionalClauseCatalog.map(c=><div key={c.key} className="space-y-1"><label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy||c.key==='c08'} checked={Object.hasOwn(clauses,c.key)} onChange={e=>{setClauses(v=>{const n={...v};if(e.target.checked)n[c.key]='';else delete n[c.key];return n;});invalidate();}}/>{c.title}{c.key==='c08'?' (afzonderlijke juridische beoordeling vereist)':''}</label>{Object.hasOwn(clauses,c.key)&&c.parameter&&<Input aria-label={c.parameter} disabled={busy} value={clauses[c.key]??''} onChange={e=>{setClauses(v=>({...v,[c.key]:e.target.value}));invalidate();}}/>}</div>)}
    {(sellerCapacity==='consument'||buyerCapacity==='consument')&&<p role="status" className="text-sm font-medium">Consumentenvariant: aanvullende juridische beoordeling vereist. Uitsluitend intern concept, niet voor ondertekening of verzending.</p>}
    <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);setPreview(null);}}/>Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.</label>
-   <Button type="button" disabled={busy||!confirmed||!seller||!sellerCapacity||!side||conflict||side==='verkoper'&&!chosen||!!buyerId&&(!selectedBuyer||!buyerCapacity)||!!chosen&&(!selectedFee||!!selectedFee.exact_terms&&!termsReviewed)} onClick={()=>void generate()}>Conceptpakket samenstellen</Button>
+   {missing.length>0&&<div role="status" className="rounded-md border p-3 text-sm"><p className="font-medium">Nog te controleren of aan te vullen:</p><ul className="list-disc pl-5">{[...new Set(missing)].map(m=><li key={m}>{m}</li>)}</ul></div>}
+   <Button type="button" disabled={busy||!confirmed||missing.length>0} onClick={()=>void generate()}>{busy?'Conceptpakket samenstellen…':'Conceptpakket samenstellen'}</Button>
   </>}
   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
   {preview&&<div aria-label="Samengesteld objectspecifiek conceptpakket" className="space-y-3"><p className="font-medium">{preview.notice}</p>{preview.consumerNotice&&<p className="text-sm font-medium">{preview.consumerNotice}</p>}{preview.paymentVariantReview&&<p className="text-sm font-medium">{preview.paymentVariant==='full_signing'?'Volledige betaling bij ondertekening':'Afwijkende betaling in twee termijnen'}: uitsluitend concept, afzonderlijke juridische beoordeling vereist.</p>}<p>{preview.objectLabel}</p><p>Verkoper: {preview.sellerIdentity}</p>{preview.buyerIdentity&&<p>Koper: {preview.buyerIdentity}</p>}<p>Voorgestelde rol: {preview.role} · bedrijfsrevisie {preview.operatorRevision}</p>{(preview.identitySupplementFields.seller.length>0||preview.identitySupplementFields.buyer.length>0)&&<p className="text-xs">Ontbrekende identiteitsvelden zijn uitsluitend voor dit concept aangevuld, niet opgeslagen in het CRM.</p>}{preview.forecast&&<p>Commerciële prognose: {(preview.forecast.grossCents/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'})} (geen contractueel verschuldigde vergoeding)</p>}{preview.documents.map(d=><article key={d.key} className="border rounded-md p-3"><h4 className="font-medium">{d.title}</h4><p className="text-xs">Concept · documentrevisie {d.sourceRevision}</p><p className="whitespace-pre-wrap break-words text-sm">{d.text}</p></article>)}</div>}
