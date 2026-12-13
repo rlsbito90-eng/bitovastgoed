@@ -42,3 +42,30 @@ describe('internal-only CRM composition',()=>{
   for(const name of INTERNAL_HTTP_PORTS.filter(x=>x!=='internalBudget'))expect(dbs[name].query).not.toHaveBeenCalled();
  });
 });
+
+import {maakInternalPublicationHttp} from './internalPublicationHttp';
+import type {TemplateCommand} from '../agreementTemplateClient';
+
+describe('closed legal concept-only HTTP release',()=>{
+ it('permits reads and concept saves, rejects review, approval and official release before any legal port call',async()=>{
+  const actor='20000000-0000-4000-8000-000000000001';
+  const snapshotId='20000000-0000-4000-8000-000000000002';
+  const internalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',externalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1';
+  const key='platform_nda_nl';
+  const draft={key,kind:'platform_nda' as const,language:'nl' as const,title:'Fictief',text:'Fictieve overeenkomst',revision:1};
+  const templates=vi.fn(async(_actor:string,c:TemplateCommand)=>({key:c.key,concept:draft,beoordeeld:false,laatsteVersie:null}));
+  const documents=vi.fn(async()=>({key,items:[]}));
+  const handler=maakInternalPublicationHttp({origin,internalIssuer,externalIssuer,legalConceptOnly:true,verify:async()=>({issuer:internalIssuer,subject:actor,emailVerified:true}),allowRequest:async()=>true,templates,documents,execute:async()=>{throw Error('Unexpected publicatie');}});
+  const post=(path:string,body:unknown)=>handler(new Request(origin+'/api/internal/connect/'+path,{method:'POST',headers:{Origin:origin,Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)}));
+  for(const cmd of [{actie:'beoordeling_registreren',key,expectedRevision:1,reviewer:'Fictief',reviewReference:'Fictief'},{actie:'goedkeuren',key,expectedRevision:1}]){
+   const r=await post('templates',cmd);expect(r.status).toBe(403);expect(r.headers.get('Cache-Control')).toContain('no-store');
+  }
+  expect((await post('documenten',{actie:'vrijgeven',key,expectedRevision:1,snapshotId,expectedReleaseId:null,bevestigd:true})).status).toBe(403);
+  expect(templates).not.toHaveBeenCalled();expect(documents).not.toHaveBeenCalled();
+  expect((await post('templates',{actie:'lezen',key})).status).toBe(200);
+  const {revision,...fields}=draft;
+  expect((await post('templates',{actie:'opslaan',expectedRevision:0,...fields})).status).toBe(200);
+  expect((await post('documenten',{actie:'historie',key})).status).toBe(200);
+  expect(templates).toHaveBeenCalledTimes(2);expect(documents).toHaveBeenCalledTimes(1);
+ });
+});
