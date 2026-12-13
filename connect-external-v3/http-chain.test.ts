@@ -49,7 +49,8 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const approval=sellerAdminResult.parse(await manage({actie:'goedkeuren',subject:a,relatieId:relation,contactId:contact,bevoegdheidGecontroleerd:true}));
    const account=approval.id!;expect(account).toBeTruthy();expect(await readA()).toEqual({items:[]});
    const source=sellerSourceDirectory.parse(await manage({actie:'bronnen'})).releaseChoices.find(x=>x.accountId===account&&x.id===object)!;
-   expect(source.projectie.biedingen).toHaveLength(1);
+   expect(source.projectie.biedingen).toHaveLength(1);expect(source.projectie.biedingen[0].details).toMatchObject({financiering:'ja',dd:'geen',geldigTot:'2027-01-15',geldigTotTijd:'17:00',levering:'2027-04-01',prijsconditie:'k.k.'});
+   await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...source.projectie,biedingen:source.projectie.biedingen.map(b=>({...b,details:{...b.details!,financiering:'geen'}}))},gecontroleerd:true})).rejects.toThrow();
    await expect(manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:{...source.projectie,interesse:99},gecontroleerd:true})).rejects.toThrow();
    const release=sellerAdminResult.parse(await manage({actie:'vrijgeven',accountId:account,objectId:object,expectedRevision:1,projectie:source.projectie,gecontroleerd:true})).id!;
    const dashboard=await readA();expect(dashboard.items).toHaveLength(1);expect(dashboard.items[0].titel).toBe('Bron A');expect(JSON.stringify(dashboard)).not.toContain('DO NOT SHARE');await expect(readB()).rejects.toThrow();

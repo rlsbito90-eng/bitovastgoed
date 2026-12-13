@@ -5,11 +5,13 @@ create table bito_portal_private.publications(id uuid primary key,object_id uuid
 create table bito_portal_private.publication_versions(publication_id uuid,revision integer,titel text,regio text,vraagprijs numeric,primary key(publication_id,revision));
 create table bito_portal_private.interest_events(publication_id uuid,revision integer,kind text);
 create table public.biedingen(id uuid primary key,object_id uuid,bedrag numeric,status text,bod_karakter text,richting text,currency text,interne_notities text);
+alter table public.biedingen add column bieddatum date,add column geldig_tot date,add column geldig_tot_tijd time,add column gewenste_levering date,add column financieringsvoorbehoud text,add column dd_voorbehoud text,add column kosten_type text;
 create table bito_portal_private.bid_receipts(id uuid primary key,publication_id uuid,revision integer,bid_id uuid,received_at timestamptz);
 insert into bito_portal_private.publications values('70000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','gepubliceerd',1);
 insert into bito_portal_private.publication_versions values('70000000-0000-4000-8000-000000000001',1,'Bron A','Brabant',1250000);
 insert into bito_portal_private.interest_events values('70000000-0000-4000-8000-000000000001',1,'interesse'),('70000000-0000-4000-8000-000000000001',1,'bezichtiging'),('70000000-0000-4000-8000-000000000001',2,'interesse');
-insert into public.biedingen values('80000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',1180000,'ontvangen','indicatief','van_koper','EUR','DO NOT SHARE'),('80000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000002',999999,'ontvangen','indicatief','van_koper','EUR','DO NOT SHARE');
+insert into public.biedingen(id,object_id,bedrag,status,bod_karakter,richting,currency,interne_notities) values('80000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001',1180000,'ontvangen','indicatief','van_koper','EUR','DO NOT SHARE'),('80000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000002',999999,'ontvangen','indicatief','van_koper','EUR','DO NOT SHARE');
+update public.biedingen set bieddatum='2026-12-01',geldig_tot='2027-01-15',geldig_tot_tijd='17:00',gewenste_levering='2027-04-01',financieringsvoorbehoud='ja',dd_voorbehoud='geen',kosten_type='k.k.' where id='80000000-0000-4000-8000-000000000001';
 insert into bito_portal_private.bid_receipts values('90000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',1,'80000000-0000-4000-8000-000000000001',now()),('90000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000001',1,'80000000-0000-4000-8000-000000000002',now());
 -- Representative existing prepared-media columns and current-source guards in a disposable database.
 create table bito_portal_private.seller_permissions(id uuid primary key,object_id uuid,party_id uuid,allow_images boolean,revoked_at timestamptz,expires_at timestamptz);
@@ -46,6 +48,7 @@ begin
  d:=seller_v3_review.source_directory(actor);
  select v->'projectie' into p from jsonb_array_elements(d->'releaseChoices') v where v->>'accountId'=a::text;
  if jsonb_array_length(p->'fotos') is distinct from 1 or p->'fotos'->0->>'id'<>'73000000-0000-4000-8000-000000000001' then raise exception 'Wrong photo manifest';end if;
+ if p->'biedingen'->0->'details'->>'financiering' is distinct from 'ja' or p->'biedingen'->0->'details'->>'geldigTotTijd' is distinct from '17:00' then raise exception 'Wrong structured bid facts';end if;
  if p is null or p->>'interesse'<>'1' or p->>'bezichtigingen'<>'1' or jsonb_array_length(p->'biedingen')<>1 or p::text like '%DO NOT SHARE%' or p::text like '%80000000-%' then raise exception 'Bad scoped source projection';end if;
  begin perform seller_v3_review.release_source(actor,a,'30000000-0000-4000-8000-000000000001',1,p||'{"interesse":99}');raise exception 'unexpected';exception when raise_exception then if sqlerrm<>'source_preview_conflict' then raise;end if;end;
  perform seller_v3_review.release_source(actor,a,'30000000-0000-4000-8000-000000000001',1,p);

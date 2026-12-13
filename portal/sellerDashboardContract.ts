@@ -1,12 +1,22 @@
 import {z} from 'zod';
 // Strict, minimal seller-visible projection. Never include buyer identity, CRM IDs,
 // internal notes, or private documents. This is a review contract, not an active route.
+const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v);
+const condition=z.enum(['geen','ja','onbekend','nader_te_bepalen']).nullable();
+export const sellerBidDetails=z.object({
+ karakter:z.enum(['indicatief','formeel']),
+ processtatus:z.enum(['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken','verlopen']),
+ bieddatum:date.nullable(),geldigTot:date.nullable(),geldigTotTijd:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+ levering:date.nullable(),financiering:condition,dd:condition,prijsconditie:z.enum(['k.k.','v.o.n.']).nullable()
+}).strict().refine(v=>!v.geldigTotTijd||!!v.geldigTot,'Deadline time requires date');
+export const sellerBid=z.object({referentie:z.string().regex(/^B-[0-9]{1,6}$/),bedrag:z.number().int().positive().max(10000000000),status:z.enum(['indicatief','definitief','formeel','ingetrokken','afgewezen','geaccepteerd','verlopen']),details:sellerBidDetails.optional()}).strict();
+export type SellerBid=z.infer<typeof sellerBid>;
 export const sellerDossier=z.object({
  id:z.string().uuid(),titel:z.string().trim().min(1).max(160),regio:z.string().trim().min(1).max(100),
  vraagprijs:z.number().int().positive().max(10000000000).nullable(),
  status:z.enum(['in_voorbereiding','gepubliceerd','in_onderhandeling','afgerond']),
  interesse:z.number().int().min(0).max(100000),bezichtigingen:z.number().int().min(0).max(100000),
- biedingen:z.array(z.object({referentie:z.string().regex(/^B-[0-9]{1,6}$/),bedrag:z.number().int().positive().max(10000000000),status:z.enum(['indicatief','definitief','ingetrokken','afgewezen','geaccepteerd'])}).strict()).max(100),
+ biedingen:z.array(sellerBid).max(100),
  documenten:z.array(z.object({titel:z.string().trim().min(1).max(120),status:z.enum(['ontvangen','in_beoordeling','vrijgegeven','ontbreekt'])}).strict()).max(50)
 }).strict();
 export const sellerUpdate=z.object({id:z.string().uuid(),titel:z.string().trim().min(1).max(100),tekst:z.string().trim().min(1).max(1000),datum:z.string().datetime()}).strict();

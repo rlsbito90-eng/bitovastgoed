@@ -137,7 +137,8 @@ try{
   await page.getByText('B-1 · indicatief',{exact:true}).waitFor();
   await page.getByRole('img',{name:'Fictieve hoofdillustratie'}).waitFor();await page.getByRole('button',{name:'Volgende objectfoto'}).click();await page.getByRole('img',{name:'Fictieve zijaanzichtillustratie'}).waitFor();await page.getByRole('button',{name:'Vorige objectfoto'}).click();await page.getByRole('img',{name:'Fictieve hoofdillustratie'}).waitFor();
   await page.getByRole('region',{name:'Verkoopfase'}).waitFor();
-  await page.getByText('Hoogste indicatieve of definitieve bieding',{exact:true}).waitFor();
+  await page.getByText('Hoogste gedeelde bieding in behandeling',{exact:true}).waitFor();
+  await page.getByRole('region',{name:'Biedingen vergelijken'}).waitFor();await page.getByText('B-2 · formeel',{exact:true}).waitFor();
   assert.equal(await page.getByText('Fictief woongebouw B',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:path.resolve(root,'../review-artifacts/verkopersdashboard-'+width+'.png'),fullPage:true});

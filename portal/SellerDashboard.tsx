@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {sellerDashboard,type SellerDashboardData,type SellerDossier} from './sellerDashboardContract';
 import './seller-dashboard.css';
+import SellerBidComparison,{comparableBid} from './SellerBidComparison';
 import SellerPhotoGallery,{type SellerPhotoLoader} from './SellerPhotoGallery';
 const euro=(n:number|null)=>n===null?'Op aanvraag':new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 const labels={in_voorbereiding:'In voorbereiding',gepubliceerd:'Gepubliceerd',in_onderhandeling:'In onderhandeling',afgerond:'Afgerond'};
@@ -20,11 +21,12 @@ function Kpis({items,objectCount=false}:{items:SellerDossier[];objectCount?:bool
 }
 function Phase({item}:{item:SellerDossier}){const active=phases.indexOf(item.status);return <section className="sd-section sd-phase" aria-label="Verkoopfase"><div className="sd-section-head"><div><p className="sd-kicker">VERKOOPTRAJECT</p><h3>Waar staan we?</h3></div><Status status={item.status}/></div><ol>{phases.map((p,i)=><li key={p} aria-current={i===active?'step':undefined} className={i===active?'current':i<active?'past':''}><span className="sd-step">{i+1}</span><span>{labels[p]}</span></li>)}</ol><p>{descriptions[item.status]} De fase is gebaseerd op het vrijgegeven dossier, niet op een voorspelde verkoopdatum.</p></section>}
 function Bids({item}:{item:SellerDossier}){
- const active=item.biedingen.filter(b=>b.status==='indicatief'||b.status==='definitief');
+ const active=item.biedingen.filter(b=>comparableBid(b));
  const highest=active.length?Math.max(...active.map(b=>b.bedrag)):null;
  return <section className="sd-section sd-bids" aria-label="Vrijgegeven biedingen"><div className="sd-section-head"><div><p className="sd-kicker">COMMERCIEEL INZICHT</p><h3>Vrijgegeven biedingen</h3></div><span className="sd-count">{item.biedingen.length}</span></div>
- {highest!==null&&<div className="sd-bid-highlight"><span>Hoogste indicatieve of definitieve bieding</span><strong>{euro(highest)}</strong>{item.vraagprijs!==null&&<div className="sd-comparison"><div className="sd-track"><span style={{width:Math.min(100,highest/item.vraagprijs*100)+'%'}}/></div><span>{Math.round(highest/item.vraagprijs*100)}% van de vraagprijs · geen verkoopakkoord</span></div>}</div>}
- {item.biedingen.length?<div className="sd-bid-list">{item.biedingen.map(b=><div className="seller-line" key={b.referentie}><span>{b.referentie} · {b.status}</span><strong>{euro(b.bedrag)}</strong></div>)}</div>:<p className="sd-muted">Geen vrijgegeven biedingen.</p>}
+ {highest!==null&&<div className="sd-bid-highlight"><span>Hoogste gedeelde bieding in behandeling</span><strong>{euro(highest)}</strong>{item.vraagprijs!==null&&<div className="sd-comparison"><div className="sd-track"><span style={{width:Math.min(100,highest/item.vraagprijs*100)+'%'}}/></div><span>{Math.round(highest/item.vraagprijs*100)}% van de vraagprijs · geen verkoopakkoord</span></div>}</div>}
+ {item.biedingen.length?<div className="sd-bid-list">{item.biedingen.map(b=><div className="seller-line" key={b.referentie}><span>{b.referentie} · {b.status}</span><strong>{euro(b.bedrag)}</strong></div>)}</div> :<p className="sd-muted">Geen vrijgegeven biedingen.</p>}
+ <SellerBidComparison bids={item.biedingen}/>
  </section>
 }
 function Updates({item}:{item:SellerDossier}){
