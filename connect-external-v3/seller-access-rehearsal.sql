@@ -33,15 +33,15 @@ alter table seller_v3_review.audit enable row level security;
 revoke all on all tables in schema seller_v3_review from public;
 -- Existing CRM authority is independent of investor-account approval and mandate tokens.
 create function seller_v3_review.admin_ok(actor uuid) returns boolean language sql stable set search_path='' as $$
- select exists(select 1 from public.user_roles where user_id=actor and role='admin')
+ select exists(select 1 from public.user_roles where user_id=$1 and role='admin')
 $$;
 create function seller_v3_review.contact_ok(rel uuid,contact uuid,email text) returns boolean language sql stable set search_path='' as $$
  select exists(select 1 from public.relaties r join public.relatie_contactpersonen c on c.relatie_id=r.id
- where r.id=rel and r.soft_deleted_at is null and c.id=contact and lower(trim(c.email))=email and nullif(trim(c.naam),'') is not null)
+ where r.id=$1 and r.soft_deleted_at is null and c.id=$2 and lower(trim(c.email))=$3 and nullif(trim(c.naam),'') is not null)
 $$;
 create function seller_v3_review.object_ok(obj uuid,rel uuid) returns boolean language sql stable set search_path='' as $$
- select exists(select 1 from public.objecten o where o.id=obj and o.soft_deleted_at is null and not o.is_archived and o.intern_vertrouwelijk is distinct from true
- and rel in(o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id))
+ select exists(select 1 from public.objecten o where o.id=$1 and o.soft_deleted_at is null and not o.is_archived and o.intern_vertrouwelijk is distinct from true
+ and $2 in(o.eigenaar_relatie_id,o.verkoper_relatie_id,o.aanbieder_relatie_id))
 $$;
 create function seller_v3_review.approve(actor uuid,iss text,sub uuid,rel uuid,contact uuid,email text,identity_verified boolean,authority_reviewed boolean) returns uuid
  language plpgsql security definer set search_path='' as $$
@@ -94,8 +94,8 @@ create function seller_v3_review.read_dashboard(iss text,sub uuid,email text) re
  from seller_v3_review.releases r where r.account_id=a.id and r.account_revision=a.revision and r.revoked_at is null
  and seller_v3_review.object_ok(r.object_id,a.relation_id)
  ),'[]'::jsonb)) end
- from (select 1) q left join seller_v3_review.accounts a on a.issuer=iss and a.subject=sub and a.verified_email=email and a.status='approved'
- and seller_v3_review.contact_ok(a.relation_id,a.contact_id,email)
-$$;
+ from (select 1) q left join seller_v3_review.accounts a on a.issuer=$1 and a.subject=$2 and a.verified_email=$3 and a.status='approved'
+ and seller_v3_review.contact_ok(a.relation_id,a.contact_id,$3)
+$;
 revoke all on all functions in schema seller_v3_review from public;
 -- No role grants here. Fixture separately tests restricted execute-only roles.
