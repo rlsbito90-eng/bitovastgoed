@@ -2,6 +2,7 @@ import {createContext,useContext,type ReactNode} from 'react';
 import type {RoleDraftClient} from '@/lib/portal/brokerageRoleDraftContract';
 import type {BrokerageClient,BrokeragePayload} from '@/lib/portal/brokerageRegisterContract';
 import type {BrokerageChoice} from './BrokerageRegister';
+import type {ObjectPreviewPorts} from '@/lib/portal/legalDraftBundleObjectPreview';
 export type BrokerageUnsavedDraft={payer:string;side:'koper'|'verkoper';payload:BrokeragePayload;partner:string};
 export type BrokerageDraftVault={read:(key:string)=>BrokerageUnsavedDraft|undefined;write:(key:string,draft:BrokerageUnsavedDraft)=>void;drop:(key:string)=>void};
 export function createBrokerageDraftVault(){
@@ -31,7 +32,7 @@ export function brokerageSessionContinuity(token:string,subject:string):string|n
   return payload.sub===subject&&typeof payload.session_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.session_id)?payload.session_id:null;
  }catch{return null;}
 }
-export type BrokerageContextValue={roleDraftReview?:{client:RoleDraftClient;sellersForObject?:(objectId:string)=>readonly BrokerageChoice[];loadSellers?:(objectId:string,signal:AbortSignal)=>Promise<{archived:boolean;sellers:readonly BrokerageChoice[]}>;readOnly?:boolean};client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
+export type BrokerageContextValue={objectDocumentPreview?:ObjectPreviewPorts;roleDraftReview?:{client:RoleDraftClient;sellersForObject?:(objectId:string)=>readonly BrokerageChoice[];loadSellers?:(objectId:string,signal:AbortSignal)=>Promise<{archived:boolean;sellers:readonly BrokerageChoice[]}>;readOnly?:boolean};client:BrokerageClient;relations:readonly BrokerageChoice[];objects:readonly BrokerageChoice[];choicesForObject:(id:string)=>{bids:readonly BrokerageChoice[];deals:readonly BrokerageChoice[]};draftOnly?:boolean;readOnly?:boolean;draftVault?:BrokerageDraftVault;writeReview?:BrokerageWriteReview;loadBids?:(objectId:string,signal:AbortSignal)=>Promise<BrokerageChoice[]>};
 const Context=createContext<BrokerageContextValue|null>(null);
 type DirectoryRefresh={status:'loading'|'ready'|'error';refresh:()=>void};
 const RefreshContext=createContext<DirectoryRefresh|null>(null);
