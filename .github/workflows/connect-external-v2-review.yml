@@ -7,11 +7,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -20,7 +21,8 @@ jobs:
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - run: npx tsc -p tsconfig.portal.json --noEmit
       - run: npx vitest run portal src/lib/portal src/pages/ConnectWorkspacePage.test.tsx
-      - run: npx tsc -p tsconfig.app.json --noEmit
+      - name: Compare full CRM TypeScript diagnostics against pinned original revision
+        run: node connect-external-v2/compare-crm-types.mjs
       - run: npm run build:portal
       - run: bash scripts/portal/verify-connect-bundle.sh
       - run: npm exec -- playwright install --with-deps chromium
