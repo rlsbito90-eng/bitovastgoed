@@ -105,17 +105,39 @@ async function readSources(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:
  }
  return {object,seller,buyer,profile:operatorProfileSchema.parse(profile),commercial,fee};
 }
+function abortableDelay(ms:number,signal:AbortSignal){
+ return new Promise<void>((resolve,reject)=>{
+  if(signal.aborted){reject(Error('preview_cancelled'));return;}
+  const cancel=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);reject(Error('preview_cancelled'));};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},ms);
+  signal.addEventListener('abort',cancel,{once:true});
+ });
+}
 async function readDraft(ports:ObjectPreviewPorts,key:LegalPreviewKey,signal:AbortSignal){
- const w=templateWorkspaceSchema.parse(await ports.templates.request({actie:'lezen',key},signal));check(signal);
- if(w.key!==key||!w.concept||w.beoordeeld||w.laatsteVersie)throw Error('unapproved_concept_required');
- return w.concept;
+ // Bounded retry only of a read and only for an explicitly temporary HTTP
+ // failure. Do not retry malformed sources, auth failures or any writes.
+ for(let attempt=0;;attempt++){
+  check(signal);
+  let raw:unknown;
+  try{raw=await ports.templates.request({actie:'lezen',key},signal);}
+  catch(e){
+   check(signal);
+   if(!(e instanceof Error)||e.message!=='template_read_temporary')throw e;
+   if(attempt>=2)throw Error('template_read_temporary');
+   await abortableDelay(attempt===0?500:1500,signal);continue;
+  }
+  const w=templateWorkspaceSchema.parse(raw);check(signal);
+  if(w.key!==key||!w.concept||w.beoordeeld||w.laatsteVersie)throw Error('unapproved_concept_required');
+  return w.concept;
+ }
 }
 export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unknown,signal:AbortSignal){
  const x=objectPreviewInput.parse(raw);validateClauseSelection(x.clauses as ClauseSelection[]);
  const s=await readSources(ports,x,signal);
  const objectLabel=[line.parse(s.object.objectnaam),line.parse(s.object.adres),s.object.postcode?line.parse(s.object.postcode):'',line.parse(s.object.plaats)].filter(Boolean).join(', ');
- const sellerIdentity=partyIdentity(s.seller,x.sellerRepresentative,x.sellerSupplement,x.sellerCapacity);
- const buyerIdentity=s.buyer?partyIdentity(s.buyer,x.buyerRepresentative!,x.buyerSupplement,x.buyerCapacity!):null;
+ let sellerIdentity:string,buyerIdentity:string|null=null;
+ try{sellerIdentity=partyIdentity(s.seller,x.sellerRepresentative,x.sellerSupplement,x.sellerCapacity);}catch(e){if(e instanceof Error&&e.message==='missing_or_unexpected_identity_supplement')throw e;throw Error('seller_identity_invalid');}
+ if(s.buyer){try{buyerIdentity=partyIdentity(s.buyer,x.buyerRepresentative!,x.buyerSupplement,x.buyerCapacity!);}catch(e){if(e instanceof Error&&e.message==='missing_or_unexpected_identity_supplement')throw e;throw Error('buyer_identity_invalid');}}
  const scope=objectLabel+'; directe vastgoedkoop; '+x.transactionScope;
  const role=x.side==='koper'?'kopersbemiddeling':'verkopersbemiddeling';
  if(x.side==='verkoper'&&x.fee!.work!==x.sellerEngagement!.work)throw Error('conflicting_work_scope');
