@@ -191,3 +191,87 @@ describe('read-only legal dossier preview binding',()=>{
   expect(client).not.toHaveBeenCalled();
  });
 });
+
+import {makeObjectDocumentBundle,type ObjectPreviewPorts,type ObjectPreviewInput,type ObjectPreviewRow,type PartyPreviewRow} from './legalDraftBundleObjectPreview';
+describe('combined internal object document generator',()=>{
+ const uid=(n:number)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const objectId=uid(1),sellerId=uid(2),buyerId=uid(3),streamId=uid(4),at='2026-01-01T10:00:00Z';
+ const object:ObjectPreviewRow={id:objectId,objectnaam:'Fictief bedrijfsgebouw',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:sellerId,eigenaar_relatie_id:sellerId,is_archived:false,soft_deleted_at:null,updated_at:at};
+ const party=(id:string):PartyPreviewRow=>({id,bedrijfsnaam:id===sellerId?'Fictieve Verkoper BV':'Fictieve Koper BV',kvk_nummer:'12345678',vestigingsadres:'Teststraat 1',vestigingspostcode:'1234 AB',vestigingsplaats:'Teststad',vestigingsland:'Nederland',contactpersoon:'CRM-contact',soft_deleted_at:null,updated_at:at});
+ const fee={streamId,payerId:buyerId,revision:1,work:'Introductie en begeleiding',basis:'Uiteindelijke overeengekomen koopsom exclusief btw',payment:'Binnen 14 dagen na notariële levering'};
+ const input:ObjectPreviewInput={objectId,sellerId,side:'koper',expectedObjectUpdatedAt:at,expectedSellerUpdatedAt:at,transactionScope:'Volledige directe vastgoedkoop',sellerRepresentative:'Fictieve vertegenwoordiger verkoper',buyerRepresentative:'Fictieve vertegenwoordiger koper',fee,mandate:{channels:'Besloten platform',days:45,start:'publicatie',exceptions:'Bestaande relaties uitgezonderd',deadline:'2027-01-31',audience:'Geselecteerde zakelijke relaties',locationVisibility:'Alleen regio',mediaScope:'Geen huurdersgegevens'},clauses:[{key:'c01'},{key:'c03',value:'Informatiememorandum'},{key:'c05',value:'Directie en juridisch adviseur'},{key:'c06',value:'3'}],conceptConfirmed:true};
+ const engagement={work:fee.work,exclusivity:'Geen verkoopexclusiviteit',duration:'Vanaf akkoord, drie maanden, schriftelijke beëindiging',reference:'Fictieve opdrachtreferentie',tailMonths:12,existingRelations:'Bestaande relaties uitgezonderd'};
+ const sellerInput:ObjectPreviewInput={...input,side:'verkoper',buyerRepresentative:undefined,fee:{...fee,payerId:sellerId},sellerEngagement:engagement};
+ const summary=(side:'koper'|'verkoper'='koper'):BrokerageSummary=>({id:streamId,object_id:objectId,payer_id:side==='koper'?buyerId:sellerId,payer_side:side,revision:1,status:'concept',gross_cents:570000,bito_share_bp:10000});
+ const row:BrokerageRevision={stream_id:streamId,revision:1,status:'concept',basis_kind:'bod',basis_cents:28500000,basis_description:'Fictief bod',rate_bp:200,fixed_cents:null,gross_cents:570000,bito_share_bp:10000,partner_allocations:[],bid_id:uid(5),deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Fictieve afspraak',created_by:uid(6),created_at:at};
+ function fixture(side:'koper'|'verkoper'='koper',items=[summary(side)],history=[row]){
+  const objectRead=vi.fn<ObjectPreviewPorts['object']>().mockResolvedValue(object);
+  const partyRead=vi.fn<ObjectPreviewPorts['party']>(async id=>party(id));
+  const profileRead=vi.fn<ObjectPreviewPorts['operator']>(async c=>{expect(c.actie).toBe('lezen');return {status:'concept_only',profile:operator};});
+  const brokerage=vi.fn<BrokerageClient>(async c=>{
+   if(c.actie==='lezen')return {actie:'lezen',objectId,items};
+   if(c.actie==='historie')return {actie:'historie',objectId,streamId,items:history};
+   throw Error('Unexpected write');
+  });
+  const request=vi.fn<ObjectPreviewPorts['templates']['request']>(async c=>{
+   expect(c.actie).toBe('lezen');return {key:c.key,concept:previewFixture(c.key as LegalPreviewKey) as any,beoordeeld:false,laatsteVersie:null};
+  });
+  return {ports:{object:objectRead,party:partyRead,brokerage,operator:profileRead,templates:{request}} satisfies ObjectPreviewPorts,objectRead,partyRead,profileRead,brokerage,request};
+ }
+ const signal=()=>new AbortController().signal;
+ it('reads complete current sources twice and renders only the selected buyer-side documents',async()=>{
+  const f=fixture(),p=await makeObjectDocumentBundle(f.ports,input,signal());
+  expect(p.status).toBe('preview_only');expect(p.roleStatus).toBe('uitsluitend_conceptkeuze');
+  expect(p.documents.map(d=>d.key)).toEqual(['seller_mandate_nl','buyer_fee_nl','object_nda_c01_nl','object_nda_c03_nl','object_nda_c05_nl','object_nda_c06_nl']);
+  expect(p.buyerIdentity).toContain('Fictieve Koper BV');
+  expect(p.sellerIdentity).toContain('Fictieve Verkoper BV');
+  expect(p.documents[0].text).toContain('kopersbemiddeling | Besloten platform | 45 dagen');
+  expect(p.documents[1].text).toContain('2,00 | Uiteindelijke overeengekomen koopsom exclusief btw');
+  expect(p.documents.every(d=>!d.text.match(/[\[\]{}]/)&&d.status==='preview_only'&&d.operatorRevision===3)).toBe(true);
+  expect(p.documents.map(d=>d.text).join(' ')).not.toContain('285000');
+  expect(p.forecast).toEqual({basis:'bod',basisCents:28500000,grossCents:570000});
+  expect(f.brokerage.mock.calls.map(([c])=>c.actie)).toEqual(['lezen','historie','lezen','historie']);
+  expect(f.objectRead).toHaveBeenCalledTimes(2);expect(f.partyRead).toHaveBeenCalledTimes(4);expect(f.profileRead).toHaveBeenCalledTimes(2);expect(f.request).toHaveBeenCalledTimes(12);
+ });
+ it('renders seller engagement separately from publication consent and fee, never buyer fee on seller side',async()=>{
+  const p=await makeObjectDocumentBundle(fixture('verkoper').ports,sellerInput,signal());
+  expect(p.documents.map(d=>d.key).slice(0,3)).toEqual(['seller_mandate_nl','seller_engagement_nl','seller_fee_nl']);
+  expect(p.documents.find(d=>d.key==='seller_fee_nl')?.text).toContain('12 maanden');
+  expect(p.documents.find(d=>d.key==='seller_engagement_nl')?.text).toContain('Geen verkoopexclusiviteit');
+  expect(p.documents.find(d=>d.key==='buyer_fee_nl')).toBeUndefined();expect(p.buyerIdentity).toBeNull();
+ });
+ it('can render only publication consent without inventing a buyer or a commercial registration',async()=>{
+  const f=fixture('koper',[],[]);
+  const p=await makeObjectDocumentBundle(f.ports,{...input,fee:undefined,buyerRepresentative:undefined,clauses:[]},signal());
+  expect(p.documents.map(d=>d.key)).toEqual(['seller_mandate_nl']);expect(p.forecast).toBeNull();expect(p.buyerIdentity).toBeNull();
+  expect(f.brokerage.mock.calls.map(([c])=>c.actie)).toEqual(['lezen','lezen']);
+ });
+ it('denies conflicting sides, withdrawn, wrong payer, stale and unsupported commercial registration',async()=>{
+  const other={...summary('verkoper'),id:uid(9)};
+  for(const f of [fixture('koper',[summary(),other]),fixture('koper',[{...summary(),status:'ingetrokken'}]),fixture('koper',[{...summary(),revision:2}]),fixture('koper',[summary()],[{...row,rate_bp:100}]),fixture('koper',[summary()],[{...row,basis_kind:'maatwerk'}])]){
+   await expect(makeObjectDocumentBundle(f.ports,input,signal())).rejects.toThrow();
+  }
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,sellerId:buyerId},signal())).rejects.toThrow();
+  await expect(makeObjectDocumentBundle(fixture('verkoper').ports,{...sellerInput,sellerEngagement:undefined},signal())).rejects.toThrow();
+  await expect(makeObjectDocumentBundle(fixture('verkoper').ports,{...sellerInput,sellerEngagement:{...engagement,work:'Other scope'}},signal())).rejects.toThrow();
+ });
+ it('rejects missing identity, stale object, absent draft, unexpected approval and changed profile during generation',async()=>{
+  const f=fixture();f.partyRead.mockResolvedValueOnce({...party(sellerId),kvk_nummer:null});
+  await expect(makeObjectDocumentBundle(f.ports,input,signal())).rejects.toThrow();
+  const g=fixture();g.objectRead.mockResolvedValueOnce({...object,updated_at:'changed'});
+  await expect(makeObjectDocumentBundle(g.ports,input,signal())).rejects.toThrow('seller_object_scope_mismatch');
+  const h=fixture();h.request.mockImplementationOnce(async c=>({key:c.key,concept:null,beoordeeld:false,laatsteVersie:null}));
+  await expect(makeObjectDocumentBundle(h.ports,input,signal())).rejects.toThrow('unapproved_concept_required');
+  const i=fixture();i.request.mockImplementationOnce(async c=>({key:c.key,concept:previewFixture(c.key as LegalPreviewKey) as any,beoordeeld:true,laatsteVersie:null}));
+  await expect(makeObjectDocumentBundle(i.ports,input,signal())).rejects.toThrow('unapproved_concept_required');
+  const j=fixture();j.profileRead.mockResolvedValueOnce({status:'concept_only',profile:operator}).mockResolvedValueOnce({status:'concept_only',profile:{...operator,revision:4}});
+  await expect(makeObjectDocumentBundle(j.ports,input,signal())).rejects.toThrow('dossier_sources_changed');
+ });
+ it('blocks bespoke clauses, missing confirmations, duplicate clause and malformed explicit date',async()=>{
+  for(const raw of [{...input,conceptConfirmed:false},{...input,clauses:[{key:'c08',value:'Maatwerk'}]},{...input,clauses:[{key:'c01'},{key:'c01'}]},{...input,mandate:{...input.mandate,deadline:'2027-02-30'}},{...input,fee:{...fee,basis:'[open]'}}]){
+   await expect(makeObjectDocumentBundle(fixture().ports,raw,signal())).rejects.toThrow();
+  }
+  const f=fixture(),abort=new AbortController();abort.abort();
+  await expect(makeObjectDocumentBundle(f.ports,input,abort.signal)).rejects.toThrow('preview_cancelled');expect(f.objectRead).not.toHaveBeenCalled();
+ });
+});
