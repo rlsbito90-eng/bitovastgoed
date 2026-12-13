@@ -46,3 +46,27 @@ describe('local concept import in document editor',()=>{
   expect(request).toHaveBeenCalledTimes(1);
  });
 });
+
+it('imports missing concepts only after explicit batch confirmation and refreshes the current document',async()=>{
+ const second={key:'terms_of_use_nl',kind:'terms_of_use' as const,language:'nl' as const,title:'Bestaand',text:'Bestaande voorwaarden',revision:4};
+ const rows=new Map<string,any>([[second.key,second]]);
+ const request=vi.fn<TemplateClient['request']>(async c=>{
+  if(c.actie==='opslaan'){expect(c.expectedRevision).toBe(0);expect(rows.has(c.key)).toBe(false);const {actie,expectedRevision,...d}=c;rows.set(c.key,{...d,revision:1});}
+  return {key:c.key,concept:rows.get(c.key)??null,beoordeeld:false,laatsteVersie:null};
+ });
+ render(<TemplateEditor client={{request}}/>);
+ await screen.findByText('Nog geen concept');
+ const {revision,...existing}=second;
+ fireEvent.change(screen.getByLabelText('Conceptbestand'),{target:{files:[file(JSON.stringify({...docs,documents:[...docs.documents,existing]}))]}});
+ await screen.findByText('2 conceptteksten beschikbaar in dit bestand.');
+ const submit=screen.getByRole('button',{name:'Ontbrekende concepten opslaan'});
+ expect(submit).toBeDisabled();expect(request).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByLabelText('Ik wil uitsluitend ontbrekende documenten als concept opslaan.'));
+ expect(submit).toBeEnabled();fireEvent.click(submit);
+ await screen.findByText('Conceptimport afgerond. Geen beoordeling, goedkeuring of vrijgave uitgevoerd.');
+ await screen.findByDisplayValue(text);
+ expect(screen.getByText('1 teruggelezen · 1 bestaande concepten behouden.')).toBeVisible();
+ expect(rows.get(second.key)).toBe(second);
+ expect(request.mock.calls.filter(([c])=>c.actie==='opslaan').map(([c])=>c.key)).toEqual([key]);
+ expect(request.mock.calls.every(([c])=>['lezen','opslaan'].includes(c.actie))).toBe(true);
+});
