@@ -23,8 +23,59 @@ CREATE TABLE bito_portal_private.brokerage_role_confirmations(
  (side='koper' AND engagement_id IS NULL AND fee_id IS NULL AND buyer_release_id IS NOT NULL))
 );
 CREATE INDEX brokerage_role_confirmation_scope_idx ON bito_portal_private.brokerage_role_confirmations(object_id,role_revision,confirmed_at DESC,id);
+-- Explicit, append-only classification tied to the exact conflict review.
+-- No legacy mandate is automatically reclassified; only reviewed publication-only
+-- permission is supported in this initial closed pilot review.
+CREATE TABLE bito_portal_private.brokerage_role_mandate_bindings(
+ conflict_review_id uuid PRIMARY KEY REFERENCES bito_portal_private.brokerage_role_conflict_reviews(id),
+ mandate_id uuid NOT NULL REFERENCES bito_portal_private.exclusive_mandates(id),
+ seller_permission_id uuid NOT NULL REFERENCES bito_portal_private.seller_permissions(id),
+ permission_evidence_id uuid NOT NULL REFERENCES bito_portal_private.brokerage_role_evidence(id),
+ classification text NOT NULL CHECK(classification='publication_only'),
+ review_note text NOT NULL CHECK(review_note=trim(review_note) AND length(review_note) BETWEEN 1 AND 2000),
+ reviewed_by uuid NOT NULL REFERENCES auth.users(id),
+ reviewed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE FUNCTION bito_portal_private.review_role_bound_publication_permission(p_object uuid,p_review uuid,p_evidence uuid,p_now timestamptz) RETURNS uuid
+LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
+DECLARE b record; c record; m record; s record; q record;
+BEGIN
+ SELECT * INTO c FROM bito_portal_private.brokerage_role_conflict_reviews WHERE id=p_review AND object_id=p_object;
+ IF NOT FOUND THEN RAISE EXCEPTION 'mandate_review_required' USING ERRCODE='42501'; END IF;
+ SELECT * INTO b FROM bito_portal_private.brokerage_role_mandate_bindings WHERE conflict_review_id=p_review;
+ IF NOT FOUND OR b.permission_evidence_id IS DISTINCT FROM p_evidence OR b.classification IS DISTINCT FROM 'publication_only'
+ OR b.reviewed_at<c.reviewed_at OR b.reviewed_at>p_now
+ OR NOT EXISTS(SELECT 1 FROM public.user_roles u WHERE u.user_id=b.reviewed_by AND u.role::text='admin')
+ THEN RAISE EXCEPTION 'explicit_mandate_binding_required' USING ERRCODE='42501'; END IF;
+ SELECT * INTO q FROM bito_portal_private.brokerage_role_evidence_reviews WHERE evidence_id=p_evidence AND decision='verified';
+ IF NOT FOUND OR q.reviewed_at>b.reviewed_at THEN RAISE EXCEPTION 'mandate_evidence_review_required' USING ERRCODE='42501'; END IF;
+ SELECT * INTO m FROM bito_portal_private.exclusive_mandates WHERE id=b.mandate_id AND object_id=p_object;
+ IF NOT FOUND OR m.permission_id IS DISTINCT FROM b.seller_permission_id OR m.party_id IS DISTINCT FROM c.seller_id
+ OR m.scope IS DISTINCT FROM 'publicatie' OR m.revoked_at IS NOT NULL OR m.agreed_at>p_now
+ OR m.terms_hash IS DISTINCT FROM encode(sha256(convert_to(m.terms,'UTF8')),'hex')
+ OR (SELECT count(*) FROM bito_portal_private.exclusive_mandates x WHERE x.object_id=p_object AND x.revoked_at IS NULL)<>1
+ OR (m.first_release_at IS NULL AND (m.publish_by IS NULL OR m.publish_by<=p_now))
+ OR (m.first_release_at IS NOT NULL AND (m.first_release_at>p_now OR m.first_release_at>=m.publish_by))
+ OR (m.ends_at IS NOT NULL AND m.ends_at<=p_now)
+ OR (m.start_mode='publicatie' AND (m.contract_start_at IS NOT NULL OR
+   (m.first_release_at IS NULL AND m.ends_at IS NOT NULL) OR
+   (m.first_release_at IS NOT NULL AND m.ends_at IS DISTINCT FROM
+    (((m.first_release_at AT TIME ZONE 'Europe/Amsterdam')+make_interval(days=>m.duration_days)) AT TIME ZONE 'Europe/Amsterdam'))))
+ OR (m.start_mode IN ('akkoord','handmatig') AND (m.contract_start_at IS NULL OR m.contract_start_at<m.agreed_at OR m.contract_start_at>p_now
+ OR m.ends_at IS NULL OR m.ends_at<=m.contract_start_at OR (m.first_release_at IS NOT NULL AND m.first_release_at<m.contract_start_at)
+ OR (m.start_mode='akkoord' AND m.contract_start_at<>m.agreed_at)))
+ OR m.start_mode NOT IN ('publicatie','akkoord','handmatig')
+ THEN RAISE EXCEPTION 'current_publication_only_mandate_required' USING ERRCODE='42501'; END IF;
+ SELECT * INTO s FROM bito_portal_private.seller_permissions WHERE id=b.seller_permission_id AND object_id=p_object AND party_id=c.seller_id;
+ IF NOT FOUND OR s.channel NOT IN ('email','whatsapp','overeenkomst') OR s.confirmed_at>p_now
+ OR s.revoked_at IS NOT NULL OR (s.expires_at IS NOT NULL AND s.expires_at<=p_now)
+ THEN RAISE EXCEPTION 'current_bound_seller_permission_required' USING ERRCODE='42501'; END IF;
+ RETURN s.id;
+END $fn$;
+ALTER TABLE bito_portal_private.brokerage_role_mandate_bindings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bito_portal_private.brokerage_role_mandate_bindings FORCE ROW LEVEL SECURITY;
 -- The inventory is derived, not supplied by the confirmation caller.
--- Unclassified old mandates are conservatively blocking, even when expired.
+-- Unclassified old mandates are conservatively blocking. Ignore only the server-managed\n-- first-publication timestamp and its deterministically calculated publicatie end;\n-- the binding evaluator independently checks those lifecycle fields.
 CREATE FUNCTION bito_portal_private.review_role_obligation_inventory(p_object uuid) RETURNS jsonb
 LANGUAGE sql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
  SELECT coalesce(jsonb_agg(x.item ORDER BY x.kind,x.id),'[]'::jsonb) FROM (
@@ -32,8 +83,8 @@ LANGUAGE sql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
  FROM bito_portal_private.brokerage_streams s LEFT JOIN LATERAL
  (SELECT * FROM bito_portal_private.brokerage_revisions r WHERE r.stream_id=s.id ORDER BY revision DESC LIMIT 1) r ON true WHERE s.object_id=p_object
  UNION ALL
- SELECT 'legacy_mandate',m.id::text,jsonb_build_object('kind','legacy_mandate','id',m.id,'record',to_jsonb(m))
- FROM bito_portal_private.exclusive_mandates m WHERE m.object_id=p_object
+ SELECT 'legacy_mandate',m.id::text,jsonb_build_object('kind','legacy_mandate','id',m.id,'record',CASE WHEN m.start_mode='publicatie' THEN to_jsonb(m)-'first_release_at'-'ends_at' ELSE to_jsonb(m)-'first_release_at' END,'permission',to_jsonb(s))
+ FROM bito_portal_private.exclusive_mandates m LEFT JOIN bito_portal_private.seller_permissions s ON s.id=m.permission_id WHERE m.object_id=p_object
  ) x
 $fn$;
 CREATE FUNCTION bito_portal_private.review_role_current_proof(p_object uuid,p_revision integer,p_party uuid,p_kind text,p_release uuid,p_now timestamptz) RETURNS uuid
@@ -56,7 +107,7 @@ $fn$;
 -- production integration needs a reviewed lock protocol across ALL writers.
 CREATE FUNCTION bito_portal_private.review_role_required_refs(p_object uuid,p_now timestamptz) RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $fn$
-DECLARE d record; c record; inv jsonb; choice uuid; permission uuid; engagement uuid; fee uuid; buyer_release uuid;
+DECLARE d record; c record; inv jsonb; choice uuid; permission uuid; bound_permission uuid; engagement uuid; fee uuid; buyer_release uuid;
 BEGIN
  SELECT * INTO d FROM bito_portal_private.brokerage_role_drafts WHERE object_id=p_object ORDER BY revision DESC LIMIT 1;
  IF NOT FOUND OR d.proposed_side NOT IN ('koper','verkoper') OR d.seller_id IS NULL
@@ -66,14 +117,15 @@ BEGIN
  SELECT * INTO c FROM bito_portal_private.brokerage_role_conflict_reviews WHERE object_id=p_object AND role_revision=d.revision ORDER BY reviewed_at DESC,id DESC LIMIT 1;
  IF NOT FOUND OR c.seller_id<>d.seller_id OR c.side<>d.proposed_side OR c.obligation_inventory IS DISTINCT FROM inv OR c.reviewed_at>p_now
  THEN RAISE EXCEPTION 'conflict_review_required' USING ERRCODE='42501'; END IF;
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(inv) x WHERE
- (x->>'kind'='legacy_mandate' AND x->'record'->>'revoked_at' IS NULL)
- OR (x->>'kind'='commercial' AND (x->>'side' IS DISTINCT FROM d.proposed_side OR (d.proposed_side='verkoper' AND x->>'payer' IS DISTINCT FROM d.seller_id::text)) AND coalesce(x->'latest'->>'status','unknown')<>'ingetrokken'))
- OR EXISTS(SELECT 1 FROM bito_portal_private.brokerage_role_evidence e LEFT JOIN bito_portal_private.brokerage_role_evidence_reviews q ON q.evidence_id=e.id WHERE e.object_id=p_object AND ((d.proposed_side='koper' AND e.kind IN ('seller_engagement','seller_fee')) OR (d.proposed_side='verkoper' AND e.kind IN ('buyer_engagement','buyer_fee'))) AND coalesce(q.decision,'pending')<>'rejected' AND NOT EXISTS(SELECT 1 FROM bito_portal_private.brokerage_role_evidence_withdrawals w WHERE w.evidence_id=e.id))
- THEN RAISE EXCEPTION 'conflicting_obligation' USING ERRCODE='42501'; END IF;
  choice:=bito_portal_private.review_role_current_proof(p_object,d.revision,d.seller_id,'seller_choice',NULL,p_now);
  permission:=bito_portal_private.review_role_current_proof(p_object,d.revision,d.seller_id,'publication_permission',NULL,p_now);
  IF choice IS NULL OR permission IS NULL THEN RAISE EXCEPTION 'seller_choice_or_permission_required' USING ERRCODE='42501'; END IF;
+ bound_permission:=bito_portal_private.review_role_bound_publication_permission(p_object,c.id,permission,p_now);
+ IF bound_permission IS NULL THEN RAISE EXCEPTION 'mandate_binding_required' USING ERRCODE='42501'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(inv) x WHERE
+ (x->>'kind'='commercial' AND (x->>'side' IS DISTINCT FROM d.proposed_side OR (d.proposed_side='verkoper' AND x->>'payer' IS DISTINCT FROM d.seller_id::text)) AND coalesce(x->'latest'->>'status','unknown')<>'ingetrokken'))
+ OR EXISTS(SELECT 1 FROM bito_portal_private.brokerage_role_evidence e LEFT JOIN bito_portal_private.brokerage_role_evidence_reviews q ON q.evidence_id=e.id WHERE e.object_id=p_object AND ((d.proposed_side='koper' AND e.kind IN ('seller_engagement','seller_fee')) OR (d.proposed_side='verkoper' AND e.kind IN ('buyer_engagement','buyer_fee'))) AND coalesce(q.decision,'pending')<>'rejected' AND NOT EXISTS(SELECT 1 FROM bito_portal_private.brokerage_role_evidence_withdrawals w WHERE w.evidence_id=e.id))
+ THEN RAISE EXCEPTION 'conflicting_obligation' USING ERRCODE='42501'; END IF;
  IF d.proposed_side='verkoper' THEN
  engagement:=bito_portal_private.review_role_current_proof(p_object,d.revision,d.seller_id,'seller_engagement',NULL,p_now);
  fee:=bito_portal_private.review_role_current_proof(p_object,d.revision,d.seller_id,'seller_fee',NULL,p_now);
@@ -118,13 +170,17 @@ ALTER TABLE bito_portal_private.brokerage_role_confirmations ENABLE ROW LEVEL SE
 ALTER TABLE bito_portal_private.brokerage_role_confirmations FORCE ROW LEVEL SECURITY;
 CREATE TRIGGER confirmation_immutable BEFORE UPDATE OR DELETE ON bito_portal_private.brokerage_role_confirmations FOR EACH ROW EXECUTE FUNCTION bito_portal_private.review_role_confirmation_immutable();
 CREATE TRIGGER confirmation_no_truncate BEFORE TRUNCATE ON bito_portal_private.brokerage_role_confirmations FOR EACH STATEMENT EXECUTE FUNCTION bito_portal_private.review_role_confirmation_immutable();
+CREATE TRIGGER mandate_binding_immutable BEFORE UPDATE OR DELETE ON bito_portal_private.brokerage_role_mandate_bindings FOR EACH ROW EXECUTE FUNCTION bito_portal_private.review_role_confirmation_immutable();
+CREATE TRIGGER mandate_binding_no_truncate BEFORE TRUNCATE ON bito_portal_private.brokerage_role_mandate_bindings FOR EACH STATEMENT EXECUTE FUNCTION bito_portal_private.review_role_confirmation_immutable();
 DO $close$
-DECLARE a record; f record;
+DECLARE a record; f record; t text;
 BEGIN
- REVOKE ALL ON bito_portal_private.brokerage_role_confirmations FROM PUBLIC;
- FOR a IN SELECT DISTINCT x.grantee FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) x WHERE c.oid='bito_portal_private.brokerage_role_confirmations'::regclass AND x.grantee<>c.relowner AND x.grantee<>0 LOOP
- EXECUTE format('REVOKE ALL ON bito_portal_private.brokerage_role_confirmations FROM %I',pg_get_userbyid(a.grantee)); END LOOP;
- FOR f IN SELECT p.oid,p.oid::regprocedure AS sig,p.proowner,p.proacl FROM pg_proc p WHERE p.pronamespace='bito_portal_private'::regnamespace AND p.proname IN ('review_role_obligation_inventory','review_role_current_proof','review_role_required_refs','review_role_confirm','review_role_assert_action','review_role_confirmation_immutable') LOOP
+ FOREACH t IN ARRAY ARRAY['brokerage_role_confirmations','brokerage_role_mandate_bindings'] LOOP
+ EXECUTE format('REVOKE ALL ON bito_portal_private.%I FROM PUBLIC',t);
+ FOR a IN SELECT DISTINCT x.grantee FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) x WHERE c.oid=to_regclass('bito_portal_private.'||t) AND x.grantee<>c.relowner AND x.grantee<>0 LOOP
+ EXECUTE format('REVOKE ALL ON bito_portal_private.%I FROM %I',t,pg_get_userbyid(a.grantee)); END LOOP;
+ END LOOP;
+ FOR f IN SELECT p.oid,p.oid::regprocedure AS sig,p.proowner,p.proacl FROM pg_proc p WHERE p.pronamespace='bito_portal_private'::regnamespace AND p.proname IN ('review_role_bound_publication_permission','review_role_obligation_inventory','review_role_current_proof','review_role_required_refs','review_role_confirm','review_role_assert_action','review_role_confirmation_immutable') LOOP
  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f.sig);
  FOR a IN SELECT DISTINCT x.grantee FROM aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) x WHERE x.grantee<>f.proowner AND x.grantee<>0 LOOP
  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f.sig,pg_get_userbyid(a.grantee)); END LOOP;
