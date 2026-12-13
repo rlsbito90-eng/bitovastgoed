@@ -5,6 +5,7 @@ import {templateWorkspaceSchema,type TemplateClient} from './agreementTemplateCl
 import {validateOperatorResult,type OperatorPort} from './legalDraftBundleOperatorProfile';
 import {brokerageCommand,validateBrokerageResult,type BrokerageClient,type BrokerageSummary} from './brokerageRegisterContract';
 import {brokerageRoundedShare} from './brokerageMoney';
+import {splitPaymentSchema,splitPaymentText,applySplitPaymentVariant} from './legalDraftBundleObjectDefaults';
 import {additionalClauseCatalog,validateClauseSelection,type ClauseSelection} from './agreementTemplates';
 const id=z.string().uuid();
 const line=z.string().trim().min(1).max(500).refine(v=>!/[\[\]{}\x00-\x1f\x7f]/u.test(v));
@@ -31,9 +32,9 @@ export const partyCapacityLabels:Record<PartyCapacity,string>={onderneming:'Onde
 export function missingPartyIdentityFields(p:PartyPreviewRow,capacity:PartyCapacity='onderneming'):SupplementalIdentityField[]{
  return supplementalIdentityFields.filter(k=>(capacity==='onderneming'||k!=='kvk_nummer')&&(p[k]===null||p[k]!.trim()===''));
 }
-const feeSelection=z.object({streamId:id,payerId:id,revision:z.number().int().positive(),work:term,basis:term,payment:term}).strict();
+const feeSelection=z.object({streamId:id,payerId:id,revision:z.number().int().positive(),work:term,basis:term,payment:term,splitPayment:splitPaymentSchema.optional(),reviewedExactTerms:z.string().min(1).max(12000).optional()}).strict().refine(f=>!f.splitPayment||f.payment===splitPaymentText(f.splitPayment),{path:['payment'],message:'Termijnregeling wijkt af van de gekozen verdeling.'});
 const sellerEngagement=z.object({work:term,exclusivity:term,duration:term,reference:term,tailMonths:z.number().int().min(1).max(120),existingRelations:term}).strict();
-const mandate=z.object({channels:term,days:z.number().int().min(1).max(3650),start:z.enum(['publicatie','akkoord']),exceptions:term,deadline:z.string(),audience:term,locationVisibility:term,mediaScope:term}).strict();
+const mandate=z.object({channels:term,days:z.number().int().min(1).max(3650),start:z.enum(['publicatie','akkoord']),exceptions:term,deadline:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}),audience:term,locationVisibility:term,mediaScope:term}).strict();
 const clause=z.object({key:z.enum(['c01','c02','c03','c04','c05','c06','c07','c08']),value:z.string().optional()}).strict();
 export const objectPreviewInput=z.object({
  objectId:id,sellerId:id,side:z.enum(['koper','verkoper']),expectedObjectUpdatedAt:z.string().min(1),expectedSellerUpdatedAt:z.string().min(1),transactionScope:term,
@@ -96,6 +97,7 @@ async function readSources(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:
   if(h.actie!=='historie'||!h.items.length)throw Error('commercial_history_required');
   const row=h.items[0],s=commercial.selected;
   if(row.revision!==s.revision||row.status!==s.status||row.gross_cents!==s.gross_cents||row.bito_share_bp!==s.bito_share_bp||row.rate_bp===null||row.basis_cents===null||row.fixed_cents!==null||row.basis_kind==='maatwerk'||row.basis_kind==='vast_bedrag'||brokerageRoundedShare(row.basis_cents,row.rate_bp)!==row.gross_cents)throw Error('unsupported_or_changed_fee');
+  if((row.exact_terms??undefined)!==x.fee?.reviewedExactTerms)throw Error('commercial_terms_not_confirmed');
   fee=row;
  }
  return {object,seller,buyer,profile:operatorProfileSchema.parse(profile),commercial,fee};
@@ -131,13 +133,16 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const needsConsumerReview=x.sellerCapacity==='consument'||x.buyerCapacity==='consument';
  const docs=plans.map((p,i)=>{
   const d=makeLegalDraftPreview(drafts[i],s.profile,p.values);
-  if(p.key!=='buyer_fee_nl')return d;
+  let text=d.text;
+  if(p.key==='buyer_fee_nl')text=text.replace('Betaling vindt plaats op basis van de factuur op ','Betaling vindt plaats op basis van de factuur: ');
+  if(x.fee?.splitPayment&&(p.key==='buyer_fee_nl'||p.key==='seller_fee_nl'))text=applySplitPaymentVariant(text,x.fee.splitPayment);
+  if(p.key!=='buyer_fee_nl')return text===d.text?d:Object.freeze({...d,text,variant:'dossier_payment_proposal' as const});
   // The actual source names only a business buyer in an acceptance screen.
   // A dossier preview has no such screen. Bind the real proposed identity,
   // keep the exact original sourceText, and fail closed on changed wording.
   const anchor='de in het akkoordscherm geïdentificeerde zakelijke koper, vertegenwoordigd door de daar genoemde bevoegde persoon';
-  if(!buyerIdentity||d.text.split(anchor).length!==2)throw Error('buyer_identity_anchor_changed');
-  return Object.freeze({...d,text:d.text.replace(anchor,()=>buyerIdentity),variant:'dossier_party_proposal' as const});
+  if(!buyerIdentity||text.split(anchor).length!==2)throw Error('buyer_identity_anchor_changed');
+  return Object.freeze({...d,text:text.replace(anchor,()=>buyerIdentity),variant:'dossier_party_proposal' as const});
  });
  // Read every source again. This detects drift but is not an atomic transaction.
  const fresh=await readSources(ports,x,signal);
@@ -145,5 +150,5 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  const latest=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
  if(!same(drafts,latest))throw Error('document_sources_changed');
  check(signal);
- return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,sellerCapacity:x.sellerCapacity,buyerCapacity:x.buyerCapacity??null,needsConsumerReview,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,identitySupplementFields:Object.freeze({seller:Object.freeze(missingPartyIdentityFields(s.seller,x.sellerCapacity)),buyer:Object.freeze(s.buyer?missingPartyIdentityFields(s.buyer,x.buyerCapacity!):[])}),commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.',consumerNotice:needsConsumerReview?'Consumentenvariant: aanvullende juridische beoordeling vereist, waaronder prijs inclusief btw, precontractuele informatie, eventuele herroeping en beëindiging. Niet gebruiken voor ondertekening of verzending.':null});
+ return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,sellerCapacity:x.sellerCapacity,buyerCapacity:x.buyerCapacity??null,needsConsumerReview,paymentVariantReview:!!x.fee?.splitPayment,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,identitySupplementFields:Object.freeze({seller:Object.freeze(missingPartyIdentityFields(s.seller,x.sellerCapacity)),buyer:Object.freeze(s.buyer?missingPartyIdentityFields(s.buyer,x.buyerCapacity!):[])}),commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.',consumerNotice:needsConsumerReview?'Consumentenvariant: aanvullende juridische beoordeling vereist, waaronder prijs inclusief btw, precontractuele informatie, eventuele herroeping en beëindiging. Niet gebruiken voor ondertekening of verzending.':null});
 }
