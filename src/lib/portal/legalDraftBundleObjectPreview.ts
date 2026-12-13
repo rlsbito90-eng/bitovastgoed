@@ -17,6 +17,9 @@ export const objectPreviewRow=z.object({id,objectnaam:z.string(),adres:nullable,
 export const partyPreviewRow=z.object({id,bedrijfsnaam:z.string(),kvk_nummer:nullable,vestigingsadres:nullable,vestigingspostcode:nullable,vestigingsplaats:nullable,vestigingsland:nullable,contactpersoon:nullable,soft_deleted_at:z.null(),updated_at:z.string().min(1)}).strict();
 export type ObjectPreviewRow=z.infer<typeof objectPreviewRow>;
 export type PartyPreviewRow=z.infer<typeof partyPreviewRow>;
+export const partyDisplayName=(p:PartyPreviewRow)=>p.bedrijfsnaam.trim()||p.contactpersoon?.trim()||'Relatie zonder naam – '+p.id.slice(0,8);
+// A single primary contact is a proposed name only, not verified legal authority.
+export function primaryContactName(raw:unknown,relationId:string){const rows=z.array(z.object({relatie_id:id,naam:z.string(),is_primair:z.literal(true)}).strict()).max(2).parse(raw);if(rows.some(r=>r.relatie_id!==relationId))throw Error('party_contact_scope_mismatch');return rows.length===1?rows[0].naam.trim()||null:null;}
 export type ObjectPreviewPorts={
  object:(objectId:string,signal:AbortSignal)=>Promise<unknown>;
  party:(relationId:string,signal:AbortSignal)=>Promise<unknown>;
@@ -129,7 +132,10 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
   const values:Record<string,unknown>=c.key==='c03'?{document_scope:selected.value}:c.key==='c05'?{recipient_scope:selected.value}:c.key==='c06'?{confidentiality_years:Number(selected.value)}:{};
   plans.push({key:('object_nda_'+c.key+'_nl') as LegalPreviewKey,values});
  }
- const drafts=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
+ // Each template route also performs an account-session query. Never fan out
+ // concurrent reads against the production roles' small connection budget.
+ const drafts:Awaited<ReturnType<typeof readDraft>>[]=[];
+ for(const p of plans)drafts.push(await readDraft(ports,p.key,signal));
  const needsConsumerReview=x.sellerCapacity==='consument'||x.buyerCapacity==='consument';
  const docs=plans.map((p,i)=>{
   const d=makeLegalDraftPreview(drafts[i],s.profile,p.values);
@@ -148,7 +154,8 @@ export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unkn
  // Read every source again. This detects drift but is not an atomic transaction.
  const fresh=await readSources(ports,x,signal);
  if(!same(s,fresh))throw Error('dossier_sources_changed');
- const latest=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
+ const latest:Awaited<ReturnType<typeof readDraft>>[]=[];
+ for(const p of plans)latest.push(await readDraft(ports,p.key,signal));
  if(!same(drafts,latest))throw Error('document_sources_changed');
  check(signal);
  return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,sellerCapacity:x.sellerCapacity,buyerCapacity:x.buyerCapacity??null,needsConsumerReview,paymentVariantReview:!!(x.fee?.splitPayment||x.fee?.fullSigningPayment),paymentVariant:x.fee?.fullSigningPayment?'full_signing' as const:x.fee?.splitPayment?'split' as const:'standard_or_custom' as const,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,identitySupplementFields:Object.freeze({seller:Object.freeze(missingPartyIdentityFields(s.seller,x.sellerCapacity)),buyer:Object.freeze(s.buyer?missingPartyIdentityFields(s.buyer,x.buyerCapacity!):[])}),commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.',consumerNotice:needsConsumerReview?'Consumentenvariant: aanvullende juridische beoordeling vereist, waaronder prijs inclusief btw, precontractuele informatie, eventuele herroeping en beëindiging. Niet gebruiken voor ondertekening of verzending.':null});
