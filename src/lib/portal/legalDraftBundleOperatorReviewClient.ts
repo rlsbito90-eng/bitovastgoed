@@ -3,6 +3,13 @@ import {operatorCommand,validateOperatorResult,type OperatorPort} from './legalD
 export function maakOperatorProfileReviewClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch=fetch):OperatorPort{
  const u=new URL(origin);
  if(u.origin!==origin||u.protocol!=='https:'||!u.hostname.endsWith('.invalid'))throw Error('Alleen synthetische review');
+ return makeClient(origin,token,send);
+}
+export function maakOperatorProfileProductionCandidateClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch=fetch):OperatorPort{
+ if(origin!=='https://bitovastgoed.vercel.app')throw Error('Onjuiste CRM-omgeving');
+ return makeClient(origin,token,send);
+}
+function makeClient(origin:string,token:()=>Promise<string|null>,send:typeof fetch):OperatorPort{
  return async(raw,signal)=>{
   const c=operatorCommand.parse(raw);
   if(signal.aborted)throw Error('operator_cancelled');
