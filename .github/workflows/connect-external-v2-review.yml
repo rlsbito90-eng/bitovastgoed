@@ -23,3 +23,12 @@ jobs:
       - run: bash scripts/portal/verify-connect-bundle.sh
       - run: npm exec -- playwright install --with-deps chromium
       - run: node connect-external-v2/browser-smoke.mjs
+      - run: node connect-external-v2/build.mjs
+      - run: node connect-external-v2/full-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bito-Connect-V2-offline-review
+          path: review-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

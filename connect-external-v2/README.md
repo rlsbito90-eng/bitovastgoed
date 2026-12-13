@@ -5,3 +5,5 @@ Base: d8ce5ae887979394c262937f82e5901c9bf40d95. This branch integrates the appro
 No SQL, API, production settings, roles, external account activation or production deployment. Auto-deploy disabled for this branch. Synthetic browser and React tests only, plus existing portal regressions. Do not merge or deploy to production based on visual approval.
 
 Seller dashboard review added: isolated UI, strict seller DTO, disconnected authorization review handler with synthetic cross-account and revocation tests. No production transport/DB port or seller role has been added. Existing mandate links remain unchanged. The review handler is not imported by the runtime composition.
+
+Combined offline review reuses the established synthetic investor/mandate fixture and adds seller dashboard A/B, closed access, favorites, full commercial flow and desktop/mobile browser assertions. Offline HTML is a CI artifact only. Network is blocked in browser tests and CSP; no live routes, provider or mail are used.
