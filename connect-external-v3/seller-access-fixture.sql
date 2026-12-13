@@ -72,6 +72,7 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin if (select count(*) from seller_v3_review.audit)<>6 then raise exception 'Audit incomplete';end if;end $$;
+\ir seller-sources-fixture.sql
 rollback;
 do $$ begin if to_regnamespace('seller_v3_review') is not null or to_regnamespace('seller_v3_fixture') is not null or exists(select 1 from pg_roles where rolname in ('seller_v3_ci_admin','seller_v3_ci_reader')) then raise exception 'Rollback incomplete';end if;end $$;
 select 'PASS: seller role boundary, separate identities, owner scope, withdrawal, suspension and audit; rollback complete' as result;
