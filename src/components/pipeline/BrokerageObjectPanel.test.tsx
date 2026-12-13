@@ -109,7 +109,7 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  expect(screen.queryByLabelText('Samengesteld objectspecifiek conceptpakket')).toBeNull();expect(generate).toBeDisabled();
 });
 
-import {proposedObjectDefaults,DEFAULT_PAYMENT,splitPaymentText} from '@/lib/portal/legalDraftBundleObjectDefaults';
+import {proposedObjectDefaults,DEFAULT_PAYMENT,splitPaymentText,FULL_SIGNING_PAYMENT} from '@/lib/portal/legalDraftBundleObjectDefaults';
 it('auto-selects the unique linked parties and fee revision, offers default or split payments and keeps all terms as concepts',async()=>{
  const seller='20000000-0000-4000-8000-000000000002',buyer='20000000-0000-4000-8000-000000000003',stream='20000000-0000-4000-8000-000000000004',at='2026-01-01T10:00:00Z';
  const object=vi.fn().mockResolvedValue({id,objectnaam:'Fictief bedrijfsgebouw',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:seller,eigenaar_relatie_id:seller,is_archived:false,soft_deleted_at:null,updated_at:at});
@@ -151,5 +151,17 @@ it('auto-selects the unique linked parties and fee revision, offers default or s
  expect(p).toHaveTextContent('wordt de eerste termijn terugbetaald');
  expect(p).toHaveTextContent('Afwijkende betaling in twee termijnen: uitsluitend concept');
  expect(p).not.toHaveTextContent(trigger);
+ fireEvent.change(screen.getByLabelText('Betalingsregeling'),{target:{value:'full_signing'}});
+ expect(screen.queryByLabelText('Percentage eerste termijn')).toBeNull();
+ expect(screen.queryByLabelText('Dagen na levering')).toBeNull();
+ expect(screen.getByLabelText('Als levering definitief uitblijft')).toHaveValue('');
+ expect(screen.getByText(FULL_SIGNING_PAYMENT)).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Als levering definitief uitblijft'),{target:{value:'terugbetalen'}});
+ confirm();fireEvent.click(generate);
+ const full=await screen.findByLabelText('Samengesteld objectspecifiek conceptpakket');
+ expect(full).toHaveTextContent(FULL_SIGNING_PAYMENT);
+ expect(full).toHaveTextContent('wordt de volledige betaalde vergoeding terugbetaald');
+ expect(full).toHaveTextContent('Volledige betaling bij ondertekening: uitsluitend concept');
+ expect(full).not.toHaveTextContent(trigger);
  expect(client.mock.calls.every(([c])=>['lezen','historie'].includes(c.actie))).toBe(true);
 });
