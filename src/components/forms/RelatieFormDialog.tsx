@@ -45,6 +45,7 @@ import type {
   Dealstructuur,
 } from '@/data/mock-data';
 import { toast } from 'sonner';
+import {juridischeHoedanigheidLabels,type JuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
 import MultiSelectChips from '@/components/object/MultiSelectChips';
 import TaxonomieKeuzelijst from '@/components/taxonomie/TaxonomieKeuzelijst';
 import { Building2, UserCircle2, Info } from 'lucide-react';
@@ -560,8 +561,15 @@ export default function RelatieFormDialog({ open, onOpenChange, relatie, onCreat
               )}
 
               {/* === KVK & VESTIGINGSADRES === */}
-              <Sectie titel="KVK & vestigingsadres">
+              <Sectie titel="Juridische partijgegevens">
                 <div className="grid sm:grid-cols-2 gap-4">
+                  <Veld label="Gebruikelijke juridische hoedanigheid" span={2}>
+                    <select aria-label="Gebruikelijke juridische hoedanigheid" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.juridischeHoedanigheid??''} onChange={e=>set('juridischeHoedanigheid',(e.target.value||null) as JuridischeHoedanigheid|null)}>
+                      <option value="">Nog niet vastgelegd</option>
+                      {Object.entries(juridischeHoedanigheidLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}
+                    </select>
+                    <p className="text-xs text-muted-foreground">Wordt voorgesteld in conceptovereenkomsten. Per transactie aanpasbaar; geen bewijs van bevoegdheid.</p>
+                  </Veld>
                   <Veld label="KVK-nummer">
                     <Input value={form.kvkNummer ?? ''} onChange={e => set('kvkNummer', e.target.value || undefined)} />
                   </Veld>
