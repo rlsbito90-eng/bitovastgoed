@@ -135,3 +135,59 @@ describe('typed legal concept preview — no release or persistence',()=>{
   for(const change of [{brokerage_role:'beide'},{publication_days:0},{publication_deadline:'2027-02-30'},{publication_deadline:null},{start_mode:'automatisch'},{exceptions:''}])expect(()=>makeLegalDraftPreview(d,operator,{...v,...change})).toThrow();
  });
 });
+
+import {readLegalPreviewCommercialSource,makeBuyerFeeDossierPreview} from './legalDraftBundleDossierPreview';
+import type {BrokerageClient,BrokerageSummary,BrokerageRevision} from './brokerageRegisterContract';
+describe('read-only legal dossier preview binding',()=>{
+ const uid=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const objectId=uid(1),streamId=uid(2),payerId=uid(3),sellerId=uid(4);
+ const selection={objectId,streamId,payerId,expectedRevision:1,side:'koper'};
+ const role={objectId,revision:1,proposedSide:'koper',sellerId,changeReason:'Fictieve rol',status:'concept'};
+ const summary:BrokerageSummary={id:streamId,object_id:objectId,payer_id:payerId,payer_side:'koper',revision:1,status:'concept',gross_cents:570000,bito_share_bp:10000};
+ const row:BrokerageRevision={stream_id:streamId,revision:1,status:'concept',basis_kind:'bod',basis_cents:28500000,basis_description:'Fictief bod',rate_bp:200,fixed_cents:null,gross_cents:570000,bito_share_bp:10000,partner_allocations:[],bid_id:uid(5),deal_id:null,exact_terms:null,evidence_reference:null,change_reason:'Fictieve afspraak',created_by:uid(6),created_at:'2026-01-01T10:00:00Z'};
+ const signal=()=>new AbortController().signal;
+ const makeClient=(items:BrokerageSummary[]=[summary],history:BrokerageRevision[]=[row],second=items)=>{
+  let reads=0;
+  return vi.fn<BrokerageClient>(async c=>{
+   if(c.actie==='lezen')return {actie:'lezen',objectId,items:++reads===1?items:second};
+   if(c.actie==='historie')return {actie:'historie',objectId,streamId,items:history};
+   throw Error('Unexpected write');
+  });
+ };
+ it('reads current list, exact history and current list without writes; separates a bid forecast from agreed terms',async()=>{
+  const client=makeClient();
+  const result=await readLegalPreviewCommercialSource(client,selection,role,signal());
+  expect(result).toMatchObject({status:'proposal_only',feeBp:200,forecastBasisKind:'bod',forecastBasisCents:28500000,forecastGrossCents:570000,commercialRevision:1,roleRevision:1});
+  expect(client.mock.calls.map(([c])=>c.actie)).toEqual(['lezen','historie','lezen']);
+  const terms={transaction_scope:'Fictief object, directe koop',buyer_work:'Introductie',fee_basis:'Uiteindelijke overeengekomen koopsom',payment:'Na levering'};
+  const p=await makeBuyerFeeDossierPreview({client:makeClient(),selection,role,draft:previewFixture('buyer_fee_nl'),operator,terms,signal:signal()});
+  expect(p.text).toContain('2,00 | Uiteindelijke overeengekomen koopsom');
+  expect(p.text).not.toContain('285000');
+  expect(p.status).toBe('preview_only');expect(p.source.status).toBe('proposal_only');
+  await expect(makeBuyerFeeDossierPreview({client:makeClient(),selection,role,draft:previewFixture('buyer_fee_nl'),operator,terms:{...terms,fee_bp:100},signal:signal()})).rejects.toThrow();
+ });
+ it('rejects wrong object, payer, revision and opposing or unknown role before using data',async()=>{
+  for(const s of [{...selection,objectId:uid(9)},{...selection,payerId:uid(9)},{...selection,expectedRevision:2},{...selection,side:'verkoper'}]){
+   await expect(readLegalPreviewCommercialSource(makeClient(),s,role,signal())).rejects.toThrow();
+  }
+  for(const r of [{...role,sellerId:payerId},{...role,proposedSide:'onbekend',sellerId:null},{...role,proposedSide:'verkoper'}]){
+   await expect(readLegalPreviewCommercialSource(makeClient(),selection,r,signal())).rejects.toThrow();
+  }
+ });
+ it('rejects conflicting side, withdrawn agreement, duplicate payer and stale/mismatched history',async()=>{
+  for(const items of [[summary,{...summary,id:uid(7),payer_side:'verkoper' as const,payer_id:sellerId}],[{...summary,status:'ingetrokken' as const}],[summary,{...summary,id:uid(7)}]]){
+   await expect(readLegalPreviewCommercialSource(makeClient(items),selection,role,signal())).rejects.toThrow();
+  }
+  for(const history of [[],[{...row,revision:2}],[{...row,gross_cents:100}],[{...row,rate_bp:100}],[{...row,basis_kind:'maatwerk' as const}]]){
+   await expect(readLegalPreviewCommercialSource(makeClient([summary],history),selection,role,signal())).rejects.toThrow();
+  }
+  await expect(readLegalPreviewCommercialSource(makeClient([summary],[row],[{...summary,revision:2}]),selection,role,signal())).rejects.toThrow();
+ });
+ it('rejects full pages and cancelled requests, never calls a write port',async()=>{
+  const full=Array.from({length:50},(_,i)=>({...summary,id:uid(i+10)}));
+  await expect(readLegalPreviewCommercialSource(makeClient(full),selection,role,signal())).rejects.toThrow('incomplete_commercial_inventory');
+  const stop=new AbortController();stop.abort();const client=makeClient();
+  await expect(readLegalPreviewCommercialSource(client,selection,role,stop.signal)).rejects.toThrow('preview_cancelled');
+  expect(client).not.toHaveBeenCalled();
+ });
+});
