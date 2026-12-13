@@ -5,7 +5,7 @@ const fixture=readFileSync(new URL('./test-brokerage-role-evidence-schema.sql',i
 const anchor='DO $tests$';
 assert.ok(fixture.includes(anchor));
 const prefix=fixture.slice(0,fixture.indexOf(anchor)).replaceAll('\\ir ','\\i scripts/portal/');
-const input=prefix+`
+let input=prefix+`
 -- Minimal source schema; actual production table shape and write paths remain separate.
 ALTER TABLE bito_portal_private.agreement_document_releases ADD COLUMN official_version integer NOT NULL DEFAULT 1;
 UPDATE bito_portal_private.agreement_template_versions SET template_key='buyer_fee_nl' WHERE kind='buyer_fee';
@@ -112,7 +112,7 @@ DECLARE role_name text; sig text;
 BEGIN
  FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role','bito_portal_brokerage_read','bito_portal_brokerage_write','bito_role_session_read_exec','bito_role_session_write_exec','bito_role_session_read','bito_role_session_write'] LOOP
   IF has_table_privilege(role_name,'bito_portal_private.brokerage_role_confirmations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_table_privilege(role_name,'bito_portal_private.brokerage_role_mandate_bindings','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN RAISE EXCEPTION 'Confirmation ACL leak'; END IF;
-  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)','review_role_runtime_publication(uuid,integer,uuid,uuid,boolean)','review_role_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid)','runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[])','runtime_bid_api(text,text,jsonb)','runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[])'] LOOP
+  FOREACH sig IN ARRAY ARRAY['review_role_confirm(uuid,uuid,uuid,integer,uuid)','review_role_assert_action(uuid,uuid,text)','review_role_required_refs(uuid,timestamptz)','review_role_obligation_inventory(uuid)','review_role_current_proof(uuid,integer,uuid,text,uuid,timestamptz)','review_role_confirmation_immutable()','review_role_bound_publication_permission(uuid,uuid,uuid,timestamptz)','review_role_fee_binding(uuid,integer,uuid,text,uuid,uuid,uuid,uuid,boolean,timestamptz)','review_role_lock_sources()','review_role_runtime_publication(uuid,integer,uuid,uuid,boolean)','review_role_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid)','runtime_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,uuid,uuid[],uuid[])','runtime_bid_api(text,text,jsonb)','runtime_v1_internal_publication_command(uuid,text,uuid,uuid,integer,text,jsonb,integer,uuid[],uuid[])'] LOOP
    IF has_function_privilege(role_name,'bito_portal_private.'||sig,'EXECUTE') THEN RAISE EXCEPTION 'Confirmation function ACL leak'; END IF;
   END LOOP;
  END LOOP;
@@ -121,6 +121,19 @@ ROLLBACK;
 DO $post$ BEGIN IF to_regnamespace('bito_portal_private') IS NOT NULL THEN RAISE EXCEPTION 'Fixture rollback failed'; END IF; END $post$;
 SELECT 'ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS' AS result;
 `;
+// Only a dedicated last CI step on the local disposable service may retain
+// the synthetic fixture for cross-session tests. Normal rehearsal still rolls back.
+const concurrent=process.argv.includes('--concurrency');
+if(concurrent){
+ assert.equal(process.env.GITHUB_ACTIONS,'true');
+ assert.equal(process.env.PGHOST,'127.0.0.1');
+ assert.equal(process.env.PGDATABASE,'portal_ci');
+ const tail=input.lastIndexOf('ROLLBACK;');
+ assert.ok(tail>0);
+ input=input.slice(0,tail)+"COMMIT;\nSELECT 'ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS' AS result;\n";
+}
 const r=spawnSync('psql',['-X','-v','ON_ERROR_STOP=1'],{input,encoding:'utf8',maxBuffer:4*1024*1024});
 process.stdout.write(r.stdout??'');process.stderr.write(r.stderr??'');
 assert.equal(r.status,0);assert.match(r.stdout,/ROLE_CONFIRMATION_GATES_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_FEE_BINDING_DISPOSABLE_PASS/);assert.match(r.stdout,/EXACT_RUNTIME_COMMANDS_DISPOSABLE_PASS/);
+
+if(concurrent){const {testConcurrency}=await import('./test-brokerage-role-confirmation-gates-concurrency.mjs');await testConcurrency();}
