@@ -1,0 +1,24 @@
+import {z} from 'zod';
+import {sellerDossier} from '../../../portal/sellerDashboardContract';
+const id=z.string().uuid(),revision=z.number().int().min(1).max(2147483646);
+export const sellerReleaseProjection=sellerDossier.omit({id:true});
+export const sellerAdminCommand=z.discriminatedUnion('actie',[
+ z.object({actie:z.literal('lezen')}).strict(),
+ z.object({actie:z.literal('goedkeuren'),subject:id,relatieId:id,contactId:id,bevoegdheidGecontroleerd:z.literal(true)}).strict(),
+ z.object({actie:z.literal('vrijgeven'),accountId:id,objectId:id,expectedRevision:revision,projectie:sellerReleaseProjection,gecontroleerd:z.literal(true)}).strict(),
+ z.object({actie:z.literal('intrekken'),accountId:id,releaseId:id}).strict(),
+ z.object({actie:z.enum(['opschorten','account_intrekken']),accountId:id,expectedRevision:revision}).strict()
+]);
+export const sellerAdminState=z.object({accounts:z.array(z.object({id,relatieId:id,contactId:id,email:z.string().email().max(254),status:z.enum(['approved','suspended','revoked']),revision,releases:z.array(z.object({id,objectId:id,actief:z.boolean(),titel:z.string().min(1).max(160)}).strict()).max(100)}).strict()).max(100)}).strict();
+export const sellerAdminResult=z.object({ok:z.literal(true),id:id.optional()}).strict();
+export type SellerAdminCommand=z.infer<typeof sellerAdminCommand>;
+export type SellerAdminState=z.infer<typeof sellerAdminState>;
+export type SellerReleaseProjection=z.infer<typeof sellerReleaseProjection>;
+export function maakSellerAdminReviewClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
+ return async(cmd:SellerAdminCommand,signal?:AbortSignal)=>{
+  const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele CRM-sessie');
+  const r=await send('/api/internal/connect/verkopers-review',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(sellerAdminCommand.parse(cmd)),cache:'no-store',credentials:'omit',redirect:'error',signal});
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Verkopersbeheer niet beschikbaar');
+  const data=await r.json();return cmd.actie==='lezen'?sellerAdminState.parse(data):sellerAdminResult.parse(data);
+ };
+}

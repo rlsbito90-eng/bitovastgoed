@@ -15,7 +15,7 @@ create role seller_v3_ci_reader nologin;
 create role seller_v3_ci_admin nologin;
 grant usage on schema seller_v3_review to seller_v3_ci_reader,seller_v3_ci_admin;
 grant execute on function seller_v3_review.read_dashboard(text,uuid,text) to seller_v3_ci_reader;
-grant execute on function seller_v3_review.approve(uuid,text,uuid,uuid,uuid,text,boolean,boolean),seller_v3_review.release(uuid,uuid,uuid,integer,jsonb),seller_v3_review.withdraw(uuid,uuid,uuid),seller_v3_review.close_account(uuid,uuid,integer,text) to seller_v3_ci_admin;
+grant execute on function seller_v3_review.admin_state(uuid),seller_v3_review.approve(uuid,text,uuid,uuid,uuid,text,boolean,boolean),seller_v3_review.release(uuid,uuid,uuid,integer,jsonb),seller_v3_review.withdraw(uuid,uuid,uuid),seller_v3_review.close_account(uuid,uuid,integer,text) to seller_v3_ci_admin;
 do $$ begin
  if has_table_privilege('seller_v3_ci_reader','seller_v3_review.accounts','SELECT') or has_table_privilege('seller_v3_ci_admin','seller_v3_review.releases','UPDATE') or has_function_privilege('seller_v3_ci_reader','seller_v3_review.approve(uuid,text,uuid,uuid,uuid,text,boolean,boolean)','EXECUTE') or has_function_privilege('seller_v3_ci_admin','seller_v3_review.read_dashboard(text,uuid,text)','EXECUTE') then raise exception 'Role boundary failed';end if;
 end $$;
@@ -34,6 +34,11 @@ begin
  ra:=seller_v3_review.release(admin,a,'30000000-0000-4000-8000-000000000001',1,projection);
  rb:=seller_v3_review.release(admin,b,'30000000-0000-4000-8000-000000000002',1,projection||'{"titel":"Demo B"}');
  perform set_config('seller_v3.account_a',a::text,true);perform set_config('seller_v3.account_b',b::text,true);perform set_config('seller_v3.release_a',ra::text,true);
+end $$;
+do $$ declare state jsonb;begin
+ state:=seller_v3_review.admin_state('40000000-0000-4000-8000-000000000001');
+ if jsonb_array_length(state->'accounts') is distinct from 2 then raise exception 'Admin inventory incomplete';end if;
+ begin perform seller_v3_review.admin_state('40000000-0000-4000-8000-000000000002');raise exception 'unexpected';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
 set local role seller_v3_ci_reader;

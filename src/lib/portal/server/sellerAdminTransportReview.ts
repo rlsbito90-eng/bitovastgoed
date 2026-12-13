@@ -1,0 +1,48 @@
+import {sellerAdminCommand,sellerAdminState,sellerAdminResult} from '../sellerAdminReviewContract';
+import type {VerifiedUser} from './identityVerifier';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
+export const SELLER_ADMIN_REVIEW_SQL={
+ list:'select seller_v3_review.admin_state($1::uuid) as result',
+ approve:'select seller_v3_review.approve($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text,$7::boolean,$8::boolean) as result',
+ release:'select seller_v3_review.release($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::jsonb) as result',
+ withdraw:'select seller_v3_review.withdraw($1::uuid,$2::uuid,$3::uuid) as result',
+ close:'select seller_v3_review.close_account($1::uuid,$2::uuid,$3::integer,$4::text) as result'
+} as const;
+type Db={query:(sql:string,values:readonly unknown[])=>Promise<{rows:readonly unknown[]}>};
+type Lookup=(issuer:string,subject:string)=>Promise<{issuer:string;subject:string;emailVerified:boolean;email:string|null}|null>;
+const respond=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+async function body(req:Request){if(!req.body||req.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error('body');const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();throw Error('size')}s+=decoder.decode(value,{stream:true})}return JSON.parse(s+decoder.decode())}finally{reader.releaseLock()}}
+/** Disconnected candidate, not an installed API route. Actor is derived exclusively from verified live CRM session.
+ * Approval uses current provider identity, not browser e-mail or role metadata. DB independently checks admin role. */
+export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;lookup:Lookup;allowRequest:(r:Request)=>Promise<boolean>;isAdmin:(actor:string)=>Promise<boolean>;db:Db}){
+ if(new URL(d.origin).origin!==d.origin||!d.origin.startsWith('https://')||!issuer.test(d.internalIssuer)||!issuer.test(d.externalIssuer)||d.internalIssuer===d.externalIssuer)throw Error('Invalid isolated configuration');
+ const actor=async(t:string)=>{const a=await d.verify(t);return a&&a.issuer===d.internalIssuer&&a.emailVerified===true&&uuid.test(a.subject)&&a.sessionId&&uuid.test(a.sessionId)&&await d.isAdmin(a.subject)?a:null};
+ return async(r:Request)=>{
+  if(!d.enabled)return respond(503,{ok:false});
+  try{
+   const u=new URL(r.url);if(u.origin!==d.origin||u.pathname!=='/api/internal/connect/verkopers-review'||u.search)return respond(404,{ok:false});
+   if(r.method!=='POST')return respond(405,{ok:false});
+   if(r.headers.get('Origin')!==d.origin)return respond(403,{ok:false});
+   const t=r.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/)?.[1];if(!t||t.length>8192)return respond(401,{ok:false});
+   if(!await d.allowRequest(r))return respond(429,{ok:false});
+   const a=await actor(t);if(!a)return respond(403,{ok:false});
+   let cmd;try{cmd=sellerAdminCommand.parse(await body(r))}catch{return respond(400,{ok:false})}
+   let sql:string,values:readonly unknown[];
+   switch(cmd.actie){
+    case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
+    case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email,true,true];break;}
+    case 'vrijgeven':sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
+    case 'intrekken':sql=SELLER_ADMIN_REVIEW_SQL.withdraw;values=[a.subject,cmd.accountId,cmd.releaseId];break;
+    default:sql=SELLER_ADMIN_REVIEW_SQL.close;values=[a.subject,cmd.accountId,cmd.expectedRevision,cmd.actie==='opschorten'?'suspended':'revoked'];
+   }
+   const current=await actor(t);if(!current||current.subject!==a.subject||current.sessionId!==a.sessionId)return respond(403,{ok:false});
+   const {rows}=await d.db.query(sql,values);
+   if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
+   const result=rows[0].result;
+   if(cmd.actie==='lezen'){const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,sellerAdminState.parse(result))}
+   if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
+   return result===true?respond(200,{ok:true}):respond(503,{ok:false});
+  }catch(e){const code=(e as {code?:string}).code;return respond(code==='42501'?403:code==='23505'?409:503,{ok:false})}
+ };
+}

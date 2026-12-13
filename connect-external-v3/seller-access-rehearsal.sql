@@ -97,5 +97,11 @@ create function seller_v3_review.read_dashboard(iss text,sub uuid,email text) re
  from (select 1) q left join seller_v3_review.accounts a on a.issuer=$1 and a.subject=$2 and a.verified_email=$3 and a.status='approved'
  and seller_v3_review.contact_ok(a.relation_id,a.contact_id,$3)
 $$;
+create function seller_v3_review.admin_state(actor uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ if not seller_v3_review.admin_ok(actor) then raise exception 'admin_required' using errcode='42501';end if;
+ if (select count(*) from seller_v3_review.accounts)>100 or exists(select 1 from seller_v3_review.releases group by account_id having count(*)>100) then raise exception 'pagination_required';end if;
+ return jsonb_build_object('accounts',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'relatieId',a.relation_id,'contactId',a.contact_id,'email',a.verified_email,'status',a.status,'revision',a.revision,'releases',coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'objectId',r.object_id,'actief',r.revoked_at is null and a.status='approved' and r.account_revision=a.revision and seller_v3_review.object_ok(r.object_id,a.relation_id) and seller_v3_review.contact_ok(a.relation_id,a.contact_id,a.verified_email),'titel',r.snapshot->>'titel') order by r.released_at desc,r.id) from seller_v3_review.releases r where r.account_id=a.id),'[]'::jsonb)) order by a.approved_at desc,a.id) from seller_v3_review.accounts a),'[]'::jsonb));
+end $$;
 revoke all on all functions in schema seller_v3_review from public;
 -- No role grants here. Fixture separately tests restricted execute-only roles.
