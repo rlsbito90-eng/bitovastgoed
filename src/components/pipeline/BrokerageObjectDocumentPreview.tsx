@@ -10,7 +10,7 @@ type Field=keyof typeof textFields;
 const initial=Object.fromEntries(Object.keys(textFields).map(k=>[k,''])) as Record<Field,string>;
 const cls='block w-full rounded-md border bg-background p-2 text-sm';
 type Loaded={object:ObjectPreviewRow;sellers:PartyPreviewRow[];commercial:BrokerageSummary[]};
-export function BrokerageObjectDocumentPreview({objectId,ports}:{objectId:string;ports:ObjectPreviewPorts}){
+export function BrokerageObjectDocumentPreview({objectId,ports,relations}:{objectId:string;ports:ObjectPreviewPorts;relations:readonly {id:string;label:string}[]}){
  const [loaded,setLoaded]=useState<Loaded|null>(null),[seller,setSeller]=useState(''),[side,setSide]=useState<'koper'|'verkoper'|''>(''),[stream,setStream]=useState(''),[fields,setFields]=useState(initial);
  const [days,setDays]=useState(''),[tail,setTail]=useState(''),[deadline,setDeadline]=useState(''),[start,setStart]=useState(''),[clauses,setClauses]=useState<Partial<Record<ClauseKey,string>>>({});
  const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState<Awaited<ReturnType<typeof makeObjectDocumentBundle>>|null>(null);
@@ -33,15 +33,15 @@ export function BrokerageObjectDocumentPreview({objectId,ports}:{objectId:string
  }
  const chosen=loaded?.commercial.find(i=>i.id===stream);
  const sellerRow=loaded?.sellers.find(p=>p.id===seller);
- const matching=loaded?.commercial.filter(i=>i.payer_side===side&&(side==='koper'?i.payer_id!==seller:i.payer_id===seller))??[];
+ const matching=loaded?.commercial.filter(i=>i.payer_side===side&&relations.some(r=>r.id===i.payer_id)&&(side==='koper'?i.payer_id!==seller:i.payer_id===seller))??[];
  const conflict=!!loaded&&!!side&&!!seller&&matching.length!==loaded.commercial.length;
  const feeNeeded=side==='verkoper'||!!stream;
  async function generate(){
-  if(!loaded||!seller||!side||!confirmed||busy||conflict||side==='verkoper'&&!chosen)return;
+  if(!loaded||!sellerRow||!side||!confirmed||busy||conflict||side==='verkoper'&&!chosen)return;
   active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setPreview(null);
   try{
    const f=fields;
-   const result=await makeObjectDocumentBundle(ports,{objectId,sellerId:seller,side,transactionScope:f.transactionScope,sellerRepresentative:f.sellerRepresentative,
+   const result=await makeObjectDocumentBundle(ports,{objectId,sellerId:seller,side,expectedObjectUpdatedAt:loaded.object.updated_at,expectedSellerUpdatedAt:sellerRow.updated_at,transactionScope:f.transactionScope,sellerRepresentative:f.sellerRepresentative,
     ...(side==='koper'&&chosen?{buyerRepresentative:f.buyerRepresentative}:{}),
     ...(chosen?{fee:{streamId:chosen.id,payerId:chosen.payer_id,revision:chosen.revision,work:f.work,basis:f.basis,payment:f.payment}}:{}),
     ...(side==='verkoper'?{sellerEngagement:{work:f.work,exclusivity:f.exclusivity,duration:f.duration,reference:f.reference,tailMonths:Number(tail),existingRelations:f.existingRelations}}:{}),
@@ -62,7 +62,7 @@ export function BrokerageObjectDocumentPreview({objectId,ports}:{objectId:string
    {sellerRow&&<p className="text-xs">CRM-contactpersoon (geen bewijs van bevoegdheid): {sellerRow.contactpersoon??'Onbekend'}</p>}
    <label className="block text-sm">Voorgestelde bemiddelingszijde<select className={cls} disabled={busy} value={side} onChange={e=>{setSide(e.target.value as typeof side);setStream('');invalidate();}}><option value="">Selecteer</option><option value="koper">Kopersbemiddeling</option><option value="verkoper">Verkopersbemiddeling</option></select></label>
    {conflict&&<p role="alert">Tegenstrijdige actieve commerciële afspraken. Eerst dossier beoordelen.</p>}
-   {side&&seller&&<label className="block text-sm">Commerciële registratie<select className={cls} disabled={busy||conflict} value={stream} onChange={e=>{setStream(e.target.value);invalidate();}}><option value="">{side==='koper'?'Alleen publicatietoestemming, geen koperfee':'Selecteer verkopersfee'}</option>{matching.map(i=><option key={i.id} value={i.id}>{i.payer_id} · revisie {i.revision} · prognose {(i.gross_cents/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'})}</option>)}</select></label>}
+   {side&&seller&&<label className="block text-sm">Commerciële registratie<select className={cls} disabled={busy||conflict} value={stream} onChange={e=>{setStream(e.target.value);invalidate();}}><option value="">{side==='koper'?'Alleen publicatietoestemming, geen koperfee':'Selecteer verkopersfee'}</option>{matching.map(i=><option key={i.id} value={i.id}>{relations.find(r=>r.id===i.payer_id)?.label??'Relatie niet beschikbaar'} · revisie {i.revision} · prognose {(i.gross_cents/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'})}</option>)}</select></label>}
    {field('transactionScope')}{field('sellerRepresentative')}
    {feeNeeded&&<>{side==='koper'&&field('buyerRepresentative')}{field('work')}{field('basis')}{field('payment')}</>}
    {side==='verkoper'&&<>{field('exclusivity')}{field('duration')}{field('reference')}{field('existingRelations')}<label className="block text-sm">Nawerking in maanden<Input type="number" min={1} max={120} disabled={busy} value={tail} onChange={e=>{setTail(e.target.value);invalidate();}}/></label></>}
