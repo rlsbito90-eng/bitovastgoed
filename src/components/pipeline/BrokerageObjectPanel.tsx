@@ -39,7 +39,7 @@ function ObjectRegister({objectId,askingPrice,archived,context,refreshDirectory}
    {role.loadSellers&&!sellerReady&&<p className="text-xs" role="status">{sellerError?'Verkopende partij niet beschikbaar.':'Verkopende partij laden…'} {sellerError&&<Button size="sm" variant="outline" type="button" onClick={()=>setSellerRevision(r=>r+1)}>Opnieuw proberen</Button>}</p>}
    <BrokerageRoleDraftPanel objectId={objectId} askingPrice={askingPrice??null} sellers={role.loadSellers?(sellerReady?sellerSnapshot!.sellers:[]):(role.sellersForObject?.(objectId)??[])} client={role.client} readOnly={archived||role.readOnly===true||!!role.loadSellers&&(!sellerReady||sellerSnapshot!.archived)}/>
   </>}
-  {context.objectDocumentPreview&&!archived&&<BrokerageObjectDocumentPreview objectId={objectId} ports={context.objectDocumentPreview} relations={context.relations}/>}
+  {context.objectDocumentPreview&&!archived&&<BrokerageObjectDocumentPreview objectId={objectId} ports={context.objectDocumentPreview} relations={context.relations} draftVault={context.objectDocumentDraftVault}/>}
   <BrokerageRegister objectId={objectId} askingPrice={askingPrice} client={context.client} relations={context.relations} deals={choices.deals} bids={context.loadBids?(bids??[]):choices.bids} autoLoad={!!refreshDirectory} draftOnly={context.draftOnly} draftVault={context.draftVault} writeReview={context.writeReview} readOnly={archived||context.readOnly===true}/>
  </div>;
 }
