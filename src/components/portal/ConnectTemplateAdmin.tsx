@@ -9,6 +9,9 @@ import ConnectPlatformActivation from './ConnectPlatformActivation';
 import ConnectDocumentVersions from './ConnectDocumentVersions';
 import {ConnectLegalOperatorPreview} from './ConnectTemplateAdminOperatorPreview';
 import type {OperatorPort} from '@/lib/portal/legalDraftBundleOperatorProfile';
+import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
+// Closed pending explicit release of the paired database and server candidate.
+export const OPERATOR_PROFILE_UI_APPROVED=false;
 export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
@@ -106,6 +109,12 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
 export default function ConnectTemplateAdmin(){
  const auth=useAuth();
  const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakTemplateClient(token),documents:maakDocumentAdminClient(token),activation:maakPlatformActivationClient(token)};},[auth.user?.id]);
+ const operatorPort=useMemo(()=>{
+  const origin=typeof window==='undefined'?'':window.location.origin;
+  const token=auth.session?.access_token,subject=auth.user?.id;
+  if(!OPERATOR_PROFILE_UI_APPROVED||import.meta.env.VITE_CONNECT_OPERATOR_PROFILE_ENABLED!=='true'||origin!=='https://bitovastgoed.vercel.app'||!auth.isAdmin||auth.loading||!subject||!token||auth.session?.user.id!==subject)return undefined;
+  return maakOperatorProfileProductionCandidateClient(origin,async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===subject&&data.session.access_token===token?token:null;});
+ },[auth.isAdmin,auth.loading,auth.user?.id,auth.session?.access_token,auth.session?.user.id]);
  if(!auth.isAdmin||auth.loading||!auth.user)return null;
- return <TemplateEditor conceptOnly key={auth.user.id} client={clients.client} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
+ return <TemplateEditor conceptOnly key={auth.user.id} client={clients.client} operatorPort={operatorPort} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
 }
