@@ -161,6 +161,7 @@ select pg_temp.expect_failure('select bito_portal_private.review_render_released
 select pg_temp.expect_failure('select bito_portal_private.review_render_released_template(''20000000-0000-4000-8000-000000000201'',1,''{"transaction_scope":"Fictieve afspraak € 2.000","buyer_work":"Fictieve afspraak € 2.000","fee_bp":150,"fee_basis":"Fictieve afspraak € 2.000","payment":"  "}''::jsonb)','invalid_parameter');
 select pg_temp.expect_failure('select bito_portal_private.review_render_released_template(''20000000-0000-4000-8000-000000000999'',1,''{"transaction_scope":"Fictieve afspraak € 2.000","buyer_work":"Fictieve afspraak € 2.000","fee_bp":150,"fee_basis":"Fictieve afspraak € 2.000","payment":"Fictieve afspraak € 2.000"}''::jsonb)','verified_release_required');
 \ir test-review-typed-publication-binding.sql
+\ir test-review-typed-runtime-hooks.sql
 update bito_portal_private.agreement_template_reviews set body='Changed review' where id='20000000-0000-4000-8000-000000000001';
 select pg_temp.expect_failure('select bito_portal_private.review_render_released_template(''20000000-0000-4000-8000-000000000201'',1,''{"transaction_scope":"Fictieve afspraak € 2.000","buyer_work":"Fictieve afspraak € 2.000","fee_bp":150,"fee_basis":"Fictieve afspraak € 2.000","payment":"Fictieve afspraak € 2.000"}''::jsonb)','verified_release_required');
 update bito_portal_private.agreement_template_reviews r set body=v.body from bito_portal_private.agreement_template_versions v where v.review_id=r.id and r.id='20000000-0000-4000-8000-000000000001';
