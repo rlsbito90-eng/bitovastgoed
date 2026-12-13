@@ -105,12 +105,13 @@ BEGIN
  select * into strict a from bito_portal_private.accounts where identity_issuer=p_issuer and identity_subject=p_subject and status='goedgekeurd';$new$;
  IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique bid lock anchor';END IF;
  src:=replace(src,old,replacement);
- old:=$old$ select object_id into strict obj from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=rev;$old$;replacement:=$new$ select object_id into strict obj from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=rev for update;$new$;
+ old:=$old$ select object_id into strict obj from bito_portal_private.publications where id=p and status='gepubliceerd' and released_revision=rev;$old$;replacement:=$new$ obj:=bito_portal_private.lock_current_release(p,rev);
+ if obj is null then raise exception 'bid_not_available';end if;$new$;
  IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique bid row anchor';END IF;
  src:=replace(src,old,replacement);
- old:=$old$ insert into public.object_pipeline($old$;replacement:=$new$ perform bito_portal_private.review_typed_runtime_bid(p,rev,obj,a.id,a.relatie_id,a.contactpersoon_id);
- insert into public.object_pipeline($new$;
- IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique bid write anchor';END IF;
+ old:=$old$ select * into old from bito_portal_private.bid_receipts where account_id=a.id and request_id=request;$old$;replacement:=$new$ perform bito_portal_private.review_typed_runtime_bid(p,rev,obj,a.id,a.relatie_id,a.contactpersoon_id);
+ select * into old from bito_portal_private.bid_receipts where account_id=a.id and request_id=request;$new$;
+ IF (length(src)-length(replace(src,old,'')))<>length(old) THEN RAISE EXCEPTION 'Nonunique bid receipt anchor';END IF;
  EXECUTE replace(src,old,replacement);
 END $patch$;
 REVOKE ALL ON FUNCTION bito_portal_private.pin_reviewed_object_config(uuid,integer,uuid) FROM PUBLIC;

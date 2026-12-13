@@ -296,3 +296,6 @@ jobs:
 
       - name: Validate closed typed prerequisite rollback package source and scope
         run: node --test scripts/portal/test-review-typed-prerequisites-production-rollback.mjs
+
+      - name: Validate typed production wrapper lock order and receipt retry gate
+        run: node --test scripts/portal/test-review-typed-runtime-wrappers.mjs

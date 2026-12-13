@@ -30,6 +30,7 @@ CREATE FUNCTION bito_portal_private.current_publication_permission(o uuid) RETUR
 -- Permissive legacy status deliberately tests the new write gate in isolation.
 CREATE FUNCTION bito_portal_private.versioned_agreement_status(text,text,uuid,integer,text) RETURNS text LANGUAGE sql STABLE AS $$SELECT 'toegestaan'::text$$;
 CREATE FUNCTION bito_portal_private.lock_commercial_candidate(o uuid,r uuid) RETURNS TABLE(id uuid,phase text,deleted timestamptz) LANGUAGE sql AS $$SELECT c.id,c.pipeline_fase,NULL::timestamptz FROM public.object_pipeline c WHERE c.object_id=o AND c.relatie_id=r FOR UPDATE$$;
+CREATE FUNCTION bito_portal_private.lock_current_release(p_id uuid,p_revision integer) RETURNS uuid LANGUAGE sql AS $SELECT p.object_id FROM bito_portal_private.publications p WHERE p.id=p_id AND p.status='gepubliceerd' AND p.released_revision=p_revision FOR SHARE OF p$;
 \ir review-typed-runtime-source.sql
 \ir review-typed-runtime-hooks.sql
 CREATE FUNCTION bito_portal_private.fixture_pin_typed() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -107,6 +108,7 @@ BEGIN
  IF result->>'bewijs' IS NULL OR result->>'bewijs' IS DISTINCT FROM again->>'bewijs' OR (SELECT count(*) FROM public.biedingen)<>1 OR (SELECT count(*) FROM bito_portal_private.interest_events)<>1 THEN RAISE EXCEPTION 'Bid or idempotency mismatch';END IF;
  INSERT INTO bito_portal_private.terms_evidence_withdrawals SELECT id FROM bito_portal_private.terms_evidence WHERE version_id=pin.object_nda_version;
  BEGIN PERFORM bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',jsonb_set(cmd,'{requestId}',to_jsonb(gen_random_uuid())));RAISE EXCEPTION 'Withdrawn NDA accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ BEGIN PERFORM bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',cmd);RAISE EXCEPTION 'Withdrawn NDA retry accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  IF (SELECT count(*) FROM public.biedingen)<>1 THEN RAISE EXCEPTION 'Revoked bid left writes';END IF;
  PERFORM bito_portal_private.runtime_v1_internal_publication_command(actor,'pauzeren',p,NULL,3);
  PERFORM bito_portal_private.runtime_v1_internal_publication_command(actor,'publiceren',p,NULL,4,NULL,NULL,1);
