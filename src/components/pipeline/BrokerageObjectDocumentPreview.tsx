@@ -1,0 +1,82 @@
+// Read-only internal concept panel; no approval, save, external access or role registration.
+import {useEffect,useRef,useState} from 'react';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {makeObjectDocumentBundle,objectPreviewRow,partyPreviewRow,type ObjectPreviewPorts,type ObjectPreviewRow,type PartyPreviewRow} from '@/lib/portal/legalDraftBundleObjectPreview';
+import {validateBrokerageResult,type BrokerageSummary} from '@/lib/portal/brokerageRegisterContract';
+import {additionalClauseCatalog,type ClauseKey} from '@/lib/portal/agreementTemplates';
+const textFields={transactionScope:'Transactieomvang en verkoopdoel',sellerRepresentative:'Bevoegde vertegenwoordiger verkoper (te controleren)',buyerRepresentative:'Bevoegde vertegenwoordiger koper (te controleren)',work:'Werkzaamheden bemiddeling',basis:'Exacte contractuele grondslag (niet het indicatieve bod)',payment:'Betalingsmoment en termijn',exclusivity:'Verkoopexclusiviteit en uitzonderingen',duration:'Ingangsdatum, duur en beëindiging opdracht',reference:'Referentie van de conceptopdracht',existingRelations:'Bestaande relaties en uitzonderingen',channels:'Distributiekanalen',exceptions:'Uitzonderingen op publicatie-exclusiviteit',audience:'Doelgroep',locationVisibility:'Locatiezichtbaarheid',mediaScope:'Toegestane media, documenten en NDA'} as const;
+type Field=keyof typeof textFields;
+const initial=Object.fromEntries(Object.keys(textFields).map(k=>[k,''])) as Record<Field,string>;
+const cls='block w-full rounded-md border bg-background p-2 text-sm';
+type Loaded={object:ObjectPreviewRow;sellers:PartyPreviewRow[];commercial:BrokerageSummary[]};
+export function BrokerageObjectDocumentPreview({objectId,ports}:{objectId:string;ports:ObjectPreviewPorts}){
+ const [loaded,setLoaded]=useState<Loaded|null>(null),[seller,setSeller]=useState(''),[side,setSide]=useState<'koper'|'verkoper'|''>(''),[stream,setStream]=useState(''),[fields,setFields]=useState(initial);
+ const [days,setDays]=useState(''),[tail,setTail]=useState(''),[deadline,setDeadline]=useState(''),[start,setStart]=useState(''),[clauses,setClauses]=useState<Partial<Record<ClauseKey,string>>>({});
+ const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState<Awaited<ReturnType<typeof makeObjectDocumentBundle>>|null>(null);
+ const active=useRef<AbortController|null>(null);
+ useEffect(()=>()=>active.current?.abort(),[]);
+ function invalidate(){setPreview(null);setConfirmed(false);setError('');}
+ async function load(){
+  active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setLoaded(null);setSeller('');setSide('');setStream('');setFields(initial);setDays('');setTail('');setDeadline('');setStart('');setClauses({});invalidate();
+  try{
+   const o=objectPreviewRow.parse(await ports.object(objectId,ctrl.signal));
+   if(o.id!==objectId||o.is_archived)throw Error('Object niet beschikbaar');
+   const ids=[...new Set([o.verkoper_relatie_id,o.eigenaar_relatie_id].filter((v):v is string=>!!v))];
+   const sellers=await Promise.all(ids.map(async id=>{const p=partyPreviewRow.parse(await ports.party(id,ctrl.signal));if(p.id!==id)throw Error('Relatie gewijzigd');return p;}));
+   const cmd={actie:'lezen' as const,objectId,after:null};
+   const r=validateBrokerageResult(cmd,await ports.brokerage(cmd,ctrl.signal));
+   if(r.actie!=='lezen'||r.items.length===50)throw Error('Onvolledige commerciële lijst');
+   if(!ctrl.signal.aborted)setLoaded({object:o,sellers,commercial:r.items.filter(i=>i.status!=='ingetrokken')});
+  }catch{if(!ctrl.signal.aborted)setError('Object, verkopende partij of commerciële gegevens niet beschikbaar. Controleer het CRM-dossier.');}
+  finally{if(!ctrl.signal.aborted)setBusy(false);}
+ }
+ const chosen=loaded?.commercial.find(i=>i.id===stream);
+ const sellerRow=loaded?.sellers.find(p=>p.id===seller);
+ const matching=loaded?.commercial.filter(i=>i.payer_side===side&&(side==='koper'?i.payer_id!==seller:i.payer_id===seller))??[];
+ const conflict=!!loaded&&!!side&&!!seller&&matching.length!==loaded.commercial.length;
+ const feeNeeded=side==='verkoper'||!!stream;
+ async function generate(){
+  if(!loaded||!seller||!side||!confirmed||busy||conflict||side==='verkoper'&&!chosen)return;
+  active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setPreview(null);
+  try{
+   const f=fields;
+   const result=await makeObjectDocumentBundle(ports,{objectId,sellerId:seller,side,transactionScope:f.transactionScope,sellerRepresentative:f.sellerRepresentative,
+    ...(side==='koper'&&chosen?{buyerRepresentative:f.buyerRepresentative}:{}),
+    ...(chosen?{fee:{streamId:chosen.id,payerId:chosen.payer_id,revision:chosen.revision,work:f.work,basis:f.basis,payment:f.payment}}:{}),
+    ...(side==='verkoper'?{sellerEngagement:{work:f.work,exclusivity:f.exclusivity,duration:f.duration,reference:f.reference,tailMonths:Number(tail),existingRelations:f.existingRelations}}:{}),
+    mandate:{channels:f.channels,days:Number(days),start,exceptions:f.exceptions,deadline,audience:f.audience,locationVisibility:f.locationVisibility,mediaScope:f.mediaScope},
+    clauses:additionalClauseCatalog.filter(c=>Object.hasOwn(clauses,c.key)).map(c=>c.parameter===null?{key:c.key}:{key:c.key,value:clauses[c.key]}),conceptConfirmed:true},ctrl.signal);
+   if(!ctrl.signal.aborted)setPreview(result);
+  }catch{if(!ctrl.signal.aborted)setError('Samenstelling geweigerd. Controleer alle verplichte velden, KvK/adresgegevens van partijen, actuele revisies en de gekozen rol.');}
+  finally{if(!ctrl.signal.aborted)setBusy(false);}
+ }
+ function field(k:Field){return <label key={k} className="block text-sm">{textFields[k]}<textarea className={cls} disabled={busy} maxLength={2000} value={fields[k]} onChange={e=>{setFields(f=>({...f,[k]:e.target.value}));invalidate();}}/></label>;}
+ return <section className="rounded-md border p-3 space-y-3" aria-label="Objectspecifiek conceptpakket">
+  <h3 className="font-medium">Objectspecifieke documenten</h3>
+  <p className="text-xs text-muted-foreground">Alleen intern concept voor directe vastgoedkoop. Geen rolregistratie, juridische goedkeuring, opslag of vrijgave.</p>
+  <Button type="button" variant="outline" disabled={busy} onClick={()=>void load()}>{loaded?'Dossierbronnen vernieuwen':'Dossierbronnen laden'}</Button>
+  {loaded&&<>
+   <p>{loaded.object.objectnaam} · {loaded.object.adres} · {loaded.object.plaats}</p>
+   <label className="block text-sm">Verkopende partij<select className={cls} disabled={busy} value={seller} onChange={e=>{setSeller(e.target.value);setStream('');invalidate();}}><option value="">Selecteer gekoppelde verkoper/eigenaar</option>{loaded.sellers.map(p=><option key={p.id} value={p.id}>{p.bedrijfsnaam}</option>)}</select></label>
+   {sellerRow&&<p className="text-xs">CRM-contactpersoon (geen bewijs van bevoegdheid): {sellerRow.contactpersoon??'Onbekend'}</p>}
+   <label className="block text-sm">Voorgestelde bemiddelingszijde<select className={cls} disabled={busy} value={side} onChange={e=>{setSide(e.target.value as typeof side);setStream('');invalidate();}}><option value="">Selecteer</option><option value="koper">Kopersbemiddeling</option><option value="verkoper">Verkopersbemiddeling</option></select></label>
+   {conflict&&<p role="alert">Tegenstrijdige actieve commerciële afspraken. Eerst dossier beoordelen.</p>}
+   {side&&seller&&<label className="block text-sm">Commerciële registratie<select className={cls} disabled={busy||conflict} value={stream} onChange={e=>{setStream(e.target.value);invalidate();}}><option value="">{side==='koper'?'Alleen publicatietoestemming, geen koperfee':'Selecteer verkopersfee'}</option>{matching.map(i=><option key={i.id} value={i.id}>{i.payer_id} · revisie {i.revision} · prognose {(i.gross_cents/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'})}</option>)}</select></label>}
+   {field('transactionScope')}{field('sellerRepresentative')}
+   {feeNeeded&&<>{side==='koper'&&field('buyerRepresentative')}{field('work')}{field('basis')}{field('payment')}</>}
+   {side==='verkoper'&&<>{field('exclusivity')}{field('duration')}{field('reference')}{field('existingRelations')}<label className="block text-sm">Nawerking in maanden<Input type="number" min={1} max={120} disabled={busy} value={tail} onChange={e=>{setTail(e.target.value);invalidate();}}/></label></>}
+   <h4 className="font-medium">Publicatietoestemming</h4>
+   {field('channels')}<label className="block text-sm">Publicatieduur in dagen<Input type="number" min={1} max={3650} disabled={busy} value={days} onChange={e=>{setDays(e.target.value);invalidate();}}/></label>
+   <label className="block text-sm">Startmoment<select className={cls} disabled={busy} value={start} onChange={e=>{setStart(e.target.value);invalidate();}}><option value="">Selecteer</option><option value="publicatie">Eerste vrijgegeven publicatie</option><option value="akkoord">Datum akkoord</option></select></label>
+   <label className="block text-sm">Uiterste publicatiedatum<Input type="date" disabled={busy} value={deadline} onChange={e=>{setDeadline(e.target.value);invalidate();}}/></label>
+   {(['exceptions','audience','locationVisibility','mediaScope'] as const).map(field)}
+   <h4 className="font-medium">Aanvullende NDA-clausules</h4>
+   {additionalClauseCatalog.map(c=><div key={c.key} className="space-y-1"><label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy||c.key==='c08'} checked={Object.hasOwn(clauses,c.key)} onChange={e=>{setClauses(v=>{const n={...v};if(e.target.checked)n[c.key]='';else delete n[c.key];return n;});invalidate();}}/>{c.title}{c.key==='c08'?' (afzonderlijke juridische beoordeling vereist)':''}</label>{Object.hasOwn(clauses,c.key)&&c.parameter&&<Input aria-label={c.parameter} disabled={busy} value={clauses[c.key]??''} onChange={e=>{setClauses(v=>({...v,[c.key]:e.target.value}));invalidate();}}/>}</div>)}
+   <label className="flex items-start gap-2 text-sm"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);setPreview(null);}}/>Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.</label>
+   <Button type="button" disabled={busy||!confirmed||!seller||!side||conflict||side==='verkoper'&&!chosen} onClick={()=>void generate()}>Conceptpakket samenstellen</Button>
+  </>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {preview&&<div aria-label="Samengesteld objectspecifiek conceptpakket" className="space-y-3"><p className="font-medium">{preview.notice}</p><p>{preview.objectLabel}</p><p>Verkoper: {preview.sellerIdentity}</p>{preview.buyerIdentity&&<p>Koper: {preview.buyerIdentity}</p>}<p>Voorgestelde rol: {preview.role} · bedrijfsrevisie {preview.operatorRevision}</p>{preview.forecast&&<p>Commerciële prognose: {(preview.forecast.grossCents/100).toLocaleString('nl-NL',{style:'currency',currency:'EUR'})} (geen contractueel verschuldigde vergoeding)</p>}{preview.documents.map(d=><article key={d.key} className="border rounded-md p-3"><h4 className="font-medium">{d.title}</h4><p className="text-xs">Concept · documentrevisie {d.sourceRevision}</p><p className="whitespace-pre-wrap break-words text-sm">{d.text}</p></article>)}</div>}
+ </section>;
+}
