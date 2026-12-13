@@ -28,6 +28,23 @@ begin
  delete from seller_v3_review.applications a where a.issuer=p_issuer and a.subject=p_subject;
  return result;
 end $$;
+-- Reuse the current released publication media, not raw object storage or drafts.
+create function seller_v3_review.current_photos(p_object uuid,p_relation uuid)
+ returns table(media_id uuid,position integer,metadata jsonb)
+ language sql stable set search_path='' as $$
+ select m.id,m.position,jsonb_build_object('id',m.id,'titel',m.titel,'mime',a.mime,'bytes',octet_length(a.data),'hoofdfoto',m.hoofdfoto)
+ from bito_portal_private.publications p
+ join bito_portal_private.publication_versions v on v.publication_id=p.id and v.revision=p.released_revision
+ join bito_portal_private.seller_permissions sp on sp.id=v.toestemming_versie and sp.object_id=p.object_id and sp.party_id=p_relation
+ join bito_portal_private.media_releases m on m.publication_id=p.id and m.revision=v.revision and m.media_type='foto'
+ join bito_portal_private.prepared_media a on a.id=m.asset_id and a.object_id=p.object_id and a.active and a.digest=m.digest and a.media_type='foto'
+ where p.object_id=p_object and p.status='gepubliceerd' and sp.allow_images and sp.revoked_at is null and (sp.expires_at is null or sp.expires_at>now())
+ and bito_portal_private.exclusive_release_active(p.id,v.revision)
+ and bito_portal_private.prepared_media_source_current(a.id,p.object_id,m.digest)
+ and a.mime in ('image/jpeg','image/png','image/webp') and octet_length(a.data) between 1 and 20971520
+ order by m.position
+$$;
+revoke all on function seller_v3_review.current_photos(uuid,uuid) from public;
 create function seller_v3_review.source_projection(p_actor uuid,p_account uuid,p_object uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare a seller_v3_review.accounts%rowtype; p record; n_interest bigint; n_view bigint; bids jsonb; n_bids bigint;
 begin
@@ -47,7 +64,7 @@ begin
  from bito_portal_private.bid_receipts br join public.biedingen b on b.id=br.bid_id and b.object_id=p_object
  where br.publication_id=p.id and br.revision=p.revision and b.richting::text='van_koper' and b.currency='EUR' and b.bedrag between 1 and 10000000000 and b.bedrag=trunc(b.bedrag) and b.bod_karakter::text in ('indicatief','formeel') and b.status::text in ('ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken')) x;
  if n_bids>100 then raise exception 'bid_limit';end if;
- return jsonb_build_object('titel',p.titel,'regio',p.regio,'vraagprijs',p.vraagprijs,'status',case when n_bids>0 then 'in_onderhandeling' else 'gepubliceerd' end,'interesse',n_interest,'bezichtigingen',n_view,'biedingen',bids,'documenten','[]'::jsonb);
+ return jsonb_build_object('titel',p.titel,'regio',p.regio,'vraagprijs',p.vraagprijs,'status',case when n_bids>0 then 'in_onderhandeling' else 'gepubliceerd' end,'interesse',n_interest,'bezichtigingen',n_view,'biedingen',bids,'documenten','[]'::jsonb,'fotos',coalesce((select jsonb_agg(f.metadata order by f.position) from seller_v3_review.current_photos(p_object,a.relation_id) f),'[]'::jsonb));
 end $$;
 create function seller_v3_review.source_directory(p_actor uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare applicants jsonb;choices jsonb;
@@ -74,3 +91,29 @@ begin
  return seller_v3_review.release(p_actor,p_account,p_object,p_expected,current_projection);
 end $$;
 revoke all on function seller_v3_review.request_access(text,uuid,text),seller_v3_review.approve_application(uuid,text,uuid,uuid,uuid,text),seller_v3_review.source_projection(uuid,uuid,uuid),seller_v3_review.source_directory(uuid),seller_v3_review.release_source(uuid,uuid,uuid,integer,jsonb) from public;
+
+-- Filter the reviewed photo manifest against the current source, not a mutable browser identifier.
+create or replace function seller_v3_review.read_dashboard(iss text,sub uuid,email text) returns jsonb language sql stable security definer set search_path='' as $$
+ select case when a.id is null then null else jsonb_build_object('items',coalesce((
+ select jsonb_agg((r.snapshot-'fotos')||jsonb_build_object('id',r.id,'fotos',coalesce((
+  select jsonb_agg(f.metadata order by f.position) from seller_v3_review.current_photos(r.object_id,a.relation_id) f
+  where coalesce(r.snapshot->'fotos','[]'::jsonb) @> jsonb_build_array(f.metadata)
+ ),'[]'::jsonb),'updates',coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'titel',u.title,'tekst',u.body,'datum',to_char(u.shared_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) order by u.shared_at desc,u.id) from seller_v3_review.updates u where u.release_id=r.id and u.withdrawn_at is null),'[]'::jsonb)) order by r.released_at desc,r.id)
+ from seller_v3_review.releases r where r.account_id=a.id and r.account_revision=a.revision and r.revoked_at is null
+ and seller_v3_review.object_ok(r.object_id,a.relation_id)
+ ),'[]'::jsonb)) end
+ from (select 1) q left join seller_v3_review.accounts a on a.issuer=$1 and a.subject=$2 and a.verified_email=$3 and a.status='approved'
+ and seller_v3_review.contact_ok(a.relation_id,a.contact_id,$3)
+$$;
+create function seller_v3_review.read_photo(iss text,sub uuid,email text,p_release uuid,p_media uuid)
+ returns table(mime text,data bytea) language sql stable security definer set search_path='' as $$
+ select a.mime,a.data from seller_v3_review.accounts s
+ join seller_v3_review.releases r on r.account_id=s.id and r.id=p_release and r.account_revision=s.revision and r.revoked_at is null
+ cross join lateral seller_v3_review.current_photos(r.object_id,s.relation_id) f
+ join bito_portal_private.media_releases m on m.id=f.media_id
+ join bito_portal_private.prepared_media a on a.id=m.asset_id and a.object_id=r.object_id and a.active and a.digest=m.digest
+ where s.issuer=$1 and s.subject=$2 and s.verified_email=$3 and s.status='approved'
+ and seller_v3_review.contact_ok(s.relation_id,s.contact_id,$3) and seller_v3_review.object_ok(r.object_id,s.relation_id)
+ and f.media_id=p_media and coalesce(r.snapshot->'fotos','[]'::jsonb) @> jsonb_build_array(f.metadata)
+$$;
+revoke all on function seller_v3_review.read_dashboard(text,uuid,text),seller_v3_review.read_photo(text,uuid,text,uuid,uuid) from public;

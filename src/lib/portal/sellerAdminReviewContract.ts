@@ -1,7 +1,7 @@
 import {z} from 'zod';
-import {sellerDossier} from '../../../portal/sellerDashboardContract';
+import {sellerDossier,sellerPhotos} from '../../../portal/sellerDashboardContract';
 const id=z.string().uuid(),revision=z.number().int().min(1).max(2147483646);
-export const sellerReleaseProjection=sellerDossier.omit({id:true});
+export const sellerReleaseProjection=sellerDossier.omit({id:true}).extend({fotos:sellerPhotos.optional()});
 export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('lezen')}).strict(),
  z.object({actie:z.literal('bronnen')}).strict(),

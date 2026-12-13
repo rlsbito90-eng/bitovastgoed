@@ -70,11 +70,13 @@ create function seller_v3_review.release(actor uuid,account uuid,obj uuid,expect
  if not found or a.status<>'approved' or a.revision<>expected or not seller_v3_review.contact_ok(a.relation_id,a.contact_id,a.verified_email) or not seller_v3_review.object_ok(obj,a.relation_id) then raise exception 'seller_scope_denied' using errcode='42501';end if;
  -- Top-level and nested allowlist. Browser/server DTO performs full typed validation.
  if jsonb_typeof(projection) is distinct from 'object' or not(projection ?& array['titel','regio','vraagprijs','status','interesse','bezichtigingen','biedingen','documenten'])
- or (select count(*) from jsonb_object_keys(projection))<>8
+ or (select count(*) from jsonb_object_keys(projection))<>8+case when projection?'fotos' then 1 else 0 end
  or jsonb_typeof(projection->'biedingen') is distinct from 'array' or jsonb_typeof(projection->'documenten') is distinct from 'array'
  or jsonb_array_length(projection->'biedingen')>100 or jsonb_array_length(projection->'documenten')>50
  or exists(select 1 from jsonb_array_elements(projection->'biedingen') b where jsonb_typeof(b) is distinct from 'object' or not(b ?& array['referentie','bedrag','status']) or (select count(*) from jsonb_object_keys(b))<>3)
  or exists(select 1 from jsonb_array_elements(projection->'documenten') d where jsonb_typeof(d) is distinct from 'object' or not(d ?& array['titel','status']) or (select count(*) from jsonb_object_keys(d))<>2)
+ or (projection?'fotos' and (jsonb_typeof(projection->'fotos') is distinct from 'array' or jsonb_array_length(projection->'fotos')>40))
+ or exists(select 1 from jsonb_array_elements(coalesce(projection->'fotos','[]'::jsonb)) f where jsonb_typeof(f) is distinct from 'object' or not(f ?& array['id','titel','mime','bytes','hoofdfoto']) or (select count(*) from jsonb_object_keys(f))<>5)
  then raise exception 'invalid_projection';end if;
  insert into seller_v3_review.releases(account_id,object_id,account_revision,snapshot,released_by) values(account,obj,expected,projection,actor) returning id into result;
  insert into seller_v3_review.audit(actor,account_id,release_id,action) values(actor,account,result,'release');return result;
