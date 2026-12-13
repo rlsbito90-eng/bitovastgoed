@@ -192,7 +192,7 @@ describe('read-only legal dossier preview binding',()=>{
  });
 });
 
-import {makeObjectDocumentBundle,objectPreviewInput,type ObjectPreviewPorts,type ObjectPreviewInput,type ObjectPreviewRow,type PartyPreviewRow} from './legalDraftBundleObjectPreview';
+import {makeObjectDocumentBundle,objectPreviewInput,proposedPartyCapacity,relationIdentityPatch,partyPreviewRow,type ObjectPreviewPorts,type ObjectPreviewInput,type ObjectPreviewRow,type PartyPreviewRow} from './legalDraftBundleObjectPreview';
 describe('combined internal object document generator',()=>{
  const uid=(n:number)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
  const objectId=uid(1),sellerId=uid(2),buyerId=uid(3),streamId=uid(4),at='2026-01-01T10:00:00Z';
@@ -424,6 +424,21 @@ describe('combined internal object document generator',()=>{
   expect(f.request).toHaveBeenCalledTimes(1);
   expect(describeObjectPreviewError(Error('template_read_temporary'))).toContain('tijdelijk overbelast');
   expect(describeObjectPreviewError(Error('Templatebeheer niet beschikbaar'))).toContain('Dit is geen fout in de ingevulde velden');
+ });
+ it('uses only stored capacity or a nonbinding business suggestion and saves only explicitly provided missing fields',()=>{
+  const existing={...party(sellerId),juridische_hoedanigheid:null};
+  expect(proposedPartyCapacity(existing)).toBe('onderneming');
+  expect(proposedPartyCapacity({...existing,bedrijfsnaam:'',kvk_nummer:null})).toBe('');
+  expect(proposedPartyCapacity({...existing,juridische_hoedanigheid:'natuurlijk_persoon_zakelijk'})).toBe('natuurlijk_persoon_zakelijk');
+  expect(proposedPartyCapacity({...existing,juridische_hoedanigheid:'consument'})).toBe('consument');
+  const incomplete={...existing,kvk_nummer:null,vestigingsadres:null,vestigingsplaats:null};
+  expect(relationIdentityPatch(incomplete,'onderneming',{kvk_nummer:'12345678',vestigingsadres:'Fictieve straat 1',vestigingsplaats:'Fictieve plaats'})).toEqual({juridischeHoedanigheid:'onderneming',kvkNummer:'12345678',vestigingsadres:'Fictieve straat 1',vestigingsplaats:'Fictieve plaats'});
+  expect(relationIdentityPatch(incomplete,'consument',{})).toEqual({juridischeHoedanigheid:'consument'});
+  expect(()=>relationIdentityPatch(incomplete,'consument',{kvk_nummer:'12345678'})).toThrow('relation_identity_overwrite');
+  expect(()=>relationIdentityPatch(existing,'onderneming',{vestigingsadres:'Ander adres'})).toThrow('relation_identity_overwrite');
+  expect(()=>relationIdentityPatch(incomplete,'onderneming',{kvk_nummer:'abc'})).toThrow();
+  expect(()=>relationIdentityPatch(incomplete,'onderneming',{contactpersoon:'Overschrijven'})).toThrow();
+  expect(partyPreviewRow.safeParse({...existing,juridische_hoedanigheid:'onbekend'}).success).toBe(false);
  });
  it('blocks bespoke clauses, missing confirmations, duplicate clause and malformed explicit date',async()=>{
   for(const raw of [{...input,conceptConfirmed:false},{...input,clauses:[{key:'c08',value:'Maatwerk'}]},{...input,clauses:[{key:'c01'},{key:'c01'}]},{...input,mandate:{...input.mandate,deadline:'2027-02-30'}},{...input,fee:{...fee,basis:'[open]'}}]){
