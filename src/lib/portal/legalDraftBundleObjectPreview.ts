@@ -1,0 +1,121 @@
+// Read-only internal object bundle; no persisted agreement, role write, or release.
+import {z} from 'zod';
+import {makeLegalDraftPreview,operatorProfileSchema,type LegalPreviewKey} from './legalDraftBundlePreview';
+import {templateWorkspaceSchema,type TemplateClient} from './agreementTemplateClient';
+import {validateOperatorResult,type OperatorPort} from './legalDraftBundleOperatorProfile';
+import {brokerageCommand,validateBrokerageResult,type BrokerageClient,type BrokerageSummary} from './brokerageRegisterContract';
+import {brokerageRoundedShare} from './brokerageMoney';
+import {additionalClauseCatalog,validateClauseSelection,type ClauseSelection} from './agreementTemplates';
+const id=z.string().uuid();
+const line=z.string().trim().min(1).max(500).refine(v=>!/[\[\]{}\x00-\x1f\x7f]/u.test(v));
+const term=z.string().trim().min(1).max(2000).refine(v=>!/[\[\]{}\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v));
+const nullable=z.string().nullable();
+export const OBJECT_PREVIEW_COLUMNS='id,objectnaam,adres,postcode,plaats,verkoper_relatie_id,eigenaar_relatie_id,is_archived,soft_deleted_at,updated_at';
+export const PARTY_PREVIEW_COLUMNS='id,bedrijfsnaam,kvk_nummer,vestigingsadres,vestigingspostcode,vestigingsplaats,vestigingsland,contactpersoon,soft_deleted_at,updated_at';
+export const objectPreviewRow=z.object({id,objectnaam:z.string(),adres:nullable,postcode:nullable,plaats:nullable,verkoper_relatie_id:id.nullable(),eigenaar_relatie_id:id.nullable(),is_archived:z.boolean(),soft_deleted_at:z.null(),updated_at:z.string().min(1)}).strict();
+export const partyPreviewRow=z.object({id,bedrijfsnaam:z.string(),kvk_nummer:nullable,vestigingsadres:nullable,vestigingspostcode:nullable,vestigingsplaats:nullable,vestigingsland:nullable,contactpersoon:nullable,soft_deleted_at:z.null(),updated_at:z.string().min(1)}).strict();
+export type ObjectPreviewRow=z.infer<typeof objectPreviewRow>;
+export type PartyPreviewRow=z.infer<typeof partyPreviewRow>;
+export type ObjectPreviewPorts={
+ object:(objectId:string,signal:AbortSignal)=>Promise<unknown>;
+ party:(relationId:string,signal:AbortSignal)=>Promise<unknown>;
+ brokerage:BrokerageClient;operator:OperatorPort;templates:TemplateClient;
+};
+const feeSelection=z.object({streamId:id,payerId:id,revision:z.number().int().positive(),work:term,basis:term,payment:term}).strict();
+const sellerEngagement=z.object({work:term,exclusivity:term,duration:term,reference:term,tailMonths:z.number().int().min(1).max(120),existingRelations:term}).strict();
+const mandate=z.object({channels:term,days:z.number().int().min(1).max(3650),start:z.enum(['publicatie','akkoord']),exceptions:term,deadline:z.string(),audience:term,locationVisibility:term,mediaScope:term}).strict();
+const clause=z.object({key:z.enum(['c01','c02','c03','c04','c05','c06','c07','c08']),value:z.string().optional()}).strict();
+export const objectPreviewInput=z.object({
+ objectId:id,sellerId:id,side:z.enum(['koper','verkoper']),transactionScope:term,
+ sellerRepresentative:line,buyerRepresentative:line.optional(),fee:feeSelection.optional(),
+ sellerEngagement:sellerEngagement.optional(),mandate,clauses:z.array(clause).max(8),
+ // Explicit acknowledgement of proposed terms and unverified legal authority.
+ conceptConfirmed:z.literal(true)
+}).strict().superRefine((x,ctx)=>{
+ const fail=(message:string)=>ctx.addIssue({code:'custom',message});
+ if(x.side==='verkoper'&&(!x.sellerEngagement||!x.fee||x.fee.payerId!==x.sellerId||x.buyerRepresentative!==undefined))fail('Verkopersopdracht en verkopersfee vereist');
+ if(x.side==='koper'&&(x.sellerEngagement!==undefined||x.fee?.payerId===x.sellerId||!!x.fee!==!!x.buyerRepresentative))fail('Alleen koperszijde toegestaan');
+ // First increment is limited to a direct property purchase and percentage fee.
+ // Scope is explicitly proposed; never infer agreed price or ownership.
+ if(x.clauses.some(c=>c.key==='c08'))fail('Maatwerk vereist afzonderlijke juridische beoordeling');
+});
+export type ObjectPreviewInput=z.infer<typeof objectPreviewInput>;
+const check=(signal:AbortSignal)=>{if(signal.aborted)throw Error('preview_cancelled');};
+function same(a:unknown,b:unknown){return JSON.stringify(a)===JSON.stringify(b);}
+function partyIdentity(p:PartyPreviewRow,representative:string){
+ const name=line.parse(p.bedrijfsnaam),address=line.parse(p.vestigingsadres),place=line.parse(p.vestigingsplaats),kvk=z.string().regex(/^[0-9]{8}$/).parse(p.kvk_nummer);
+ const postcode=p.vestigingspostcode?line.parse(p.vestigingspostcode):'';
+ return name+', KvK '+kvk+', '+address+', '+[postcode,place].filter(Boolean).join(' ')+(p.vestigingsland?', '+line.parse(p.vestigingsland):'')+', vertegenwoordigd door '+representative;
+}
+async function inventory(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:AbortSignal){
+ const cmd=brokerageCommand.parse({actie:'lezen',objectId:x.objectId,after:null});
+ const r=validateBrokerageResult(cmd,await ports.brokerage(cmd,signal));check(signal);
+ if(r.actie!=='lezen'||r.items.length===50)throw Error('incomplete_commercial_inventory');
+ const active=r.items.filter(i=>i.status!=='ingetrokken');
+ if(active.some(i=>i.payer_side!==x.side||(x.side==='koper'?i.payer_id===x.sellerId:i.payer_id!==x.sellerId)))throw Error('conflicting_commercial_side');
+ let selected:BrokerageSummary|undefined;
+ if(x.fee){
+  const found=active.filter(i=>i.id===x.fee!.streamId&&i.payer_id===x.fee!.payerId&&i.revision===x.fee!.revision);
+  if(found.length!==1||active.filter(i=>i.payer_id===x.fee!.payerId).length!==1)throw Error('commercial_source_mismatch');
+  selected=found[0];
+ }
+ return {items:r.items,selected};
+}
+async function readSources(ports:ObjectPreviewPorts,x:ObjectPreviewInput,signal:AbortSignal){
+ check(signal);
+ const object=objectPreviewRow.parse(await ports.object(x.objectId,signal));check(signal);
+ if(object.id!==x.objectId||object.is_archived||![object.verkoper_relatie_id,object.eigenaar_relatie_id].includes(x.sellerId))throw Error('seller_object_scope_mismatch');
+ const seller=partyPreviewRow.parse(await ports.party(x.sellerId,signal));check(signal);
+ if(seller.id!==x.sellerId)throw Error('seller_identity_mismatch');
+ const buyer=x.side==='koper'&&x.fee?partyPreviewRow.parse(await ports.party(x.fee.payerId,signal)):null;check(signal);
+ if(buyer&&buyer.id!==x.fee?.payerId)throw Error('buyer_identity_mismatch');
+ const profile=validateOperatorResult({actie:'lezen'},await ports.operator({actie:'lezen'},signal)).profile;check(signal);
+ if(!profile)throw Error('operator_profile_required');
+ const commercial=await inventory(ports,x,signal);
+ let fee=null;
+ if(commercial.selected){
+  const cmd=brokerageCommand.parse({actie:'historie',objectId:x.objectId,streamId:commercial.selected.id,before:null});
+  const h=validateBrokerageResult(cmd,await ports.brokerage(cmd,signal));check(signal);
+  if(h.actie!=='historie'||!h.items.length)throw Error('commercial_history_required');
+  const row=h.items[0],s=commercial.selected;
+  if(row.revision!==s.revision||row.status!==s.status||row.gross_cents!==s.gross_cents||row.bito_share_bp!==s.bito_share_bp||row.rate_bp===null||row.basis_cents===null||row.fixed_cents!==null||row.basis_kind==='maatwerk'||row.basis_kind==='vast_bedrag'||brokerageRoundedShare(row.basis_cents,row.rate_bp)!==row.gross_cents)throw Error('unsupported_or_changed_fee');
+  fee=row;
+ }
+ return {object,seller,buyer,profile:operatorProfileSchema.parse(profile),commercial,fee};
+}
+async function readDraft(ports:ObjectPreviewPorts,key:LegalPreviewKey,signal:AbortSignal){
+ const w=templateWorkspaceSchema.parse(await ports.templates.request({actie:'lezen',key},signal));check(signal);
+ if(w.key!==key||!w.concept||w.beoordeeld||w.laatsteVersie)throw Error('unapproved_concept_required');
+ return w.concept;
+}
+export async function makeObjectDocumentBundle(ports:ObjectPreviewPorts,raw:unknown,signal:AbortSignal){
+ const x=objectPreviewInput.parse(raw);validateClauseSelection(x.clauses as ClauseSelection[]);
+ const s=await readSources(ports,x,signal);
+ const objectLabel=[line.parse(s.object.objectnaam),line.parse(s.object.adres),s.object.postcode?line.parse(s.object.postcode):'',line.parse(s.object.plaats)].filter(Boolean).join(', ');
+ const sellerIdentity=partyIdentity(s.seller,x.sellerRepresentative);
+ const buyerIdentity=s.buyer?partyIdentity(s.buyer,x.buyerRepresentative!):null;
+ const scope=objectLabel+'; directe vastgoedkoop; '+x.transactionScope;
+ const role=x.side==='koper'?'kopersbemiddeling':'verkopersbemiddeling';
+ const plans:{key:LegalPreviewKey;values:Record<string,unknown>}[]=[
+ {key:'seller_mandate_nl',values:{seller_identity:sellerIdentity,mandate_scope:scope+'; eigendom en bevoegdheid nog te verifiëren',brokerage_role:role,channels:x.mandate.channels,publication_days:x.mandate.days,start_mode:x.mandate.start,exceptions:x.mandate.exceptions,publication_deadline:x.mandate.deadline,audience:x.mandate.audience,location_visibility:x.mandate.locationVisibility,media_nda_scope:x.mandate.mediaScope}}
+ ];
+ if(x.side==='koper'&&x.fee&&s.fee)plans.push({key:'buyer_fee_nl',values:{transaction_scope:scope+'; publicatie nog niet vrijgegeven',buyer_work:x.fee.work,fee_bp:s.fee.rate_bp,fee_basis:x.fee.basis,payment:x.fee.payment}});
+ if(x.side==='verkoper'&&x.sellerEngagement&&x.fee&&s.fee){
+  const e=x.sellerEngagement;
+  plans.push({key:'seller_engagement_nl',values:{seller_identity:sellerIdentity,sale_scope:scope,seller_work:e.work,sales_exclusivity:e.exclusivity,engagement_duration:e.duration}},{key:'seller_fee_nl',values:{seller_identity:sellerIdentity,fee_scope:scope+'; referentie conceptopdracht '+e.reference+'; publicatie nog niet vrijgegeven',fee_bp:s.fee.rate_bp,fee_basis:x.fee.basis,payment:x.fee.payment,other_transaction_terms:'Niet van toepassing op dit concept voor rechtstreekse vastgoedkoop.',tail_months:e.tailMonths,existing_relations:e.existingRelations}});
+ }
+ for(const c of additionalClauseCatalog){
+  const selected=x.clauses.find(v=>v.key===c.key);if(!selected)continue;
+  const values:Record<string,unknown>=c.key==='c03'?{document_scope:selected.value}:c.key==='c05'?{recipient_scope:selected.value}:c.key==='c06'?{confidentiality_years:Number(selected.value)}:{};
+  plans.push({key:('object_nda_'+c.key+'_nl') as LegalPreviewKey,values});
+ }
+ const drafts=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
+ const docs=plans.map((p,i)=>makeLegalDraftPreview(drafts[i],s.profile,p.values));
+ // Read every source again. This detects drift but is not an atomic transaction.
+ const fresh=await readSources(ports,x,signal);
+ if(!same(s,fresh))throw Error('dossier_sources_changed');
+ const latest=await Promise.all(plans.map(p=>readDraft(ports,p.key,signal)));
+ if(!same(drafts,latest))throw Error('document_sources_changed');
+ check(signal);
+ return Object.freeze({status:'preview_only' as const,objectId:x.objectId,objectLabel,sellerId:x.sellerId,sellerIdentity,buyerIdentity,role,roleStatus:'uitsluitend_conceptkeuze' as const,operatorRevision:s.profile.revision,objectUpdatedAt:s.object.updated_at,sellerUpdatedAt:s.seller.updated_at,buyerUpdatedAt:s.buyer?.updated_at??null,commercialRevision:s.fee?.revision??null,commercialStreamId:s.fee?.stream_id??null,forecast:s.fee?Object.freeze({basis:s.fee.basis_kind,basisCents:s.fee.basis_cents,grossCents:s.fee.gross_cents}):null,documents:Object.freeze(docs),notice:'Intern conceptpakket; vertegenwoordiging, eigendom, rol, publicatie en juridische inhoud niet geverifieerd. Geen akkoord, factuur of vrijgave.'});
+}
