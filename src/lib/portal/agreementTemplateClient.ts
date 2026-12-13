@@ -34,6 +34,7 @@ export function maakTemplateClient(token:()=>Promise<string|null>,send:typeof fe
   const cmd=templateCommandSchema.parse(command);const t=await token();if(!t)throw Error('Geen interne sessie');
   const response=await send('/api/internal/connect/templates',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'omit',cache:'no-store',redirect:'error',signal});
   if(response.status===409)throw Error('De revisie is gewijzigd. Kopieer je wijzigingen en laad het document opnieuw.');
+  if(cmd.actie==='lezen'&&[500,502,503,504].includes(response.status))throw Error('template_read_temporary');
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Templatebeheer niet beschikbaar');
   const result=templateWorkspaceSchema.parse(await response.json());if(!matchesTemplateCommand(cmd,result))throw Error('Opdracht niet bevestigd');
   return result;
