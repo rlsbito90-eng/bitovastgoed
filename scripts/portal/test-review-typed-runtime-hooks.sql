@@ -30,7 +30,7 @@ CREATE FUNCTION bito_portal_private.current_publication_permission(o uuid) RETUR
 -- Permissive legacy status deliberately tests the new write gate in isolation.
 CREATE FUNCTION bito_portal_private.versioned_agreement_status(text,text,uuid,integer,text) RETURNS text LANGUAGE sql STABLE AS $$SELECT 'toegestaan'::text$$;
 CREATE FUNCTION bito_portal_private.lock_commercial_candidate(o uuid,r uuid) RETURNS TABLE(id uuid,phase text,deleted timestamptz) LANGUAGE sql AS $$SELECT c.id,c.pipeline_fase,NULL::timestamptz FROM public.object_pipeline c WHERE c.object_id=o AND c.relatie_id=r FOR UPDATE$$;
-CREATE FUNCTION bito_portal_private.lock_current_release(p_id uuid,p_revision integer) RETURNS uuid LANGUAGE sql AS $SELECT p.object_id FROM bito_portal_private.publications p WHERE p.id=p_id AND p.status='gepubliceerd' AND p.released_revision=p_revision FOR SHARE OF p$;
+CREATE FUNCTION bito_portal_private.lock_current_release(p_id uuid,p_revision integer) RETURNS uuid LANGUAGE sql AS $locker$ SELECT p.object_id FROM bito_portal_private.publications p WHERE p.id=p_id AND p.status='gepubliceerd' AND p.released_revision=p_revision FOR SHARE OF p $locker$;
 \ir review-typed-runtime-source.sql
 \ir review-typed-runtime-hooks.sql
 CREATE FUNCTION bito_portal_private.fixture_pin_typed() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -117,3 +117,4 @@ BEGIN
  BEGIN PERFORM bito_portal_private.runtime_bid_api('fixture-issuer','fixture-subject',jsonb_set(jsonb_set(cmd,'{revision}','5'),'{requestId}',to_jsonb(gen_random_uuid())));RAISE EXCEPTION 'Old receipt accepted after republish';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $test$;
 \echo 'PASS: exact publication, pin and bid command sources; typed guards, rollback, fresh per-release terms, revoked NDA denial and idempotent bid'
+\ir test-review-typed-runtime-evaluator.sql

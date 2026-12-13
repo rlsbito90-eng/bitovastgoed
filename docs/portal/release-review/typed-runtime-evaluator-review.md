@@ -1,0 +1,5 @@
+# Restricted typed validator — review only
+
+The production inventory found missing read privileges on protected legal tables. Rather than widening publication/bid executors, the new disposable fixture models a no-login, non-superuser, non-BYPASSRLS evaluator with read-only grants on an explicit allowlist, RLS policies, and three narrowly scoped void assertions. Neither caller inherits the owner or can read the legal sources or render arbitrary templates. The test exercises seller publication, wrong consent, stale receipt rejection and fresh receipts using existing typed fixture data.
+
+The fixture uses synthetic role/mandate predicates and superuser fixture setup. It is not a production permission manifest. The real role/mandate evaluator must be exercised with production-shaped tables, auth/session checks and restricted installer. The final owner, column privileges, policies, gate acquisition/context, function ACLs, source writers, and lock order remain to be independently validated. No production roles, grants, or data are changed. Do not execute this fixture on production.
