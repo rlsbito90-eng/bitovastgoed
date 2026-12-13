@@ -7,7 +7,9 @@ import {useAuth} from '@/hooks/useAuth';
 import {maakTemplateClient,maakDocumentAdminClient,maakPlatformActivationClient,templateCatalog,type TemplateClient,type TemplateCommand,type TemplateWorkspace} from '@/lib/portal/agreementTemplateClient';
 import ConnectPlatformActivation from './ConnectPlatformActivation';
 import ConnectDocumentVersions from './ConnectDocumentVersions';
-export function TemplateEditor({client,documents,activation,conceptOnly=false}:{client:TemplateClient;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
+import {ConnectLegalOperatorPreview} from './ConnectTemplateAdminOperatorPreview';
+import type {OperatorPort} from '@/lib/portal/legalDraftBundleOperatorProfile';
+export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
  const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
@@ -94,6 +96,7 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false}:{
    {!conceptOnly&&current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
     {!current.beoordeeld?<><h3 className="font-medium text-sm">Beoordeling registreren</h3><p className="text-xs text-muted-foreground">Registreer uitsluitend een daadwerkelijk uitgevoerde beoordeling van deze tekst. Dit is geen automatische juridische toetsing.</p><label className="block text-sm">Beoordelaar<Input value={reviewer} maxLength={200} disabled={busy} onChange={e=>setReviewer(e.target.value)}/></label><label className="block text-sm">Referentie beoordeling<Input value={reviewReference} maxLength={500} disabled={busy} onChange={e=>setReviewReference(e.target.value)}/></label><Button variant="outline" disabled={busy||!reviewer.trim()||!reviewReference.trim()} onClick={()=>void execute({actie:'beoordeling_registreren',key,expectedRevision:current.concept!.revision,reviewer,reviewReference})}>Beoordeling registreren</Button></>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>Ik keur deze beoordeelde tekst goed als interne snapshot, zonder vrijgave.</label><Button variant="outline" disabled={busy||!confirm} onClick={()=>void execute({actie:'goedkeuren',key,expectedRevision:current.concept!.revision})}>Snapshot goedkeuren</Button></>}
    </div>}
+  {conceptOnly&&operatorPort&&current.concept&&!dirty&&<ConnectLegalOperatorPreview key={current.concept.key+':'+current.concept.revision} port={operatorPort} draft={current.concept}/>}
   {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty} allowRelease={!conceptOnly}/>}
   {!conceptOnly&&activation&&key==='platform_nda_nl'&&<ConnectPlatformActivation client={activation} disabled={busy||dirty}/>}
   </>}
