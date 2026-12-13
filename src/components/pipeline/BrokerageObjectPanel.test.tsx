@@ -69,7 +69,7 @@ it('assembles a selected publication-consent and NDA concept in the object panel
  const client=vi.fn().mockResolvedValue({actie:'lezen',objectId:id,items:[]});
  const request=vi.fn(async(c:any)=>{expect(c.actie).toBe('lezen');const d=legalFieldRegistry[c.key as LegalPreviewKey];return {key:c.key,concept:{key:c.key,kind:d.kind,language:'nl',title:c.key,text:'Fictief concept. '+d.fields.map(f=>'['+f.label+']').join(' | '),revision:1},beoordeeld:false,laatsteVersie:null};});
  const context:BrokerageContextValue={client,relations:[{id:seller,label:'Fictieve Verkoper BV'}],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,objectDocumentPreview:{object,party,brokerage:client,operator,templates:{request}}};
- expect(OBJECT_DOCUMENT_PREVIEW_APPROVED).toBe(false);
+ expect(OBJECT_DOCUMENT_PREVIEW_APPROVED).toBe(true);
  render(<BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id}/></BrokerageReviewProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
  await screen.findByText('Fictief bedrijfsgebouw · Testlaan 10 · Teststad');
