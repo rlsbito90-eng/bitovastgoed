@@ -228,3 +228,43 @@ it('recovers all editable input after a failed generation and directory-driven r
  expect(client.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
  expect(request.mock.calls.every(([c])=>c.actie==='lezen')).toBe(true);
 });
+
+
+it('prefills saved legal capacity and contact name, collapses complete party details and only saves missing fields on explicit request',async()=>{
+ const seller='20000000-0000-4000-8000-000000000002',at='2026-01-01T10:00:00Z';
+ const object=vi.fn().mockResolvedValue({id,objectnaam:'Fictieve woning',adres:'Testlaan 10',postcode:'1234 AB',plaats:'Teststad',verkoper_relatie_id:seller,eigenaar_relatie_id:seller,is_archived:false,soft_deleted_at:null,updated_at:at});
+ let row={id:seller,bedrijfsnaam:'',kvk_nummer:null,vestigingsadres:null as string|null,vestigingspostcode:null,vestigingsplaats:null as string|null,vestigingsland:'NL',contactpersoon:'Fictieve Eigenaar',soft_deleted_at:null,updated_at:at,juridische_hoedanigheid:null as null|'consument'|'natuurlijk_persoon_zakelijk'};
+ const party=vi.fn(async()=>({...row}));
+ const client=vi.fn().mockResolvedValue({actie:'lezen',objectId:id,items:[]});
+ const operator=vi.fn(),request=vi.fn();
+ const vault=createObjectDocumentDraftVault();
+ const save=vi.fn(async(p,capacity,supplement)=>{expect(p.id).toBe(seller);row={...row,...supplement,juridische_hoedanigheid:capacity,updated_at:'2026-01-02T10:00:00Z'};});
+ const context:BrokerageContextValue={client,relations:[{id:seller,label:'Fictieve Eigenaar'}],objects:[{id,label:'Test object'}],choicesForObject:()=>({bids:[],deals:[]}),draftOnly:true,objectDocumentDraftVault:vault,objectDocumentPartySave:save,objectDocumentPreview:{object,party,brokerage:client,operator,templates:{request}}};
+ const view=()=> <BrokerageReviewProvider origin={origin} value={context}><BrokerageObjectPanel objectId={id}/></BrokerageReviewProvider>;
+ const first=render(view());
+ fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
+ await screen.findByText('Fictieve woning · Testlaan 10 · Teststad');
+ expect(screen.getByLabelText('Verkoper – hoedanigheid')).toHaveValue('');
+ fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'consument'}});
+ expect(screen.getByLabelText('Volledige naam verkoper (natuurlijke persoon, handelt zelf)')).toHaveValue('Fictieve Eigenaar');
+ fireEvent.change(screen.getByLabelText('Verkoper – Vestigingsadres (aanvulling uitsluitend concept)'),{target:{value:'Fictief woonadres 7'}});
+ fireEvent.change(screen.getByLabelText('Verkoper – Vestigingsplaats (aanvulling uitsluitend concept)'),{target:{value:'Fictieve woonplaats'}});
+ expect(save).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Opslaan bij relatie'}));
+ await screen.findByText(/Partijgegevens opgeslagen bij de relatie/);
+ expect(save).toHaveBeenCalledTimes(1);expect(save.mock.calls[0][1]).toBe('consument');
+ expect(save.mock.calls[0][2]).toEqual({vestigingsadres:'Fictief woonadres 7',vestigingsplaats:'Fictieve woonplaats'});
+ first.unmount();
+ // A new dossier session reads the already stored CRM fields, not the previous draft.
+ vault.clear();
+ render(view());fireEvent.click(screen.getByRole('button',{name:'Dossierbronnen laden'}));
+ await screen.findByText(/Natuurlijke persoon – privé handelend · CRM-voorkeur/);
+ expect(screen.queryByLabelText('Verkoper – hoedanigheid')).toBeNull();
+ expect(screen.queryByLabelText('Verkoper – Vestigingsadres (aanvulling uitsluitend concept)')).toBeNull();
+ expect(screen.getByText('Fictieve Eigenaar · Fictief woonadres 7, Fictieve woonplaats')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Partijgegevens wijzigen'}));
+ expect(screen.getByLabelText('Verkoper – hoedanigheid')).toHaveValue('consument');
+ fireEvent.change(screen.getByLabelText('Verkoper – hoedanigheid'),{target:{value:'natuurlijk_persoon_zakelijk'}});
+ expect(save).toHaveBeenCalledTimes(1);
+ expect(row.juridische_hoedanigheid).toBe('consument');
+});
