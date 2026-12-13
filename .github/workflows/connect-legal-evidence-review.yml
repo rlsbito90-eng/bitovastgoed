@@ -317,3 +317,10 @@ jobs:
 
       - name: Validate combined rollback-only runtime rights package
         run: node --test scripts/portal/test-review-typed-runtime-rights-production-rollback.mjs
+
+      - name: Validate pilot document lifecycle under restricted roles
+        run: |
+          createdb pilot_document_review
+          PGDATABASE=pilot_document_review psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-review-typed-pilot-document-session.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
