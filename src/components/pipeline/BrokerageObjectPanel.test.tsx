@@ -132,11 +132,13 @@ it('auto-selects the unique linked parties and fee revision, offers default or s
  fireEvent.change(await screen.findByLabelText('Koper – hoedanigheid'),{target:{value:'onderneming'}});
  expect(screen.getByLabelText('Bevoegde vertegenwoordiger koper (te controleren)')).toHaveValue('Koper contact');
  expect(screen.getByLabelText('Betalingsregeling')).toHaveValue('standard');
+ expect(screen.queryByRole('option',{name:'Bij passeren leveringsakte'})).toBeNull();
  expect(screen.getByText(DEFAULT_PAYMENT)).toBeVisible();
  fireEvent.change(screen.getByLabelText('Betalingsregeling'),{target:{value:'split'}});
  fireEvent.change(screen.getByLabelText('Percentage eerste termijn'),{target:{value:'30'}});
  expect(screen.getByText('Restant: 70%')).toBeVisible();
- fireEvent.change(screen.getByLabelText('Dagen na levering (0 = bij passeren)'),{target:{value:'14'}});
+ expect(screen.getByLabelText('Dagen na levering')).toHaveValue(14);
+ expect(screen.getByLabelText('Dagen na levering')).toHaveAttribute('min','1');
  fireEvent.change(screen.getByLabelText('Als levering definitief uitblijft'),{target:{value:'terugbetalen'}});
  fireEvent.change(screen.getByLabelText('Uiterste publicatiedatum'),{target:{value:'2027-01-31'}});
  const confirm=()=>fireEvent.click(screen.getByLabelText('Ik kies uitsluitend een intern concept; rol, bevoegdheid en voorwaarden zijn nog niet juridisch bevestigd.'));
