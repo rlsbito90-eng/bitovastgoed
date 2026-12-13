@@ -178,5 +178,33 @@ try{
   console.log('PASS management 320-1440 responsive: '+width+'px');
   await page.close();
  }
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:900}}),network=[],failures=[];
+  page.on('pageerror',e=>failures.push(e.message));page.on('request',r=>{if(/^https?:/i.test(r.url()))network.push(r.url())});await page.route(/^https?:/i,r=>r.abort());
+  await page.goto(pathToFileURL(file).href+'#review-v3-journey');
+  await page.getByRole('heading',{name:'Verkoperstoegang en dossiervrijgave'}).waitFor();
+  await page.getByRole('button',{name:'Vraag verkoperstoegang aan'}).click();await page.getByText('Fictieve verkopersaanvraag ontvangen.').waitFor();
+  await page.getByRole('button',{name:'V3 beheerder',exact:true}).click();
+  await page.getByRole('button',{name:'Verkopersaccounts laden'}).click();
+  await page.getByLabel('Geverifieerde aanvrager').selectOption({label:'verkoper-a@example.invalid'});
+  await page.getByLabel('CRM-relatie').selectOption({label:'Fictieve relatie A'});
+  await page.getByLabel('Contactpersoon').selectOption({label:'Fictief contact A'});
+  await page.getByLabel('Bevoegdheid gecontroleerd').check();await page.getByRole('button',{name:'Account goedkeuren'}).click();
+  await page.getByLabel('Verkopersaccount').selectOption({label:'verkoper-a@example.invalid'});
+  await page.getByLabel('Verkoopdossier',{exact:true}).selectOption({label:'V3 fictief bedrijfsgebouw A'});
+  await page.getByLabel('Ik heb exact deze dossierinformatie gecontroleerd').check();await page.getByRole('button',{name:'Dossier vrijgeven',exact:true}).click();
+  await page.getByRole('button',{name:'Bevestigen',exact:true}).click();
+  await page.getByText('V3 fictief bedrijfsgebouw A · Vrijgegeven',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'V3 verkoper A',exact:true}).click();await page.getByRole('heading',{name:'V3 fictief bedrijfsgebouw A'}).waitFor();assert.equal(await page.getByRole('heading',{name:'V3 fictief woongebouw B'}).count(),0);
+  await page.getByRole('button',{name:'V3 verkoper B',exact:true}).click();await page.getByRole('heading',{name:'V3 fictief woongebouw B'}).waitFor();assert.equal(await page.getByRole('heading',{name:'V3 fictief bedrijfsgebouw A'}).count(),0);
+  await page.getByRole('button',{name:'V3 beheerder',exact:true}).click();await page.getByRole('button',{name:'Verkopersaccounts laden'}).click();
+  const account=page.getByRole('region',{name:'Bestaande verkopersaccounts'}).locator('article').filter({hasText:'verkoper-a@example.invalid'});
+  await account.getByRole('button',{name:'Dossiertoegang intrekken'}).click();await page.getByRole('button',{name:'Bevestigen',exact:true}).click();
+  await page.getByText('V3 fictief bedrijfsgebouw A · Niet actief',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'V3 verkoper A',exact:true}).click();await page.getByText('Er zijn geen dossiers voor jou vrijgegeven.').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(network,[]);assert.deepEqual(failures,[]);
+  console.log('PASS V3 browser journey request, approve, release, isolation, revoke: '+width+'px');
+  await page.close();
+ }
  console.log('Offline investor, seller and management commercial flow passed on desktop and mobile');
 }finally{await browser.close();}

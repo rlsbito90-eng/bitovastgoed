@@ -2,6 +2,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';
 import {visualReviewBranch,buildVisualReview} from './visual-review.mjs';
+import {branchV3,buildVisualV3} from './visual-review-v3.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
 // The production project's isolated preview uses the same closed application
@@ -15,6 +16,7 @@ if(process.env.VERCEL_ENV==='production'||process.env.VERCEL_TARGET_ENV==='produ
  const {buildClosedProduction}=await import('./production-closed-build.mjs');
  await buildClosedProduction(process.env);process.exit(0);
 }
+if(process.env.VERCEL_GIT_COMMIT_REF===branchV3){await buildVisualV3(process.env);process.exit(0);}
 if(process.env.VERCEL_GIT_COMMIT_REF===visualReviewBranch){await buildVisualReview(process.env);process.exit(0);}
 // The visual review must not even load database or hosted runtime modules.
 const {assertHostedPreviewIdentity,readHostedExternalBrowserConfig}=await import('../portal-server/hosted-preview.mjs');

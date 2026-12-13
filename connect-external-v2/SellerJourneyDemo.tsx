@@ -1,0 +1,56 @@
+import {useState,useRef} from 'react';
+import SellerDashboard from '../portal/SellerDashboard';
+import {maakSellerAccessRequestClient,maakSellerDashboardClient} from '../portal/sellerDashboardClient';
+import SellerAccountManagementReview from '../src/components/portal/SellerAccountManagementReview';
+import {maakSellerAdminReviewClient,sellerAdminCommand,type SellerAdminState,type SellerSourceDirectory,type SellerReleaseProjection} from '../src/lib/portal/sellerAdminReviewContract';
+import './seller-journey-demo.css';
+const id=(n:number)=>'de000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const A=id(9001),B=id(9002),relA=id(9003),relB=id(9004),contactA=id(9005),contactB=id(9006),accountA=id(9007),accountB=id(9008),objectA=id(9009),objectB=id(9010);
+const pA:SellerReleaseProjection={titel:'V3 fictief bedrijfsgebouw A',regio:'Brabant',vraagprijs:1250000,status:'in_onderhandeling',interesse:4,bezichtigingen:2,biedingen:[{referentie:'B-1',bedrag:1180000,status:'indicatief'}],documenten:[]};
+const pB:SellerReleaseProjection={titel:'V3 fictief woongebouw B',regio:'Randstad',vraagprijs:1850000,status:'gepubliceerd',interesse:1,bezichtigingen:0,biedingen:[],documenten:[]};
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+function makeDemo(){
+ let requested=false,serial=9100;
+ const accounts:SellerAdminState['accounts']=[{id:accountB,relatieId:relB,contactId:contactB,email:'verkoper-b@example.invalid',status:'approved',revision:1,releases:[{id:id(9011),objectId:objectB,actief:true,titel:pB.titel}]}];
+ const snapshots=new Map([[id(9011),pB]]);
+ const directory=():SellerSourceDirectory=>({applicants:requested&&!accounts.some(a=>a.id===accountA)?[{id:A,label:'verkoper-a@example.invalid',relaties:[{id:relA,label:'Fictieve relatie A',contacts:[{id:contactA,label:'Fictief contact A'}]}]}]:[],releaseChoices:accounts.filter(a=>a.status==='approved').map(a=>a.id===accountA?{id:objectA,accountId:a.id,label:pA.titel,projectie:pA}:{id:objectB,accountId:a.id,label:pB.titel,projectie:pB})});
+ const send=async(path:string,init:RequestInit)=>{
+  if(init.signal?.aborted)throw new DOMException('Aborted','AbortError');
+  if(init.method!=='POST')return json({ok:false},405);
+  const token=new Headers(init.headers).get('Authorization');
+  if(path==='/api/verkoper/toegang-aanvragen'&&token==='Bearer demo.a.seller'){requested=true;return json({ok:true})}
+  if(path==='/api/verkoper/dashboard'){
+   const account=accounts.find(a=>a.id===(token==='Bearer demo.a.seller'?accountA:token==='Bearer demo.b.seller'?accountB:'none')&&a.status==='approved');
+   if(!account)return json({ok:false},403);
+   return json({items:account.releases.filter(r=>r.actief).map(r=>({...snapshots.get(r.id),id:r.id}))});
+  }
+  if(path!=='/api/internal/connect/verkopers-review'||token!=='Bearer demo.admin.crm')return json({ok:false},403);
+  const cmd=sellerAdminCommand.parse(JSON.parse(String(init.body)));
+  if(cmd.actie==='lezen')return json({accounts});
+  if(cmd.actie==='bronnen')return json(directory());
+  if(cmd.actie==='goedkeuren'){
+   if(!requested||cmd.subject!==A||cmd.relatieId!==relA||cmd.contactId!==contactA||accounts.some(a=>a.id===accountA))return json({ok:false},409);
+   accounts.push({id:accountA,relatieId:relA,contactId:contactA,email:'verkoper-a@example.invalid',status:'approved',revision:1,releases:[]});requested=false;return json({ok:true,id:accountA});
+  }
+  const account=accounts.find(a=>a.id===cmd.accountId);
+  if(!account||account.status!=='approved')return json({ok:false},403);
+  if(cmd.actie==='intrekken'){const r=account.releases.find(r=>r.id===cmd.releaseId&&r.actief);if(!r)return json({ok:false},409);r.actief=false;return json({ok:true})}
+  if(cmd.expectedRevision!==account.revision)return json({ok:false},409);
+  if(cmd.actie==='vrijgeven'){
+   const source=directory().releaseChoices.find(x=>x.accountId===account.id&&x.id===cmd.objectId);
+   if(!source||JSON.stringify(source.projectie)!==JSON.stringify(cmd.projectie)||account.releases.some(r=>r.objectId===cmd.objectId&&r.actief))return json({ok:false},409);
+   const release=id(serial++);snapshots.set(release,source.projectie);account.releases.push({id:release,objectId:cmd.objectId,actief:true,titel:source.projectie.titel});return json({ok:true,id:release});
+  }
+  account.status=cmd.actie==='opschorten'?'suspended':'revoked';account.revision++;account.releases.forEach(r=>r.actief=false);return json({ok:true});
+ };
+ return {manage:maakSellerAdminReviewClient(async()=> 'demo.admin.crm',send as typeof fetch),requestA:maakSellerAccessRequestClient(async()=> 'demo.a.seller',send as typeof fetch),loadA:maakSellerDashboardClient(async()=> 'demo.a.seller',send as typeof fetch),loadB:maakSellerDashboardClient(async()=> 'demo.b.seller',send as typeof fetch)};
+}
+export default function SellerJourneyDemo(){
+ const demo=useRef<ReturnType<typeof makeDemo>|null>(null);if(!demo.current)demo.current=makeDemo();
+ const [mode,setMode]=useState<'a'|'b'|'admin'>('a'),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
+ const d=demo.current;
+ return <main className="seller-journey-demo"><header><p className="eyebrow">BITO CONNECT / V3 KETENPROEF</p><h1>Verkoperstoegang en dossiervrijgave</h1><p>Fictieve keten in deze browser. Wissel van rol zonder gegevensverlies; herladen wist alles. Geen echte database, account of e-mail.</p></header>
+ <nav aria-label="V3 demonstratierollen"><button type="button" className="secondary" aria-pressed={mode==='a'} onClick={()=>setMode('a')}>V3 verkoper A</button><button type="button" className="secondary" aria-pressed={mode==='b'} onClick={()=>setMode('b')}>V3 verkoper B</button><button type="button" className="secondary" aria-pressed={mode==='admin'} onClick={()=>setMode('admin')}>V3 beheerder</button></nav>
+ {mode==='admin'?<SellerAccountManagementReview enabled sourceBacked sessionKey="demo-admin" send={d.manage} applicants={[]} releaseChoices={[]}/>:<>{mode==='a'&&<div className="panel"><button className="primary" onClick={()=>void d.requestA().then(()=>{setNotice('Fictieve verkopersaanvraag ontvangen.');setRevision(n=>n+1)}).catch(()=>setNotice('Aanvraag niet beschikbaar.'))}>Vraag verkoperstoegang aan</button>{notice&&<p role="status">{notice}</p>}</div>}<SellerDashboard key={mode+revision} sessionKey={mode} load={mode==='a'?d.loadA:d.loadB}/></>}
+ </main>
+}

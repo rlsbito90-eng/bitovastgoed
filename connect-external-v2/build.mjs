@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const temp=await mkdtemp(path.join(tmpdir(),'bito-connect-review-'));
 try{
- await build({configFile:false,root,base:'./',publicDir:false,plugins:[react()],build:{outDir:temp,emptyOutDir:true,sourcemap:false,target:'es2022',rollupOptions:{output:{inlineDynamicImports:true}}}});
+ await build({configFile:false,root,base:'./',publicDir:false,resolve:{alias:{'@':path.resolve(root,'../src')}},plugins:[react()],build:{outDir:temp,emptyOutDir:true,sourcemap:false,target:'es2022',rollupOptions:{output:{inlineDynamicImports:true}}}});
  let html=await readFile(path.join(temp,'index.html'),'utf8');
  const scripts=[...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/g)];
  const styles=[...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/g)];
