@@ -63,7 +63,7 @@ export function maakCompleteFreshInternalComposition(config:Config,deps:Deps,rev
   const shared={origin:crmOrigin,internalIssuer,externalIssuer,verify,allowRequest};
   const blocked=()=>{throw Object.assign(Error('Separate release authorization required'),{code:'42501'});};
   return {
-   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
+   internal:maakInternalPublicationHttp({...shared,...admin.legal,...proofReview,legalConceptOnly:reviewRegistrationProofs==='production-candidate',roleDraftReview,roleDraftProduction:!!deps.roleDraftProduction,brokerageReview,brokerageProduction:!!deps.brokerageProduction,
     // Legal document activation and creation of external mandate links require
     // separate release review; reading these workspaces is still supported.
     platformActivation:(actor,cmd)=>cmd.actie==='lezen'?admin.legal.platformActivation(actor,cmd):blocked(),
