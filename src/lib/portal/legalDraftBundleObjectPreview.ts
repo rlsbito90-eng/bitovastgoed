@@ -1,5 +1,7 @@
 // Read-only internal object bundle; no persisted agreement, role write, or release.
 import {z} from 'zod';
+import {juridischeHoedanigheidSchema,juridischeHoedanigheidLabels,voorstelJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
+import type {Relatie} from '@/data/mock-data';
 import {makeLegalDraftPreview,operatorProfileSchema,type LegalPreviewKey} from './legalDraftBundlePreview';
 import {templateWorkspaceSchema,type TemplateClient} from './agreementTemplateClient';
 import {validateOperatorResult,type OperatorPort} from './legalDraftBundleOperatorProfile';
@@ -12,9 +14,9 @@ const line=z.string().trim().min(1).max(500).refine(v=>!/[\[\]{}\x00-\x1f\x7f]/u
 const term=z.string().trim().min(1).max(2000).refine(v=>!/[\[\]{}\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(v));
 const nullable=z.string().nullable();
 export const OBJECT_PREVIEW_COLUMNS='id,objectnaam,adres,postcode,plaats,verkoper_relatie_id,eigenaar_relatie_id,is_archived,soft_deleted_at,updated_at';
-export const PARTY_PREVIEW_COLUMNS='id,bedrijfsnaam,kvk_nummer,vestigingsadres,vestigingspostcode,vestigingsplaats,vestigingsland,contactpersoon,soft_deleted_at,updated_at';
+export const PARTY_PREVIEW_COLUMNS='id,bedrijfsnaam,kvk_nummer,vestigingsadres,vestigingspostcode,vestigingsplaats,vestigingsland,contactpersoon,soft_deleted_at,updated_at,juridische_hoedanigheid';
 export const objectPreviewRow=z.object({id,objectnaam:z.string(),adres:nullable,postcode:nullable,plaats:nullable,verkoper_relatie_id:id.nullable(),eigenaar_relatie_id:id.nullable(),is_archived:z.boolean(),soft_deleted_at:z.null(),updated_at:z.string().min(1)}).strict();
-export const partyPreviewRow=z.object({id,bedrijfsnaam:z.string(),kvk_nummer:nullable,vestigingsadres:nullable,vestigingspostcode:nullable,vestigingsplaats:nullable,vestigingsland:nullable,contactpersoon:nullable,soft_deleted_at:z.null(),updated_at:z.string().min(1)}).strict();
+export const partyPreviewRow=z.object({id,bedrijfsnaam:z.string(),kvk_nummer:nullable,vestigingsadres:nullable,vestigingspostcode:nullable,vestigingsplaats:nullable,vestigingsland:nullable,contactpersoon:nullable,soft_deleted_at:z.null(),updated_at:z.string().min(1),juridische_hoedanigheid:juridischeHoedanigheidSchema.nullable().optional()}).strict();
 export type ObjectPreviewRow=z.infer<typeof objectPreviewRow>;
 export type PartyPreviewRow=z.infer<typeof partyPreviewRow>;
 export const partyDisplayName=(p:PartyPreviewRow)=>p.bedrijfsnaam.trim()||p.contactpersoon?.trim()||'Relatie zonder naam – '+p.id.slice(0,8);
@@ -29,11 +31,25 @@ const identitySupplement=z.object({kvk_nummer:z.string().regex(/^[0-9]{8}$/).opt
 export type PartyIdentitySupplement=z.infer<typeof identitySupplement>;
 export const supplementalIdentityFields=['kvk_nummer','vestigingsadres','vestigingsplaats'] as const;
 export type SupplementalIdentityField=typeof supplementalIdentityFields[number];
-export const partyCapacitySchema=z.enum(['onderneming','natuurlijk_persoon_zakelijk','consument']);
+export const partyCapacitySchema=juridischeHoedanigheidSchema;
 export type PartyCapacity=z.infer<typeof partyCapacitySchema>;
-export const partyCapacityLabels:Record<PartyCapacity,string>={onderneming:'Onderneming / organisatie',natuurlijk_persoon_zakelijk:'Natuurlijke persoon – zakelijk handelend',consument:'Natuurlijke persoon – privé handelend'};
+export const partyCapacityLabels=juridischeHoedanigheidLabels;
+export const proposedPartyCapacity=voorstelJuridischeHoedanigheid;
 export function missingPartyIdentityFields(p:PartyPreviewRow,capacity:PartyCapacity='onderneming'):SupplementalIdentityField[]{
  return supplementalIdentityFields.filter(k=>(capacity==='onderneming'||k!=='kvk_nummer')&&(p[k]===null||p[k]!.trim()===''));
+}
+// Existing relation edit route only. Explicit save, no approval or silent overwrite.
+export type PartyIdentitySave=(p:PartyPreviewRow,capacity:PartyCapacity,supplement:PartyIdentitySupplement)=>Promise<void>;
+export function relationIdentityPatch(p:PartyPreviewRow,raw:unknown,rawSupplement:unknown):Partial<Relatie>{
+ const capacity=partyCapacitySchema.parse(raw);
+ const supplement=identitySupplement.parse(rawSupplement);
+ const missing=missingPartyIdentityFields(p,capacity);
+ if(Object.keys(supplement).some(k=>!missing.includes(k as SupplementalIdentityField)))throw Error('relation_identity_overwrite');
+ const patch:Partial<Relatie>={juridischeHoedanigheid:capacity};
+ if(supplement.kvk_nummer!==undefined)patch.kvkNummer=supplement.kvk_nummer;
+ if(supplement.vestigingsadres!==undefined)patch.vestigingsadres=supplement.vestigingsadres;
+ if(supplement.vestigingsplaats!==undefined)patch.vestigingsplaats=supplement.vestigingsplaats;
+ return patch;
 }
 const feeSelection=z.object({streamId:id,payerId:id,revision:z.number().int().positive(),work:term,basis:term,payment:term,splitPayment:splitPaymentSchema.optional(),fullSigningPayment:fullSigningPaymentSchema.optional(),reviewedExactTerms:z.string().min(1).max(12000).optional()}).strict().refine(f=>!(f.splitPayment&&f.fullSigningPayment)&&(!f.splitPayment||f.payment===splitPaymentText(f.splitPayment))&&(!f.fullSigningPayment||f.payment===FULL_SIGNING_PAYMENT),{path:['payment'],message:'Betalingsregeling wijkt af van de gekozen variant.'});
 const sellerEngagement=z.object({work:term,exclusivity:term,duration:term,reference:term,tailMonths:z.number().int().min(1).max(120),existingRelations:term}).strict();
