@@ -9,7 +9,7 @@ import {ROLE_SELLER_COLUMNS,roleSellerChoices} from '@/lib/portal/brokerageRoleS
 import {maakBrokerageProductionCandidateClient} from '@/lib/portal/brokerageRegisterReviewClient';
 import {brokerageBidChoices} from '@/lib/portal/brokerageDossierChoices';
 import {loadBrokerageDirectory,brokerageDirectoryColumns} from '@/lib/portal/brokerageSessionDirectory';
-import {OBJECT_PREVIEW_COLUMNS,PARTY_PREVIEW_COLUMNS,objectPreviewRow,partyPreviewRow,primaryContactName} from '@/lib/portal/legalDraftBundleObjectPreview';
+import {OBJECT_PREVIEW_COLUMNS,PARTY_PREVIEW_COLUMNS,objectPreviewRow,partyPreviewRow,primaryContactName,relationIdentityPatch} from '@/lib/portal/legalDraftBundleObjectPreview';
 import {maakOperatorProfileProductionCandidateClient} from '@/lib/portal/legalDraftBundleOperatorReviewClient';
 import {maakTemplateClient} from '@/lib/portal/agreementTemplateClient';
 // Internal release candidate: existing verified read-only ports, no new API or grants.
@@ -37,11 +37,11 @@ export default function BrokerageCrmBoundary({children}:{children:ReactNode}){
 // Kept separate for synthetic acceptance; only root source gate mounts this in CRM.
 export function BrokerageCandidateBoundary({children,approved,origin,writeApproved=false,roleMode='closed',objectPreviewApproved=false}:{children:ReactNode;approved:boolean;origin:string;writeApproved?:boolean;roleMode?:RoleMode;objectPreviewApproved?:boolean}){
  const auth=useAuth();
- const {relaties,objecten,deals}=useDataStore();
+ const {relaties,objecten,deals,updateRelatie}=useDataStore();
  // Ordinary CRM data is an invalidation hint ONLY, never a source of register choices.
  // A primitive signature prevents unrelated edits/re-renders triggering fresh queries.
  const directorySignal=useMemo(()=>JSON.stringify([
-  relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+  relaties.map(r=>[r.id,r.bedrijfsnaam,r.contactpersoon,r.softDeletedAt,r.juridischeHoedanigheid,r.kvkNummer,r.vestigingsadres,r.vestigingsplaats]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
   objecten.map(o=>[o.id,o.titel,o.adres,o.plaats,o.isArchived,o.softDeletedAt,(o as any).verkoperRelatieId,(o as any).eigenaarRelatieId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
   deals.map(d=>[d.id,d.objectId,d.relatieId,d.fase,d.isArchived,d.softDeletedAt]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))
  ]),[relaties,objecten,deals]);
@@ -143,6 +143,16 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
      const operator=maakOperatorProfileProductionCandidateClient(scope.origin,token);
      const templates=maakTemplateClient(token);
      if(documentOwner)value.objectDocumentDraftVault={read:id=>current()&&options.objects.some(o=>o.id===id)?documentVault.read(id):undefined,write:(id,d)=>{if(current()&&options.objects.some(o=>o.id===id))documentVault.write(id,d);},drop:id=>{if(current())documentVault.drop(id);}};
+     if(documentOwner&&typeof updateRelatie==='function')value.objectDocumentPartySave=async(p,capacity,supplement)=>{
+      if(!options.relations.some(r=>r.id===p.id))throw Error('Geen toegang tot relatie');
+      await verify();
+      const latest=partyPreviewRow.parse(await value.objectDocumentPreview!.party(p.id,new AbortController().signal));
+      if(latest.updated_at!==p.updated_at||JSON.stringify(latest)!==JSON.stringify(p))throw Error('Relatie gewijzigd; vernieuw de dossierbronnen.');
+      const patch=relationIdentityPatch(latest,capacity,supplement);
+      await verify();
+      await updateRelatie(p.id,patch,latest.updated_at);
+      if(current())refresh();
+     };
      value.objectDocumentPreview={
       object:async(id,requestSignal)=>{
        if(!options.objects.some(o=>o.id===id))throw Error('Geen toegang tot object');
@@ -232,7 +242,7 @@ export function BrokerageCandidateBoundary({children,approved,origin,writeApprov
    }catch{if(current()){ownedVault.clear();setSnapshot({scope,value:null});}}
   })();
   return ()=>{controller.abort();if(onVisible)document.removeEventListener('visibilitychange',onVisible);};
- },[scope,ownedVault,ownedFence,roleFence,vaultOwner,documentOwner,documentVault,refresh]);
+ },[scope,ownedVault,ownedFence,roleFence,vaultOwner,documentOwner,documentVault,refresh,updateRelatie]);
  // Stable provider position: switching/loading/revocation never remounts the ordinary CRM.
  return <BrokerageCandidateProvider roleCandidate={roleMode!=='closed'} origin={origin} value={scope.allowed&&snapshot?.scope===scope?snapshot.value:null} directoryRefresh={scope.allowed?{status:snapshot?.scope!==scope?'loading':snapshot.value?'ready':'error',refresh}:null}>{children}</BrokerageCandidateProvider>;
 }
