@@ -104,6 +104,7 @@ on:
       - 'portal-server/production-legal-proof-queries.mjs'
       - 'portal-server/production-operator-profile-queries.mjs'
       - 'scripts/portal/*operator-profile-production-rollback.*'
+      - 'scripts/portal/*review-render-released-template.sql'
       - 'api/internal/connect/bedrijfsconcept.js'
       - 'portal-server/production-brokerage-queries.mjs'
       - 'portal-server/test-production-brokerage-queries.mjs'
@@ -277,5 +278,12 @@ jobs:
 
       - name: Validate concurrent legal writers against exact command bodies
         run: node scripts/portal/test-brokerage-role-confirmation-gates.mjs --concurrency
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+
+      - name: Validate typed official template rendering in a separate disposable database
+        run: |
+          createdb typed_render_review
+          PGDATABASE=typed_render_review psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-review-render-released-template.sql
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
