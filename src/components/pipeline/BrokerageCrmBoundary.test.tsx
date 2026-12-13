@@ -246,3 +246,45 @@ it('scopes object preview reads to the current authenticated administrator and d
  await expect(p.operator({actie:'lezen'},signal)).rejects.toThrow('Sessie gewijzigd');
  expect(mocks.operatorDelegate).toHaveBeenCalledTimes(1);
 });
+
+
+it('resolves the sole linked primary person on a nameless relation and preserves only same-session object input across visibility refresh',async()=>{
+ const objectId='20000000-0000-4000-8000-000000000002',seller='20000000-0000-4000-8000-000000000003',other='20000000-0000-4000-8000-000000000004';
+ const sessionId='20000000-0000-4000-8000-000000000001';
+ const jwt=(subject:string,session:string)=>'e30.'+btoa(JSON.stringify({sub:subject,session_id:session})).replace(/=/g,'')+'.signature';
+ mocks.auth=user('A',jwt('A',sessionId));mocks.session.mockImplementation(async()=>({data:{session:mocks.auth.session},error:null}));
+ mocks.load.mockResolvedValue({...directory('Fictieve persoon'),objects:[{id:objectId,label:'Object'}],relations:[{id:seller,label:''}]});
+ const party={id:seller,bedrijfsnaam:'',kvk_nummer:null,vestigingsadres:null,vestigingspostcode:null,vestigingsplaats:null,vestigingsland:null,contactpersoon:null,soft_deleted_at:null,updated_at:'2026-01-01T10:00:00Z'};
+ const contactCalls=vi.fn();
+ mocks.from.mockImplementation(table=>{
+  if(table==='user_roles')return {select:()=>({eq:()=>({abortSignal:async()=>({data:mocks.auth.isAdmin?[{role:'admin'}]:[],error:null})})})};
+  if(table==='relaties')return {select:()=>({eq:(_k:string,v:string)=>({is:()=>({abortSignal:()=>({single:async()=>({data:{...party,id:v},error:null})})})})})};
+  if(table==='relatie_contactpersonen')return {select:()=>({eq:(key:string,v:string)=>{expect(key).toBe('relatie_id');contactCalls(v);return {eq:(key2:string,primair:boolean)=>{expect(key2).toBe('is_primair');expect(primair).toBe(true);return {limit:(n:number)=>{expect(n).toBe(2);return {abortSignal:async()=>({data:[{relatie_id:v,naam:'Fictieve Particuliere Verkoper',is_primair:true}],error:null})};}};}};}})};
+  throw Error('Unexpected table');
+ });
+ const view=()=> <BrokerageCandidateBoundary approved origin={origin} objectPreviewApproved><Child/></BrokerageCandidateBoundary>;
+ const v=render(view());await waitFor(()=>expect(captured?.objectDocumentPreview).toBeDefined());
+ const first=captured!,signal=new AbortController().signal;
+ expect(await first.objectDocumentPreview!.party(seller,signal)).toEqual({...party,contactpersoon:'Fictieve Particuliere Verkoper'});
+ expect(contactCalls).toHaveBeenCalledWith(seller);
+ await expect(first.objectDocumentPreview!.party(other,signal)).rejects.toThrow('Geen toegang tot relatie');
+ const draft={seller,side:'koper',fields:{sellerRepresentative:'Fictieve naam'},clauses:{c01:''}} as any;
+ first.objectDocumentDraftVault!.write(objectId,draft);
+ expect(first.objectDocumentDraftVault!.read(objectId)).toEqual(draft);
+ first.objectDocumentDraftVault!.write(other,draft);
+ expect(first.objectDocumentDraftVault!.read(other)).toBeUndefined();
+ await act(async()=>{window.dispatchEvent(new Event(BROKERAGE_DIRECTORY_CHANGED));});
+ await waitFor(()=>expect(captured?.objectDocumentDraftVault).toBeDefined());
+ expect(captured!.objectDocumentDraftVault!.read(objectId)).toEqual(draft);
+ expect(first.objectDocumentDraftVault!.read(objectId)).toBeUndefined();
+ expect(captured!.objectDocumentDraftVault!.read(objectId)?.fields.sellerRepresentative).toBe('Fictieve naam');
+ mocks.auth={...user('A',jwt('A',sessionId)),loading:true};v.rerender(view());expect(captured).toBeNull();
+ mocks.auth=user('A',jwt('A',sessionId));v.rerender(view());await waitFor(()=>expect(captured?.objectDocumentDraftVault).toBeDefined());
+ expect(captured!.objectDocumentDraftVault!.read(objectId)).toEqual(draft);
+ const old=captured!;
+ mocks.auth=user('B',jwt('B','20000000-0000-4000-8000-000000000009'));v.rerender(view());
+ await waitFor(()=>expect(captured?.objectDocumentDraftVault).toBeDefined());
+ expect(captured!.objectDocumentDraftVault!.read(objectId)).toBeUndefined();
+ expect(old.objectDocumentDraftVault!.read(objectId)).toBeUndefined();
+ await expect(old.objectDocumentPreview!.party(seller,signal)).rejects.toThrow('Sessie gewijzigd');
+});
