@@ -101,6 +101,9 @@ on:
       - 'src/components/portal/ConnectTemplateAdmin*'
       - 'portal-server/production*db.mjs'
       - 'portal-server/production-legal-proof-queries.mjs'
+      - 'portal-server/production-operator-profile-queries.mjs'
+      - 'scripts/portal/*operator-profile-production-rollback.*'
+      - 'api/internal/connect/bedrijfsconcept.js'
       - 'portal-server/production-brokerage-queries.mjs'
       - 'portal-server/test-production-brokerage-queries.mjs'
       - 'portal-server/test-production-legal-proof-queries.mjs'
@@ -263,6 +266,11 @@ jobs:
 
       - name: Validate versioned operator profile with restricted session-bound roles
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/portal/test-brokerage-role-confirmation-gates-operator-profile.sql
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+
+      - name: Validate production-shaped operator profile rollback DDL under non-superuser roles
+        run: node scripts/portal/test-operator-profile-production-rollback.mjs
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
 
