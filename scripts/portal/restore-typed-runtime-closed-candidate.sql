@@ -110,6 +110,13 @@ DROP POLICY typed_validator_read ON public.relaties;
 DROP POLICY typed_validator_read ON public.user_roles;
 DROP POLICY typed_runtime_admin_read ON public.user_roles;
 -- Restore exact original definitions; current owner must be restored first.
+-- Temporarily inherit the dedicated validator's owner privileges as postgres,
+-- which is already the original installer and only SET-authorized member.
+-- This membership is removed with the validator in the same transaction.
+GRANT bito_connect_exec_typed_validator TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+DO $restore_owner$ BEGIN
+ IF NOT pg_has_role(current_user,'bito_connect_exec_typed_validator','USAGE') THEN RAISE EXCEPTION 'Cannot inherit scoped owner for restoration';END IF;
+END $restore_owner$;
 ALTER FUNCTION bito_portal_private.review_typed_config_before_pin(uuid,uuid,jsonb) OWNER TO postgres;
 ALTER FUNCTION bito_portal_private.review_typed_runtime_bid(uuid,integer,uuid,uuid,uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION bito_portal_private.review_typed_runtime_publication(uuid,integer,uuid,uuid,boolean) OWNER TO postgres;
