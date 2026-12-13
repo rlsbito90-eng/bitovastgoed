@@ -192,7 +192,7 @@ describe('read-only legal dossier preview binding',()=>{
  });
 });
 
-import {makeObjectDocumentBundle,type ObjectPreviewPorts,type ObjectPreviewInput,type ObjectPreviewRow,type PartyPreviewRow} from './legalDraftBundleObjectPreview';
+import {makeObjectDocumentBundle,objectPreviewInput,type ObjectPreviewPorts,type ObjectPreviewInput,type ObjectPreviewRow,type PartyPreviewRow} from './legalDraftBundleObjectPreview';
 describe('combined internal object document generator',()=>{
  const uid=(n:number)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
  const objectId=uid(1),sellerId=uid(2),buyerId=uid(3),streamId=uid(4),at='2026-01-01T10:00:00Z';
@@ -314,6 +314,51 @@ describe('combined internal object document generator',()=>{
   const g=fixture();g.request.mockImplementation(async c=>({key:c.key,concept:previewFixture(c.key as LegalPreviewKey) as any,beoordeeld:false,laatsteVersie:null}));
   await expect(makeObjectDocumentBundle(g.ports,input,signal())).rejects.toThrow('buyer_identity_anchor_changed');
  });
+ it('renders two-stage payment in both fee concepts, explicitly replacing the incompatible delivery-only trigger',async()=>{
+  const plan={firstPercent:30,signingDays:0,deliveryDays:14,noDelivery:'terugbetalen' as const};
+  const text=splitPaymentText(plan);
+  expect(text).toContain('30%');expect(text).toContain('70%');expect(text).toContain('binnen 14 kalenderdagen na notariële levering');
+  const sourceTrigger='De succesvergoeding is uitsluitend verschuldigd bij succesvolle voltooiing van de concreet door Bemiddelaar aangebrachte transactie; bij een directe vastgoedkoop is dat de notariële levering.';
+  const sourceFailure='Zonder geslaagde transactie is geen succesfee verschuldigd, behoudens een afzonderlijk overeengekomen en rechtsgeldige regeling.';
+  for(const [side,x,key] of [['koper',input,'buyer_fee_nl'],['verkoper',sellerInput,'seller_fee_nl']] as const){
+   const f=fixture(side);
+   f.request.mockImplementation(async c=>{
+    const d=previewFixture(c.key as LegalPreviewKey);
+    return {key:c.key,concept:{...d,text:d.text+(c.key==='buyer_fee_nl'?' en de in het akkoordscherm geïdentificeerde zakelijke koper, vertegenwoordigd door de daar genoemde bevoegde persoon, hierna Koper.':'')+(c.key===key?' '+sourceTrigger+' '+sourceFailure:'')} as any,beoordeeld:false,laatsteVersie:null};
+   });
+   const p=await makeObjectDocumentBundle(f.ports,{...x,fee:{...x.fee!,payment:text,splitPayment:plan}},signal());
+   const d=p.documents.find(d=>d.key===key)!;
+   expect(p.paymentVariantReview).toBe(true);
+   expect(d.text).toContain('In afwijking van de standaardregeling');
+   expect(d.text).toContain(text);
+   expect(d.text).toContain('wordt de eerste termijn terugbetaald');
+   expect(d.text).not.toContain(sourceTrigger);
+   expect(d.sourceText).toContain(sourceTrigger);
+   expect(d.sourceText).toContain(sourceFailure);
+  }
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:text,splitPayment:plan}},signal())).rejects.toThrow('payment_variant_source_changed');
+  await expect(makeObjectDocumentBundle(fixture().ports,{...input,fee:{...fee,payment:DEFAULT_PAYMENT,splitPayment:plan}},signal())).rejects.toThrow();
+  for(const p of [{...plan,firstPercent:100},{...plan,firstPercent:0},{...plan,firstPercent:30.5},{...plan,signingDays:-1},{...plan,noDelivery:'maatwerk'},{...plan,noDeliveryTerms:'Unexpected'}])expect(()=>splitPaymentText(p)).toThrow();
+  expect(splitNoDeliveryText({...plan,noDelivery:'maatwerk',noDeliveryTerms:'Afzonderlijk te beoordelen regeling'})).toContain('Afzonderlijk te beoordelen regeling');
+ });
+ it('requires exact current commercial text to be reviewed before substituting proposed defaults',async()=>{
+  const exact='Afwijkende fictieve betalingsafspraak';
+  const f=fixture('koper',[summary()],[{...row,exact_terms:exact}]);
+  await expect(makeObjectDocumentBundle(f.ports,input,signal())).rejects.toThrow('commercial_terms_not_confirmed');
+  await expect(makeObjectDocumentBundle(f.ports,{...input,fee:{...fee,reviewedExactTerms:'Oude afspraak'}},signal())).rejects.toThrow('commercial_terms_not_confirmed');
+  const p=await makeObjectDocumentBundle(f.ports,{...input,fee:{...fee,reviewedExactTerms:exact}},signal());
+  expect(p.status).toBe('preview_only');
+ });
+ it('provides clear field errors and safe defaults without inventing transaction terms',async()=>{
+  expect(proposedObjectDefaults.payment).toBe(DEFAULT_PAYMENT);
+  expect(DEFAULT_PAYMENT).toContain('14 kalenderdagen');
+  expect(proposedObjectDefaults.basis).toContain('uiteindelijke overeengekomen koopsom');
+  expect(()=>applySplitPaymentVariant('Changed source', {firstPercent:30,signingDays:0,deliveryDays:0,noDelivery:'terugbetalen'})).toThrow('payment_variant_source_changed');
+  const invalid=objectPreviewInput.safeParse({...input,mandate:{...input.mandate,deadline:''}});
+  expect(invalid.success).toBe(false);
+  if(!invalid.success)expect(describeObjectPreviewError(invalid.error)).toContain('uiterste publicatiedatum');
+  expect(describeObjectPreviewError(Error('private trace with sensitive data'))).not.toContain('private trace');
+ });
  it('blocks bespoke clauses, missing confirmations, duplicate clause and malformed explicit date',async()=>{
   for(const raw of [{...input,conceptConfirmed:false},{...input,clauses:[{key:'c08',value:'Maatwerk'}]},{...input,clauses:[{key:'c01'},{key:'c01'}]},{...input,mandate:{...input.mandate,deadline:'2027-02-30'}},{...input,fee:{...fee,basis:'[open]'}}]){
    await expect(makeObjectDocumentBundle(fixture().ports,raw,signal())).rejects.toThrow();
@@ -322,3 +367,5 @@ describe('combined internal object document generator',()=>{
   await expect(makeObjectDocumentBundle(f.ports,input,abort.signal)).rejects.toThrow('preview_cancelled');expect(f.objectRead).not.toHaveBeenCalled();
  });
 });
+
+import {DEFAULT_PAYMENT,proposedObjectDefaults,splitPaymentText,splitNoDeliveryText,applySplitPaymentVariant,describeObjectPreviewError} from './legalDraftBundleObjectDefaults';
