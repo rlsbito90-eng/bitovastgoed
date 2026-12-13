@@ -7,7 +7,7 @@ import {useAuth} from '@/hooks/useAuth';
 import {maakTemplateClient,maakDocumentAdminClient,maakPlatformActivationClient,templateCatalog,type TemplateClient,type TemplateCommand,type TemplateWorkspace} from '@/lib/portal/agreementTemplateClient';
 import ConnectPlatformActivation from './ConnectPlatformActivation';
 import ConnectDocumentVersions from './ConnectDocumentVersions';
-export function TemplateEditor({client,documents,activation}:{client:TemplateClient;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>}){
+export function TemplateEditor({client,documents,activation,conceptOnly=false}:{client:TemplateClient;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean}){
  const [key,setKey]=useState(templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
  const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
@@ -91,11 +91,11 @@ export function TemplateEditor({client,documents,activation}:{client:TemplateCli
     {dirty&&<Button variant="outline" disabled={busy} onClick={()=>apply(current)}>Wijzigingen verwerpen</Button>}
    </div>
    {preview&&<article className="rounded-md border p-4 space-y-3 min-w-0" aria-label="Documentvoorbeeld"><h3 className="font-semibold break-words">{title}</h3><p className="text-xs text-muted-foreground">Concept voor versie 1 of een volgende officiële vrijgave</p><div className="whitespace-pre-wrap break-words text-sm">{text||'Geen tekst ingevoerd.'}</div></article>}
-   {current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
+   {!conceptOnly&&current.concept&&!dirty&&text.trim()&&!approved&&<div className="border-t pt-3 space-y-2">
     {!current.beoordeeld?<><h3 className="font-medium text-sm">Beoordeling registreren</h3><p className="text-xs text-muted-foreground">Registreer uitsluitend een daadwerkelijk uitgevoerde beoordeling van deze tekst. Dit is geen automatische juridische toetsing.</p><label className="block text-sm">Beoordelaar<Input value={reviewer} maxLength={200} disabled={busy} onChange={e=>setReviewer(e.target.value)}/></label><label className="block text-sm">Referentie beoordeling<Input value={reviewReference} maxLength={500} disabled={busy} onChange={e=>setReviewReference(e.target.value)}/></label><Button variant="outline" disabled={busy||!reviewer.trim()||!reviewReference.trim()} onClick={()=>void execute({actie:'beoordeling_registreren',key,expectedRevision:current.concept!.revision,reviewer,reviewReference})}>Beoordeling registreren</Button></>:<><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>Ik keur deze beoordeelde tekst goed als interne snapshot, zonder vrijgave.</label><Button variant="outline" disabled={busy||!confirm} onClick={()=>void execute({actie:'goedkeuren',key,expectedRevision:current.concept!.revision})}>Snapshot goedkeuren</Button></>}
    </div>}
-  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty}/>}
-  {activation&&key==='platform_nda_nl'&&<ConnectPlatformActivation client={activation} disabled={busy||dirty}/>}
+  {documents&&<ConnectDocumentVersions client={documents} workspace={current} disabled={busy||dirty} allowRelease={!conceptOnly}/>}
+  {!conceptOnly&&activation&&key==='platform_nda_nl'&&<ConnectPlatformActivation client={activation} disabled={busy||dirty}/>}
   </>}
   <Button variant="outline" size="sm" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}>Opnieuw laden</Button>
  </section>;
@@ -104,5 +104,5 @@ export default function ConnectTemplateAdmin(){
  const auth=useAuth();
  const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakTemplateClient(token),documents:maakDocumentAdminClient(token),activation:maakPlatformActivationClient(token)};},[auth.user?.id]);
  if(!auth.isAdmin||auth.loading||!auth.user)return null;
- return <TemplateEditor key={auth.user.id} client={clients.client} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
+ return <TemplateEditor conceptOnly key={auth.user.id} client={clients.client} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
 }
