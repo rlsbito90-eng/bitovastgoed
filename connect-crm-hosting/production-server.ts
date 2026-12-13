@@ -17,7 +17,10 @@ const unavailable=()=>new Response(JSON.stringify({ok:false}),{status:503,header
 // documented edge header behavior supports this adapter. Before promotion,
 // the final exact Production deployment must pass the same six cases.
 const APPROVED_INTERNAL_EDGE=true;
-export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts){
+// Separate explicit internal release required; no new DB login or external access.
+export const OPERATOR_PROFILE_PRODUCTION_APPROVED=false;
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false){
+ if(operatorProduction&&(roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Operator profile requires isolated durable-v2 runtime');
  if(roleDraftProduction&&(brokerageProduction||slot!=='durable-v2'))throw Error('Role concept requires isolated durable-v2 runtime');
  if(brokerageProduction&&slot!=='durable-v2')throw Error('Commercial register requires durable-v2');
  if(!edgeVerified||release.crmOrigin!==APPROVED_PRODUCTION_IDENTITY.crmOrigin||release.crmProjectRef!==APPROVED_PRODUCTION_IDENTITY.crmProjectRef||release.externalProjectRef!==APPROVED_PRODUCTION_IDENTITY.externalProjectRef)throw Error('Invalid internal runtime identity');
@@ -30,7 +33,7 @@ export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()
   global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
  });
  return maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
-  createDbs,brokerageProduction,roleDraftProduction,
+  createDbs,brokerageProduction,roleDraftProduction,operatorProduction,
   lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
   trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
  },slot==='durable-v2'?'production-candidate':undefined);
@@ -40,6 +43,7 @@ export function makeProductionCrmEntry(env:Env){
  let releaseIdentity:string|undefined;
  let roleHandle:((r:Request)=>Promise<Response>)|undefined;
  let brokerageHandle:((r:Request)=>Promise<Response>)|undefined;
+ let operatorHandle:((r:Request)=>Promise<Response>)|undefined;
  return async(r:Request)=>{
   try{
    const diagnostic=productionEdgeReview(env,r);
@@ -48,6 +52,16 @@ export function makeProductionCrmEntry(env:Env){
    if(!APPROVED_INTERNAL_EDGE)return unavailable();
    const current=JSON.stringify(release);
    if(releaseIdentity&&releaseIdentity!==current)return unavailable();
+   // Source gate and exact deployment identity must both be approved.
+   if(new URL(r.url).pathname==='/api/internal/connect/bedrijfsconcept'){
+    if(!OPERATOR_PROFILE_PRODUCTION_APPROVED||env.BITO_CONNECT_INTERNAL_OPERATOR_PROFILE_ENABLED!=='true'||release.slot!=='durable-v2')return unavailable();
+    if(!operatorHandle){
+     const factories=createInternalProductionDbFactories(env);
+     operatorHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,undefined,undefined,true);
+     releaseIdentity=current;
+    }
+    return await operatorHandle(r);
+   }
    // A role-transport configuration error must never interrupt existing routes.
    if(new URL(r.url).pathname==='/api/internal/connect/bemiddelingsrol'){
     if(!roleHandle){
