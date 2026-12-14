@@ -12,7 +12,7 @@ begin
  or exists(select 1 from pg_roles where rolname like 'bito_v3_%' and rolcanlogin)
  or exists(select 1 from bito_v3_session_review.participants)
  or not exists(select 1 from pg_proc where oid='bito_v3_session_review.session_exists(text,text,uuid,uuid)'::regprocedure and prosecdef and proowner=(select oid from pg_roles where rolname='bito_v3_session_owner'))
- or exists(select 1 from pg_roles r where rolname like 'bito_v3_%' and rolname<>'bito_v3_session_owner' and has_function_privilege(r.oid,'bito_v3_session_review.session_exists(text,text,uuid,uuid)'::regprocedure,'EXECUTE'))
+ or exists(select 1 from pg_roles pr where rolname like 'bito_v3_%' and rolname<>'bito_v3_session_owner' and has_function_privilege(pr.oid,'bito_v3_session_review.session_exists(text,text,uuid,uuid)'::regprocedure,'EXECUTE'))
  or to_regprocedure('bito_v3_session_review.seller_session_exists(uuid,uuid)') is not null
  or to_regprocedure('bito_v3_session_review.admin_session_exists(uuid,uuid)') is not null
  or seller_v3_review.pilot_open() then raise exception 'Sealed role session prerequisites failed';end if;
