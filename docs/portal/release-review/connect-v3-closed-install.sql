@@ -765,7 +765,7 @@ revoke all on function seller_v3_review.scan_work(uuid),seller_v3_review.record_
 
  -- No new access to ANY existing CRM/portal tables, policies or roles.
  create role bito_connect_v3_closed_owner nologin noinherit nocreaterole nocreatedb nosuperuser nobypassrls noreplication;
- grant bito_connect_v3_closed_owner to postgres with admin option;
+ -- PostgreSQL grants the creating administrator ADMIN automatically; do not regrant it to itself.
  grant bito_connect_v3_closed_owner to postgres with inherit true, set true;
  revoke all on schema seller_v3_review from public,anon,authenticated,service_role;
  grant usage,create on schema seller_v3_review to bito_connect_v3_closed_owner;
