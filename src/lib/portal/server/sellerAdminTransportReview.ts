@@ -4,6 +4,7 @@ import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContrac
 import {conversationPage} from '../../../../portal/sellerConversationContract';
 import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
 import type {VerifiedUser} from './identityVerifier';
+import {maakV3StagingSessionCheck,V3_STAGING_ISSUER} from './v3StagingSession';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 export const SELLER_ADMIN_REVIEW_SQL={
@@ -33,8 +34,23 @@ const respond=(status:number,body:unknown)=>new Response(JSON.stringify(body),{s
 async function body(req:Request){if(!req.body||req.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error('body');const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();throw Error('size')}s+=decoder.decode(value,{stream:true})}return JSON.parse(s+decoder.decode())}finally{reader.releaseLock()}}
 /** Disconnected candidate, not an installed API route. Actor is derived exclusively from verified live CRM session.
  * Approval uses current provider identity, not browser e-mail or role metadata. DB independently checks admin role. */
-export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;lookup:Lookup;allowRequest:(r:Request)=>Promise<boolean>;isAdmin:(actor:string)=>Promise<boolean>;db:Db}){
- if(new URL(d.origin).origin!==d.origin||!d.origin.startsWith('https://')||!issuer.test(d.internalIssuer)||!issuer.test(d.externalIssuer)||d.internalIssuer===d.externalIssuer)throw Error('Invalid isolated configuration');
+type ReviewDeps={enabled:boolean;origin:string;internalIssuer:string;externalIssuer:string;verify:(token:string)=>Promise<VerifiedUser|null>;lookup:Lookup;allowRequest:(r:Request)=>Promise<boolean>;isAdmin:(actor:string)=>Promise<boolean>;db:Db};
+export function maakSellerAdminTransportReview(d:ReviewDeps){
+ return buildReview(d,false);
+}
+/** Isolated synthetic staging only. Same issuer is permitted solely with the fixed-kind
+ * session port; the original separate-issuer review contract remains unchanged.
+ * This is not a registered route and does not enable the staging runtime. */
+export function maakV3StagingAdminTransport(input:Omit<ReviewDeps,'externalIssuer'|'internalIssuer'>&{projectRef:string}){
+ if(typeof window!=='undefined'||input.projectRef!=='omdxaxicsolspjzbsjfb')throw Error('Invalid isolated staging target');
+ const check=maakV3StagingSessionCheck('admin',input.db);
+ return buildReview({...input,externalIssuer:V3_STAGING_ISSUER,internalIssuer:V3_STAGING_ISSUER,verify:async token=>{
+  const v=await input.verify(token);
+  return v?.issuer===V3_STAGING_ISSUER&&v.sessionId&&await check(v.issuer,v.subject,v.sessionId)?v:null;
+ }},true);
+}
+function buildReview(d:ReviewDeps,stagingOnly:boolean){
+ if(new URL(d.origin).origin!==d.origin||!d.origin.startsWith('https://')||!issuer.test(d.internalIssuer)||!issuer.test(d.externalIssuer)||(d.internalIssuer===d.externalIssuer&&!(stagingOnly&&d.externalIssuer===V3_STAGING_ISSUER&&d.internalIssuer===V3_STAGING_ISSUER)))throw Error('Invalid isolated configuration');
  const actor=async(t:string)=>{const a=await d.verify(t);return a&&a.issuer===d.internalIssuer&&a.emailVerified===true&&uuid.test(a.subject)&&a.sessionId&&uuid.test(a.sessionId)&&await d.isAdmin(a.subject)?a:null};
  return async(r:Request)=>{
   if(!d.enabled)return respond(503,{ok:false});
