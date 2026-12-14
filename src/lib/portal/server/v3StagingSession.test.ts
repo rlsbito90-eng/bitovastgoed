@@ -6,12 +6,12 @@ describe('V3 staging session port',()=>{
  it('passes immutable seller kind and exact staging identity',async()=>{
   const query=vi.fn(async()=>({rows:[{allowed:true}]}));
   expect(await maakV3StagingSessionCheck('seller',{query})(V3_STAGING_ISSUER,user,session)).toBe(true);
-  expect(query).toHaveBeenCalledWith(V3_STAGING_SESSION_SQL,['seller',V3_STAGING_ISSUER,user,session]);
+  expect(query).toHaveBeenCalledWith(V3_STAGING_SESSION_SQL.seller,[user,session]);
  });
  it('binds admin independently of caller identity',async()=>{
   const query=vi.fn(async()=>({rows:[{allowed:true}]}));
   expect(await maakV3StagingSessionCheck('admin',{query})(V3_STAGING_ISSUER,user,session)).toBe(true);
-  expect(query).toHaveBeenCalledWith(V3_STAGING_SESSION_SQL,['admin',V3_STAGING_ISSUER,user,session]);
+  expect(query).toHaveBeenCalledWith(V3_STAGING_SESSION_SQL.admin,[user,session]);
  });
  it('rejects other issuer and malformed identifiers before SQL',async()=>{
   const query=vi.fn(async()=>({rows:[{allowed:true}]})),check=maakV3StagingSessionCheck('seller',{query});
