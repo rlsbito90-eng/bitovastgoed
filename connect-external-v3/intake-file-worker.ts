@@ -14,6 +14,13 @@ export const FILE_WORK_SQL={scan:'select * from seller_v3_review.scan_work($1::u
 const work=(rows:readonly Record<string,unknown>[]):Work=>{
  if(rows.length!==1)throw Error('No authorized work');const r=rows[0];if(!(r.data instanceof Uint8Array)||r.data.length<12||r.data.length>3*1024*1024||typeof r.digest!=='string'||digest(r.data)!==r.digest||typeof r.mime!=='string'||!['application/pdf','image/jpeg','image/png'].includes(r.mime))throw Error('Invalid work bytes');return {data:r.data,digest:r.digest,mime:r.mime,path:typeof r.path==='string'?r.path:undefined};
 };
+// ClamAV displays the signature timestamp in the process timezone; force UTC.
+export function hasFreshClamAVDefinitions(version:string,now=Date.now()):boolean{
+ const m=/^ClamAV [^/\r\n]+\/([1-9]\d*)\/((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +\d{1,2} \d{2}:\d{2}:\d{2} \d{4})$/.exec(version);
+ if(!m||!Number.isFinite(now))return false;
+ const stamp=Date.parse(m[2]+' UTC');const age=now-stamp;
+ return Number.isFinite(stamp)&&age>=-300000&&age<=48*60*60*1000;
+}
 /** Requires a separately maintained ClamAV installation and fresh definitions.
  * Scanner errors fail closed. No files sent to third-party scan services.
  * A clean antivirus result is not proof of harmless document content. */
@@ -21,9 +28,10 @@ export async function scanWithClamAV(bytes:Uint8Array):Promise<Scan>{
  const dir=await mkdtemp(join(tmpdir(),'bito-intake-'));
  try{
   const path=join(dir,'quarantine.bin');await writeFile(path,bytes,{mode:0o600,flag:'wx'});
-  const version=(await exec('clamscan',['--version'],{timeout:10000,maxBuffer:16384})).stdout.trim().slice(0,200);
-  if(!version.startsWith('ClamAV '))return {verdict:'error',engine:'ClamAV unavailable'};
-  try{const r=await exec('clamscan',['--no-summary','--stdout','--alert-encrypted=yes','--alert-exceeds-max=yes','--',path],{timeout:60000,maxBuffer:65536});return {verdict:r.stdout.includes(': OK')?'clean':'error',engine:version}}
+  const env={...process.env,TZ:'UTC',LC_ALL:'C'};
+  const version=(await exec('clamscan',['--version'],{timeout:10000,maxBuffer:16384,env})).stdout.trim();
+  if(version.length>200||!hasFreshClamAVDefinitions(version))return {verdict:'error',engine:'ClamAV definitions unavailable or stale'};
+  try{const r=await exec('clamscan',['--no-summary','--stdout','--alert-encrypted=yes','--alert-exceeds-max=yes','--',path],{timeout:60000,maxBuffer:65536,env});return {verdict:r.stdout.trim()===path+': OK'?'clean':'error',engine:version}}
   catch(e){return {verdict:(e as {code?:unknown}).code===1?'blocked':'error',engine:version}}
  }catch{return {verdict:'error',engine:'ClamAV unavailable'}}finally{await rm(dir,{recursive:true,force:true})}
 }
