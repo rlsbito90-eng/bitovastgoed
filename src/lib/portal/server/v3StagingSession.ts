@@ -1,6 +1,9 @@
 import {maakSupabaseIdentityVerifier,type LiveSessionCheck} from './identityVerifier';
 export const V3_STAGING_ISSUER='https://omdxaxicsolspjzbsjfb.supabase.co/auth/v1';
-export const V3_STAGING_SESSION_SQL='select bito_v3_session_review.session_exists($1::text,$2::text,$3::uuid,$4::uuid) as allowed';
+export const V3_STAGING_SESSION_SQL=Object.freeze({
+ seller:'select bito_v3_session_review.seller_session_exists($1::uuid,$2::uuid) as allowed',
+ admin:'select bito_v3_session_review.admin_session_exists($1::uuid,$2::uuid) as allowed'
+});
 type Kind='seller'|'admin';
 type Db={query:(sql:string,values:readonly unknown[])=>Promise<{rows:readonly unknown[]}>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,7 +16,7 @@ export function maakV3StagingSessionCheck(kind:Kind,db:Db):LiveSessionCheck{
  return async(issuer,subject,sessionId)=>{
   if(issuer!==V3_STAGING_ISSUER||typeof subject!=='string'||!uuid.test(subject)||typeof sessionId!=='string'||!uuid.test(sessionId))return false;
   try{
-   const {rows}=await db.query(V3_STAGING_SESSION_SQL,[kind,V3_STAGING_ISSUER,subject,sessionId]);
+   const {rows}=await db.query(V3_STAGING_SESSION_SQL[kind],[subject,sessionId]);
    const row=rows[0];
    return rows.length===1&&!!row&&typeof row==='object'&&Object.keys(row).length===1&&'allowed' in row&&row.allowed===true;
   }catch{return false;}
