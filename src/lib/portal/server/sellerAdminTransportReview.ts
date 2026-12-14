@@ -1,4 +1,5 @@
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory} from '../sellerAdminReviewContract';
+import {conversationPage} from '../../../../portal/sellerConversationContract';
 import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
 import type {VerifiedUser} from './identityVerifier';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -8,6 +9,8 @@ export const SELLER_ADMIN_REVIEW_SQL={
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
  release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text::jsonb) as result',
+ conversationRead:'select seller_v3_review.admin_conversation($1::uuid,$2::uuid,$3::uuid) as result',
+ conversationReply:'select seller_v3_review.admin_reply($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) as result',
  updateShare:'select seller_v3_review.share_update($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) as result',
  updateWithdraw:'select seller_v3_review.withdraw_update($1::uuid,$2::uuid,$3::uuid,$4::uuid) as result',
  withdraw:'select seller_v3_review.withdraw($1::uuid,$2::uuid,$3::uuid) as result',
@@ -38,6 +41,8 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
     case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
+    case 'gesprek_lezen':sql=SELLER_ADMIN_REVIEW_SQL.conversationRead;values=[a.subject,cmd.accountId,cmd.releaseId];break;
+    case 'bericht_beantwoorden':sql=SELLER_ADMIN_REVIEW_SQL.conversationReply;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.requestId,cmd.tekst];break;
     case 'update_delen':sql=SELLER_ADMIN_REVIEW_SQL.updateShare;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.titel,cmd.tekst];break;
     case 'update_intrekken':sql=SELLER_ADMIN_REVIEW_SQL.updateWithdraw;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.updateId];break;
     case 'intrekken':sql=SELLER_ADMIN_REVIEW_SQL.withdraw;values=[a.subject,cmd.accountId,cmd.releaseId];break;
@@ -47,6 +52,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
+   if(cmd.actie==='gesprek_lezen'){const data=conversationPage.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='lezen'||cmd.actie==='bronnen'){
     const data=cmd.actie==='lezen'?sellerAdminState.parse(result):await (async()=>{
      const sources=sellerSourceDirectory.parse(result);
@@ -57,7 +63,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     })();
     const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);
    }
-   if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven'||cmd.actie==='update_delen')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
+   if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven'||cmd.actie==='update_delen'||cmd.actie==='bericht_beantwoorden')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
    return result===true?respond(200,{ok:true}):respond(503,{ok:false});
   }catch(e){const code=(e as {code?:string}).code;return respond(code==='42501'?403:code==='23505'||['source_preview_conflict','application_conflict'].includes((e as {message?:string}).message??'')?409:503,{ok:false})}
  };
