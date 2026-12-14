@@ -323,6 +323,7 @@ Deno.serve(async (req: Request) => {
       const event: any = eventMap.get(d.notification_event_id);
       const subscription: any = subMap.get(d.subscription_id);
 
+      if (event?.event_type==='connect_seller_reply_due') { continue; }
       if (!event || !subscription || event.resolved_at || event.dismissed_at || subscription.revoked_at || subscription.push_enabled === false) {
         await supabase
           .from('notification_deliveries')

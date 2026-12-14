@@ -7,6 +7,7 @@ import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import DashboardKengetallen from '@/components/dashboard/DashboardKengetallen';
 import DashboardWerklijst from '@/components/dashboard/DashboardWerklijst';
+import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
@@ -170,6 +171,7 @@ export default function DashboardPage() {
         <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak}
           onNewTask={()=>setNieuweTaakOpen(true)} />
         <div className="space-y-4 lg:space-y-6 min-w-0">
+          <ConnectSellerFollowup/>
           <DashboardAandacht
             overzicht={aandacht}
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}

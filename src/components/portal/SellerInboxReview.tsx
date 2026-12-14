@@ -3,15 +3,16 @@ import {sellerInbox,type SellerInbox,type SellerInboxRow,type SellerAdminCommand
 import SellerConversation from '../../../portal/SellerConversation';
 import './seller-inbox-review.css';
 type Send=(cmd:SellerAdminCommand,signal?:AbortSignal)=>Promise<unknown>;
-export default function SellerInboxReview({send}:{send:Send}){
+export default function SellerInboxReview({send,initialReleaseId=null,autoLoad=false}:{send:Send;initialReleaseId?:string|null;autoLoad?:boolean}){
  const [page,setPage]=useState<SellerInbox|null>(null),[filter,setFilter]=useState(false),[selected,setSelected]=useState<SellerInboxRow|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const active=useRef<AbortController|null>(null),epoch=useRef(0);
  useEffect(()=>()=>{active.current?.abort();epoch.current++},[]);
- async function load(only=filter,keepSelection=false){
+ async function load(only=filter,keepSelection=false,target:string|null=null){
   active.current?.abort();const c=new AbortController(),n=++epoch.current;active.current=c;setBusy(true);setError(false);setPage(null);if(!keepSelection)setSelected(null);
-  try{const p=sellerInbox.parse(await send({actie:'inbox',alleenReactieNodig:only},c.signal));if(!c.signal.aborted&&n===epoch.current){setPage(p);if(keepSelection)setSelected(old=>old&&p.items.some(r=>r.releaseId===old.releaseId)?old:null)}}
+  try{const p=sellerInbox.parse(await send({actie:'inbox',alleenReactieNodig:only},c.signal));if(!c.signal.aborted&&n===epoch.current){setPage(p);if(target)setSelected(p.items.find(r=>r.releaseId===target)??null);else if(keepSelection)setSelected(old=>old&&p.items.some(r=>r.releaseId===old.releaseId)?old:null)}}
   catch{if(!c.signal.aborted&&n===epoch.current){setError(true);setSelected(null)}}finally{if(!c.signal.aborted&&n===epoch.current)setBusy(false)}
  }
+ useEffect(()=>{if(autoLoad)void load(false,false,initialReleaseId)},[send,autoLoad,initialReleaseId]);
  return <section className="seller-inbox-review" aria-label="Centrale berichteninbox">
  <header><div><p className="sd-kicker">COMMUNICATIE</p><h2>Berichteninbox</h2><p>Gesprekken bij actieve verkoopdossiers.</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>void load()}>{page?'Inbox vernieuwen':'Berichteninbox laden'}</button></header>
  {page&&<div className="sib-summary"><div><small>Getoonde gesprekken</small><strong>{page.items.length}{page.meer?'+':''}</strong></div><div><small>Waarop Bito nog niet heeft geantwoord</small><strong>{page.items.filter(r=>r.reactieNodig).length}{page.meer?'+':''}</strong></div></div>}
