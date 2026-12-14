@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest';
+import {conversationCommand,conversationPage} from './sellerConversationContract';
+const id='10000000-0000-4000-8000-000000000001';
+describe('dossier communication',()=>{it('rejects forged direction, actor and empty messages',()=>{const c={actie:'versturen',releaseId:id,requestId:id,tekst:'Vraag'};expect(conversationCommand.safeParse(c).success).toBe(true);for(const v of [{...c,richting:'bito'},{...c,actor:id},{...c,tekst:' '}])expect(conversationCommand.safeParse(v).success).toBe(false)});it('rejects private and duplicate response data',()=>{const m={id,richting:'bito',tekst:'Antwoord',datum:'2026-12-14T05:00:00Z'};expect(conversationPage.safeParse({items:[m]}).success).toBe(true);expect(conversationPage.safeParse({items:[m,m]}).success).toBe(false);expect(conversationPage.safeParse({items:[{...m,actor:id}]}).success).toBe(false)})});
