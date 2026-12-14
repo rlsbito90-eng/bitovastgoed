@@ -79,7 +79,7 @@ begin
         or has_any_column_privilege(candidate,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) then
         raise exception 'Unexpected direct data access: %',candidate;
       end if;
-      if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='seller_v3_review' and c.relkind='S' and has_sequence_privilege(candidate,c.oid,'USAGE,SELECT,UPDATE')) then
+      if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='seller_v3_review' and case when c.relkind='S' then has_sequence_privilege(candidate,c.oid,'USAGE,SELECT,UPDATE') else false end) then
         raise exception 'Unexpected sequence access: %',candidate;
       end if;
     end loop;
