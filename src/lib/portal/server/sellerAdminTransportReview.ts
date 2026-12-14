@@ -9,6 +9,7 @@ export const SELLER_ADMIN_REVIEW_SQL={
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
  release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text::jsonb) as result',
+ assignNotification:'select seller_v3_review.assign_notification($1::uuid,$2::uuid,$3::uuid,$4::boolean) as result',
  inbox:'select seller_v3_review.admin_inbox($1::uuid,$2::boolean) as result',
  conversationRead:'select seller_v3_review.admin_conversation($1::uuid,$2::uuid,$3::uuid) as result',
  conversationReply:'select seller_v3_review.admin_reply($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) as result',
@@ -42,6 +43,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
     case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
+    case 'melding_toewijzen':sql=SELLER_ADMIN_REVIEW_SQL.assignNotification;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.aanMij];break;
     case 'inbox':sql=SELLER_ADMIN_REVIEW_SQL.inbox;values=[a.subject,cmd.alleenReactieNodig];break;
     case 'gesprek_lezen':sql=SELLER_ADMIN_REVIEW_SQL.conversationRead;values=[a.subject,cmd.accountId,cmd.releaseId];break;
     case 'bericht_beantwoorden':sql=SELLER_ADMIN_REVIEW_SQL.conversationReply;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.requestId,cmd.tekst];break;

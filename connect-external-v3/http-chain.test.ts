@@ -73,7 +73,8 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    await sql.unsafe("update bito_portal_private.seller_permissions set allow_images=false");
    expect((await readA()).items[0].fotos).toEqual([]);await expect(getA(release,photo!,signal)).rejects.toThrow();
    await sql.unsafe("update bito_portal_private.seller_permissions set allow_images=true");
-   await sql.unsafe('insert into seller_v3_review.notification_recipients(release_id,user_id) values($1::uuid,$2::uuid)',[release,actor]);
+   await expect(staff({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:true})).rejects.toThrow();
+   await manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:true});
    const talkA=maakSellerConversationClient(async()=> 'a.b.c',sellerSend),talkB=maakSellerConversationClient(async()=> 'b.b.c',sellerSend);
    const msg={actie:'versturen' as const,releaseId:release,requestId:'91000000-0000-4000-8000-000000000001',tekst:'Wanneer verwachten jullie een volgende bezichtiging?'};
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items).toEqual([]);
@@ -82,7 +83,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const alerts=await sql.unsafe("select * from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null");expect(alerts).toHaveLength(1);expect(alerts[0]).toMatchObject({user_id:actor,source_id:release,metadata:{in_app_only:true}});expect(alerts[0].body).not.toContain(msg.tekst);await sql.unsafe('update public.notification_events set read_at=now(),dismissed_at=now() where id=$1::uuid',[alerts[0].id]);
    await expect(talkA({...msg,tekst:'Changed'})).rejects.toThrow();await expect(talkB({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkB(msg)).rejects.toThrow();
    expect(conversationPage.parse(await manage({actie:'gesprek_lezen',accountId:account,releaseId:release})).items[0].tekst).toBe(msg.tekst);
-   const inbox=sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true}));expect(inbox.items).toHaveLength(1);expect(inbox.items[0]).toMatchObject({accountId:account,releaseId:release,reactieNodig:true,laatsteBericht:{richting:'verkoper',samenvatting:msg.tekst}});await expect(staff({actie:'inbox',alleenReactieNodig:false})).rejects.toThrow();
+   const inbox=sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true}));expect(inbox.items).toHaveLength(1);expect(inbox.items[0]).toMatchObject({accountId:account,releaseId:release,reactieNodig:true,meldingToewijzing:'aan_mij',laatsteBericht:{richting:'verkoper',samenvatting:msg.tekst}});await expect(staff({actie:'inbox',alleenReactieNodig:false})).rejects.toThrow();
    await expect(staff({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Onbevoegd'})).rejects.toThrow();
    await manage({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Wij stemmen een moment af.'});
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items.map(m=>m.richting)).toEqual(['verkoper','bito']);
@@ -95,6 +96,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    await expect(staff({actie:'update_delen',accountId:account,releaseId:release,titel:'Onbevoegd',tekst:'Mag niet',gecontroleerd:true})).rejects.toThrow();
    await manage({actie:'update_intrekken',accountId:account,releaseId:release,updateId:update});expect((await readA()).items[0].updates).toEqual([]);
    await talkA({...msg,requestId:'91000000-0000-4000-8000-000000000002',tekst:'Nieuwe vraag'});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(1);
+   await manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:false});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(0);
    await manage({actie:'intrekken',accountId:account,releaseId:release});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(0);expect(await readA()).toEqual({items:[]});await expect(getA(release,photo!,signal)).rejects.toThrow();await expect(talkA({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkA(msg)).rejects.toThrow();expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:false})).items).toEqual([]);
    await manage({actie:'opschorten',accountId:account,expectedRevision:1});await expect(readA()).rejects.toThrow();
    console.log('PASS actual HTTP clients + admin/seller handlers + execute-only PostgreSQL: request, release, isolation, revocation');

@@ -28,6 +28,7 @@ import PageHeader from '@/components/PageHeader';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
 import {
   listTaskPlanning,
+  getTaskPlanning,
   taskPlanningMap,
   type TaskPlanningMeta,
 } from '@/lib/tasks/planning';
@@ -185,10 +186,11 @@ export default function DashboardPage() {
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}
-        onGepland={(id, planDatum) => setPlanningRows(rows => [
-          ...rows.filter(row => row.id !== id),
-          { id, planDatum, planTijd: null, planningBucket: 'open' },
-        ])}
+        onGepland={(id) => {
+          void getTaskPlanning(id).then(planning => setPlanningRows(rows => [
+            ...rows.filter(row => row.id !== id), planning,
+          ])).catch(error=>console.error('Dashboard opgeslagen taakplanning laden mislukt',error));
+        }}
       />
       <TaakAfrondenDialog open={!!afrondenTaak} onOpenChange={value => { if (!value) setAfrondenTaak(null); }} taak={afrondenTaak} />
       <TaakFormDialog open={nieuweTaakOpen} onOpenChange={setNieuweTaakOpen}

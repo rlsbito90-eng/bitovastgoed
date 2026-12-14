@@ -13,7 +13,7 @@ const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,
 function makeDemo(){
  let requested=false,serial=9100;
  const accounts:SellerAdminState['accounts']=[{id:accountB,relatieId:relB,contactId:contactB,email:'verkoper-b@example.invalid',status:'approved',revision:1,releases:[{id:id(9011),objectId:objectB,actief:true,titel:pB.titel}]}];
- const snapshots=new Map([[id(9011),pB]]);
+ const snapshots=new Map([[id(9011),pB]]);const assigned=new Set<string>();
  const messages=new Map<string,ConversationPage['items']>();const receipts=new Map<string,{id:string;tekst:string}>();
  const conversation=(release:string,direction:'verkoper'|'bito',requestId?:string,tekst?:string)=>{const items=messages.get(release)??[];if(!requestId||tekst===undefined)return json({items});const key=release+direction+requestId,existing=receipts.get(key);if(existing)return existing.tekst===tekst?json({ok:true,id:existing.id}):json({ok:false},409);if(items.length>=100)return json({ok:false},409);const m={id:id(serial++),richting:direction,tekst,datum:new Date().toISOString()};messages.set(release,[...items,m]);receipts.set(key,{id:m.id,tekst});return json({ok:true,id:m.id})};
  const directory=():SellerSourceDirectory=>({applicants:requested&&!accounts.some(a=>a.id===accountA)?[{id:A,label:'verkoper-a@example.invalid',relaties:[{id:relA,label:'Fictieve relatie A',contacts:[{id:contactA,label:'Fictief contact A'}]}]}]:[],releaseChoices:accounts.filter(a=>a.status==='approved').map(a=>a.id===accountA?{id:objectA,accountId:a.id,label:pA.titel,projectie:pA}:{id:objectB,accountId:a.id,label:pB.titel,projectie:pB})});
@@ -32,13 +32,14 @@ function makeDemo(){
   const cmd=sellerAdminCommand.parse(JSON.parse(String(init.body)));
   if(cmd.actie==='lezen')return json({accounts});
   if(cmd.actie==='bronnen')return json(directory());
-  if(cmd.actie==='inbox'){const items=accounts.filter(a=>a.status==='approved').flatMap(a=>a.releases.filter(r=>r.actief).flatMap(r=>{const m=messages.get(r.id)?.at(-1);return m&&(!cmd.alleenReactieNodig||m.richting==='verkoper')?[{accountId:a.id,releaseId:r.id,objectId:r.objectId,titel:r.titel,email:a.email,laatsteBericht:{id:m.id,richting:m.richting,samenvatting:m.tekst.slice(0,180),datum:m.datum},reactieNodig:m.richting==='verkoper'}]:[]})).sort((a,b)=>b.laatsteBericht.datum.localeCompare(a.laatsteBericht.datum));return json({items:items.slice(0,100),meer:items.length>100})}
+  if(cmd.actie==='inbox'){const items=accounts.filter(a=>a.status==='approved').flatMap(a=>a.releases.filter(r=>r.actief).flatMap(r=>{const m=messages.get(r.id)?.at(-1);return m&&(!cmd.alleenReactieNodig||m.richting==='verkoper')?[{accountId:a.id,releaseId:r.id,objectId:r.objectId,titel:r.titel,email:a.email,laatsteBericht:{id:m.id,richting:m.richting,samenvatting:m.tekst.slice(0,180),datum:m.datum},reactieNodig:m.richting==='verkoper',meldingToewijzing:assigned.has(r.id)?'aan_mij':'niet_toegewezen'}]:[]})).sort((a,b)=>b.laatsteBericht.datum.localeCompare(a.laatsteBericht.datum));return json({items:items.slice(0,100),meer:items.length>100})}
   if(cmd.actie==='goedkeuren'){
    if(!requested||cmd.subject!==A||cmd.relatieId!==relA||cmd.contactId!==contactA||accounts.some(a=>a.id===accountA))return json({ok:false},409);
    accounts.push({id:accountA,relatieId:relA,contactId:contactA,email:'verkoper-a@example.invalid',status:'approved',revision:1,releases:[]});requested=false;return json({ok:true,id:accountA});
   }
   const account=accounts.find(a=>a.id===cmd.accountId);
   if(!account||account.status!=='approved')return json({ok:false},403);
+  if(cmd.actie==='melding_toewijzen'){if(!account.releases.some(r=>r.id===cmd.releaseId&&r.actief))return json({ok:false},403);if(cmd.aanMij)assigned.add(cmd.releaseId);else assigned.delete(cmd.releaseId);return json({ok:true})}
   if(cmd.actie==='gesprek_lezen'||cmd.actie==='bericht_beantwoorden'){if(!account.releases.some(r=>r.id===cmd.releaseId&&r.actief))return json({ok:false},403);return cmd.actie==='gesprek_lezen'?conversation(cmd.releaseId,'bito'):conversation(cmd.releaseId,'bito',cmd.requestId,cmd.tekst)}
   if(cmd.actie==='update_delen'){const r=account.releases.find(r=>r.id===cmd.releaseId&&r.actief);if(!r)return json({ok:false},409);const update={id:id(serial++),titel:cmd.titel,tekst:cmd.tekst,datum:new Date().toISOString(),actief:true};r.updates=[update,...(r.updates??[])];return json({ok:true,id:update.id})}
   if(cmd.actie==='update_intrekken'){const r=account.releases.find(r=>r.id===cmd.releaseId);const u=r?.updates?.find(u=>u.id===cmd.updateId&&u.actief);if(!u)return json({ok:false},409);u.actief=false;return json({ok:true})}
