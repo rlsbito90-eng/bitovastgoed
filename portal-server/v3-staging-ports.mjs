@@ -12,6 +12,7 @@ const roles=Object.freeze({
 });
 const catalog={
   "seller": [
+    {sql:"select bito_v3_session_review.seller_session_exists($1::uuid,$2::uuid) as allowed",types:["uuid","uuid"]},
     {
       "sql": "select seller_v3_review.request_access($1::text,$2::uuid,$3::text) as result",
       "types": [
@@ -101,6 +102,7 @@ const catalog={
     }
   ],
   "admin": [
+    {sql:"select bito_v3_session_review.admin_session_exists($1::uuid,$2::uuid) as allowed",types:["uuid","uuid"]},
     {
       "sql": "select seller_v3_review.admin_state($1::uuid) as result",
       "types": [
