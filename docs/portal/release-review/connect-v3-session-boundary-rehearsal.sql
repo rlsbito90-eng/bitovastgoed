@@ -9,7 +9,9 @@ begin
   if current_user<>'postgres' or session_user<>'postgres'
     or not exists(select 1 from seller_v3_review.pilot_control where singleton and staging_ref='omdxaxicsolspjzbsjfb' and external_issuer='https://omdxaxicsolspjzbsjfb.supabase.co/auth/v1' and not runtime_enabled)
     or not exists(select 1 from pg_constraint where conrelid='seller_v3_review.pilot_control'::regclass and conname='seller_v3_sealed_runtime' and convalidated)
-    or exists(select 1 from pg_roles where rolname=owner_name or rolname like 'bito_v3_%_login')
+    or exists(select 1 from pg_roles where rolname=owner_name or (rolname like 'bito_v3_%' and (rolcanlogin or rolbypassrls or rolsuper or rolinherit)))
+    or exists(select 1 from pg_roles r where r.rolname like 'bito_v3_%' and has_function_privilege(r.oid,existing_helper,'EXECUTE'))
+    or exists(select 1 from seller_v3_review.accounts) or exists(select 1 from seller_v3_review.applications)
     or exists(select 1 from pg_namespace where nspname='bito_v3_session_review')
     or not exists(select 1 from pg_proc where oid=existing_helper and prosecdef and proowner=(select oid from pg_roles where rolname='postgres') and proconfig @> array['search_path=""'])
     then raise exception 'Sealed session prerequisite failed';end if;
