@@ -20,3 +20,17 @@ for(const opts of [{gate:false},{missing:true},{login:'postgres'},{role:'bito_v3
 test('wrong role and unlisted SQL denied before transaction',async()=>{const f=fixture();await assert.rejects(createV3StagingPort('seller',cfg,f.begin).query('select seller_v3_review.admin_state($1::uuid) as result',[uid]));assert.equal(f.calls.length,0);});
 test('production target rejected',()=>assert.throws(()=>createV3StagingPort('seller',{...cfg,projectRef:'vyjocdlwfxrblusfngfq'},fixture().begin)));
 for(const values of [['x',null,'a'],['x','invalid','a'],['x',uid,'a'.repeat(65537)]])test('invalid parameter denied',()=>assert.throws(()=>assertV3Query('seller',query,values)));
+
+test('session statement is bound to the exact execution kind',()=>{
+ const seller='select bito_v3_session_review.seller_session_exists($1::uuid,$2::uuid) as allowed';
+ const admin='select bito_v3_session_review.admin_session_exists($1::uuid,$2::uuid) as allowed';
+ const generic='select bito_v3_session_review.session_exists($1::text,$2::text,$3::uuid,$4::uuid) as allowed';
+ const pair=[uid,uid];
+ assert.doesNotThrow(()=>assertV3Query('seller',seller,pair));
+ assert.doesNotThrow(()=>assertV3Query('admin',admin,pair));
+ for(const k of ['seller','admin','scan','transfer']){
+  if(k!=='seller')assert.throws(()=>assertV3Query(k,seller,pair));
+  if(k!=='admin')assert.throws(()=>assertV3Query(k,admin,pair));
+  assert.throws(()=>assertV3Query(k,generic,['seller','https://example.invalid',uid,uid]));
+ }
+});
