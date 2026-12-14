@@ -169,7 +169,7 @@ jobs:
       - name: Typed review editor and closed HTTP contract
         run: npm test -- src/lib/portal/server/typedObjectConfigReview.test.ts src/lib/portal/server/typedRuntimeCutover.test.ts src/components/portal/ConnectTypedObjectSettingsReview.test.tsx src/lib/portal/connectPublicatieClient.test.ts
       - name: Closed typed runtime production transport and existing port regression
-        run: node --test portal-server/test-production-typed-runtime-queries.mjs portal-server/test-production-typed-pilot-document-queries.mjs portal-server/test-production-internal-db.mjs
+        run: node --test portal-server/test-production-typed-runtime-queries.mjs portal-server/test-production-typed-pilot-document-queries.mjs portal-server/test-production-internal-db.mjs portal-server/test-privacy-notice-candidate.mjs
       - name: Build existing CRM and portal bundles
         run: npm run build && npm run build:portal && node connect-crm-hosting/build-production-review.mjs && node connect-crm-hosting/test-native-production-routes.mjs && node connect-crm-hosting/build-combined-hosting-review.mjs
 

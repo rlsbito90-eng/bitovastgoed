@@ -97,5 +97,50 @@ DO $stale$ BEGIN
  BEGIN PERFORM bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',jsonb_build_object('actie','goedkeuren','key','platform_nda_nl','expectedRevision',2));RAISE EXCEPTION 'Modified body approved';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'pilot_document_content_not_ready' THEN RAISE;END IF;END;
 END $stale$;
 RESET ROLE;
+-- Existing four-document lifecycle above remains intact. Extend only the review
+-- function in the disposable fixture, preserving roles and recorded NDA evidence.
+CREATE TEMP TABLE privacy_fixture_prior AS SELECT * FROM bito_portal_private.agreement_document_releases;
+\ir review-typed-privacy-document-session.sql
+SET LOCAL ROLE pilot_doc_caller;
+DO $privacy_deny$ BEGIN
+ BEGIN PERFORM bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',jsonb_build_object('actie','beoordeling_registreren','key','privacy_notice_nl','expectedRevision',1,'reviewer','Fictief','reviewReference','Fictief'));
+ RAISE EXCEPTION 'Unready privacy accepted';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'pilot_document_content_not_ready' THEN RAISE;END IF;END;
+END $privacy_deny$;
+RESET ROLE;
+-- Positive exercise with fictional data, not a human approval or production text.
+UPDATE bito_portal_private.agreement_template_drafts SET body='Fictieve volledig ingevulde privacyverklaring.',revision=2 WHERE template_key='privacy_notice_nl';
+DO $pin$ DECLARE def text; new_hash text;BEGIN
+ SELECT pg_get_functiondef('bito_portal_private.review_pilot_document_session(uuid,uuid,jsonb)'::regprocedure) INTO def;
+ SELECT encode(sha256(convert_to(body,'UTF8')),'hex') INTO new_hash FROM bito_portal_private.agreement_template_drafts WHERE template_key='privacy_notice_nl';
+ IF strpos(def,'a47b585970563de8788db75108d712dd0fb6cb5f97fd44ebb4d30ddd7244c972')=0 THEN RAISE EXCEPTION 'Missing privacy pin';END IF;
+ EXECUTE replace(def,'a47b585970563de8788db75108d712dd0fb6cb5f97fd44ebb4d30ddd7244c972',new_hash);
+END $pin$;
+SET LOCAL ROLE pilot_doc_caller;
+DO $privacy_journey$ DECLARE cmd jsonb:=jsonb_build_object('actie','beoordeling_registreren','key','privacy_notice_nl','expectedRevision',2,'reviewer','Fictief','reviewReference','Fictieve beoordeling'); w jsonb; snap uuid; rel uuid;BEGIN
+ BEGIN PERFORM bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',jsonb_build_object('actie','goedkeuren','key','privacy_notice_nl','expectedRevision',2)); RAISE EXCEPTION 'Privacy approval without review';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'template_review_required' THEN RAISE;END IF;END;
+ w:=bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',cmd);
+ IF w->>'beoordeeld'<>'true' THEN RAISE EXCEPTION 'Privacy review failed';END IF;
+ w:=bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',jsonb_build_object('actie','goedkeuren','key','privacy_notice_nl','expectedRevision',2));
+ snap:=(w->'laatsteVersie'->>'id')::uuid;IF snap IS NULL THEN RAISE EXCEPTION 'Privacy snapshot missing';END IF;
+ cmd:=jsonb_build_object('actie','vrijgeven','key','privacy_notice_nl','expectedRevision',2,'snapshotId',snap,'expectedReleaseId',NULL,'bevestigd',true);
+ w:=bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',cmd);
+ rel:=(w->>'id')::uuid;IF rel IS NULL OR w->>'versie'<>'1' THEN RAISE EXCEPTION 'Privacy release failed';END IF;
+ w:=bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',cmd);IF (w->>'id')::uuid IS DISTINCT FROM rel THEN RAISE EXCEPTION 'Privacy replay mismatch';END IF;
+ BEGIN PERFORM bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',cmd||jsonb_build_object('expectedRevision',1));RAISE EXCEPTION 'Privacy stale revision accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'template_revision_conflict' THEN RAISE;END IF;END;
+END $privacy_journey$;
+RESET ROLE;
+DO $privacy_rows$ BEGIN
+ IF (SELECT count(*) FROM bito_portal_private.agreement_template_reviews)<>2 OR (SELECT count(*) FROM bito_portal_private.agreement_template_versions)<>2 OR (SELECT count(*) FROM bito_portal_private.agreement_document_releases)<>2
+ OR EXISTS(SELECT * FROM privacy_fixture_prior EXCEPT SELECT * FROM bito_portal_private.agreement_document_releases)
+ OR has_function_privilege('pilot_doc_caller','bito_portal_private.review_pilot_template_impl(uuid,jsonb)','EXECUTE') OR has_function_privilege('pilot_doc_caller','bito_portal_private.review_pilot_release_impl(uuid,text,integer,uuid,uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'Privacy evidence or ACL mismatch';END IF;
+END $privacy_rows$;
+UPDATE bito_portal_private.agreement_template_drafts SET body='Gewijzigde privacytekst' WHERE template_key='privacy_notice_nl';
+SET LOCAL ROLE pilot_doc_caller;
+DO $privacy_stale$ BEGIN
+ BEGIN PERFORM bito_portal_private.review_pilot_document_session('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',jsonb_build_object('actie','goedkeuren','key','privacy_notice_nl','expectedRevision',2));RAISE EXCEPTION 'Modified privacy text approved';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'pilot_document_content_not_ready' THEN RAISE;END IF;END;
+END $privacy_stale$;
+RESET ROLE;
+
 ROLLBACK;
-\echo 'PASS: scoped document session, review-before-approval, exact version release, replay and changed text denial'
+\echo 'PASS: privacy candidate and  scoped document session, review-before-approval, exact version release, replay and changed text denial'
