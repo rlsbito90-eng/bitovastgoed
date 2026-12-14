@@ -1,3 +1,4 @@
+import SellerIntakeReview from './SellerIntakeReview';
 import SellerInboxReview from './SellerInboxReview';
 import SellerConversation from '../../../portal/SellerConversation';
 import '../../../portal/seller-dashboard.css';
@@ -37,7 +38,7 @@ function Management({send,applicants:fixtureApplicants,releaseChoices:fixtureCho
  }
  return <section aria-label="Verkopersaccounts review" className="space-y-4 rounded-xl border p-4">
  <h2 className="text-xl font-semibold">Verkopersaccounts</h2><p>Afzonderlijke reviewomgeving. Geen echte gebruikers, publicaties of vrijgave van het platform.</p>
- {sourceBacked&&<SellerInboxReview send={send}/>}
+ {sourceBacked&&<><SellerIntakeReview send={send}/><SellerInboxReview send={send}/></>}
  <button type="button" disabled={busy} onClick={()=>void execute({actie:'lezen'})}>Verkopersaccounts laden</button>
  {busy&&<p role="status">Bezig…</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {state&&<>

@@ -39,7 +39,7 @@ begin
   if jsonb_typeof(p_data->k) not in ('number','null') then raise exception 'invalid_intake';end if;
   if jsonb_typeof(p_data->k)='number' then
    lim:=(p_data->>k)::numeric;
-   if lim>case k when 'vraagprijs' then 10000000000 when 'jaarhuur' then 1000000000 else 10000000 end or lim<0 or (k<>'jaarhuur' and lim=0) or (k<>'oppervlakte' and lim<>trunc(lim)) then raise exception 'invalid_intake';end if;
+   if lim>(case k when 'vraagprijs' then 10000000000 when 'jaarhuur' then 1000000000 else 10000000 end) or lim<0 or (k<>'jaarhuur' and lim=0) or (k<>'oppervlakte' and lim<>trunc(lim)) then raise exception 'invalid_intake';end if;
   end if;
  end loop;
  perform pg_advisory_xact_lock(hashtextextended(p_issuer||':'||p_subject::text,741852964));
