@@ -30,7 +30,14 @@ jobs:
           node --experimental-strip-types --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
-          import {scanWithClamAV} from './connect-external-v3/intake-file-worker.ts';
+          import {scanWithClamAV,hasFreshClamAVDefinitions} from './connect-external-v3/intake-file-worker.ts';
+          const fixedNow = Date.UTC(2026,11,14,12,0,0);
+          const fresh = 'ClamAV 1.5.5/28211/Mon Dec 14 06:24:55 2026';
+          assert.equal(hasFreshClamAVDefinitions(fresh,fixedNow),true);
+          assert.equal(hasFreshClamAVDefinitions(fresh,fixedNow+3*86400000),false);
+          assert.equal(hasFreshClamAVDefinitions(fresh,fixedNow-86400000),false);
+          assert.equal(hasFreshClamAVDefinitions('ClamAV 1.5.5',fixedNow),false);
+          assert.equal(hasFreshClamAVDefinitions('ClamAV 1.5.5/0/Mon Dec 14 06:24:55 2026',fixedNow),false);
           const version = execFileSync('clamscan', ['--version'], {encoding:'utf8'}).trim();
           const fields = version.split('/');
           const stamp = Date.parse(fields.slice(2).join('/') + ' UTC');
