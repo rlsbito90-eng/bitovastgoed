@@ -1,0 +1,54 @@
+name: Connect V3 real scanner smoke test
+on:
+  push:
+    branches: [feat/connect-external-v2-20261213]
+    paths:
+      - 'connect-external-v3/intake-file-worker.ts'
+      - '.github/workflows/connect-v3-real-scanner.yml'
+permissions:
+  contents: read
+jobs:
+  scanner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LC_ALL: C
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install disposable scanner and update signatures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+          clamscan --version
+      - name: Verify actual scanner with synthetic inputs only
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {scanWithClamAV} from './connect-external-v3/intake-file-worker.ts';
+          const version = execFileSync('clamscan', ['--version'], {encoding:'utf8'}).trim();
+          const fields = version.split('/');
+          const stamp = Date.parse(fields.slice(2).join('/') + ' UTC');
+          const age = Date.now() - stamp;
+          assert.ok(Number.isFinite(age) && age >= -300000 && age <= 48*60*60*1000, 'Signature database missing, stale or invalid');
+          const clean = await scanWithClamAV(Buffer.from('Bito Connect synthetic harmless scanner input.'));
+          assert.equal(clean.verdict, 'clean');
+          // Standard harmless EICAR antivirus test string, never a live malware sample.
+          const eicar = ['X5O!P%@AP[4',String.fromCharCode(92),'PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'].join('');
+          const blocked = await scanWithClamAV(Buffer.from(eicar));
+          assert.equal(blocked.verdict, 'blocked');
+          const savedPath = process.env.PATH;
+          try {
+            process.env.PATH = '/nonexistent';
+            const unavailable = await scanWithClamAV(Buffer.from('Synthetic scanner unavailable test'));
+            assert.equal(unavailable.verdict, 'error');
+          } finally {
+            process.env.PATH = savedPath;
+          }
+          console.log('PASS: actual ClamAV clean, EICAR blocked, unavailable fail-closed, signature freshness.');
+          JS
