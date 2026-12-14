@@ -7,3 +7,5 @@ alter table public.relaties alter column id set default gen_random_uuid(),add co
 alter table public.relatie_contactpersonen alter column id set default gen_random_uuid(),add column telefoon text,add column is_primair boolean not null default false;
 \ir seller-intake-rehearsal.sql
 \ir seller-intake-notifications-rehearsal.sql
+
+\ir seller-intake-files-rehearsal.sql

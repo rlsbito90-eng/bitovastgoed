@@ -1,0 +1,21 @@
+import {useEffect,useRef,useState} from 'react';
+import {intakeFileCategories,intakeFileHeader,intakeFileList,intakeFileReceipt,maxIntakeFileBytes,type IntakeFileList,type IntakeFileCategory,type IntakeFileClient} from './sellerIntakeFiles';
+export function IntakeFilesList({files}:{files:IntakeFileList|null}){
+ if(!files)return null;return <div className="sd-intake-file-list">{files.items.length?files.items.map(f=><div key={f.id} className="seller-line"><span><strong>{f.naam}</strong><small>{intakeFileCategories[f.categorie]} · {Math.ceil(f.bytes/1024)} kB</small></span><span>In quarantaine · veiligheidscontrole vereist</span></div>):<p>Geen bestanden ontvangen.</p>}</div>
+}
+export default function SellerIntakeFiles({client,intakeId,pending}:{client:IntakeFileClient;intakeId:string;pending:boolean}){
+ const [category,setCategory]=useState<IntakeFileCategory>('overig'),[file,setFile]=useState<File|null>(null),[files,setFiles]=useState<IntakeFileList|null>(null),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const request=useRef<string|null>(null),active=useRef<AbortController|null>(null),running=useRef(false),input=useRef<HTMLInputElement|null>(null);
+ useEffect(()=>()=>active.current?.abort(),[]);
+ const meta=file?intakeFileHeader.safeParse({intakeId,requestId:'10000000-0000-4000-8000-000000000001',naam:file.name,categorie:category,mime:file.type}):null;
+ const valid=!!file&&file.size>=12&&file.size<=maxIntakeFileBytes&&meta?.success===true;
+ async function run(upload=false){if(running.current)return;running.current=true;const c=new AbortController();active.current=c;setBusy(true);setError('');setNotice('');
+ try{
+ if(upload&&pending&&file&&valid&&confirmed&&meta?.success){if(!request.current)request.current=crypto.randomUUID();intakeFileReceipt.parse(await client.upload({...meta.data,requestId:request.current},file,c.signal));if(c.signal.aborted)return;request.current=null;setFile(null);setConfirmed(false);if(input.current)input.current.value='';setNotice('Bestand ontvangen in quarantaine.')}
+ const data=intakeFileList.parse(await client.list(intakeId,c.signal));if(!c.signal.aborted)setFiles(data);
+ }catch{if(!c.signal.aborted){setFiles(null);setError(request.current?'Ontvangst niet bevestigd. Probeer hetzelfde bestand opnieuw.':'Bestandsoverzicht niet beschikbaar.')}}finally{running.current=false;if(!c.signal.aborted)setBusy(false)}}
+ return <section className="sd-intake-files" aria-label="Vertrouwelijke documenten"><h4>Vertrouwelijke documenten</h4><p>Bestanden blijven apart van investeerdersdocumenten. Veiligheidscontrole is verplicht voordat Bito de inhoud kan openen.</p><button type="button" className="secondary" disabled={busy} onClick={()=>void run()}>Ontvangen bestanden bekijken</button>
+ {pending&&<div className="sd-intake-fields"><label>Documentcategorie<select value={category} disabled={busy||!!request.current} onChange={e=>{setCategory(e.target.value as IntakeFileCategory);setConfirmed(false)}}>{Object.entries(intakeFileCategories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Bestand selecteren<input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={busy||!!request.current} onChange={e=>{setFile(e.target.files?.[0]??null);setConfirmed(false)}}/></label><small className="sd-intake-wide">PDF, JPG of PNG. Maximaal 3 MiB per bestand, 10 bestanden en 20 MiB per aanmelding. Lever alleen noodzakelijke gegevens aan; verwijder onnodige persoonsgegevens.</small>{file&&!valid&&<p role="alert">Bestandstype, naam of bestandsgrootte niet toegestaan.</p>}<label className="sd-intake-wide"><input type="checkbox" checked={confirmed} disabled={busy||!!request.current} onChange={e=>setConfirmed(e.target.checked)}/>Ik mag dit bestand vertrouwelijk met Bito delen.</label><button type="button" className="sd-primary" disabled={!valid||!confirmed||busy} onClick={()=>void run(true)}>{request.current?'Zelfde bestand opnieuw versturen':'Bestand aanleveren'}</button></div>}
+ {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}<IntakeFilesList files={files}/>
+ </section>
+}
