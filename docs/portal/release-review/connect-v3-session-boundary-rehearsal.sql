@@ -16,6 +16,7 @@ begin
   select proacl::text into before_acl from pg_proc where oid=existing_helper;
   begin
     create role bito_v3_session_owner nologin noinherit nocreaterole nocreatedb nosuperuser nobypassrls noreplication;
+    grant bito_v3_session_owner to postgres with set true, inherit true;
     create schema bito_v3_session_review;
     revoke all on schema bito_v3_session_review from public,anon,authenticated,service_role;
     grant usage,create on schema bito_v3_session_review to bito_v3_session_owner;
