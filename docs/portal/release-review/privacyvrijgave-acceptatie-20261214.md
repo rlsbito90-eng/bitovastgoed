@@ -14,7 +14,7 @@ Status: voorbereid, niet geïnstalleerd of vrijgegeven. Basis: actuele interne p
 - Tests: verkeerde tekst/hash/revisie/key/rol/sessie/origin geweigerd; concept opslaan, echte beoordeling, goedgekeurde snapshot en officiële interne versie slagen op fictieve database; privacy mag niet automatisch activatie of accounttoegang toestaan; alle vier bestaande officiële ketens ongewijzigd.
 - Regionale configuratie in kandidaat controleren (root vercel.json heeft geen regions; build-production-review genereert functies, ook die uitvoer verifiëren). Geen productiepromotie tot kandidaat, regressietests en rollback zijn gecontroleerd. Onafhankelijke voor-/nacontrole inclusief rechten, data, releasehashes, externe blokkade.
 - Externe runtime blijft dicht, geen PILOT_LEGAL_STORAGE_APPROVED of APPROVED_PRODUCTION_TARGETS activering, geen externe akkoordbewijzen. Afzonderlijke bewuste pilotacceptatie vereist.
- 
+
 ## Geraadpleegde bronnen (14 december 2026)
 - AP informatieplicht: https://autoriteitpersoonsgegevens.nl/themas/basis-avg/privacyrechten-avg/recht-op-informatie
 - AP bewaartermijnen: https://autoriteitpersoonsgegevens.nl/nl/over-privacy/persoonsgegevens/bewaren-van-persoonsgegevens

@@ -10,7 +10,7 @@ DO $guard$ BEGIN
  OR (SELECT enabled FROM bito_portal_private.settings WHERE singleton) IS DISTINCT FROM false
  OR EXISTS(SELECT 1 FROM bito_portal_private.accounts)
  OR EXISTS(SELECT 1 FROM bito_portal_private.platform_document_activations)
- 
+
  OR (SELECT count(*) FROM pg_proc WHERE pronamespace='bito_portal_private'::regnamespace)<>171
  OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='bito_portal_private.review_pilot_document_session(uuid,uuid,jsonb)'::regprocedure AND proowner='bito_connect_exec_legal_admin_executor'::regrole AND prosecdef AND proacl::text='{bito_connect_exec_legal_admin_executor=X/bito_connect_exec_legal_admin_executor,bito_portal_v2_legal=X/bito_connect_exec_legal_admin_executor}')
  THEN RAISE EXCEPTION 'Privacy release precondition failed'; END IF;
