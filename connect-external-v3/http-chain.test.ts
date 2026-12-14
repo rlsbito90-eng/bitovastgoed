@@ -1,5 +1,6 @@
 // @vitest-environment node
 import {describe,it,expect} from 'vitest';
+import {FILE_WORK_SQL,runFileScan,runFileTransfer} from './intake-file-worker';
 import {omitConditionTexts} from '../portal/sellerConditionPresentation';
 import {readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
@@ -33,7 +34,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    // Same connection and same transaction as the independently tested SQL fixture.
    // No real credentials, provider calls or network transport.
    await sql.unsafe(fixture.slice(0,boundary)).simple();
-   const scoped=(role:'seller_v3_ci_reader'|'seller_v3_ci_admin',statements:readonly string[])=>({query:async(statement:string,values:readonly unknown[])=>{
+   const scoped=(role:'seller_v3_ci_reader'|'seller_v3_ci_admin'|'seller_v3_ci_scanner'|'seller_v3_ci_transfer',statements:readonly string[])=>({query:async(statement:string,values:readonly unknown[])=>{
     if(!statements.includes(statement))throw Error('Unexpected SQL');
     await sql.unsafe('savepoint seller_http');
     try{await sql.unsafe('set local role '+role);const rows=await sql.unsafe(statement,[...values]);await sql.unsafe('reset role');await sql.unsafe('release savepoint seller_http');return {rows}}catch(e){await sql.unsafe('rollback to savepoint seller_http');await sql.unsafe('release savepoint seller_http');throw e}
@@ -74,6 +75,30 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const created=sellerAdminResult.parse(await manage(process)).id!;expect(sellerAdminResult.parse(await manage(process)).id).toBe(created);
    expect(await manage({actie:'aanmeldingen_telling'})).toEqual({teBeoordelen:0});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_intake_due' and resolved_at is null"))[0].n).toBe(0);
    await expect(filesA.upload({...meta,requestId:'93000000-0000-4000-8000-000000000003'},blob)).rejects.toThrow();expect(await filesA.list(submitted.id)).toEqual(fileList);
+   const fid=fileList.items[0].id,transferCmd={actie:'aanmelding_bestand_overnemen' as const,intakeId:submitted.id,fileId:fid,gecontroleerd:true as const};
+   await expect(manage(transferCmd)).rejects.toThrow();
+   const scanDb=scoped('seller_v3_ci_scanner',[FILE_WORK_SQL.scan,FILE_WORK_SQL.record]),transferDb=scoped('seller_v3_ci_transfer',[FILE_WORK_SQL.transfer,FILE_WORK_SQL.complete]);
+   const scanner=async(s:string,v:readonly unknown[])=>(await scanDb.query(s,v)).rows,worker=async(s:string,v:readonly unknown[])=>(await transferDb.query(s,v)).rows;
+   // Independently restricted SQL roles. Scanner callback and storage are synthetic test doubles.
+   expect((await sql.unsafe("select has_function_privilege('seller_v3_ci_admin','seller_v3_review.record_scan(uuid,text,text,text)','EXECUTE') admin,has_function_privilege('seller_v3_ci_reader','seller_v3_review.record_scan(uuid,text,text,text)','EXECUTE') seller,has_function_privilege('seller_v3_ci_transfer','seller_v3_review.record_scan(uuid,text,text,text)','EXECUTE') transfer"))[0]).toEqual({admin:false,seller:false,transfer:false});
+   await expect(scanner(FILE_WORK_SQL.record,[fid,'0'.repeat(64),'clean','CI fake'])).rejects.toThrow();
+   expect(await runFileScan(scanner,fid,async()=>({verdict:'error',engine:'CI simulated timeout'}))).toBe('error');await expect(manage(transferCmd)).rejects.toThrow();
+   expect(await runFileScan(scanner,fid,async()=>({verdict:'clean',engine:'CI synthetic scanner only'}))).toBe('clean');
+   expect(intakeFileList.parse(await filesA.list(submitted.id)).items[0].status).toBe('scan_geslaagd');
+   await expect(staff(transferCmd)).rejects.toThrow();await expect(manage({...transferCmd,intakeId:'10000000-0000-4000-8000-000000000001'})).rejects.toThrow();
+   await manage(transferCmd);await manage(transferCmd);
+   expect(intakeFileList.parse(await filesA.list(submitted.id)).items[0].status).toBe('overname_gepland');
+   const stored=new Map<string,Uint8Array>();
+   const storage={putIfAbsent:async(p:string,b:Uint8Array)=>{if(!stored.has(p))stored.set(p,b)},read:async(p:string)=>stored.get(p)!};
+   await expect(runFileTransfer(worker,{...storage,read:async()=>new Uint8Array([0])},fid)).rejects.toThrow();
+   expect((await sql.unsafe('select count(*)::int n from public.object_documenten'))[0].n).toBe(0);
+   const document=await runFileTransfer(worker,storage,fid);
+   const doc=(await sql.unsafe('select object_id,documenttype,vertrouwelijk,bestandsnaam,storage_path from public.object_documenten where id=$1::uuid',[document]))[0];
+   expect(doc).toMatchObject({object_id:created,documenttype:'anders',vertrouwelijk:true,bestandsnaam:meta.naam});
+   expect(doc.storage_path).toBe(created+'/documenten/connect_'+fid+'.pdf');
+   expect(intakeFileList.parse(await filesA.list(submitted.id)).items[0].status).toBe('overgenomen');
+   await expect(runFileTransfer(worker,storage,fid)).rejects.toThrow();
+   expect((await sql.unsafe('select count(*)::int n from public.object_documenten'))[0].n).toBe(1);
    const newRow=(await sql.unsafe('select status,intern_vertrouwelijk,anoniem,aanbieder_relatie_id,eigenaar_relatie_id,verhuurstatus,huurinkomsten from public.objecten where id=$1::uuid',[created]))[0];
    expect(newRow).toMatchObject({status:'te_beoordelen',intern_vertrouwelijk:true,anoniem:true,aanbieder_relatie_id:relation,eigenaar_relatie_id:null,verhuurstatus:null,huurinkomsten:null});
    const dupe=intakeReceipt.parse(await intakeA({...command,requestId:'92000000-0000-4000-8000-000000000002',gegevens:{...data,adres:'Teststraat 1a',postcode:'1234AB'}}));

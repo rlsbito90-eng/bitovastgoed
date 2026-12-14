@@ -14,6 +14,7 @@ export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('bronnen')}).strict(),
  z.object({actie:z.literal('aanmeldingen')}).strict(),
  z.object({actie:z.literal('aanmelding_bestanden'),intakeId:id}).strict(),
+ z.object({actie:z.literal('aanmelding_bestand_overnemen'),intakeId:id,fileId:id,gecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('aanmeldingen_telling')}).strict(),
  z.object({actie:z.literal('aanmelding_nieuwe_relatie'),intakeId:id,subject:id,objectId:id.nullable(),gecontroleerd:z.literal(true)}).strict(),
  z.object({actie:z.literal('aanmelding_verwerken'),intakeId:id,subject:id,relatieId:id,contactId:id,objectId:id.nullable(),gecontroleerd:z.literal(true)}).strict(),

@@ -6,7 +6,7 @@ export const intakeFileCategory=z.enum(['huurovereenkomst','huurlijst','plattegr
 export const intakeFileMime=z.enum(['application/pdf','image/jpeg','image/png']);
 export const intakeFileName=z.string().trim().min(1).max(160).refine(v=>!/[/\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(v)&&!v.startsWith('.')&&!v.endsWith('.'));
 export const intakeFileHeader=z.object({intakeId:id,requestId:id,naam:intakeFileName,categorie:intakeFileCategory,mime:intakeFileMime}).strict().refine(v=>v.mime==='application/pdf'?/\.pdf$/i.test(v.naam):v.mime==='image/jpeg'?/\.jpe?g$/i.test(v.naam):/\.png$/i.test(v.naam)).refine(v=>v.categorie!=='foto'||v.mime!=='application/pdf');
-export const intakeFileItem=z.object({id,naam:intakeFileName,categorie:intakeFileCategory,mime:intakeFileMime,bytes:z.number().int().min(12).max(maxIntakeFileBytes),datum:z.string().datetime(),status:z.literal('in_quarantaine')}).strict();
+export const intakeFileItem=z.object({id,naam:intakeFileName,categorie:intakeFileCategory,mime:intakeFileMime,bytes:z.number().int().min(12).max(maxIntakeFileBytes),datum:z.string().datetime(),status:z.enum(['in_quarantaine','scan_geslaagd','geblokkeerd','controle_mislukt','overname_gepland','overgenomen'])}).strict();
 export const intakeFileList=z.object({items:z.array(intakeFileItem).max(10)}).strict().refine(v=>new Set(v.items.map(f=>f.id)).size===v.items.length);
 export const intakeFileReceipt=z.object({ok:z.literal(true),id}).strict();
 export type IntakeFileHeader=z.infer<typeof intakeFileHeader>;

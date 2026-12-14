@@ -9,3 +9,10 @@ alter table public.relatie_contactpersonen alter column id set default gen_rando
 \ir seller-intake-notifications-rehearsal.sql
 
 \ir seller-intake-files-rehearsal.sql
+
+-- Relevant shape of the existing private CRM document table.
+create type public.intake_ci_document_type as enum('huurovereenkomst','plattegrond','fotorapport','taxatierapport','anders');
+create table public.object_documenten(id uuid primary key default gen_random_uuid(),object_id uuid not null references public.objecten(id),documenttype public.intake_ci_document_type not null,bestandsnaam text not null,storage_path text not null unique,bestandsgrootte_bytes bigint,mime_type text,vertrouwelijk boolean not null default true,notities text,geupload_door uuid,created_at timestamptz not null default now());
+alter table public.object_documenten enable row level security;
+revoke all on public.object_documenten from public;
+\ir seller-intake-transfer-rehearsal.sql

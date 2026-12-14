@@ -53,6 +53,7 @@ function makeDemo(){
   const cmd=sellerAdminCommand.parse(JSON.parse(String(init.body)));
   if(cmd.actie==='lezen')return json({accounts});
   if(cmd.actie==='bronnen')return json(directory());
+  if(cmd.actie==='aanmelding_bestand_overnemen')return json({ok:false},409); // No fabricated scanner result in demo.
   if(cmd.actie==='aanmelding_bestanden')return intakes.some(i=>i.id===cmd.intakeId)?json({items:intakeFiles.get(cmd.intakeId)??[]}):json({ok:false},404);
   if(cmd.actie==='aanmeldingen_telling')return json({teBeoordelen:intakes.filter(i=>i.status==='ontvangen').length});
   if(cmd.actie==='aanmeldingen')return json({items:intakes,meer:false});

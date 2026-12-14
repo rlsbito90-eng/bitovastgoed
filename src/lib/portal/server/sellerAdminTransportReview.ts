@@ -14,6 +14,7 @@ export const SELLER_ADMIN_REVIEW_SQL={
  assignNotification:'select seller_v3_review.assign_notification($1::uuid,$2::uuid,$3::uuid,$4::boolean) as result',
  intakeSummary:'select seller_v3_review.intake_summary($1::uuid) as result',
  intakeNewRelation:'select seller_v3_review.process_intake_new_relation($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) as result',
+ intakeTransfer:'select seller_v3_review.queue_intake_transfer($1::uuid,$2::uuid,$3::uuid) as result',
  intakeFiles:'select seller_v3_review.admin_intake_files($1::uuid,$2::uuid) as result',
  intakeList:'select seller_v3_review.admin_intakes($1::uuid) as result',
  intakeProcess:'select seller_v3_review.process_intake($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid,$6::uuid,$7::uuid) as result',
@@ -52,6 +53,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
     case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
     case 'melding_toewijzen':sql=SELLER_ADMIN_REVIEW_SQL.assignNotification;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.aanMij];break;
+    case 'aanmelding_bestand_overnemen':sql=SELLER_ADMIN_REVIEW_SQL.intakeTransfer;values=[a.subject,cmd.intakeId,cmd.fileId];break;
     case 'aanmelding_bestanden':sql=SELLER_ADMIN_REVIEW_SQL.intakeFiles;values=[a.subject,cmd.intakeId];break;
     case 'aanmeldingen':sql=SELLER_ADMIN_REVIEW_SQL.intakeList;values=[a.subject];break;
     case 'aanmeldingen_telling':sql=SELLER_ADMIN_REVIEW_SQL.intakeSummary;values=[a.subject];break;
