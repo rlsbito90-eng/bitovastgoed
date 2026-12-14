@@ -3,7 +3,7 @@ import {conversationPage,messageText} from '../../../portal/sellerConversationCo
 import {sellerDossier,sellerPhotos} from '../../../portal/sellerDashboardContract';
 const id=z.string().uuid(),revision=z.number().int().min(1).max(2147483646);
 export const sellerReleaseProjection=sellerDossier.omit({id:true}).extend({fotos:sellerPhotos.optional()});
-export const sellerInboxRow=z.object({accountId:id,releaseId:id,objectId:id,titel:z.string().min(1).max(160),email:z.string().email().max(254),laatsteBericht:z.object({id,richting:z.enum(['verkoper','bito']),samenvatting:z.string().max(180),datum:z.string().datetime()}).strict(),reactieNodig:z.boolean(),meldingToewijzing:z.enum(['niet_toegewezen','aan_mij','andere_beheerder']).optional()}).strict().refine(r=>r.reactieNodig===(r.laatsteBericht.richting==='verkoper'));
+export const sellerInboxRow=z.object({accountId:id,releaseId:id,objectId:id,titel:z.string().min(1).max(160),email:z.string().email().max(254),laatsteBericht:z.object({id,richting:z.enum(['verkoper','bito']),samenvatting:z.string().max(180),datum:z.string().datetime()}).strict(),reactieNodig:z.boolean(),meldingToewijzing:z.enum(['niet_toegewezen','aan_mij','andere_beheerder']).optional(),meldingRoute:z.enum(['automatisch','handmatig','niet_ingesteld']).optional(),meldingTeam:z.boolean().optional()}).strict().refine(r=>r.reactieNodig===(r.laatsteBericht.richting==='verkoper'));
 export const sellerInbox=z.object({items:z.array(sellerInboxRow).max(100),meer:z.boolean()}).strict().refine(v=>new Set(v.items.map(i=>i.releaseId)).size===v.items.length);
 export type SellerInbox=z.infer<typeof sellerInbox>;
 export type SellerInboxRow=z.infer<typeof sellerInboxRow>;

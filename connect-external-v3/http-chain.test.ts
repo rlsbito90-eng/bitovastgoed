@@ -74,7 +74,8 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    expect((await readA()).items[0].fotos).toEqual([]);await expect(getA(release,photo!,signal)).rejects.toThrow();
    await sql.unsafe("update bito_portal_private.seller_permissions set allow_images=true");
    await expect(staff({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:true})).rejects.toThrow();
-   await manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:true});
+   // First seller message must notify the sole administrator with no per-dossier assignment.
+   expect((await sql.unsafe('select count(*)::int n from seller_v3_review.notification_recipients'))[0].n).toBe(0);
    const talkA=maakSellerConversationClient(async()=> 'a.b.c',sellerSend),talkB=maakSellerConversationClient(async()=> 'b.b.c',sellerSend);
    const msg={actie:'versturen' as const,releaseId:release,requestId:'91000000-0000-4000-8000-000000000001',tekst:'Wanneer verwachten jullie een volgende bezichtiging?'};
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items).toEqual([]);
@@ -83,7 +84,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const alerts=await sql.unsafe("select * from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null");expect(alerts).toHaveLength(1);expect(alerts[0]).toMatchObject({user_id:actor,source_id:release,metadata:{in_app_only:true}});expect(alerts[0].body).not.toContain(msg.tekst);await sql.unsafe('update public.notification_events set read_at=now(),dismissed_at=now() where id=$1::uuid',[alerts[0].id]);
    await expect(talkA({...msg,tekst:'Changed'})).rejects.toThrow();await expect(talkB({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkB(msg)).rejects.toThrow();
    expect(conversationPage.parse(await manage({actie:'gesprek_lezen',accountId:account,releaseId:release})).items[0].tekst).toBe(msg.tekst);
-   const inbox=sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true}));expect(inbox.items).toHaveLength(1);expect(inbox.items[0]).toMatchObject({accountId:account,releaseId:release,reactieNodig:true,meldingToewijzing:'aan_mij',laatsteBericht:{richting:'verkoper',samenvatting:msg.tekst}});await expect(staff({actie:'inbox',alleenReactieNodig:false})).rejects.toThrow();
+   const inbox=sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true}));expect(inbox.items).toHaveLength(1);expect(inbox.items[0]).toMatchObject({accountId:account,releaseId:release,reactieNodig:true,meldingToewijzing:'aan_mij',meldingRoute:'automatisch',meldingTeam:false,laatsteBericht:{richting:'verkoper',samenvatting:msg.tekst}});await expect(staff({actie:'inbox',alleenReactieNodig:false})).rejects.toThrow();
    await expect(staff({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Onbevoegd'})).rejects.toThrow();
    await manage({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Wij stemmen een moment af.'});
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items.map(m=>m.richting)).toEqual(['verkoper','bito']);
@@ -96,7 +97,23 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    await expect(staff({actie:'update_delen',accountId:account,releaseId:release,titel:'Onbevoegd',tekst:'Mag niet',gecontroleerd:true})).rejects.toThrow();
    await manage({actie:'update_intrekken',accountId:account,releaseId:release,updateId:update});expect((await readA()).items[0].updates).toEqual([]);
    await talkA({...msg,requestId:'91000000-0000-4000-8000-000000000002',tekst:'Nieuwe vraag'});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(1);
-   await manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:false});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(0);
+   // When a second admin joins, the established primary remains default.
+   await sql.unsafe("insert into public.user_roles(user_id,role) values($1::uuid,'admin')",[employee]);
+   await sql.unsafe('select seller_v3_review.reconcile_message_notifications()');
+   expect((await sql.unsafe("select user_id from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].user_id).toBe(actor);
+   // Test optional override using the restricted SQL admin function; HTTP employee gate remains closed.
+   await sql.unsafe('set local role seller_v3_ci_admin');
+   await sql.unsafe('select seller_v3_review.assign_notification($1::uuid,$2::uuid,$3::uuid,true)',[employee,account,release]);
+   await sql.unsafe('reset role');
+   expect((await sql.unsafe("select user_id from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].user_id).toBe(employee);
+   await expect(manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:true})).rejects.toThrow();
+   // An override can be removed only by its owner: automatically fall back to primary.
+   await sql.unsafe('set local role seller_v3_ci_admin');
+   await sql.unsafe('select seller_v3_review.assign_notification($1::uuid,$2::uuid,$3::uuid,false)',[employee,account,release]);
+   await sql.unsafe('reset role');
+   expect((await sql.unsafe("select user_id from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].user_id).toBe(actor);
+   await sql.unsafe("delete from public.user_roles where user_id=$1::uuid and role='admin'",[employee]);
+   await manage({actie:'melding_toewijzen',accountId:account,releaseId:release,aanMij:false});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(1);
    await manage({actie:'intrekken',accountId:account,releaseId:release});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_reply_due' and resolved_at is null"))[0].n).toBe(0);expect(await readA()).toEqual({items:[]});await expect(getA(release,photo!,signal)).rejects.toThrow();await expect(talkA({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkA(msg)).rejects.toThrow();expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:false})).items).toEqual([]);
    await manage({actie:'opschorten',accountId:account,expectedRevision:1});await expect(readA()).rejects.toThrow();
    console.log('PASS actual HTTP clients + admin/seller handlers + execute-only PostgreSQL: request, release, isolation, revocation');
