@@ -3,6 +3,7 @@ import {intakeCommand,intakeReceipt,ownIntakes} from '../../../../portal/sellerI
 import {conversationCommand,conversationPage,conversationReceipt} from '../../../../portal/sellerConversationContract';
 import {sellerDashboard} from '../../../../portal/sellerDashboardContract';
 import type {VerifiedUser} from './identityVerifier';
+import {maakV3StagingSessionCheck,V3_STAGING_ISSUER} from './v3StagingSession';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuerPattern=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,8 +23,23 @@ type Verify=(token:string)=>Promise<VerifiedUser|null>;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'}});
 async function messageBody(req:Request){if(!req.body||req.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error('body');const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();throw Error('size')}s+=decoder.decode(value,{stream:true})}return JSON.parse(s+decoder.decode())}finally{reader.releaseLock()}}
 async function readUpload(req:Request){if(!req.body)throw Error('body');const reader=req.body.getReader(),chunks:Uint8Array[]=[];let n=0;try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>maxIntakeFileBytes){await reader.cancel();throw Error('size')}chunks.push(value)}const bytes=new Uint8Array(n);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}return bytes}finally{reader.releaseLock()}}
-export function maakSellerDashboardTransportReview(deps:{enabled:boolean;origin:string;externalIssuer:string;internalIssuer:string;verify:Verify;lookup:Lookup;allowRequest:(req:Request)=>Promise<boolean>;db:Db}){
- if(new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://')||!issuerPattern.test(deps.externalIssuer)||!issuerPattern.test(deps.internalIssuer)||deps.externalIssuer===deps.internalIssuer)throw Error('Invalid review boundaries');
+type ReviewDeps={enabled:boolean;origin:string;externalIssuer:string;internalIssuer:string;verify:Verify;lookup:Lookup;allowRequest:(req:Request)=>Promise<boolean>;db:Db};
+export function maakSellerDashboardTransportReview(deps:ReviewDeps){
+ return buildReview(deps,false);
+}
+/** Isolated synthetic staging only. Same issuer is permitted solely with the fixed-kind
+ * session port; the original separate-issuer review contract remains unchanged.
+ * This is not a registered route and does not enable the staging runtime. */
+export function maakV3StagingSellerTransport(input:Omit<ReviewDeps,'externalIssuer'|'internalIssuer'>&{projectRef:string}){
+ if(typeof window!=='undefined'||input.projectRef!=='omdxaxicsolspjzbsjfb')throw Error('Invalid isolated staging target');
+ const check=maakV3StagingSessionCheck('seller',input.db);
+ return buildReview({...input,externalIssuer:V3_STAGING_ISSUER,internalIssuer:V3_STAGING_ISSUER,verify:async token=>{
+  const v=await input.verify(token);
+  return v?.issuer===V3_STAGING_ISSUER&&v.sessionId&&await check(v.issuer,v.subject,v.sessionId)?v:null;
+ }},true);
+}
+function buildReview(deps:ReviewDeps,stagingOnly:boolean){
+ if(new URL(deps.origin).origin!==deps.origin||!deps.origin.startsWith('https://')||!issuerPattern.test(deps.externalIssuer)||!issuerPattern.test(deps.internalIssuer)||(deps.externalIssuer===deps.internalIssuer&&!(stagingOnly&&deps.externalIssuer===V3_STAGING_ISSUER&&deps.internalIssuer===V3_STAGING_ISSUER)))throw Error('Invalid review boundaries');
  const identity=async(token:string)=>{
   const v=await deps.verify(token);if(!v||v.issuer!==deps.externalIssuer||v.emailVerified!==true||!uuid.test(v.subject)||!v.sessionId||!uuid.test(v.sessionId))return null;
   const u=await deps.lookup(v.issuer,v.subject);if(!u||u.issuer!==v.issuer||u.subject!==v.subject||u.emailVerified!==true||!u.email||u.email!==u.email.trim().toLowerCase()||u.email.length>254||!emailPattern.test(u.email))return null;
