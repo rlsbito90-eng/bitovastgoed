@@ -1,0 +1,19 @@
+name: Connect V3 staging transport
+on:
+  push:
+    branches: [feat/connect-external-v2-20261213]
+    paths:
+      - portal-server/v3-staging-ports.mjs
+      - portal-server/test-v3-staging-ports.mjs
+      - .github/workflows/connect-v3-staging-ports.yml
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test portal-server/test-v3-staging-ports.mjs
