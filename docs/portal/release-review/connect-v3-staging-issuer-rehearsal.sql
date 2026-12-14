@@ -4,7 +4,7 @@ do $issuer$
 declare
  old_issuer constant text := 'https://qjidjzhqftohhfuqlsbj.supabase.co/auth/v1';
  new_issuer constant text := 'https://omdxaxicsolspjzbsjfb.supabase.co/auth/v1';
- signatures constant text[] := array['seller_v3_review.intake_identity(text,uuid,text)','seller_v3_review.request_access(text,uuid,text)','seller_v3_review.approve(uuid,text,uuid,uuid,text,boolean,boolean)'];
+ signatures constant text[] := array['seller_v3_review.intake_identity(text,uuid,text)','seller_v3_review.request_access(text,uuid,text)','seller_v3_review.approve(uuid,text,uuid,uuid,uuid,text,boolean,boolean)'];
  sig text; fn oid; original text; actual text;
  baseline text; after_rollback text; changed int:=0; denied int:=0;
 begin
