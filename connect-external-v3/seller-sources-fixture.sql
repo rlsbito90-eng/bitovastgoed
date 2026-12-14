@@ -32,6 +32,7 @@ insert into bito_portal_private.media_releases select '73000000-0000-4000-8000-0
 \ir seller-sources-rehearsal.sql
 \ir seller-conversation-rehearsal.sql
 \ir seller-notifications-fixture.sql
+\ir seller-intake-fixture.sql
 do $$ declare raw jsonb:='[{"type":"overig","karakter":"voorbehoud","deadline":"2027-01-15","toelichting":"75% voorverkoop"}]'::jsonb; outcomes jsonb; result jsonb;
 begin
  outcomes:=jsonb_build_object('["extra-0-overig","Voorbehoud · 75% voorverkoop","2027-01-15"]','vervuld','["extra-0-overig","Voorbehoud · oude afspraak","2027-01-15"]','niet_voldaan','bad-key','vervallen');
