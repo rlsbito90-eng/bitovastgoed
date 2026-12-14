@@ -1,4 +1,4 @@
-import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory} from '../sellerAdminReviewContract';
+import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
 import {conversationPage} from '../../../../portal/sellerConversationContract';
 import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
 import type {VerifiedUser} from './identityVerifier';
@@ -9,6 +9,7 @@ export const SELLER_ADMIN_REVIEW_SQL={
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
  release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text::jsonb) as result',
+ inbox:'select seller_v3_review.admin_inbox($1::uuid,$2::boolean) as result',
  conversationRead:'select seller_v3_review.admin_conversation($1::uuid,$2::uuid,$3::uuid) as result',
  conversationReply:'select seller_v3_review.admin_reply($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) as result',
  updateShare:'select seller_v3_review.share_update($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) as result',
@@ -41,6 +42,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
     case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
+    case 'inbox':sql=SELLER_ADMIN_REVIEW_SQL.inbox;values=[a.subject,cmd.alleenReactieNodig];break;
     case 'gesprek_lezen':sql=SELLER_ADMIN_REVIEW_SQL.conversationRead;values=[a.subject,cmd.accountId,cmd.releaseId];break;
     case 'bericht_beantwoorden':sql=SELLER_ADMIN_REVIEW_SQL.conversationReply;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.requestId,cmd.tekst];break;
     case 'update_delen':sql=SELLER_ADMIN_REVIEW_SQL.updateShare;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.titel,cmd.tekst];break;
@@ -52,7 +54,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
-   if(cmd.actie==='gesprek_lezen'){const data=conversationPage.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
+   if(cmd.actie==='gesprek_lezen'||cmd.actie==='inbox'){const data=cmd.actie==='inbox'?sellerInbox.parse(result):conversationPage.parse(result);if(cmd.actie==='inbox'&&cmd.alleenReactieNodig&&sellerInbox.parse(data).items.some(i=>!i.reactieNodig))return respond(503,{ok:false});const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='lezen'||cmd.actie==='bronnen'){
     const data=cmd.actie==='lezen'?sellerAdminState.parse(result):await (async()=>{
      const sources=sellerSourceDirectory.parse(result);

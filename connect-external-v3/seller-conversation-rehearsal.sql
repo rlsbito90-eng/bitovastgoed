@@ -48,3 +48,29 @@ create function seller_v3_review.admin_reply(p_actor uuid,p_account uuid,p_relea
 revoke all on function seller_v3_review.conversation_scope(uuid,uuid),seller_v3_review.seller_account(text,uuid,text),seller_v3_review.conversation_rows(uuid),seller_v3_review.write_message(uuid,uuid,uuid,uuid,text,text),seller_v3_review.seller_conversation(text,uuid,text,uuid),seller_v3_review.seller_message(text,uuid,text,uuid,uuid,text),seller_v3_review.admin_conversation(uuid,uuid,uuid),seller_v3_review.admin_reply(uuid,uuid,uuid,uuid,text) from public;
 grant execute on function seller_v3_review.seller_conversation(text,uuid,text,uuid),seller_v3_review.seller_message(text,uuid,text,uuid,uuid,text) to seller_v3_ci_reader;
 grant execute on function seller_v3_review.admin_conversation(uuid,uuid,uuid),seller_v3_review.admin_reply(uuid,uuid,uuid,uuid,text) to seller_v3_ci_admin;
+
+-- Active conversations only. A reply is due precisely when the latest message came from the seller.
+-- Limit is applied after filtering and ordering. The extra row indicates a truncated result.
+create index seller_v3_messages_latest on seller_v3_review.messages(release_id,sent_at desc,id desc);
+create function seller_v3_review.admin_inbox(p_actor uuid,p_only_reply boolean) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+ if not seller_v3_review.admin_ok(p_actor) or p_only_reply is null then raise exception 'conversation_denied' using errcode='42501';end if;
+ with recent as (
+  select a.id account_id,r.id release_id,r.object_id,r.snapshot->>'titel' titel,a.verified_email,
+   m.id message_id,m.direction,m.body,m.sent_at
+  from seller_v3_review.releases r
+  join seller_v3_review.accounts a on a.id=r.account_id
+  join lateral(select id,direction,body,sent_at from seller_v3_review.messages where release_id=r.id order by sent_at desc,id desc limit 1)m on true
+  where seller_v3_review.conversation_scope(a.id,r.id) and (not p_only_reply or m.direction='verkoper')
+  order by m.sent_at desc,m.id desc,r.id
+  limit 101
+ ), numbered as (
+  select *,row_number() over(order by sent_at desc,message_id desc,release_id) as n from recent
+ )
+ select jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('accountId',account_id,'releaseId',release_id,'objectId',object_id,'titel',titel,'email',verified_email,'laatsteBericht',jsonb_build_object('id',message_id,'richting',direction,'samenvatting',left(body,180),'datum',to_char(sent_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),'reactieNodig',direction='verkoper') order by n) filter(where n<=100),'[]'::jsonb),'meer',count(*)>100) into result from numbered;
+ return result;
+end $$;
+revoke all on function seller_v3_review.admin_inbox(uuid,boolean) from public;
+grant execute on function seller_v3_review.admin_inbox(uuid,boolean) to seller_v3_ci_admin;

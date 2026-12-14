@@ -8,7 +8,7 @@ import {maakSellerDashboardTransportReview,SELLER_REVIEW_READ_SQL,SELLER_REVIEW_
 import {maakSellerAdminTransportReview,SELLER_ADMIN_REVIEW_SQL} from '../src/lib/portal/server/sellerAdminTransportReview';
 import {maakSellerConversationClient,conversationPage,conversationReceipt} from '../portal/sellerConversationContract';
 import {maakSellerAccessRequestClient,maakSellerDashboardClient,maakSellerPhotoClient} from '../portal/sellerDashboardClient';
-import {maakSellerAdminReviewClient,sellerAdminState,sellerSourceDirectory,sellerAdminResult} from '../src/lib/portal/sellerAdminReviewContract';
+import {maakSellerAdminReviewClient,sellerAdminState,sellerSourceDirectory,sellerAdminResult,sellerInbox} from '../src/lib/portal/sellerAdminReviewContract';
 const require=createRequire(import.meta.url);
 const postgres=require('../portal-server/node_modules/postgres');
 const allowed=process.env.BITO_SELLER_CHAIN_CI==='1';
@@ -76,19 +76,22 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const talkA=maakSellerConversationClient(async()=> 'a.b.c',sellerSend),talkB=maakSellerConversationClient(async()=> 'b.b.c',sellerSend);
    const msg={actie:'versturen' as const,releaseId:release,requestId:'91000000-0000-4000-8000-000000000001',tekst:'Wanneer verwachten jullie een volgende bezichtiging?'};
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items).toEqual([]);
+   expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:false})).items).toEqual([]);
    const receipt=conversationReceipt.parse(await talkA(msg));expect(await talkA(msg)).toEqual(receipt);
    await expect(talkA({...msg,tekst:'Changed'})).rejects.toThrow();await expect(talkB({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkB(msg)).rejects.toThrow();
    expect(conversationPage.parse(await manage({actie:'gesprek_lezen',accountId:account,releaseId:release})).items[0].tekst).toBe(msg.tekst);
+   const inbox=sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true}));expect(inbox.items).toHaveLength(1);expect(inbox.items[0]).toMatchObject({accountId:account,releaseId:release,reactieNodig:true,laatsteBericht:{richting:'verkoper',samenvatting:msg.tekst}});await expect(staff({actie:'inbox',alleenReactieNodig:false})).rejects.toThrow();
    await expect(staff({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Onbevoegd'})).rejects.toThrow();
    await manage({actie:'bericht_beantwoorden',accountId:account,releaseId:release,requestId:msg.requestId,tekst:'Wij stemmen een moment af.'});
    expect(conversationPage.parse(await talkA({actie:'lezen',releaseId:release})).items.map(m=>m.richting)).toEqual(['verkoper','bito']);
+   expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:true})).items).toEqual([]);expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:false})).items[0].reactieNodig).toBe(false);
    const state=sellerAdminState.parse(await manage({actie:'lezen'}));expect(state.accounts.find(x=>x.id===account)?.releases[0]?.actief).toBe(true);
    const update=sellerAdminResult.parse(await manage({actie:'update_delen',accountId:account,releaseId:release,titel:'Marktbenadering',tekst:'Wij hebben de propositie besproken met geselecteerde partijen.',gecontroleerd:true})).id!;
    expect((await readA()).items[0].updates?.[0]).toMatchObject({id:update,titel:'Marktbenadering'});
    await expect(readB()).rejects.toThrow();
    await expect(staff({actie:'update_delen',accountId:account,releaseId:release,titel:'Onbevoegd',tekst:'Mag niet',gecontroleerd:true})).rejects.toThrow();
    await manage({actie:'update_intrekken',accountId:account,releaseId:release,updateId:update});expect((await readA()).items[0].updates).toEqual([]);
-   await manage({actie:'intrekken',accountId:account,releaseId:release});expect(await readA()).toEqual({items:[]});await expect(getA(release,photo!,signal)).rejects.toThrow();await expect(talkA({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkA(msg)).rejects.toThrow();
+   await manage({actie:'intrekken',accountId:account,releaseId:release});expect(await readA()).toEqual({items:[]});await expect(getA(release,photo!,signal)).rejects.toThrow();await expect(talkA({actie:'lezen',releaseId:release})).rejects.toThrow();await expect(talkA(msg)).rejects.toThrow();expect(sellerInbox.parse(await manage({actie:'inbox',alleenReactieNodig:false})).items).toEqual([]);
    await manage({actie:'opschorten',accountId:account,expectedRevision:1});await expect(readA()).rejects.toThrow();
    console.log('PASS actual HTTP clients + admin/seller handlers + execute-only PostgreSQL: request, release, isolation, revocation');
   }finally{await sql.unsafe('rollback');const after=await sql`select to_regnamespace('seller_v3_review') review,to_regclass('public.objecten') objects`;expect(after[0]).toEqual({review:null,objects:null});await sql.end()}
