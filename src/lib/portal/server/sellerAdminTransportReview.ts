@@ -1,5 +1,5 @@
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
-import {adminIntakes} from '../../../../portal/sellerIntakeContract';
+import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContract';
 import {conversationPage} from '../../../../portal/sellerConversationContract';
 import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
 import type {VerifiedUser} from './identityVerifier';
@@ -11,6 +11,8 @@ export const SELLER_ADMIN_REVIEW_SQL={
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
  release:'select seller_v3_review.release_source($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text::jsonb) as result',
  assignNotification:'select seller_v3_review.assign_notification($1::uuid,$2::uuid,$3::uuid,$4::boolean) as result',
+ intakeSummary:'select seller_v3_review.intake_summary($1::uuid) as result',
+ intakeNewRelation:'select seller_v3_review.process_intake_new_relation($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) as result',
  intakeList:'select seller_v3_review.admin_intakes($1::uuid) as result',
  intakeProcess:'select seller_v3_review.process_intake($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid,$6::uuid,$7::uuid) as result',
  intakeReject:'select seller_v3_review.reject_intake($1::uuid,$2::uuid) as result',
@@ -49,6 +51,8 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     case 'vrijgeven':if(hasConditionTexts(cmd.projectie)&&cmd.toelichtingenDelen!==true)return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.release;values=[a.subject,cmd.accountId,cmd.objectId,cmd.expectedRevision,JSON.stringify(cmd.projectie)];break;
     case 'melding_toewijzen':sql=SELLER_ADMIN_REVIEW_SQL.assignNotification;values=[a.subject,cmd.accountId,cmd.releaseId,cmd.aanMij];break;
     case 'aanmeldingen':sql=SELLER_ADMIN_REVIEW_SQL.intakeList;values=[a.subject];break;
+    case 'aanmeldingen_telling':sql=SELLER_ADMIN_REVIEW_SQL.intakeSummary;values=[a.subject];break;
+    case 'aanmelding_nieuwe_relatie':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.intakeNewRelation;values=[a.subject,cmd.intakeId,cmd.subject,v.email,cmd.objectId];break;}
     case 'aanmelding_verwerken':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.intakeProcess;values=[a.subject,cmd.intakeId,cmd.subject,v.email,cmd.relatieId,cmd.contactId,cmd.objectId];break;}
     case 'aanmelding_afwijzen':sql=SELLER_ADMIN_REVIEW_SQL.intakeReject;values=[a.subject,cmd.intakeId];break;
     case 'inbox':sql=SELLER_ADMIN_REVIEW_SQL.inbox;values=[a.subject,cmd.alleenReactieNodig];break;
@@ -63,7 +67,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
-   if(cmd.actie==='aanmeldingen'){const data=adminIntakes.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
+   if(cmd.actie==='aanmeldingen'||cmd.actie==='aanmeldingen_telling'){const data=cmd.actie==='aanmeldingen'?adminIntakes.parse(result):intakeSummary.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='gesprek_lezen'||cmd.actie==='inbox'){const data=cmd.actie==='inbox'?sellerInbox.parse(result):conversationPage.parse(result);if(cmd.actie==='inbox'&&cmd.alleenReactieNodig&&sellerInbox.parse(data).items.some(i=>!i.reactieNodig))return respond(503,{ok:false});const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='lezen'||cmd.actie==='bronnen'){
     const data=cmd.actie==='lezen'?sellerAdminState.parse(result):await (async()=>{
@@ -75,7 +79,7 @@ export function maakSellerAdminTransportReview(d:{enabled:boolean;origin:string;
     })();
     const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);
    }
-   if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven'||cmd.actie==='update_delen'||cmd.actie==='bericht_beantwoorden'||cmd.actie==='aanmelding_verwerken')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
+   if(cmd.actie==='goedkeuren'||cmd.actie==='vrijgeven'||cmd.actie==='update_delen'||cmd.actie==='bericht_beantwoorden'||cmd.actie==='aanmelding_verwerken'||cmd.actie==='aanmelding_nieuwe_relatie')return typeof result==='string'&&uuid.test(result)?respond(200,sellerAdminResult.parse({ok:true,id:result})):respond(503,{ok:false});
    return result===true?respond(200,{ok:true}):respond(503,{ok:false});
   }catch(e){const code=(e as {code?:string}).code;return respond(code==='42501'?403:code==='23505'||['source_preview_conflict','application_conflict'].includes((e as {message?:string}).message??'')?409:503,{ok:false})}
  };

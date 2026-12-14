@@ -2,7 +2,7 @@ import {lazy,Suspense,useMemo,useState} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {Network,LayoutDashboard,Building2,Users,MessageSquare,FileSignature,ShieldCheck,FileText,Settings,ArrowLeft,ArrowUpRight,Search} from 'lucide-react';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
-import {sellerFollowupAllowed,sellerFollowupTarget} from '@/lib/portal/sellerFollowupNavigation';
+import {sellerFollowupAllowed,sellerFollowupTarget,sellerIntakeTarget} from '@/lib/portal/sellerFollowupNavigation';
 import ConnectManagementOverview from '@/components/portal/ConnectManagementOverview';
 import {useAuth} from '@/hooks/useAuth';
 import {useDataStore} from '@/hooks/useDataStore';
@@ -59,6 +59,7 @@ export default function ConnectWorkspacePage(){
    {section==='documenten'&&<div className="rounded-xl border bg-card p-4"><Documents/></div>}
   </Suspense>
   {section==='instellingen'&&sellerTarget.inbox&&sellerAllowed&&<ConnectSellerFollowup mode="inbox" releaseId={sellerTarget.releaseId}/>}
+  {section==='instellingen'&&sellerIntakeTarget(location.search)&&sellerAllowed&&<ConnectSellerFollowup mode="intakes"/>}
   {section==='instellingen'&&<div className="rounded-xl border bg-card p-4 space-y-3"><h2 className="font-semibold">Platformbeheer</h2><p className="text-sm text-muted-foreground">Interne toegang, juridische voorwaarden en externe vrijgave zijn afzonderlijke controles. Deze pagina kan externe toegang niet inschakelen.</p>{access.accounts&&<Link className="block text-sm text-primary underline" to={href('investeerders')}>Investeerders en contacttoegang beheren</Link>}{access.templates&&<Link className="block text-sm text-primary underline" to={href('documenten')}>Documentversies en platformvoorwaarden bekijken</Link>}</div>}
  </div>;
 }

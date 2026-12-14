@@ -5,6 +5,7 @@ create table seller_v3_review.intakes(
  id uuid primary key default gen_random_uuid(),issuer text not null,subject uuid not null,email text not null,request_id uuid not null,
  gegevens jsonb not null,status text not null default 'ontvangen' check(status in ('ontvangen','verwerkt','afgewezen')),
  received_at timestamptz not null default clock_timestamp(),reviewed_at timestamptz,reviewed_by uuid,
+ relation_created boolean not null default false,
  object_id uuid references public.objecten(id),relation_id uuid references public.relaties(id),contact_id uuid references public.relatie_contactpersonen(id),
  unique(issuer,subject,request_id)
 );
@@ -31,10 +32,17 @@ create function seller_v3_review.submit_intake(p_issuer text,p_subject uuid,p_em
 declare old seller_v3_review.intakes%rowtype; result uuid; k text; lim numeric;
 begin
  if seller_v3_review.intake_identity(p_issuer,p_subject,p_email) is distinct from true or p_request is null then raise exception 'intake_denied' using errcode='42501';end if;
- if jsonb_typeof(p_data) is distinct from 'object' or octet_length(p_data::text)>10000 or not(p_data ?& array['titel','adres','postcode','plaats','type','vraagprijs','jaarhuur','oppervlakte','verhuur','rol','portefeuille','transformatie','toelichting']) or (select count(*) from jsonb_object_keys(p_data))<>13 then raise exception 'invalid_intake';end if;
+ if jsonb_typeof(p_data) is distinct from 'object' or octet_length(p_data::text)>10000 or not(p_data ?& array['titel','adres','postcode','plaats','type','vraagprijs','jaarhuur','oppervlakte','verhuur','rol','portefeuille','transformatie','toelichting']) or (select count(*) from jsonb_object_keys(p_data))<>(13+(case when p_data?'contactgegevens' then 1 else 0 end)) then raise exception 'invalid_intake';end if;
  foreach k in array array['titel','adres','postcode','plaats','type','verhuur','rol','toelichting'] loop if jsonb_typeof(p_data->k) is distinct from 'string' or trim(p_data->>k)<>p_data->>k then raise exception 'invalid_intake';end if;end loop;
  if length(p_data->>'titel') not between 1 and 160 or length(p_data->>'adres') not between 3 and 160 or seller_v3_review.intake_address(p_data->>'adres')='' or p_data->>'postcode' !~ '^[1-9][0-9]{3}[A-Z]{2}$' or length(p_data->>'plaats') not between 1 and 100 or length(p_data->>'toelichting')>2000
  or p_data->>'type' not in ('wonen','winkels','bedrijfshallen','logistiek','industrieel','kantoren','hotels','zorgvastgoed','mixed_use','ontwikkellocatie') or p_data->>'verhuur' not in ('verhuurd','leeg','gedeeltelijk','onbekend') or p_data->>'rol' not in ('eigenaar','vertegenwoordiger','aanbieder') or jsonb_typeof(p_data->'portefeuille')<>'boolean' or jsonb_typeof(p_data->'transformatie')<>'boolean' then raise exception 'invalid_intake';end if;
+ if p_data?'contactgegevens' then
+  if jsonb_typeof(p_data->'contactgegevens') is distinct from 'object' or not ((p_data->'contactgegevens') ?& array['naam','bedrijf','telefoon']) or (select count(*) from jsonb_object_keys(p_data->'contactgegevens'))<>3 then raise exception 'invalid_intake';end if;
+  if jsonb_typeof(p_data->'contactgegevens'->'naam') is distinct from 'string' or length(trim(p_data->'contactgegevens'->>'naam')) not between 1 and 160 then raise exception 'invalid_intake';end if;
+  foreach k in array array['bedrijf','telefoon'] loop
+   if jsonb_typeof(p_data->'contactgegevens'->k) not in ('string','null') or length(coalesce(p_data->'contactgegevens'->>k,''))>(case when k='bedrijf' then 160 else 40 end) then raise exception 'invalid_intake';end if;
+  end loop;
+ end if;
  foreach k in array array['vraagprijs','jaarhuur','oppervlakte'] loop
   if jsonb_typeof(p_data->k) not in ('number','null') then raise exception 'invalid_intake';end if;
   if jsonb_typeof(p_data->k)='number' then
@@ -54,11 +62,23 @@ begin
  return (with x as (select *,row_number() over(order by received_at desc,id) n from seller_v3_review.intakes where issuer=p_issuer and subject=p_subject and email=p_email order by received_at desc,id limit 51)
  select jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('id',id,'titel',gegevens->>'titel','status',status,'datum',to_char(received_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) order by n) filter(where n<=50),'[]'::jsonb),'meer',count(*)>50) from x);
 end $$;
+-- Conservative internal candidate guard: any matching legacy relation/contact email,
+-- supplied company/person name or normalized phone requires existing CRM review.
+-- Never use fuzzy matches as proof of identity.
+create function seller_v3_review.can_create_intake_relation(p_email text,p_data jsonb) returns boolean language sql stable set search_path='' as $$
+ select nullif(trim(p_data->'contactgegevens'->>'naam'),'') is not null
+ and not exists(select 1 from public.relaties r where lower(trim(r.email))=p_email
+ or lower(trim(r.bedrijfsnaam))=lower(trim(coalesce(nullif(p_data->'contactgegevens'->>'bedrijf',''),p_data->'contactgegevens'->>'naam')))
+ or (length(regexp_replace(coalesce(p_data->'contactgegevens'->>'telefoon',''),'[^0-9]','','g'))>=7 and regexp_replace(coalesce(r.telefoon,''),'[^0-9]','','g')=regexp_replace(p_data->'contactgegevens'->>'telefoon','[^0-9]','','g')))
+ and not exists(select 1 from public.relatie_contactpersonen c where lower(trim(c.email))=p_email
+ or (length(regexp_replace(coalesce(p_data->'contactgegevens'->>'telefoon',''),'[^0-9]','','g'))>=7 and regexp_replace(coalesce(c.telefoon,''),'[^0-9]','','g')=regexp_replace(p_data->'contactgegevens'->>'telefoon','[^0-9]','','g')))
+$$;
+revoke all on function seller_v3_review.can_create_intake_relation(text,jsonb) from public;
 create function seller_v3_review.admin_intakes(p_actor uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not seller_v3_review.admin_ok(p_actor) then raise exception 'admin_required' using errcode='42501';end if;
  return (with x as (select *,row_number() over(order by (status='ontvangen') desc,received_at desc,id) n from seller_v3_review.intakes order by (status='ontvangen') desc,received_at desc,id limit 51)
- select jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('id',x.id,'subject',x.subject,'email',x.email,'gegevens',x.gegevens,'status',x.status,'datum',to_char(x.received_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'objectId',x.object_id,
+ select jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object('id',x.id,'subject',x.subject,'email',x.email,'gegevens',x.gegevens,'status',x.status,'datum',to_char(x.received_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'objectId',x.object_id,'nieuweRelatieMogelijk',x.status='ontvangen' and seller_v3_review.can_create_intake_relation(x.email,x.gegevens),
  'relaties',coalesce((select jsonb_agg(jsonb_build_object('relatieId',c.relatie_id,'contactId',c.contact_id,'relatie',c.relatie,'contact',c.contact)) from (select * from seller_v3_review.intake_contacts(x.email) limit 50)c),'[]'::jsonb),
  'objecten',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'titel',m.titel,'archief',m.archief)) from (select * from seller_v3_review.intake_matches(x.gegevens) limit 50)m),'[]'::jsonb),
  'meerMatches',(select count(*) from (select 1 from seller_v3_review.intake_contacts(x.email) limit 51)c)>50 or (select count(*) from (select 1 from seller_v3_review.intake_matches(x.gegevens) limit 51)m)>50) order by n) filter(where n<=50),'[]'::jsonb),'meer',count(*)>50) from x);
@@ -94,3 +114,37 @@ end $$;
 revoke all on function seller_v3_review.intake_identity(text,uuid,text),seller_v3_review.intake_address(text),seller_v3_review.intake_matches(jsonb),seller_v3_review.intake_contacts(text),seller_v3_review.submit_intake(text,uuid,text,uuid,jsonb),seller_v3_review.own_intakes(text,uuid,text),seller_v3_review.admin_intakes(uuid),seller_v3_review.process_intake(uuid,uuid,uuid,text,uuid,uuid,uuid),seller_v3_review.reject_intake(uuid,uuid) from public;
 grant execute on function seller_v3_review.submit_intake(text,uuid,text,uuid,jsonb),seller_v3_review.own_intakes(text,uuid,text) to seller_v3_ci_reader;
 grant execute on function seller_v3_review.admin_intakes(uuid),seller_v3_review.process_intake(uuid,uuid,uuid,text,uuid,uuid,uuid),seller_v3_review.reject_intake(uuid,uuid) to seller_v3_ci_admin;
+
+-- New relation + primary contact + object processing in one transaction, after
+-- explicit internal review. Keep supplied name/company/phone as unverified values;
+-- only the identity provider email is verified. No seller access granted.
+create function seller_v3_review.process_intake_new_relation(p_actor uuid,p_intake uuid,p_subject uuid,p_email text,p_object uuid) returns uuid language plpgsql security definer set search_path='' as $$
+declare i seller_v3_review.intakes%rowtype; rel uuid; ct uuid; result uuid; person jsonb;
+begin
+ if not seller_v3_review.admin_ok(p_actor) then raise exception 'admin_required' using errcode='42501';end if;
+ select * into i from seller_v3_review.intakes where id=p_intake for update;
+ if not found or i.subject<>p_subject or i.email<>p_email or seller_v3_review.intake_identity(i.issuer,p_subject,p_email) is distinct from true then raise exception 'intake_denied' using errcode='42501';end if;
+ if i.status='verwerkt' and i.relation_created and (p_object is null or p_object=i.object_id) then return i.object_id;end if;
+ if i.status<>'ontvangen' then raise exception 'intake_conflict' using errcode='23505';end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_email,741852966));
+ -- Serialize candidate creation across different emails, so same-name/phone proposals cannot race.
+ perform pg_advisory_xact_lock(741852967);
+ if not seller_v3_review.can_create_intake_relation(p_email,i.gegevens) then raise exception 'intake_conflict' using errcode='23505';end if;
+ person:=i.gegevens->'contactgegevens';
+ insert into public.relaties(bedrijfsnaam,email,telefoon,contactpersoon,bron_relatie,aangemaakt_door)
+ values(coalesce(nullif(trim(person->>'bedrijf'),''),trim(person->>'naam')),p_email,nullif(trim(person->>'telefoon'),''),trim(person->>'naam'),'Bito Connect objectaanmelding (contactgegevens opgegeven)',p_actor) returning id into rel;
+ insert into public.relatie_contactpersonen(relatie_id,naam,email,telefoon,is_primair)
+ values(rel,trim(person->>'naam'),p_email,nullif(trim(person->>'telefoon'),''),true) returning id into ct;
+ result:=seller_v3_review.process_intake(p_actor,p_intake,p_subject,p_email,rel,ct,p_object);
+ update seller_v3_review.intakes set relation_created=true where id=p_intake;
+ return result;
+end $$;
+revoke all on function seller_v3_review.process_intake_new_relation(uuid,uuid,uuid,text,uuid) from public;
+grant execute on function seller_v3_review.process_intake_new_relation(uuid,uuid,uuid,text,uuid) to seller_v3_ci_admin;
+create function seller_v3_review.intake_summary(p_actor uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ if not seller_v3_review.admin_ok(p_actor) then raise exception 'admin_required' using errcode='42501';end if;
+ return jsonb_build_object('teBeoordelen',(select count(*) from seller_v3_review.intakes where status='ontvangen'));
+end $$;
+revoke all on function seller_v3_review.intake_summary(uuid) from public;
+grant execute on function seller_v3_review.intake_summary(uuid) to seller_v3_ci_admin;

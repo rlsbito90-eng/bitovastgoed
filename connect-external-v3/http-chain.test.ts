@@ -14,7 +14,7 @@ const require=createRequire(import.meta.url);
 const postgres=require('../portal-server/node_modules/postgres');
 const allowed=process.env.BITO_SELLER_CHAIN_CI==='1';
 const externalIssuer='https://abcdefghijklmnopqrst.supabase.co/auth/v1',internalIssuer='https://zyxwvutsrqponmlkjihg.supabase.co/auth/v1',origin='https://seller.example.invalid',crmOrigin='https://crm.example.invalid';
-const actor='40000000-0000-4000-8000-000000000001',employee='40000000-0000-4000-8000-000000000002',a='50000000-0000-4000-8000-000000000004',b='50000000-0000-4000-8000-000000000005',sessionId='60000000-0000-4000-8000-000000000001';
+const actor='40000000-0000-4000-8000-000000000001',employee='40000000-0000-4000-8000-000000000002',a='50000000-0000-4000-8000-000000000004',b='50000000-0000-4000-8000-000000000005',c='50000000-0000-4000-8000-000000000006',sessionId='60000000-0000-4000-8000-000000000001';
 const relation='10000000-0000-4000-8000-000000000001',contact='20000000-0000-4000-8000-000000000001',object='30000000-0000-4000-8000-000000000001';
 async function expand(file:string):Promise<string>{
  const raw=await readFile(file,'utf8');let out='';
@@ -37,8 +37,8 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
     await sql.unsafe('savepoint seller_http');
     try{await sql.unsafe('set local role '+role);const rows=await sql.unsafe(statement,[...values]);await sql.unsafe('reset role');await sql.unsafe('release savepoint seller_http');return {rows}}catch(e){await sql.unsafe('rollback to savepoint seller_http');await sql.unsafe('release savepoint seller_http');throw e}
    }});
-   const verifyExternal=async(t:string)=>t==='a.b.c'?{issuer:externalIssuer,subject:a,emailVerified:true,sessionId}:t==='b.b.c'?{issuer:externalIssuer,subject:b,emailVerified:true,sessionId}:null;
-   const lookup=async(i:string,s:string)=>i===externalIssuer&&[a,b].includes(s)?{issuer:i,subject:s,emailVerified:true,email:s===a?'a@example.invalid':'b@example.invalid'}:null;
+   const verifyExternal=async(t:string)=>t==='a.b.c'?{issuer:externalIssuer,subject:a,emailVerified:true,sessionId}:t==='b.b.c'?{issuer:externalIssuer,subject:b,emailVerified:true,sessionId}:t==='c.c.c'?{issuer:externalIssuer,subject:c,emailVerified:true,sessionId}:null;
+   const lookup=async(i:string,s:string)=>i===externalIssuer&&[a,b,c].includes(s)?{issuer:i,subject:s,emailVerified:true,email:s===a?'a@example.invalid':s===b?'b@example.invalid':'c@example.invalid'}:null;
    const seller=maakSellerDashboardTransportReview({enabled:true,origin,externalIssuer,internalIssuer,verify:verifyExternal,lookup,allowRequest:async()=>true,db:scoped('seller_v3_ci_reader',[SELLER_REVIEW_READ_SQL,SELLER_REVIEW_REQUEST_SQL,SELLER_REVIEW_PHOTO_SQL,SELLER_REVIEW_CONVERSATION_SQL,SELLER_REVIEW_MESSAGE_SQL,SELLER_REVIEW_INTAKE_LIST_SQL,SELLER_REVIEW_INTAKE_SUBMIT_SQL])});
    const admin=maakSellerAdminTransportReview({enabled:true,origin:crmOrigin,externalIssuer,internalIssuer,verify:async t=>({issuer:internalIssuer,subject:t==='e.b.c'?employee:actor,emailVerified:true,sessionId}),lookup,isAdmin:async id=>id===actor,allowRequest:async()=>true,db:scoped('seller_v3_ci_admin',Object.values(SELLER_ADMIN_REVIEW_SQL))});
    const send=(handler:(r:Request)=>Promise<Response>,host:string)=>((path:string,init:RequestInit)=>{const headers=new Headers(init.headers);headers.set('Origin',host);return handler(new Request(host+path,{...init,headers}))}) as typeof fetch;
@@ -50,6 +50,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const data:IntakeDraft={titel:'Fictieve bedrijfsruimte',adres:'Nieuwe teststraat 2',postcode:'5678CD',plaats:'Testplaats',type:'bedrijfshallen',vraagprijs:485000,jaarhuur:null,oppervlakte:201,verhuur:'onbekend',rol:'eigenaar',portefeuille:false,transformatie:true,toelichting:'Fictief'};
    const command={actie:'aanmelden' as const,requestId:'92000000-0000-4000-8000-000000000001',gegevens:data,bevestigd:true as const};
    const submitted=intakeReceipt.parse(await intakeA(command));expect(await intakeA(command)).toEqual(submitted);
+   expect(await manage({actie:'aanmeldingen_telling'})).toEqual({teBeoordelen:1});expect((await sql.unsafe("select user_id,source_id,metadata from public.notification_events where event_type='connect_seller_intake_due' and resolved_at is null"))).toEqual([{user_id:actor,source_id:submitted.id,metadata:{in_app_only:true}}]);
    await expect(intakeA({...command,gegevens:{...data,vraagprijs:500000}})).rejects.toThrow();
    expect(ownIntakes.parse(await intakeB({actie:'lezen'})).items).toEqual([]);
    await expect(staff({actie:'aanmeldingen'})).rejects.toThrow();
@@ -57,6 +58,7 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    const process={actie:'aanmelding_verwerken' as const,intakeId:submitted.id,subject:a,relatieId:relation,contactId:contact,objectId:null,gecontroleerd:true as const};
    await expect(manage({...process,subject:b})).rejects.toThrow();
    const created=sellerAdminResult.parse(await manage(process)).id!;expect(sellerAdminResult.parse(await manage(process)).id).toBe(created);
+   expect(await manage({actie:'aanmeldingen_telling'})).toEqual({teBeoordelen:0});expect((await sql.unsafe("select count(*)::int n from public.notification_events where event_type='connect_seller_intake_due' and resolved_at is null"))[0].n).toBe(0);
    const newRow=(await sql.unsafe('select status,intern_vertrouwelijk,anoniem,aanbieder_relatie_id,eigenaar_relatie_id,verhuurstatus,huurinkomsten from public.objecten where id=$1::uuid',[created]))[0];
    expect(newRow).toMatchObject({status:'te_beoordelen',intern_vertrouwelijk:true,anoniem:true,aanbieder_relatie_id:relation,eigenaar_relatie_id:null,verhuurstatus:null,huurinkomsten:null});
    const dupe=intakeReceipt.parse(await intakeA({...command,requestId:'92000000-0000-4000-8000-000000000002',gegevens:{...data,adres:'Teststraat 1a',postcode:'1234AB'}}));
@@ -65,6 +67,17 @@ describe.skipIf(!allowed)('disposable PostgreSQL HTTP chain',()=>{
    expect(sellerAdminResult.parse(await manage({...process,intakeId:dupe.id,objectId:object})).id).toBe(object);
    expect((await sql.unsafe("select count(*)::int n from bito_portal_private.publications where object_id=$1::uuid",[created]))[0].n).toBe(0);
    expect(ownIntakes.parse(await intakeA({actie:'lezen'})).items.every(i=>i.status==='verwerkt'&&!('objectId' in i))).toBe(true);
+   const intakeC=maakSellerIntakeClient(async()=> 'c.c.c',sellerSend);
+   const fresh=intakeReceipt.parse(await intakeC({...command,requestId:'92000000-0000-4000-8000-000000000003',gegevens:{...data,adres:'Andere testweg 3',postcode:'6789EF',contactgegevens:{naam:'Fictieve nieuwe persoon',bedrijf:'Fictieve nieuwe onderneming',telefoon:null}}}));
+   const freshRow=adminIntakes.parse(await manage({actie:'aanmeldingen'})).items.find(i=>i.id===fresh.id);expect(freshRow?.nieuweRelatieMogelijk).toBe(true);
+   const newRelationCommand={actie:'aanmelding_nieuwe_relatie' as const,intakeId:fresh.id,subject:c,objectId:null,gecontroleerd:true as const};
+   await expect(staff(newRelationCommand)).rejects.toThrow();
+   const freshObject=sellerAdminResult.parse(await manage(newRelationCommand)).id;expect(sellerAdminResult.parse(await manage(newRelationCommand)).id).toBe(freshObject);
+   expect((await sql.unsafe("select count(*)::int n from public.relaties where email='c@example.invalid'"))[0].n).toBe(1);
+   expect((await sql.unsafe("select count(*)::int n from public.relatie_contactpersonen where email='c@example.invalid' and is_primair"))[0].n).toBe(1);
+   const duplicateContact=intakeReceipt.parse(await intakeC({...command,requestId:'92000000-0000-4000-8000-000000000004',gegevens:{...data,adres:'Nog een testweg 4',contactgegevens:{naam:'Fictieve nieuwe persoon',bedrijf:'Fictieve nieuwe onderneming',telefoon:null}}}));
+   expect(adminIntakes.parse(await manage({actie:'aanmeldingen'})).items.find(i=>i.id===duplicateContact.id)?.nieuweRelatieMogelijk).toBe(false);
+   await expect(manage({...newRelationCommand,intakeId:duplicateContact.id})).rejects.toThrow();await manage({actie:'aanmelding_afwijzen',intakeId:duplicateContact.id});
    await expect(readA()).rejects.toThrow();expect(await requestA()).toBe(true);expect(await requestB()).toBe(true);
    await expect(staff({actie:'bronnen'})).rejects.toThrow();
    const directory=sellerSourceDirectory.parse(await manage({actie:'bronnen'}));

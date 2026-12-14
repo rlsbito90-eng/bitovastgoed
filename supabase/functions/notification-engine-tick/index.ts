@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
     for (const event of events ?? []) {
       const e = event as any;
       // Seller conversation alerts are in-app only until a separate push release.
-      if(e.event_type==='connect_seller_reply_due')continue;
+      if(['connect_seller_reply_due','connect_seller_intake_due'].includes(e.event_type))continue;
       const pref = prefMap.get(e.user_id);
       if (pref && pref.push_enabled === false) continue;
       const prefField = EVENT_PREF_FIELD[e.event_type];

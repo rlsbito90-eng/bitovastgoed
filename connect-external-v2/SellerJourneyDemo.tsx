@@ -42,7 +42,9 @@ function makeDemo(){
   const cmd=sellerAdminCommand.parse(JSON.parse(String(init.body)));
   if(cmd.actie==='lezen')return json({accounts});
   if(cmd.actie==='bronnen')return json(directory());
+  if(cmd.actie==='aanmeldingen_telling')return json({teBeoordelen:intakes.filter(i=>i.status==='ontvangen').length});
   if(cmd.actie==='aanmeldingen')return json({items:intakes,meer:false});
+  if(cmd.actie==='aanmelding_nieuwe_relatie')return json({ok:false},409);
   if(cmd.actie==='aanmelding_verwerken'||cmd.actie==='aanmelding_afwijzen'){const i=intakes.find(x=>x.id===cmd.intakeId&&x.status==='ontvangen');if(!i)return json({ok:false},409);if(cmd.actie==='aanmelding_afwijzen'){i.status='afgewezen';return json({ok:true})}if(i.subject!==cmd.subject||!i.relaties.some(r=>r.relatieId===cmd.relatieId&&r.contactId===cmd.contactId)||cmd.objectId!==null)return json({ok:false},409);i.status='verwerkt';i.objectId=id(serial++);return json({ok:true,id:i.objectId})}
 
   if(cmd.actie==='inbox'){const items=accounts.filter(a=>a.status==='approved').flatMap(a=>a.releases.filter(r=>r.actief).flatMap(r=>{const m=messages.get(r.id)?.at(-1);return m&&(!cmd.alleenReactieNodig||m.richting==='verkoper')?[{accountId:a.id,releaseId:r.id,objectId:r.objectId,titel:r.titel,email:a.email,laatsteBericht:{id:m.id,richting:m.richting,samenvatting:m.tekst.slice(0,180),datum:m.datum},reactieNodig:m.richting==='verkoper',meldingToewijzing:'aan_mij',meldingRoute:'automatisch',meldingTeam:false}]:[]})).sort((a,b)=>b.laatsteBericht.datum.localeCompare(a.laatsteBericht.datum));return json({items:items.slice(0,100),meer:items.length>100})}
