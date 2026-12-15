@@ -13,8 +13,10 @@ if(process.env.VERCEL_PROJECT_ID==='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'&&process.e
 }
 // Production is never allowed to fall through into preview or synthetic mode.
 if(process.env.VERCEL_ENV==='production'||process.env.VERCEL_TARGET_ENV==='production'||process.env.VERCEL_PROJECT_ID==='prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'){
- const {buildClosedProduction}=await import('./production-closed-build.mjs');
- await buildClosedProduction(process.env);process.exit(0);
+ const {buildClosedProduction,buildApprovedProduction}=await import('./production-closed-build.mjs');
+ if(process.env.BITO_CONNECT_PRODUCTION_ENABLED==='true')await buildApprovedProduction(process.env);
+ else await buildClosedProduction(process.env);
+ process.exit(0);
 }
 if(process.env.VERCEL_GIT_COMMIT_REF===branchV3){await buildVisualV3(process.env);process.exit(0);}
 if(process.env.VERCEL_GIT_COMMIT_REF===visualReviewBranch){await buildVisualReview(process.env);process.exit(0);}
