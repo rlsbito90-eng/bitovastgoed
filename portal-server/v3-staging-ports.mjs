@@ -300,6 +300,8 @@ const catalog={
 const identitySQL="select current_user::text as current_role, session_user::text as login_role, current_database() as db";
 const boundarySQL="select seller_v3_review.runtime_connection_check($1::text,$2::text) as allowed";
 function assertV3Query(kind,statement,values){
+ const queue=kind==="scan"?"select file_id from seller_v3_review.pending_scan_jobs()":kind==="transfer"?"select file_id from seller_v3_review.pending_transfer_jobs()":null;
+ if(queue!==null&&statement===queue){if(!Array.isArray(values)||values.length!==0)throw Error("Invalid V3 queue arguments");return;}
  const spec=Object.hasOwn(catalog,kind)?catalog[kind].find(x=>x.sql===statement):null;
  if(!spec||!Array.isArray(values)||values.length!==spec.types.length)throw Error("Unsupported V3 statement");
  for(let i=0;i<values.length;i++){
