@@ -22,7 +22,7 @@ const reject=(status:number)=>new Response(JSON.stringify({ok:false}),{status,he
 const isOrigin=(s:string)=>{try{return new URL(s).origin===s&&new URL(s).protocol==='https:';}catch{return false;}};
 const ref=/^[a-z0-9]{20}$/;
 export function assertInternalHttpPorts(dbs:InternalHttpDbs){
- if(!dbs||Object.keys(dbs).length!==INTERNAL_HTTP_PORTS.length||INTERNAL_HTTP_PORTS.some(k=>!Object.hasOwn(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(INTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==INTERNAL_HTTP_PORTS.length)throw Error('Missing or shared internal HTTP database port');
+ if(!dbs||Object.keys(dbs).length!==INTERNAL_HTTP_PORTS.length||INTERNAL_HTTP_PORTS.some(k=>!Object.prototype.hasOwnProperty.call(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(INTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==INTERNAL_HTTP_PORTS.length)throw Error('Missing or shared internal HTTP database port');
 }
 type Config={enabled:boolean;crmOrigin:string;sellerOrigin:string;crmProjectRef:string;externalProjectRef:string;crmPublishableKey:string};
 export type BrokerageInternalPorts={readDb:FreshAdminDb;writeDb?:FreshAdminDb};
