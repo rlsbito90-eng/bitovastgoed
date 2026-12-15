@@ -5,14 +5,15 @@
 export type RateSurface='crm'|'portal'|'seller';
 export type RateBudgetDb={query:(sql:string,values:readonly string[])=>Promise<{rows:unknown[]}>};
 export const RATE_BUDGET_SQL='select bito_portal_private.consume_request_budget($1::text,$2::text) as allowed';
-export function maakConnectRateLimit(config:{origins:Record<RateSurface,string>;db:RateBudgetDb;trustedClientKey:(request:Request)=>Promise<string|null>}){
+export function maakConnectRateLimit(config:{origins:Record<RateSurface,string>;db:RateBudgetDb;trustedClientKey:(request:Request)=>Promise<string|null>;sellerWorkspace?:boolean}){
  if(typeof window!=='undefined'||typeof config.db?.query!=='function'||typeof config.trustedClientKey!=='function')throw Error('Missing server rate boundary');
  const origins={...config.origins};
+ const sellerWorkspacePaths=new Set(['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/foto','/api/verkoper/berichten','/api/verkoper/objectaanmelding','/api/verkoper/objectaanmelding/bestanden']);
  return async(request:Request):Promise<boolean>=>{
   try{
    if(request.method!=='POST')return false;
    const url=new URL(request.url);
-   const surface:RateSurface|null=url.pathname.startsWith('/api/internal/connect/')?'crm':url.pathname.startsWith('/api/portal/')?'portal':url.pathname==='/api/verkoper/mandaat'?'seller':null;
+   const surface:RateSurface|null=url.pathname.startsWith('/api/internal/connect/')?'crm':url.pathname.startsWith('/api/portal/')?'portal':(url.pathname==='/api/verkoper/mandaat'||config.sellerWorkspace===true&&sellerWorkspacePaths.has(url.pathname))?'seller':null;
    if(!surface||url.origin!==origins[surface]||request.headers.get('Origin')!==origins[surface])return false;
    const key=await config.trustedClientKey(request);
    // Opaque 256-bit ingress pseudonym, not a raw IP, token or account ID.
