@@ -1,5 +1,6 @@
 // Node-only worker candidate. No route, no production credentials or scheduling.
 import {createHash} from 'node:crypto';
+import {bindPrivateStorageToTransfer} from './private-storage-adapter.ts';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -47,7 +48,8 @@ export type PrivateStorage={putIfAbsent:(path:string,data:Uint8Array,mime:string
 export async function runFileTransfer(query:Query,storage:PrivateStorage,fileId:string){
  const w=work(await query(FILE_WORK_SQL.transfer,[fileId]));
  if(!w.path||!/^([0-9a-f-]{36})\/documenten\/connect_[0-9a-f-]{36}\.(pdf|jpg|png)$/.test(w.path)||!w.path.includes('/documenten/connect_'+fileId+'.'))throw Error('Invalid destination');
- await storage.putIfAbsent(w.path,Uint8Array.from(w.data),w.mime);
- const stored=await storage.read(w.path);if(!(stored instanceof Uint8Array)||stored.length!==w.data.length||digest(stored)!==w.digest)throw Error('Storage digest mismatch');
+ const scoped=bindPrivateStorageToTransfer(storage,{path:w.path,digest:w.digest,mime:w.mime,size:w.data.byteLength});
+ await scoped.putIfAbsent(w.path,Uint8Array.from(w.data),w.mime);
+ const stored=await scoped.read(w.path);if(!(stored instanceof Uint8Array)||stored.length!==w.data.length||digest(stored)!==w.digest)throw Error('Storage digest mismatch');
  const rows=await query(FILE_WORK_SQL.complete,[fileId,w.digest,w.path]);if(rows.length!==1||typeof rows[0].result!=='string')throw Error('CRM registration not confirmed');return rows[0].result;
 }
