@@ -1,4 +1,4 @@
-import {intakeFileHeader,intakeFileSignature,intakeFileList,intakeFileReceipt,maxIntakeFileBytes} from '../../../../portal/sellerIntakeFiles';
+import {intakeFileHeader,intakeFileSignature,intakeFileList,intakeFileReceipt,maxIntakeFileBytes} from '../../../../portal/sellerIntakeFileContract';
 import {intakeCommand,intakeReceipt,ownIntakes} from '../../../../portal/sellerIntakeContract';
 import {conversationCommand,conversationPage,conversationReceipt} from '../../../../portal/sellerConversationContract';
 import {sellerDashboard} from '../../../../portal/sellerDashboardContract';
