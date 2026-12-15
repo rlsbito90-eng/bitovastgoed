@@ -4,6 +4,9 @@ on:
     branches: [feat/connect-external-v2-20261213]
 permissions:
   contents: read
+concurrency:
+  group: connect-external-v2-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -24,6 +27,10 @@ jobs:
       - name: Compare full CRM TypeScript diagnostics against pinned original revision
         run: node connect-external-v2/compare-crm-types.mjs
       - run: npm run build:portal
+      - name: Build actual external and internal hosting bundles without credentials
+        run: |
+          node connect-hosting/build-closed-pilot-review-ci.mjs
+          node connect-crm-hosting/build-production-review.mjs
       - run: bash scripts/portal/verify-connect-bundle.sh
       - run: npm exec -- playwright install --with-deps chromium
       - run: node connect-external-v2/browser-smoke.mjs
