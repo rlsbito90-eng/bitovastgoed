@@ -10,6 +10,7 @@ import {maakVersionedTermsHttp} from './versionedTermsHttp';
 import {maakAgreementHttp,maakVersionedActionExecutor} from './agreementHttp';
 import {maakPreferenceHttp} from './preferenceHttp';
 import {maakMandateLinkHttp} from './mandateLinkHttp';
+import {maakSellerDashboardTransportReview} from './sellerDashboardTransportReview';
 import {maakFreshTermsPorts} from './freshTermsPorts';
 import {maakFreshOwnReceiptPort,FRESH_LIVE_SQL} from './freshHistoryPorts';
 import {maakFreshSellerPort} from './freshAdminPorts';
@@ -29,13 +30,13 @@ const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,head
  * release boundary and authoritative activation on every request.
  * Uses the existing verified V1 adapters. No internal CRM/admin/worker port,
  * generic query, legacy fallback, or notification dispatch is included. */
-export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments,reviewRegistrationProofs?:RegistrationProofMode){
+export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments,reviewRegistrationProofs?:RegistrationProofMode,sellerWorkspace?:{db:Parameters<typeof maakSellerDashboardTransportReview>[0]['db']}){
  if(typeof window!=='undefined'||!ref.test(config.crmProjectRef)||!ref.test(config.externalProjectRef)||config.crmProjectRef===config.externalProjectRef||!validOrigin(config.crmOrigin)||!validOrigin(config.portalOrigin)||config.crmOrigin===config.portalOrigin)throw Error('Invalid external composition targets');
  assertExternalHttpPorts(dbs);
  if(reviewRegistrationProofs===true){assertSyntheticProofReviewOrigin(config.portalOrigin);assertSyntheticProofReviewOrigin(config.crmOrigin);if(!pilotDocuments||typeof authorizeIdentity!=='function')throw Error('Restricted pilot proof review required');}
  if(reviewRegistrationProofs==='production-candidate'){assertProductionProofTarget(config);if(!pilotDocuments||typeof authorizeIdentity!=='function')throw Error('Restricted production pilot required');}
  const internalIssuer='https://'+config.crmProjectRef+'.supabase.co/auth/v1',externalIssuer='https://'+config.externalProjectRef+'.supabase.co/auth/v1';
- const verifyProvider=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.externalPublishableKey,sessionActive:maakLiveSessionCheck(dbs.session,externalIssuer)});
+ const verifyProvider=maakSupabaseIdentityVerifier({issuer:externalIssuer,publishableKey:config.externalPublishableKey,sessionActive:maakLiveSessionCheck(dbs.session,externalIssuer),includeSession:!!sellerWorkspace});
  // Apply the host's additional identity restriction after signature, verified
  // email and live-session checks, before registration or any domain SQL.
  const verify=async(token:string)=>{
@@ -60,6 +61,8 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
  const terms=maakVersionedTermsHttp({...deps,...legal,...proofReview,receipts:maakFreshOwnReceiptPort({externalIssuer,lookup,receiptDb:dbs.receipt})});
  const protectedTerms=protect(terms);
  const registration=pilotDocuments?maakPilotOnboardingHttp({...deps,documents:pilotDocuments,db:dbs.onboarding}):terms;
+ if(sellerWorkspace&&(!sellerWorkspace.db||typeof sellerWorkspace.db.query!=='function'||Object.values(dbs).some(db=>db===sellerWorkspace.db)))throw Error('Missing isolated seller workspace port');
+ const sellerHandler=sellerWorkspace?maakSellerDashboardTransportReview({...deps,enabled:true,db:sellerWorkspace.db}):undefined;
  const handlers=new Map<string,(r:Request)=>Promise<Response>>([
   ['/api/portal/account/status',maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.portalOrigin,db:dbs.status,allowRequest,verifieerPortalToken:verify,controleerActueleToegang:live})],
   ['/api/portal/aanbod',protect(offers.offerList)],['/api/portal/aanbod/detail',protect(offers.offerDetail)],
@@ -69,6 +72,7 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
   ['/api/verkoper/mandaat',maakMandateLinkHttp({origin:config.portalOrigin,allowRequest,execute:maakFreshSellerPort(dbs.seller)})],
   ...['registratie','registratie-pdf','platform','platform-pdf','object','historie','bewijs-pdf'].map((k):[string,(r:Request)=>Promise<Response>]=>['/api/portal/akkoorden/'+k,k==='registratie'?registration:k==='registratie-pdf'?terms:protectedTerms])
  ]);
+ if(sellerHandler)for(const path of ['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/foto','/api/verkoper/berichten','/api/verkoper/objectaanmelding','/api/verkoper/objectaanmelding/bestanden'])handlers.set(path,sellerHandler);
  return async(r:Request)=>{
   try{
    const url=new URL(r.url),handler=handlers.get(url.pathname);
