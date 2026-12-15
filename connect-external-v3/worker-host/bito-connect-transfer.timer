@@ -1,0 +1,11 @@
+[Unit]
+Description=Bito Connect transfer document scheduler
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+Unit=bito-connect-transfer.service
+
+[Install]
+WantedBy=timers.target
