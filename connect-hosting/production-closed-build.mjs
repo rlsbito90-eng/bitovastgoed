@@ -3,7 +3,7 @@
 import {spawnSync} from 'node:child_process';
 import {dirname,resolve,relative} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {readdir,readFile} from 'node:fs/promises';
+import {readdir,readFile,mkdir,rm} from 'node:fs/promises';
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS} from '../portal-server/production-boundary.mjs';
@@ -72,7 +72,22 @@ export async function buildClosedProduction(env){
  assertClosedProductionBuild(env);
  await buildClosedApplication(env,closedProductionEdgeApproved(env)?'production-edge':'normal');
 }
-async function buildClosedApplication(env,mode='normal'){
+// The normal operational build is reachable only after the existing source
+// release, deployment, edge and official legal-document checks all pass.
+// It builds the actual portal, never a visual-review or acceptance console.
+export async function buildApprovedProduction(env){
+ const dir=resolve(here,'generated');
+ await mkdir(dir,{recursive:true});
+ const configFile=resolve(dir,'production-browser-release.mjs');
+ let browser;
+ try{
+  await build({entryPoints:[resolve(here,'production-browser-release.ts')],outfile:configFile,bundle:true,platform:'node',target:'node22',format:'esm',sourcemap:false,logLevel:'warning'});
+  const {productionBrowserEnvironment}=await import(pathToFileURL(configFile).href);
+  browser=productionBrowserEnvironment(env);
+ }finally{await rm(configFile,{force:true});}
+ await buildClosedApplication(env,'active',browser);
+}
+async function buildClosedApplication(env,mode='normal',browserProjection){
  const expected=paths.map(p=>p.slice(1)+'.js').sort();
  const actual=(await walk(resolve(here,'api'))).map(p=>relative(here,p).replaceAll('\\','/')).sort();
  assert.deepEqual(actual,expected,'Unexpected external API inventory');
@@ -89,11 +104,11 @@ async function buildClosedApplication(env,mode='normal'){
   banner:{js:"import {createRequire as __connectCreateRequire} from 'node:module'; const require=__connectCreateRequire(import.meta.url);"},sourcemap:false,logLevel:'warning'});
  for(const p of Object.keys(built.metafile.inputs))if(/(?:^|\/)(?:connect-proof-hosting|connect-ux-review)\/|(?:^|\/)production-connection-proof\.mjs$|(?:^|\/)hosted-preview\.mjs$/.test(p.replaceAll('\\','/')))deny();
  if(mode!=='preview'&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('external-edge-review.mjs')))deny();
- if(mode==='normal'&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('closed-production-edge.mjs')))deny();
+ if((mode==='normal'||mode==='active')&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('closed-production-edge.mjs')))deny();
  if(mode==='production-edge'&&Object.keys(built.metafile.inputs).some(p=>/node_modules\/(?:postgres|@supabase)\/|production-db\.mjs$|production-server\.ts$|connectExternalComposition\.ts$/.test(p.replaceAll('\\\\','/'))))deny();
  const m=await import(pathToFileURL(output).href);
  assert.deepEqual(Object.keys(m),['fetchConnectPreview']);
- for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){
+ if(mode!=='active')for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){
   const r=await m.fetchConnectPreview(new Request(APPROVED_PRODUCTION_IDENTITY.portalOrigin+path,{method:'POST',headers:{Origin:APPROVED_PRODUCTION_IDENTITY.portalOrigin}}));
   assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'private, no-store');assert.deepEqual(await r.json(),{ok:false});
  }
@@ -101,14 +116,14 @@ async function buildClosedApplication(env,mode='normal'){
  // portal/Vite/server credentials from the child process, never project
  // secrets into the client. The Vite config explicitly sets config=null.
  const browserEnv=Object.fromEntries(Object.entries(env).filter(([k])=>!(/^(BITO_CONNECT_|VITE_|PORTAL_|SUPABASE_|PG)/.test(k))));
- Object.assign(browserEnv,{VITE_PORTAL_ENABLED:'false',VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'false',VITE_CONNECT_VERSIONED_TERMS_ENABLED:'false',VITE_CONNECT_ONBOARDING_NDA_ENABLED:'false'});
+ Object.assign(browserEnv,mode==='active'?browserProjection:{VITE_PORTAL_ENABLED:'false',VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'false',VITE_CONNECT_VERSIONED_TERMS_ENABLED:'false',VITE_CONNECT_ONBOARDING_NDA_ENABLED:'false',VITE_CONNECT_SELLER_WORKSPACE_ENABLED:'false'});
  const run=spawnSync('npm',['run','build:portal','--','--outDir',resolve(here,'dist')],{cwd:root,env:browserEnv,stdio:'inherit'});
  if(run.status!==0)throw Error('Closed browser build failed');
  const files=await walk(resolve(here,'dist'));
  assert(files.some(p=>p===resolve(here,'dist/index.html')));
  assert(!files.some(p=>/\.map$|service-worker|sw\.js$|manifest\.json$|(?:^|\/)server\.mjs$|(?:^|\/)proof\.mjs$/i.test(p)));
  const body=(await Promise.all(files.filter(p=>/\.(html|js|css|json|txt)$/i.test(p)).map(p=>readFile(p,'utf8')))).join('\n');
- for(const marker of [APPROVED_PRODUCTION_IDENTITY.crmProjectRef,APPROVED_PRODUCTION_IDENTITY.externalProjectRef,'sb_secret_','/api/internal/connect/','/api/proof','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS','synthetic-private-canary'])assert(!body.includes(marker),'Private runtime marker in browser bundle');
+ for(const marker of [APPROVED_PRODUCTION_IDENTITY.crmProjectRef,...(mode==='active'?[]:[APPROVED_PRODUCTION_IDENTITY.externalProjectRef]),'sb_secret_','/api/internal/connect/','/api/proof','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS','synthetic-private-canary'])assert(!body.includes(marker),'Private runtime marker in browser bundle');
  assert(body.includes('Bito Connect'));
- console.log('PASS: closed production application bundle, 21 external wrappers, default-denied API, isolated browser output');
+ console.log(mode==='active'?'PASS: approved production application bundle, 21 external wrappers, projected public config':'PASS: closed production application bundle, 21 external wrappers, default-denied API, isolated browser output');
 }
