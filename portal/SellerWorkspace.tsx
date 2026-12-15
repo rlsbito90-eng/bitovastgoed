@@ -25,22 +25,31 @@ function SellerAccount({seller,sessionKey}:{seller:SellerWorkspaceAuth;sessionKe
 export default function SellerWorkspace({auth}:{auth:PortalAuth|null}){
  const seller=auth?.seller;
  const [session,setSession]=useState<string|null>(null),[checking,setChecking]=useState(Boolean(seller)),[error,setError]=useState(false);
+ const identity=useRef<string|null>(null);
  const [email,setEmail]=useState(''),[mode,setMode]=useState<'login'|'register'>('login'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[epoch,setEpoch]=useState(0);
  const sequence=useRef(0),working=useRef(false),signingOut=useRef(false),refresh=useRef(()=>{});
  useEffect(()=>{
   if(!auth||!seller)return;let active=true;let timer:ReturnType<typeof setTimeout>|undefined;
   const read=()=>{if(signingOut.current)return;const n=++sequence.current;setSession(null);setChecking(true);setError(false);setEpoch(e=>e+1);
    if(timer)clearTimeout(timer);
-   timer=setTimeout(()=>{void seller.sessionKey().then(key=>{if(active&&n===sequence.current)setSession(key);}).catch(()=>{if(active&&n===sequence.current)setError(true);}).finally(()=>{if(active&&n===sequence.current)setChecking(false);});},0);
+   timer=setTimeout(()=>{void seller.sessionKey().then(key=>{if(active&&n===sequence.current){identity.current=key;setSession(key);}}).catch(()=>{if(active&&n===sequence.current)setError(true);}).finally(()=>{if(active&&n===sequence.current)setChecking(false);});},0);
   };
-  refresh.current=read;const stop=auth.subscribe(read);read();
+  refresh.current=read;
+  const stop=seller.subscribeIdentity(key=>{
+   if(!active||signingOut.current)return;
+   if(timer)clearTimeout(timer);sequence.current++;
+   if(identity.current!==key){identity.current=key;setEpoch(e=>e+1);setSession(key);}
+   else setSession(key);
+   setChecking(false);setError(false);
+  });
+  read();
   return()=>{active=false;sequence.current++;if(timer)clearTimeout(timer);stop();refresh.current=()=>{};};
  },[auth,seller]);
  async function submit(e:FormEvent){e.preventDefault();if(!auth||!seller||working.current)return;working.current=true;setBusy(true);setNotice('');
   try{await auth.requestLink(email.trim(),mode==='register','seller');}catch{/* Identical external response prevents account discovery. */}
   finally{setNotice('Als je verzoek kan worden verwerkt, ontvang je een beveiligde inloglink per e-mail.');working.current=false;setBusy(false);}
  }
- async function logout(){if(!auth||working.current)return;working.current=true;signingOut.current=true;sequence.current++;setSession(null);setChecking(false);setBusy(true);setError(true);setNotice('');
+ async function logout(){if(!auth||working.current)return;working.current=true;signingOut.current=true;sequence.current++;identity.current=null;setSession(null);setChecking(false);setBusy(true);setError(true);setNotice('');
   try{await auth.signOut();setEmail('');setMode('login');signingOut.current=false;refresh.current();}
   catch{setNotice('Uitloggen is niet gelukt. Probeer opnieuw.');}
   finally{signingOut.current=false;working.current=false;setBusy(false);}
