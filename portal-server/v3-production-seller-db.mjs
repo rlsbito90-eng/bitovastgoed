@@ -70,7 +70,7 @@ export function createDocumentProductionDb(kind,env){
  env[passwordKey.seller]!==undefined||env[passwordKey.admin]!==undefined)deny();
  const password=env['BITO_CONNECT_DOCUMENT_WORKER_'+kind.toUpperCase()+'_PASSWORD'];
  const ca=env.BITO_CONNECT_DOCUMENT_WORKER_CRM_CA;
- if(typeof password!=='string'||password.length<32||password.length>256||/\\s/.test(password)||!isApprovedProductionCA(ca)||
+ if(typeof password!=='string'||password.length<32||password.length>256||/\s/.test(password)||!isApprovedProductionCA(ca)||
  env.BITO_CONNECT_DOCUMENT_WORKER_SCAN_PASSWORD===env.BITO_CONNECT_DOCUMENT_WORKER_TRANSFER_PASSWORD)deny();
  const sql=postgres({host:identity.crmPoolerHost,port:6543,database:'postgres',username:'bito_v3_'+kind+'_login.'+identity.crmProjectRef,password,ssl:{rejectUnauthorized:true,ca,servername:identity.crmPoolerHost},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,debug:false,connection:{application_name:'bito-connect-v3-document-'+kind}});
  return Object.freeze({query:(statement,values)=>runDocumentProductionCommand(kind,statement,values,fn=>sql.begin(fn)),close:()=>sql.end({timeout:5})});
