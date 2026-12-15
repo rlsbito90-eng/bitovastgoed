@@ -76,3 +76,31 @@ describe('immutable per-file transfer scope',()=>{
   expect(await bound.read(path)).toEqual(bytes);
  });
 });
+
+import {assertStagingWorkerProof,assertStagingStorageRequest,createV3StagingStorage} from './staging-storage-transport';
+describe('staging Storage gateway boundary',()=>{
+ const origin='https://omdxaxicsolspjzbsjfb.supabase.co',subject='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222';
+ const now=Date.UTC(2026,11,15,12),claims={iss:origin+'/auth/v1',aud:'authenticated',role:'authenticated',is_anonymous:false,sub:subject,session_id:sessionId,exp:now/1000+60};
+ const user={id:subject,email_confirmed_at:new Date(now-1000).toISOString(),is_anonymous:false};
+ it('accepts verified matching worker identity, rejects untrusted identity and stale claims',()=>{
+  expect(assertStagingWorkerProof(claims,user,subject,sessionId,now)).toBe(claims.exp);
+  for(const c of [{...claims,iss:'https://qjidjzhqftohhfuqlsbj.supabase.co/auth/v1'},{...claims,role:'service_role'},{...claims,sub:sessionId},{...claims,session_id:subject},{...claims,exp:now/1000},{...claims,nbf:now/1000+60},{...claims,is_anonymous:true}])
+   expect(()=>assertStagingWorkerProof(c,user,subject,sessionId,now)).toThrow();
+  for(const u of [{...user,id:sessionId},{...user,deleted_at:new Date(now).toISOString()},{...user,banned_until:new Date(now+10000).toISOString()},{...user,email_confirmed_at:null}])
+   expect(()=>assertStagingWorkerProof(claims,u,subject,sessionId,now)).toThrow();
+ });
+ it('allows only exact staging upload and readback endpoints, not listing, signing or deleting',()=>{
+  const base=origin+'/storage/v1/object/bito-objecten/'+path;
+  expect(()=>assertStagingStorageRequest(base,'POST',path)).not.toThrow();
+  expect(()=>assertStagingStorageRequest(base,'GET',path)).not.toThrow();
+  expect(()=>assertStagingStorageRequest(origin+'/storage/v1/object/authenticated/bito-objecten/'+path,'GET',path)).not.toThrow();
+  for(const [url,method] of [[base,'PUT'],[base,'DELETE'],[base+'?download=true','GET'],[base.replace(origin,'https://qjidjzhqftohhfuqlsbj.supabase.co'),'GET'],[base.replace('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333'),'GET'],[origin+'/storage/v1/object/list/bito-objecten','POST'],[origin+'/storage/v1/object/sign/bito-objecten/'+path,'POST'],[origin+'/storage/v1/object/public/bito-objecten/'+path,'GET']])
+   expect(()=>assertStagingStorageRequest(url,method,path)).toThrow();
+ });
+ it('rejects production and privileged keys before any provider call',async()=>{
+  const config={projectRef:'omdxaxicsolspjzbsjfb',publishableKey:'sb_publishable_synthetic',token:'a.b.c',subject,sessionId,scope:{path,digest:'a'.repeat(64),mime:'application/pdf',size:20}};
+  await expect(createV3StagingStorage({...config,projectRef:'qjidjzhqftohhfuqlsbj'})).rejects.toThrow();
+  await expect(createV3StagingStorage({...config,publishableKey:'sb_secret_synthetic'})).rejects.toThrow();
+  await expect(createV3StagingStorage({...config,scope:{...config.scope,path:'../'+path}})).rejects.toThrow();
+ });
+});
