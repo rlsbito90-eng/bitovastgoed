@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {intakeFileList} from '../../../portal/sellerIntakeFiles';
+import {intakeFileList} from '../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../portal/sellerIntakeContract';
 import {conversationPage,messageText} from '../../../portal/sellerConversationContract';
 import {sellerDossier,sellerPhotos} from '../../../portal/sellerDashboardContract';
