@@ -48,3 +48,29 @@ export function createPrivateStorageAdapter(storage:StorageTransport):PrivateSto
   }
  };
 }
+
+// A single immutable transfer scope, built from an authorized transfer_work row.
+// This is defense in depth; the actual Storage API principal still requires
+// server-side, independently tested RLS authorization for the exact object.
+export type TransferStorageScope=Readonly<{path:string;digest:string;mime:string;size:number}>;
+export function bindPrivateStorageToTransfer(storage:PrivateStorage,scope:TransferStorageScope):PrivateStorage{
+ const {path,mime,size,digest:expected}=scope;
+ const ext=extension(path);
+ if(MIME[ext]!==mime||!Number.isInteger(size)||size<12||size>MAX_BYTES||
+    typeof expected!=='string'||!/^[0-9a-f]{64}$/.test(expected))throw Error('Invalid transfer scope');
+ const check=(p:string)=>{if(p!==path)throw Error('Transfer storage path outside scope');};
+ const verify=(bytes:Uint8Array)=>{
+  checkSize(bytes);
+  if(bytes.byteLength!==size||digest(bytes)!==expected)throw Error('Transfer storage integrity mismatch');
+ };
+ return Object.freeze({
+  async putIfAbsent(p:string,bytes:Uint8Array,m:string){
+   check(p);if(m!==mime)throw Error('Transfer storage MIME outside scope');
+   const copy=Uint8Array.from(bytes);verify(copy);
+   await storage.putIfAbsent(path,copy,mime);
+  },
+  async read(p:string){
+   check(p);const bytes=await storage.read(path);verify(bytes);return Uint8Array.from(bytes);
+  }
+ });
+}
