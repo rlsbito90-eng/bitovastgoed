@@ -19,6 +19,7 @@ import type { AccountStatus } from '../src/lib/portal/accountToegang';
 export type Status = { status: AccountStatus; toegang: boolean };
 export interface SellerWorkspaceAuth {
   sessionKey():Promise<string|null>;
+  subscribeIdentity(callback:(key:string|null)=>void):()=>void;
   requestAccess:ReturnType<typeof maakSellerAccessRequestClient>;
   dashboard:ReturnType<typeof maakSellerDashboardClient>;
   photo:ReturnType<typeof maakSellerPhotoClient>;
@@ -57,6 +58,7 @@ export function maakPortalAuth(): PortalAuth|null {
     aanbod,
     ...(config.sellerWorkspace?{seller:{
       async sessionKey(){const {data,error}=await client.auth.getSession();if(error)throw Error('Sessie niet beschikbaar');return data.session?.user.id??null;},
+      subscribeIdentity(callback){const {data}=client.auth.onAuthStateChange((_event,session)=>callback(session?.user.id??null));return ()=>data.subscription.unsubscribe();},
       requestAccess:maakSellerAccessRequestClient(token),dashboard:maakSellerDashboardClient(token),photo:maakSellerPhotoClient(token),
       intake:maakSellerIntakeClient(token),files:maakSellerIntakeFileClient(token),conversation:maakSellerConversationClient(token)
     }}:{}),
