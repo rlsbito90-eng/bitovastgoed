@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS} from '../portal-server/production-boundary.mjs';
 import {closedProductionEdgeApproved} from '../portal-server/closed-production-edge.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
-const paths=Object.freeze(['/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail','/api/portal/aanbod/brochure','/api/portal/aanbod/media','/api/portal/voorwaarden','/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/object','/api/portal/akkoorden/historie','/api/portal/akkoorden/bewijs-pdf','/api/portal/voorkeuren','/api/verkoper/mandaat']);
+const paths=Object.freeze(['/api/portal/account/status','/api/portal/aanbod','/api/portal/aanbod/detail','/api/portal/aanbod/brochure','/api/portal/aanbod/media','/api/portal/voorwaarden','/api/portal/akkoorden/registratie','/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/object','/api/portal/akkoorden/historie','/api/portal/akkoorden/bewijs-pdf','/api/portal/voorkeuren','/api/verkoper/mandaat','/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/foto','/api/verkoper/berichten','/api/verkoper/objectaanmelding','/api/verkoper/objectaanmelding/bestanden']);
 const retired={ENABLED:'false',COMMIT:'RETIRED',EXPIRES_MS:'0',TOKEN_SHA256:'RETIRED'};
 const deny=()=>{throw Error('Closed production application build refused');};
 export function assertClosedProductionBuild(env){
@@ -110,5 +110,5 @@ async function buildClosedApplication(env,mode='normal'){
  const body=(await Promise.all(files.filter(p=>/\.(html|js|css|json|txt)$/i.test(p)).map(p=>readFile(p,'utf8')))).join('\n');
  for(const marker of [APPROVED_PRODUCTION_IDENTITY.crmProjectRef,APPROVED_PRODUCTION_IDENTITY.externalProjectRef,'sb_secret_','/api/internal/connect/','/api/proof','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS','synthetic-private-canary'])assert(!body.includes(marker),'Private runtime marker in browser bundle');
  assert(body.includes('Bito Connect'));
- console.log('PASS: closed production application bundle, 15 external wrappers, default-denied API, isolated browser output');
+ console.log('PASS: closed production application bundle, 21 external wrappers, default-denied API, isolated browser output');
 }
