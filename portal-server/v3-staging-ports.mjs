@@ -281,6 +281,8 @@ const catalog={
     }
   ],
   "transfer": [
+    {"sql":"select seller_v3_review.issue_storage_worker_job($1::uuid,$2::uuid) as allowed","types":["uuid","uuid"]},
+    {"sql":"select seller_v3_review.revoke_storage_worker_job($1::uuid,$2::uuid) as allowed","types":["uuid","uuid"]},
     {
       "sql": "select * from seller_v3_review.transfer_work($1::uuid)",
       "types": [
