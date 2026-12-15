@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {intakeFileCategories,intakeFileHeader,intakeFileList,intakeFileReceipt,maxIntakeFileBytes,type IntakeFileList,type IntakeFileCategory,type IntakeFileClient} from './sellerIntakeFiles';
+import {intakeFileCategories,intakeFileHeader,intakeFileList,intakeFileReceipt,maxIntakeFileBytes,type IntakeFileList,type IntakeFileCategory,type IntakeFileClient} from './sellerIntakeFileContract';
 const statusLabels={in_quarantaine:'In quarantaine · veiligheidscontrole vereist',scan_geslaagd:'Malwarescan geslaagd · interne beoordeling',geblokkeerd:'Geblokkeerd',controle_mislukt:'Veiligheidscontrole mislukt',overname_gepland:'Overname aangevraagd',overgenomen:'Overgenomen in het CRM'};
 export function IntakeFilesList({files}:{files:IntakeFileList|null}){
  if(!files)return null;return <div className="sd-intake-file-list">{files.items.length?files.items.map(f=><div key={f.id} className="seller-line"><span><strong>{f.naam}</strong><small>{intakeFileCategories[f.categorie]} · {Math.ceil(f.bytes/1024)} kB</small></span><span>{statusLabels[f.status]}</span></div>):<p>Geen bestanden ontvangen.</p>}</div>
