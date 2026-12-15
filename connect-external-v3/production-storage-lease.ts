@@ -25,10 +25,12 @@ async function command(db:DocumentDb,sql:string,fileId:string,sessionId:string){
 export function bindStorageLeaseProvider(db:DocumentDb,session:Session,expectedSubject:string,now=()=>Date.now()):AcquireTransferStorage{
  if(!uuid.test(expectedSubject)||session.subject!==expectedSubject||!uuid.test(session.sessionId)||!Number.isFinite(session.expiresAt))deny();
  let active=false,poisoned=false;
- return async scope=>{
+ return async input=>{
+  const scope=Object.freeze({...input});
   if(active||poisoned||session.expiresAt-now()<5*60*1000||!uuid.test(scope.fileId)||!pathPattern.test(scope.path)||!scope.path.includes('/documenten/connect_'+scope.fileId+'.'))deny();
   const storage=bindPrivateStorageToTransfer(session.storage,scope);
   active=true;
+  const deadline=now()+4*60*1000;
   const revoke=async()=>{
    try{if(!await command(db,STORAGE_LEASE_SQL.revoke,scope.fileId,session.sessionId))deny();}
    catch{poisoned=true;deny();}
@@ -37,7 +39,7 @@ export function bindStorageLeaseProvider(db:DocumentDb,session:Session,expectedS
   try{if(!await command(db,STORAGE_LEASE_SQL.issue,scope.fileId,session.sessionId))deny();}
   catch{poisoned=true;try{await revoke();}catch{}deny();}
   let closed=false;
-  const assertActive=()=>{if(closed||poisoned||!active||session.expiresAt<=now())deny();};
+  const assertActive=()=>{if(closed||poisoned||!active||session.expiresAt<=now()||deadline<=now())deny();};
   return {
    storage:Object.freeze({
     async putIfAbsent(path,bytes,mime){assertActive();await storage.putIfAbsent(path,bytes,mime);},
