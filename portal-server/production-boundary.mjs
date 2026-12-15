@@ -27,6 +27,8 @@ const SHA=/^[a-f0-9]{40}$/;
 const POOLER=/^aws-[0-9]+-[a-z]{2}-[a-z]+-[0-9]+\.pooler\.supabase\.com$/;
 const PROJECT=/^prj_[A-Za-z0-9]{10,80}$/;
 const validOrigin=s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.origin===s&&!u.port&&!u.hostname.endsWith('.vercel.app')&&u.hostname!=='localhost'&&u.hostname.includes('.');}catch{return false;}};
+export const SELLER_WORKSPACE_PATHS=Object.freeze(['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/foto','/api/verkoper/berichten','/api/verkoper/objectaanmelding','/api/verkoper/objectaanmelding/bestanden']);
+export const isSellerWorkspacePath=path=>SELLER_WORKSPACE_PATHS.includes(path);
 const paths=new Map([
  ['/api/portal/account/status',false],['/api/portal/aanbod',true],['/api/portal/aanbod/detail',true],
  ['/api/portal/aanbod/brochure',true],['/api/portal/aanbod/media',true],['/api/portal/voorwaarden',false],
@@ -66,7 +68,10 @@ export function makeProductionBoundary({env,readActivation,handle}){
   try{
    const release=validateProductionRelease(env,APPROVED_PRODUCTION_TARGETS);
    const url=new URL(request.url);
-   if(url.origin!==release.portalOrigin||!paths.has(url.pathname)||(!paths.get(url.pathname)&&url.search))return deny(404);
+   const seller=isSellerWorkspacePath(url.pathname);
+   const sellerEnabled=seller&&env.BITO_CONNECT_PRODUCTION_SELLER_WORKSPACE_ENABLED==='true';
+   const allowsQuery=sellerEnabled?['/api/verkoper/foto','/api/verkoper/objectaanmelding/bestanden'].includes(url.pathname):paths.get(url.pathname);
+   if(url.origin!==release.portalOrigin||(!paths.has(url.pathname)&&!sellerEnabled)||(!allowsQuery&&url.search))return deny(404);
    if(request.method!=='POST')return deny(405);
    if(request.headers.get('Origin')!==release.portalOrigin)return deny(403);
    if(typeof readActivation!=='function'||typeof handle!=='function'||await readActivation(release)!==true)return deny();
