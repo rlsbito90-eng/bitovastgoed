@@ -3,6 +3,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {maakCompleteFreshInternalComposition,type InternalHttpDbs,type BrokerageInternalPorts} from '../src/lib/portal/server/connectInternalComposition';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease,createInternalProductionDbFactories} from '../portal-server/production-internal-db.mjs';
+import {createSellerProductionDb} from '../portal-server/v3-production-seller-db.mjs';
 import {createRoleSessionProductionDbFactories} from '../portal-server/production-role-session-db.mjs';
 import {createBrokerageProductionDbFactories} from '../portal-server/production-brokerage-db.mjs';
 import {APPROVED_PRODUCTION_IDENTITY} from '../portal-server/production-boundary.mjs';
@@ -21,7 +22,7 @@ const APPROVED_INTERNAL_EDGE=true;
 // Closed storage installed and verified. Candidate source gate only; exact
 // deployment pin and explicit deployment environment flag are still required.
 export const OPERATOR_PROFILE_PRODUCTION_APPROVED=true;
-export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false,typedRuntimeProduction=false){
+export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()=>InternalHttpDbs,edgeVerified:boolean,slot:'legacy'|'durable-v2'='legacy',brokerageProduction?:()=>BrokerageInternalPorts,roleDraftProduction?:()=>BrokerageInternalPorts,operatorProduction=false,typedRuntimeProduction=false,sellerWorkspace?:{db:{query:(sql:string,values:readonly unknown[])=>Promise<{rows:readonly unknown[]}>}}){
  if(typedRuntimeProduction&&(!typedRuntimeReleaseEnabled(env,release)||operatorProduction||roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Typed runtime production is closed');
  if(operatorProduction&&(roleDraftProduction||brokerageProduction||slot!=='durable-v2'))throw Error('Operator profile requires isolated durable-v2 runtime');
  if(roleDraftProduction&&(brokerageProduction||slot!=='durable-v2'))throw Error('Role concept requires isolated durable-v2 runtime');
@@ -36,7 +37,7 @@ export function makeReviewedInternalRuntime(env:Env,release:Release,createDbs:()
   global:{fetch:(input,init)=>fetch(input,{...init,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)})}
  });
  return maakCompleteFreshInternalComposition({enabled:true,crmOrigin:release.crmOrigin,sellerOrigin:APPROVED_PRODUCTION_IDENTITY.portalOrigin,crmProjectRef:release.crmProjectRef,externalProjectRef:release.externalProjectRef,crmPublishableKey:crmKey},{
-  createDbs,brokerageProduction,roleDraftProduction,operatorProduction,typedRuntimeProduction,
+  createDbs,brokerageProduction,roleDraftProduction,operatorProduction,typedRuntimeProduction,sellerWorkspace,
   lookupApplicant:async subject=>{const {data,error}=await directory.auth.admin.getUserById(subject);return error?null:data?.user??null;},
   trustedClientKey:makeInternalIngressKey({origin:release.crmOrigin,secret:ingressSecret,edgeVerified})
  },slot==='durable-v2'?'production-candidate':undefined);
@@ -48,6 +49,7 @@ export function makeProductionCrmEntry(env:Env){
  let brokerageHandle:((r:Request)=>Promise<Response>)|undefined;
  let operatorHandle:((r:Request)=>Promise<Response>)|undefined;
  let typedHandle:((r:Request)=>Promise<Response>)|undefined;
+ let sellerHandle:((r:Request)=>Promise<Response>)|undefined;
  return async(r:Request)=>{
   try{
    const diagnostic=productionEdgeReview(env,r);
@@ -56,6 +58,12 @@ export function makeProductionCrmEntry(env:Env){
    if(!APPROVED_INTERNAL_EDGE)return unavailable();
    const current=JSON.stringify(release);
    if(releaseIdentity&&releaseIdentity!==current)return unavailable();
+   // Dedicated seller transport; a missing seller config cannot disrupt CRM.
+   if(new URL(r.url).pathname==='/api/internal/connect/verkopers-review'){
+    if(env.BITO_CONNECT_INTERNAL_SELLER_WORKSPACE_ENABLED!=='true'||release.slot!=='durable-v2')return unavailable();
+    if(!sellerHandle){const factories=createInternalProductionDbFactories(env);sellerHandle=makeReviewedInternalRuntime(env,release,()=>factories.createDbs() as InternalHttpDbs,APPROVED_INTERNAL_EDGE,release.slot,undefined,undefined,false,false,{db:createSellerProductionDb('admin',env)});releaseIdentity=current;}
+    return await sellerHandle(r);
+   }
    // Source gate and exact deployment identity must both be approved.
    if(new URL(r.url).pathname==='/api/internal/connect/bedrijfsconcept'){
     if(!OPERATOR_PROFILE_PRODUCTION_APPROVED||env.BITO_CONNECT_INTERNAL_OPERATOR_PROFILE_ENABLED!=='true'||release.slot!=='durable-v2')return unavailable();
