@@ -29,7 +29,8 @@ export async function scanWithClamAV(bytes:Uint8Array):Promise<Scan>{
  const dir=await mkdtemp(join(tmpdir(),'bito-intake-'));
  try{
   const path=join(dir,'quarantine.bin');await writeFile(path,bytes,{mode:0o600,flag:'wx'});
-  const env={...process.env,TZ:'UTC',LC_ALL:'C'};
+  // Never pass database or Storage credentials to the malware scanner subprocess.
+  const env={PATH:'/usr/bin:/bin:/usr/local/bin',TZ:'UTC',LC_ALL:'C'};
   const version=(await exec('clamscan',['--version'],{timeout:10000,maxBuffer:16384,env})).stdout.trim();
   if(version.length>200||!hasFreshClamAVDefinitions(version))return {verdict:'error',engine:'ClamAV definitions unavailable or stale'};
   try{const r=await exec('clamscan',['--no-summary','--stdout','--alert-encrypted=yes','--alert-exceeds-max=yes','--',path],{timeout:60000,maxBuffer:65536,env});return {verdict:r.stdout.trim()===path+': OK'?'clean':'error',engine:version}}
@@ -45,11 +46,23 @@ export async function runFileScan(query:Query,fileId:string,scan:(b:Uint8Array)=
  * putIfAbsent may return on existing path, but must never overwrite it.
  * A byte-for-byte readback is mandatory before recording the CRM document. */
 export type PrivateStorage={putIfAbsent:(path:string,data:Uint8Array,mime:string)=>Promise<void>;read:(path:string)=>Promise<Uint8Array>};
+export type TransferStorageLease={storage:PrivateStorage;close:()=>Promise<void>};
+export type AcquireTransferStorage=(scope:Readonly<{fileId:string;path:string;digest:string;mime:string;size:number}>)=>Promise<TransferStorageLease>;
+// Keep the existing worker interface for isolated callers. Production uses a
+// per-job storage lease and never supplies a shared bucket-wide principal.
 export async function runFileTransfer(query:Query,storage:PrivateStorage,fileId:string){
+ return runScopedFileTransfer(query,async()=>({storage,close:async()=>{}}),fileId);
+}
+export async function runScopedFileTransfer(query:Query,acquire:AcquireTransferStorage,fileId:string){
  const w=work(await query(FILE_WORK_SQL.transfer,[fileId]));
  if(!w.path||!/^([0-9a-f-]{36})\/documenten\/connect_[0-9a-f-]{36}\.(pdf|jpg|png)$/.test(w.path)||!w.path.includes('/documenten/connect_'+fileId+'.'))throw Error('Invalid destination');
- const scoped=bindPrivateStorageToTransfer(storage,{path:w.path,digest:w.digest,mime:w.mime,size:w.data.byteLength});
- await scoped.putIfAbsent(w.path,Uint8Array.from(w.data),w.mime);
- const stored=await scoped.read(w.path);if(!(stored instanceof Uint8Array)||stored.length!==w.data.length||digest(stored)!==w.digest)throw Error('Storage digest mismatch');
- const rows=await query(FILE_WORK_SQL.complete,[fileId,w.digest,w.path]);if(rows.length!==1||typeof rows[0].result!=='string')throw Error('CRM registration not confirmed');return rows[0].result;
+ const scope=Object.freeze({fileId,path:w.path,digest:w.digest,mime:w.mime,size:w.data.byteLength});
+ const lease=await acquire(scope);
+ try{
+  const scoped=bindPrivateStorageToTransfer(lease.storage,scope);
+  await scoped.putIfAbsent(w.path,Uint8Array.from(w.data),w.mime);
+  const stored=await scoped.read(w.path);if(!(stored instanceof Uint8Array)||stored.length!==w.data.length||digest(stored)!==w.digest)throw Error('Storage digest mismatch');
+  const rows=await query(FILE_WORK_SQL.complete,[fileId,w.digest,w.path]);if(rows.length!==1||typeof rows[0].result!=='string')throw Error('CRM registration not confirmed');return rows[0].result;
+ }finally{await lease.close();}
+
 }
