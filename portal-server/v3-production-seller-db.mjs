@@ -30,6 +30,13 @@ export function validateSellerProductionTransport(kind,env){
 }
 export function runSellerProductionCommand(kind,statement,values,begin){
  if(kind!=='seller'&&kind!=='admin')deny();
+ return runV3ProductionCommand(kind,statement,values,begin);
+}
+export function runDocumentProductionCommand(kind,statement,values,begin){
+ if(kind!=='scan'&&kind!=='transfer')deny();
+ return runV3ProductionCommand(kind,statement,values,begin);
+}
+function runV3ProductionCommand(kind,statement,values,begin){
  assertV3Query(kind,statement,values);
  if(kind==='seller'&&values[0]!==issuer)deny();
  if(kind==='admin'&&statement.includes('.approve_application(')&&values[1]!==issuer)deny();
@@ -46,4 +53,25 @@ export function createSellerProductionDb(kind,env){
  const cfg=validateSellerProductionTransport(kind,env);
  const sql=postgres({host:cfg.host,port:cfg.port,database:cfg.database,username:cfg.username,password:cfg.password,ssl:{rejectUnauthorized:true,ca:cfg.ca,servername:cfg.host},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,debug:false,connection:{application_name:'bito-connect-v3-production-'+kind}});
  return Object.freeze({query:(statement,values)=>runSellerProductionCommand(kind,statement,values,fn=>sql.begin(fn)),close:()=>sql.end({timeout:5})});
+}
+
+// Separate worker host only: no web ingress or shared seller/admin credentials.
+// Its protected deployment pins the same reviewed production release identity.
+export function createDocumentProductionDb(kind,env){
+ if(kind!=='scan'&&kind!=='transfer')deny();
+ if(!APPROVED_PRODUCTION_TARGETS||Object.entries(identity).some(([k,v])=>APPROVED_PRODUCTION_TARGETS[k]!==v)||
+ env.BITO_CONNECT_DOCUMENT_WORKER_ENABLED!=='true'||env.BITO_CONNECT_DOCUMENT_WORKER_CRM_REF!==identity.crmProjectRef||
+ env.BITO_CONNECT_DOCUMENT_WORKER_EXTERNAL_REF!==identity.externalProjectRef||
+ env.BITO_CONNECT_DOCUMENT_WORKER_POOLER_HOST!==identity.crmPoolerHost||
+ !/^[a-f0-9]{40}$/.test(env.BITO_CONNECT_DOCUMENT_WORKER_EXPECTED_COMMIT??'')||
+ env.BITO_CONNECT_DOCUMENT_WORKER_COMMIT!==env.BITO_CONNECT_DOCUMENT_WORKER_EXPECTED_COMMIT||
+ env.VERCEL!==undefined||env.BITO_CONNECT_PRODUCTION_PORT_PASSWORDS!==undefined||
+ env.BITO_CONNECT_INTERNAL_PORT_PASSWORDS!==undefined||env.BITO_CONNECT_INTERNAL_PORT_PASSWORDS_V2!==undefined||
+ env[passwordKey.seller]!==undefined||env[passwordKey.admin]!==undefined)deny();
+ const password=env['BITO_CONNECT_DOCUMENT_WORKER_'+kind.toUpperCase()+'_PASSWORD'];
+ const ca=env.BITO_CONNECT_DOCUMENT_WORKER_CRM_CA;
+ if(typeof password!=='string'||password.length<32||password.length>256||/\\s/.test(password)||!isApprovedProductionCA(ca)||
+ env.BITO_CONNECT_DOCUMENT_WORKER_SCAN_PASSWORD===env.BITO_CONNECT_DOCUMENT_WORKER_TRANSFER_PASSWORD)deny();
+ const sql=postgres({host:identity.crmPoolerHost,port:6543,database:'postgres',username:'bito_v3_'+kind+'_login.'+identity.crmProjectRef,password,ssl:{rejectUnauthorized:true,ca,servername:identity.crmPoolerHost},max:1,prepare:false,connect_timeout:8,idle_timeout:15,max_lifetime:300,debug:false,connection:{application_name:'bito-connect-v3-document-'+kind}});
+ return Object.freeze({query:(statement,values)=>runDocumentProductionCommand(kind,statement,values,fn=>sql.begin(fn)),close:()=>sql.end({timeout:5})});
 }
