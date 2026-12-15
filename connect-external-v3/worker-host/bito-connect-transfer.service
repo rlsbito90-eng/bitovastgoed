@@ -1,0 +1,31 @@
+[Unit]
+Description=Bito Connect transfer document batch
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=bito-transfer
+Group=bito-transfer
+LoadCredential=worker-config:/etc/bito-connect/transfer.json
+ExecStart=/usr/bin/node /opt/bito-connect/document-workers/transfer.mjs
+TimeoutStartSec=15min
+TimeoutStopSec=90s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+LimitCORE=0
+TasksMax=64
+StandardOutput=journal
+StandardError=journal
