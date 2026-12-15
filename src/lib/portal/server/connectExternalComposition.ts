@@ -45,7 +45,7 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
  };
  const lookup=maakStagingApplicantLookup({enabled:true,internalIssuer,externalIssuer,externalSecret:config.externalSecret});
  const origins={crm:config.crmOrigin,portal:config.portalOrigin,seller:config.portalOrigin};
- const rate=maakConnectRateLimit({origins,db:dbs.budget,trustedClientKey});
+ const rate=maakConnectRateLimit({origins,db:dbs.budget,trustedClientKey,sellerWorkspace:!!sellerWorkspace});
  const decisions=new WeakMap<Request,Promise<boolean>>();
  const allowRequest=(r:Request)=>{
   const prior=decisions.get(r);if(prior)return prior;
