@@ -1,5 +1,5 @@
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
-import {intakeFileList} from '../../../../portal/sellerIntakeFiles';
+import {intakeFileList} from '../../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContract';
 import {conversationPage} from '../../../../portal/sellerConversationContract';
 import {hasConditionTexts} from '../../../../portal/sellerConditionPresentation';
