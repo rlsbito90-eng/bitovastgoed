@@ -89,7 +89,7 @@ describe('protected request resource boundary',()=>{
 
 import {FRESH_HTTP_PORTS,assertFreshHttpPorts,maakCompleteFreshStagingComposition,type FreshHttpDb,type FreshHttpPort} from './connectStagingComposition';
 describe('complete fresh-only HTTP composition',()=>{
- const make=()=>Object.fromEntries(FRESH_HTTP_PORTS.map(k=>[k,{query:vi.fn(async()=>({rows:[{allowed:false}]}))}])) as Record<FreshHttpPort,FreshHttpDb>;
+ const make=()=>FRESH_HTTP_PORTS.reduce((ports,k)=>{ports[k]={query:vi.fn(async()=>({rows:[{allowed:false}]}))};return ports;},{} as Record<FreshHttpPort,FreshHttpDb>);
  it('rejects missing and shared ports before a provider can be used',()=>{
   const dbs=make();expect(()=>assertFreshHttpPorts(dbs)).not.toThrow();
   expect(()=>assertFreshHttpPorts({...dbs,terms:dbs.onboarding})).toThrow();
