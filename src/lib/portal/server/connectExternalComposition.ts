@@ -20,7 +20,7 @@ export const EXTERNAL_HTTP_PORTS=['status','live','session','budget','offer','ac
 export type ExternalHttpPort=typeof EXTERNAL_HTTP_PORTS[number];
 export type ExternalHttpDbs=Record<ExternalHttpPort,FreshHttpDb>;
 export function assertExternalHttpPorts(dbs:ExternalHttpDbs){
- if(!dbs||Object.keys(dbs).length!==EXTERNAL_HTTP_PORTS.length||EXTERNAL_HTTP_PORTS.some(k=>!Object.hasOwn(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(EXTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==EXTERNAL_HTTP_PORTS.length)throw Error('Missing, shared or non-external database port');
+ if(!dbs||Object.keys(dbs).length!==EXTERNAL_HTTP_PORTS.length||EXTERNAL_HTTP_PORTS.some(k=>!Object.prototype.hasOwnProperty.call(dbs,k)||typeof dbs[k]?.query!=='function')||new Set(EXTERNAL_HTTP_PORTS.map(k=>dbs[k])).size!==EXTERNAL_HTTP_PORTS.length)throw Error('Missing, shared or non-external database port');
 }
 type Config={crmProjectRef:string;externalProjectRef:string;crmOrigin:string;portalOrigin:string;externalPublishableKey:string;externalSecret:string};
 const ref=/^[a-z0-9]{20}$/;
