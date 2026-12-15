@@ -38,7 +38,7 @@ begin
  begin
   grant bito_connect_v3_closed_owner to postgres with set true, inherit true;
   grant create on schema seller_v3_review to bito_connect_v3_closed_owner;
-  grant usage on schema auth,bito_portal_private to bito_connect_v3_closed_owner;
+  grant usage on schema bito_portal_private to bito_connect_v3_closed_owner;
   grant execute on function bito_portal_private.runtime_internal_session_exists(uuid,uuid) to bito_connect_v3_closed_owner;
   create table seller_v3_review.storage_worker_jobs(
    subject uuid primary key, session_id uuid not null, file_id uuid not null unique,
@@ -53,7 +53,11 @@ begin
   declare claims jsonb; v_subject uuid; v_session uuid; result uuid;
   begin
    if p_bucket is distinct from 'bito-objecten' or p_path is null or p_path !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/documenten/connect_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|png)$' then return null;end if;
-   claims:=auth.jwt();
+   -- Same claim extraction as the installed auth.jwt(), without auth schema grants.
+   -- Trust ONLY a verified Storage gateway context, never a caller-controlled SQL connection.
+   -- This candidate is not executable by application roles; future gateway binding is mandatory.
+   begin claims:=coalesce(nullif(current_setting('request.jwt.claim',true),''),nullif(current_setting('request.jwt.claims',true),''))::jsonb;
+   exception when invalid_text_representation then return null;end;
    if claims is null or claims->>'iss' is distinct from 'https://omdxaxicsolspjzbsjfb.supabase.co/auth/v1'
     or claims->>'aud' is distinct from 'authenticated' or claims->>'role' is distinct from 'authenticated'
     or claims->>'is_anonymous' is distinct from 'false' or claims->>'sub' is null or claims->>'session_id' is null
