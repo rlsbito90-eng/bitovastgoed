@@ -23,6 +23,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - run: npx tsc -p tsconfig.portal.json --noEmit
+      - run: node --test connect-external-v3/document-queue-worker.test.ts
       - run: npx vitest run portal src/lib/portal src/pages/ConnectWorkspacePage.test.tsx src/components/portal/SellerAccountManagementReview.test.tsx
       - name: Compare full CRM TypeScript diagnostics against pinned original revision
         run: node connect-external-v2/compare-crm-types.mjs
