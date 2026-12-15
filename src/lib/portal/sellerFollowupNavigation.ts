@@ -6,3 +6,6 @@ export function sellerFollowupAllowed(auth:{loading:boolean;heeftToegang:boolean
 
 export const sellerIntakeHref=()=>'/connect/instellingen?aanmeldingen=1';
 export function sellerIntakeTarget(search:string){const q=new URLSearchParams(search);return q.getAll('aanmeldingen').length===1&&q.get('aanmeldingen')==='1'}
+
+export const sellerAccountsHref=()=>'/connect/instellingen?verkopers=1';
+export function sellerAccountsTarget(search:string){const q=new URLSearchParams(search);return q.getAll('verkopers').length===1&&q.get('verkopers')==='1'}
