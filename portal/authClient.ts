@@ -2,7 +2,7 @@ import {downloadOwnRegistrationProof} from './pilotRegistrationProofDownload';
 import {maakPilotOnboardingClient,type PilotLegalDocuments,type PilotOnboardingCommand,type PilotOnboardingResponse} from './pilotLegalContract';
 import {maakSellerAccessRequestClient,maakSellerDashboardClient,maakSellerPhotoClient} from './sellerDashboardClient';
 import {maakSellerIntakeClient} from './sellerIntakeContract';
-import {maakSellerIntakeFileClient} from './sellerIntakeFiles';
+import {maakSellerIntakeFileClient} from './sellerIntakeFileContract';
 import {maakSellerConversationClient} from './sellerConversationContract';
 import { createClient } from '@supabase/supabase-js';
 import type { PortalBrowserConfig } from '../src/lib/portal/portalConfig';
