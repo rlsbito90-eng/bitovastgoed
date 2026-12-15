@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest';
-import {createPrivateStorageAdapter} from './private-storage-adapter';
+import {createPrivateStorageAdapter,bindPrivateStorageToTransfer} from './private-storage-adapter';
+import {createHash} from 'node:crypto';
 const path='11111111-1111-4111-8111-111111111111/documenten/connect_22222222-2222-4222-8222-222222222222.pdf';
 const bytes=new Uint8Array(20).fill(42);
 function mock(error:null|{statusCode:string}=null,downloaded=bytes){
@@ -40,5 +41,38 @@ describe('private storage adapter',()=>{
   expect(denied.download).not.toHaveBeenCalled();
   const oversized=mock(null,new Uint8Array(3*1024*1024+1));
   await expect(oversized.adapter.read(path)).rejects.toThrow();
+ });
+});
+
+describe('immutable per-file transfer scope',()=>{
+ const digest=createHash('sha256').update(bytes).digest('hex');
+ const scope={path,digest,mime:'application/pdf',size:bytes.length};
+ const other=path.replace('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333');
+ it('accepts only exact authorized path, MIME, length and digest',async()=>{
+  const putIfAbsent=vi.fn(async()=>{}),read=vi.fn(async()=>bytes);
+  const bound=bindPrivateStorageToTransfer({putIfAbsent,read},scope);
+  await bound.putIfAbsent(path,bytes,'application/pdf');
+  expect(await bound.read(path)).toEqual(bytes);
+  expect(putIfAbsent).toHaveBeenCalledTimes(1);expect(read).toHaveBeenCalledTimes(1);
+  await expect(bound.putIfAbsent(other,bytes,'application/pdf')).rejects.toThrow();
+  await expect(bound.read(other)).rejects.toThrow();
+  await expect(bound.putIfAbsent(path,bytes,'image/png')).rejects.toThrow();
+  await expect(bound.putIfAbsent(path,new Uint8Array(20).fill(43),'application/pdf')).rejects.toThrow();
+  await expect(bound.putIfAbsent(path,new Uint8Array(21).fill(42),'application/pdf')).rejects.toThrow();
+  expect(putIfAbsent).toHaveBeenCalledTimes(1);expect(read).toHaveBeenCalledTimes(1);
+ });
+ it('rejects tampered readback and invalid authorization scope',async()=>{
+  const storage={putIfAbsent:vi.fn(async()=>{}),read:vi.fn(async()=>new Uint8Array(20).fill(43))};
+  await expect(bindPrivateStorageToTransfer(storage,scope).read(path)).rejects.toThrow('integrity');
+  for(const s of [{...scope,digest:'wrong'},{...scope,mime:'image/png'},{...scope,size:1},{...scope,path:'../'+path}])
+   expect(()=>bindPrivateStorageToTransfer(storage,s)).toThrow();
+ });
+ it('does not follow mutations of the caller-provided scope',async()=>{
+  const mutable={...scope};
+  const storage={putIfAbsent:vi.fn(async()=>{}),read:vi.fn(async()=>bytes)};
+  const bound=bindPrivateStorageToTransfer(storage,mutable);
+  mutable.path=other;
+  await expect(bound.read(other)).rejects.toThrow();
+  expect(await bound.read(path)).toEqual(bytes);
  });
 });
