@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { verifiedRows } from '@/lib/dashboard/sourceHealth';
 import { supabase } from '@/integrations/supabase/client';
 import {
   summarizeUnifiedFees,
@@ -38,11 +39,11 @@ export function useUnifiedFeeReporting(realizedYear = new Date().getFullYear()) 
     setLoading(true);
     setError(null);
     try {
-      const { data, error } = await (supabase as any)
+      const result = await (supabase as any)
         .from('object_fee_reporting')
-        .select('*');
-      if (error) throw error;
-      setRows((data ?? []).map(fromDb));
+        .select('*',{count:'exact'});
+      if (!verifiedRows(result)) throw result.error??Error('Courtageprojectie onvolledig');
+      setRows(result.data.map(fromDb));
     } catch (err) {
       setError(err);
       setRows([]);

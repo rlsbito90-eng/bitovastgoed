@@ -135,7 +135,7 @@ export default function DashboardAandacht({ overzicht, onPlanOpvolging, onContac
           <p className="text-xs text-muted-foreground mt-0.5">
             {status === 'laden'
               ? 'Biedingen laden…'
-              : items.length === 0 ? 'Geen objecten die nu aandacht vragen' : `${items.length} ${items.length === 1 ? 'object' : 'objecten'}`}
+              : status==='fout'?'Signalen onvolledig':items.length === 0 ? 'Geen objecten die nu aandacht vragen' : `${items.length} ${items.length === 1 ? 'object' : 'objecten'}`}
           </p>
         </div>
         <Link to="/objecten" className="section-link inline-flex items-center gap-1">Objecten <ChevronRight className="h-3 w-3" /></Link>
@@ -144,7 +144,7 @@ export default function DashboardAandacht({ overzicht, onPlanOpvolging, onContac
       {reviewError&&<p role="status" className="px-4 py-2 text-xs text-warning">Beoordelingen niet beschikbaar; signalen blijven zichtbaar.</p>}
       {status === 'fout' && (
         <p data-testid="aandacht-fout" className="px-4 sm:px-5 py-2 text-xs text-destructive border-b border-border/60">
-          Biedingen konden niet worden geladen; open biedingen ontbreken in dit overzicht.
+          Niet alle bronnen konden volledig worden geladen. Getoonde signalen zijn voorlopig; uitstellen is niet beschikbaar.
         </p>
       )}
 

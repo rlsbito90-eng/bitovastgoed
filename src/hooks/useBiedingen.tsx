@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { notifyBrokerageDirectoryChanged } from '@/lib/portal/brokerageSessionDirectorySignal';
+import { verifiedRows } from '@/lib/dashboard/sourceHealth';
 import { supabase } from '@/integrations/supabase/client';
 import type { Bieding, BiedingStatus } from '@/lib/biedingen/types';
 import { biedingFromDb, biedingToDb } from '@/lib/biedingen/db';
@@ -33,13 +34,13 @@ export function useBiedingen(scope: Scope) {
   const fetch = useCallback(async () => {
     setLoading(true);
     try {
-      let q: any = supabase.from('biedingen' as any).select('*').order('bieddatum', { ascending: false }).order('created_at', { ascending: false });
+      let q: any = supabase.from('biedingen' as any).select('*',{count:'exact'}).order('bieddatum', { ascending: false }).order('created_at', { ascending: false });
       if ('objectId' in scope) q = q.eq('object_id', scope.objectId);
       else if ('dealId' in scope) q = q.eq('deal_id', scope.dealId);
       else if ('relatieId' in scope) q = q.eq('relatie_id', scope.relatieId);
-      const { data, error } = await q;
-      if (error) throw error;
-      setItems(((data ?? []) as any[]).map(biedingFromDb));
+      const result = await q;
+      if (!verifiedRows(result)) throw result.error??Error('Biedingenoverzicht onvolledig');
+      setItems((result.data as any[]).map(biedingFromDb));
       setError(null);
     } catch (e: any) {
       setError(e?.message ?? 'Onbekende fout');

@@ -1,3 +1,4 @@
+import { verifiedRows } from '@/lib/dashboard/sourceHealth';
 import { supabase } from '@/integrations/supabase/client';
 
 export type TaskPlanningBucket = 'open' | 'inbox' | 'later';
@@ -35,12 +36,12 @@ export interface TaskPlanningMeta {
 const db = supabase as any;
 
 export async function listTaskPlanning(): Promise<TaskPlanningMeta[]> {
-  const { data, error } = await db
+  const result = await db
     .from('taken')
-    .select('id,plan_datum,plan_tijd,planning_bucket,plan_reminder_mode')
+    .select('id,plan_datum,plan_tijd,planning_bucket,plan_reminder_mode',{count:'exact'})
     .is('soft_deleted_at', null);
-  if (error) throw error;
-  return (data ?? []).map((row: any) => ({
+  if (!verifiedRows(result)) throw result.error??Error('Taakplanning onvolledig');
+  return result.data.map((row: any) => ({
     id: row.id,
     planDatum: row.plan_datum ?? null,
     planTijd: row.plan_tijd ?? null,

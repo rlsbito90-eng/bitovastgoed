@@ -7,6 +7,7 @@ import type { LopendeTransactie, LopendeTransactiesOverzicht } from '@/lib/dashb
 
 interface Props {
   overzicht: LopendeTransactiesOverzicht;
+  status?:'laden'|'klaar'|'onvolledig';
 }
 
 const korteDatum = (sleutel: string) => {
@@ -82,7 +83,7 @@ function Regel({ t }: { t: LopendeTransactie }) {
  * Lopende transacties: maximaal drie trajecten die het verst richting overeenkomst of levering zijn,
  * één per object. Toont voortgang; knelpunten staan in Aandacht nodig.
  */
-export default function DashboardLopendeTransacties({ overzicht }: Props) {
+export default function DashboardLopendeTransacties({ overzicht, status='klaar' }: Props) {
   const { items, totaal } = overzicht;
   return (
     <section data-testid="dashboard-lopende-transacties" className="section-card overflow-hidden">
@@ -90,7 +91,7 @@ export default function DashboardLopendeTransacties({ overzicht }: Props) {
         <div className="min-w-0">
           <h2 className="section-title flex items-center gap-2"><Handshake className="h-4 w-4 text-accent" />Lopende transacties</h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {totaal === 0
+            {status!=='klaar'?(status==='laden'?'Trajecten laden…':'Trajecten onvolledig'):totaal === 0
               ? 'Vanaf Bieding / prijsvoorstel'
               : totaal > items.length
                 ? `${items.length} van ${totaal} · verst gevorderd eerst`
@@ -99,7 +100,7 @@ export default function DashboardLopendeTransacties({ overzicht }: Props) {
         </div>
         <Link to="/pipeline" className="section-link inline-flex items-center gap-1">Pipeline <ChevronRight className="h-3 w-3" /></Link>
       </header>
-      {items.length === 0 ? (
+      {status!=='klaar'?<p className="px-4 py-4 text-sm text-muted-foreground" role="status">{status==='laden'?'Gegevens worden geladen.':'De volledige transactieselectie is niet bevestigd. Open Pipeline of vernieuw de pagina.'}</p>:items.length === 0 ? (
         <p className="px-4 sm:px-5 py-4 text-sm text-muted-foreground">Geen lopende transacties vanaf Bieding / prijsvoorstel.</p>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-border/60">

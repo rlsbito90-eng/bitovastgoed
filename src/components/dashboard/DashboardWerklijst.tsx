@@ -26,6 +26,7 @@ interface Props {
   groups: TodayWorkGroups;
   renderTask: (task: Taak) => React.ReactNode;
   onNewTask: () => void;
+  status?:'laden'|'klaar'|'onvolledig';
 }
 
 function Groep({ titel, icon, taken, danger, renderTask }: {
@@ -74,7 +75,7 @@ function Groep({ titel, icon, taken, danger, renderTask }: {
  * Werklijst op het dashboard: achterstallig, doorgeschoven en vandaag, met dezelfde
  * indeling (groupTodayWork) en dezelfde taakrij (TaskRow) als de Taken-module.
  */
-export default function DashboardWerklijst({ groups, renderTask, onNewTask }: Props) {
+export default function DashboardWerklijst({ groups, renderTask, onNewTask, status='klaar' }: Props) {
   const { achterstallig, doorgeschoven, vandaag } = groups;
   const voorVandaag = doorgeschoven.length + vandaag.length;
   const leeg = achterstallig.length === 0 && voorVandaag === 0;
@@ -85,8 +86,8 @@ export default function DashboardWerklijst({ groups, renderTask, onNewTask }: Pr
         <div className="min-w-0">
           <h2 className="section-title flex items-center gap-2"><CalendarCheck2 className="h-4 w-4 text-accent" />Mijn werkzaamheden</h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            <span>{`${voorVandaag} voor vandaag`}</span>
-            {achterstallig.length > 0 && <> · <span className="text-destructive">{`${achterstallig.length} achterstallig`}</span></>}
+            <span>{status==='klaar'?`${voorVandaag} voor vandaag`:status==='laden'?'Werkzaamheden laden…':'Werkvoorraad onvolledig'}</span>
+            {status==='klaar'&&achterstallig.length > 0 && <> · <span className="text-destructive">{`${achterstallig.length} achterstallig`}</span></>}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -101,7 +102,7 @@ export default function DashboardWerklijst({ groups, renderTask, onNewTask }: Pr
         </div>
       </header>
 
-      <div className="grid grid-cols-3 gap-2 px-4 sm:px-5 pt-3 pb-2" aria-label="Verdeling werkzaamheden">
+      {status!=='klaar'?<p className="px-4 py-4 text-sm text-muted-foreground" role="status">{status==='laden'?'Gegevens worden geladen.':'De volledige werkvoorraad is niet bevestigd. Open Taken of vernieuw de pagina.'}</p>:<><div className="grid grid-cols-3 gap-2 px-4 sm:px-5 pt-3 pb-2" aria-label="Verdeling werkzaamheden">
         {[
           { label: 'Achterstallig', aantal: achterstallig.length, danger: true },
           { label: 'Doorgeschoven', aantal: doorgeschoven.length, danger: false },
@@ -121,7 +122,7 @@ export default function DashboardWerklijst({ groups, renderTask, onNewTask }: Pr
           <Groep titel="Doorgeschoven" icon={<Redo2 className="h-3.5 w-3.5" />} taken={doorgeschoven} renderTask={renderTask} />
           <Groep titel="Vandaag" icon={<CalendarCheck2 className="h-3.5 w-3.5" />} taken={vandaag} renderTask={renderTask} />
         </div>
-      )}
+      )}</>}
     </section>
   );
 }

@@ -11,7 +11,8 @@ import { leesCommercieleRollen, schrijfCommercieleRollen } from '@/lib/relaties/
 import { numeriekPatchVeld } from '@/lib/relaties/numeriekPatchVeld';
 import {leesJuridischeHoedanigheid,schrijfJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
 import { leesPartijprofiel, leesVastgoedStrategieen, schrijfPartijprofiel, schrijfVastgoedStrategieen } from '@/lib/relaties/partijprofiel';
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { pendingDashboardSources, sourceStatus, type DashboardSourceHealth } from '@/lib/dashboard/sourceHealth';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { guardObjectPatch, type GuardedObjectPatch } from '@/lib/dataIntegrity/objectPayload';
@@ -969,6 +970,7 @@ interface DataStore {
   pipelineStages: PipelineStage[];
   jaarDoelen: JaarDoel[];
   loading: boolean;
+  dashboardSources?: DashboardSourceHealth;
   refresh: () => Promise<void>;
 
   // Relaties
@@ -1099,7 +1101,11 @@ const DataStoreContext = createContext<DataStore | null>(null);
 // =====================================================================
 
 export function DataStoreProvider({ children }: { children: React.ReactNode }) {
-  const { heeftToegang } = useAuth();
+  const { heeftToegang, user } = useAuth();
+  const dashboardUid=heeftToegang?user?.id??null:null;
+  const dashboardCurrent=useRef(dashboardUid);dashboardCurrent.current=dashboardUid;
+  const dashboardSequence=useRef(0);
+  const [dashboardHealth,setDashboardHealth]=useState<{uid:string|null;health:DashboardSourceHealth}>({uid:null,health:pendingDashboardSources});
 
   const [relaties, setRelaties] = useState<Relatie[]>([]);
   const [contactpersonen, setContactpersonen] = useState<RelatieContactpersoon[]>([]);
@@ -1125,7 +1131,9 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
 
   const refresh = useCallback(async () => {
-    if (!heeftToegang) return;
+    if (!heeftToegang||!dashboardUid) return;
+    const request=++dashboardSequence.current;
+    setDashboardHealth({uid:dashboardUid,health:pendingDashboardSources});
     setLoading(true);
     try {
       const [
@@ -1135,26 +1143,27 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
       ] = await Promise.all([
         supabase.from('relaties').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('relatie_contactpersonen' as any).select('*').order('is_primair', { ascending: false }),
-        supabase.from('objecten').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('objecten').select('*', { count:'exact' }).is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('object_huurders' as any).select('*'),
         supabase.from('object_documenten' as any).select('*').order('created_at', { ascending: false }),
         supabase.from('object_fotos' as any).select('*').order('volgorde', { ascending: true }),
         supabase.from('object_huur_metrics' as any).select('*'),
-        supabase.from('deals').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
-        supabase.from('taken').select('*').is('soft_deleted_at', null).order('deadline', { ascending: true, nullsFirst: false }),
-        supabase.from('zoekprofielen').select('*').order('created_at', { ascending: false }),
+        supabase.from('deals').select('*', { count:'exact' }).is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('taken').select('*', { count:'exact' }).is('soft_deleted_at', null).order('deadline', { ascending: true, nullsFirst: false }),
+        supabase.from('zoekprofielen').select('*', { count:'exact' }).order('created_at', { ascending: false }),
         supabase.from('deal_objecten' as any).select('*'),
         supabase.from('deal_kandidaten' as any).select('*'),
         supabase.from('jaar_doelen' as any).select('*').order('jaar', { ascending: false }),
         supabase.from('referentie_objecten' as any).select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('deal_referenties' as any).select('*'),
         supabase.from('object_referenties' as any).select('*'),
-        supabase.from('object_pipeline' as any).select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('object_pipeline' as any).select('*', { count:'exact' }).is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('pipelines' as any).select('*').eq('is_active', true).order('created_at', { ascending: true }),
         supabase.from('pipeline_stages' as any).select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-        supabase.from('contact_moments' as any).select('*').order('moment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+        supabase.from('contact_moments' as any).select('*', { count:'exact' }).order('moment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
       ]);
 
+      if(dashboardCurrent.current!==dashboardUid||dashboardSequence.current!==request)return;
       if (relRes.data) setRelaties(relRes.data.map(relatieFromDb));
       if (cpRes.data) setContactpersonen((cpRes.data as any[]).map(contactpersoonFromDb));
       if (objRes.data) setObjecten(objRes.data.map(objectFromDb));
@@ -1182,10 +1191,14 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
       if (pipeDefRes.data) setPipelines((pipeDefRes.data as any[]).map(pipelineDefFromDb));
       if (pipeStageRes.data) setPipelineStages((pipeStageRes.data as any[]).map(pipelineStageFromDb));
       if (cmRes.data) setContactMoments((cmRes.data as any[]).map(contactMomentFromDb));
+      setDashboardHealth({uid:dashboardUid,health:{objecten:sourceStatus(objRes),taken:sourceStatus(taakRes),deals:sourceStatus(dealRes),kandidaten:sourceStatus(pipeRes),contactmomenten:sourceStatus(cmRes),zoekprofielen:sourceStatus(zpRes)}});
+    } catch(error) {
+      if(dashboardCurrent.current===dashboardUid&&dashboardSequence.current===request)setDashboardHealth({uid:dashboardUid,health:{objecten:'onvolledig',taken:'onvolledig',deals:'onvolledig',kandidaten:'onvolledig',contactmomenten:'onvolledig',zoekprofielen:'onvolledig'}});
+      throw error;
     } finally {
-      setLoading(false);
+      if(dashboardCurrent.current===dashboardUid&&dashboardSequence.current===request)setLoading(false);
     }
-  }, [heeftToegang]);
+  }, [heeftToegang,dashboardUid]);
 
   useEffect(() => {
     if (heeftToegang) refresh();
@@ -1940,6 +1953,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
   const store: DataStore = {
     relaties, contactpersonen, objecten, huurders, documenten, fotos, huurMetrics,
     deals, taken, zoekprofielen, dealObjecten, dealKandidaten, jaarDoelen, loading, refresh,
+    dashboardSources:dashboardHealth.uid===dashboardUid&&dashboardUid?dashboardHealth.health:pendingDashboardSources,
 
     contactMoments, addContactMoment, updateContactMoment, deleteContactMoment, getContactMomentsFor,
 

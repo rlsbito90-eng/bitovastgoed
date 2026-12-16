@@ -23,6 +23,7 @@ import { bepaalLopendeTransacties, MAX_LOPENDE_TRANSACTIES } from '@/lib/dashboa
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
+import { aggregateStatus, pendingDashboardSources, planningCoversTasks, type DashboardSourceStatus } from '@/lib/dashboard/sourceHealth';
 import { buildCockpitMetrics } from '@/lib/dashboard/cockpitMetrics';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
@@ -63,13 +64,15 @@ export default function DashboardPage() {
   const [reviewVoor,setReviewVoor]=useState<{item:AandachtItem;mode:'wachten'|'uitgesteld'}|null>(null);
   const unifiedFees = useUnifiedFeeReporting(nu.getFullYear());
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
+  const [planningStatus,setPlanningStatus]=useState<DashboardSourceStatus>('laden');
   const [nieuweTaakOpen, setNieuweTaakOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setPlanningStatus('laden');
     void listTaskPlanning()
-      .then(rows => { if (!cancelled) setPlanningRows(rows); })
-      .catch(error => console.error('Dashboard taakplanning laden mislukt', error));
+      .then(rows => { if (!cancelled) {setPlanningRows(rows);setPlanningStatus('klaar');} })
+      .catch(error => {if(!cancelled)setPlanningStatus('onvolledig');console.error('Dashboard taakplanning laden mislukt', error);});
     return () => { cancelled = true; };
   }, [taken.length]);
 
@@ -120,6 +123,15 @@ export default function DashboardPage() {
   const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
   const biedingen = useBiedingen({ all: true });
+  const source=store.dashboardSources??pendingDashboardSources;
+  const objectStatus=source.objecten;
+  const workStatus=aggregateStatus(source.taken,planningStatus==='klaar'&&!planningCoversTasks(taken,planningRows)?'onvolledig':planningStatus);
+  const bidStatus:DashboardSourceStatus=biedingen.loading?'laden':biedingen.error?'onvolledig':'klaar';
+  const attentionStatus=aggregateStatus(objectStatus,workStatus,bidStatus,source.deals,source.kandidaten,source.contactmomenten,source.zoekprofielen);
+  const transactionsStatus=aggregateStatus(objectStatus,workStatus,bidStatus,source.kandidaten,source.contactmomenten);
+  const validityStatus=aggregateStatus(objectStatus,bidStatus);
+  const canReview=reviews.ready&&attentionStatus==='klaar'&&!store.loading;
+  const asSectionStatus=(s:DashboardSourceStatus)=>s==='onvolledig'?'fout' as const:s;
   const [opvolgingVoor, setOpvolgingVoor] = useState<AandachtItem | null>(null);
   const rawAandacht = useMemo(() => bepaalAandacht({
     objecten,
@@ -130,17 +142,17 @@ export default function DashboardPage() {
     deals,
     matches,
     aantalZoekprofielen: store.zoekprofielen.filter(z => z.status === 'actief').length,
-    toonGepland:reviews.ready,
+    toonGepland:canReview,
     planDatumVoor: taak => planningById.get(taak.id)?.planDatum ?? null,
     relatieNaam: id => {
       const rel = store.getRelatieById(id);
       return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
     },
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, nu, reviews.ready]);
-  const aandacht=verdeelAandacht(rawAandacht,reviews.rows,nu);
+  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, nu, canReview]);
+  const aandacht=verdeelAandacht(rawAandacht,canReview?reviews.rows:[],nu);
   const saveReview=async(r:AandachtReview)=>{
     const item=rawAandacht.items.find(i=>i.objectId===r.objectId);
-    if(!item||item.beoordeling?.sleutel!==r.sleutel||!r.reviewOn||!reviewDatumGeldig(item,r.reviewOn,new Date())||biedingen.loading||biedingen.error||store.loading)throw Error('Signaal gewijzigd');
+    if(!item||item.beoordeling?.sleutel!==r.sleutel||!r.reviewOn||!reviewDatumGeldig(item,r.reviewOn,new Date())||!canReview)throw Error('Signaal gewijzigd');
     await reviews.save(r);toast.success('Beoordeling opgeslagen');
   };
 
@@ -161,17 +173,17 @@ export default function DashboardPage() {
   const geldigheid = komendeBodGeldigheid(biedingen.items,objecten,nu);
 
   const cockpit=buildCockpitMetrics({
-    objects:store.loading?null:actieveObjecten,
+    objects:store.loading||objectStatus!=='klaar'?null:actieveObjecten,
     fees:unifiedFees.loading||unifiedFees.error?null:unifiedFees.rows,
     year:nu.getFullYear(),
-    overdueTasks:store.loading?null:werklijst.achterstallig.length,
+    overdueTasks:store.loading||workStatus!=='klaar'?null:werklijst.achterstallig.length,
     taskScope:'visible',
-    attention:store.loading||biedingen.loading||biedingen.error?null:{required:aandacht.items.length,managed:reviews.ready?aandacht.beheerst:null},
+    attention:store.loading||attentionStatus!=='klaar'?null:{required:aandacht.items.length,managed:canReview?aandacht.beheerst:null},
   });
   const euro=(v:number|null)=>v===null?null:v/100;
 
   const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
-  const objectenZonderFee = unifiedFees.error || unifiedFees.loading
+  const objectenZonderFee = unifiedFees.error || unifiedFees.loading || objectStatus!=='klaar'
     ? null
     : actieveObjecten.filter(object => !((feeByObject.get(object.id) ?? 0) > 0)).length;
 
@@ -199,32 +211,32 @@ export default function DashboardPage() {
         </a>
         <a href="#dashboard-transacties" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Lopende transacties</span>
-          <strong className="text-lg tabular-nums">{lopendeTransacties.totaal}</strong>
+          <strong className="text-lg tabular-nums">{transactionsStatus==='klaar'?lopendeTransacties.totaal:'—'}</strong>
         </a>
         <a href="#dashboard-bodgeldigheid" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Geldigheid biedingen · 7 dagen</span>
-          <strong className="text-lg tabular-nums text-accent">{store.loading || biedingen.loading || biedingen.error ? '—' : geldigheid.items.length}</strong>
+          <strong className="text-lg tabular-nums text-accent">{validityStatus!=='klaar' ? '—' : geldigheid.items.length}</strong>
         </a>
       </nav>
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
-        <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak}
+        <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak} status={workStatus}
           onNewTask={()=>setNieuweTaakOpen(true)} />
-        <div className="min-w-0 space-y-3"><div id="dashboard-bodgeldigheid" className="scroll-mt-4"><DashboardCockpitSignals overzicht={geldigheid} status={store.loading || biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'} relatieNaam={id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;}}/></div>
+        <div className="min-w-0 space-y-3"><div id="dashboard-bodgeldigheid" className="scroll-mt-4"><DashboardCockpitSignals overzicht={geldigheid} status={asSectionStatus(validityStatus)} relatieNaam={id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;}}/></div>
         <div id="dashboard-aandacht" className="min-w-0 scroll-mt-4">
           <DashboardAandacht
             overzicht={aandacht}
-            status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
+            status={asSectionStatus(attentionStatus)}
             onPlanOpvolging={setOpvolgingVoor}
             onContact={setContactVoor}
-            onReview={reviews.ready&&!biedingen.loading&&!biedingen.error&&!store.loading?(item,mode)=>setReviewVoor({item,mode}):undefined}
+            onReview={canReview?(item,mode)=>setReviewVoor({item,mode}):undefined}
             beheerst={aandacht.beheerst}
             reviewError={reviews.error}
-            onReopen={reviews.ready?item=>{if(item.beoordeling)void reviews.save({objectId:item.objectId,sleutel:item.beoordeling.sleutel,mode:'heropenen',reviewOn:null,reason:''}).catch(()=>toast.error('Heropenen niet bevestigd.'));}:undefined}
+            onReopen={canReview?item=>{if(item.beoordeling)void reviews.save({objectId:item.objectId,sleutel:item.beoordeling.sleutel,mode:'heropenen',reviewOn:null,reason:''}).catch(()=>toast.error('Heropenen niet bevestigd.'));}:undefined}
           />
         </div></div>
       </div>
       <div id="dashboard-transacties" className="scroll-mt-4">
-        <DashboardLopendeTransacties overzicht={lopendeTransacties} />
+        <DashboardLopendeTransacties overzicht={lopendeTransacties} status={transactionsStatus} />
       </div>
       <div className="grid gap-3 lg:grid-cols-2 items-start">
         <ConnectSellerFollowup/>
@@ -234,24 +246,24 @@ export default function DashboardPage() {
       <DashboardCockpitCharts
         courtage={unifiedFees.loading || unifiedFees.error ? null : gerealiseerdeCourtagePerMaand(unifiedFees.rows,nu.getFullYear())}
         jaar={nu.getFullYear()} maand={nu.getMonth()}
-        fases={store.loading || biedingen.loading || biedingen.error ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
+        fases={transactionsStatus!=='klaar' ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
       />
       {contactVoor&&<ContactMomentFormDialog open onOpenChange={v=>{if(!v)setContactVoor(null);}} defaultObjectId={contactVoor.objectId} defaultRelatieId={contactVoor.bod?.relatieId??undefined}/>}
-      {reviewVoor&&reviews.ready&&<AandachtReviewDialog key={reviewVoor.item.objectId+reviewVoor.mode} item={rawAandacht.items.find(i=>i.objectId===reviewVoor.item.objectId)??reviewVoor.item} mode={reviewVoor.mode} onClose={()=>setReviewVoor(null)} onSave={saveReview}/>}
+      {reviewVoor&&canReview&&<AandachtReviewDialog key={reviewVoor.item.objectId+reviewVoor.mode} item={rawAandacht.items.find(i=>i.objectId===reviewVoor.item.objectId)??reviewVoor.item} mode={reviewVoor.mode} onClose={()=>setReviewVoor(null)} onSave={saveReview}/>}
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}
         onGepland={(id) => {
           void getTaskPlanning(id).then(planning => setPlanningRows(rows => [
             ...rows.filter(row => row.id !== id), planning,
-          ])).catch(error=>console.error('Dashboard opgeslagen taakplanning laden mislukt',error));
+          ])).catch(error=>{setPlanningStatus('onvolledig');console.error('Dashboard opgeslagen taakplanning laden mislukt',error);});
         }}
       />
       <TaakAfrondenDialog open={!!afrondenTaak} onOpenChange={value => { if (!value) setAfrondenTaak(null); }} taak={afrondenTaak} />
       <TaakFormDialog open={nieuweTaakOpen} onOpenChange={setNieuweTaakOpen}
         onSaved={()=>{
-          void listTaskPlanning().then(setPlanningRows)
-            .catch(error=>console.error('Dashboard taakplanning vernieuwen mislukt',error));
+          void listTaskPlanning().then(rows=>{setPlanningRows(rows);setPlanningStatus('klaar');})
+            .catch(error=>{setPlanningStatus('onvolledig');console.error('Dashboard taakplanning vernieuwen mislukt',error);});
         }} />
     </div>
   );
