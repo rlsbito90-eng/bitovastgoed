@@ -3,8 +3,8 @@ import {sellerInbox,type SellerInbox,type SellerInboxRow,type SellerAdminCommand
 import SellerConversation from '../../../portal/SellerConversation';
 import './seller-inbox-review.css';
 type Send=(cmd:SellerAdminCommand,signal?:AbortSignal)=>Promise<unknown>;
-export default function SellerInboxReview({send,initialReleaseId=null,autoLoad=false}:{send:Send;initialReleaseId?:string|null;autoLoad?:boolean}){
- const [page,setPage]=useState<SellerInbox|null>(null),[filter,setFilter]=useState(false),[selected,setSelected]=useState<SellerInboxRow|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+export default function SellerInboxReview({send,initialReleaseId=null,autoLoad=false,initialReplyOnly=false}:{send:Send;initialReleaseId?:string|null;autoLoad?:boolean;initialReplyOnly?:boolean}){
+ const [page,setPage]=useState<SellerInbox|null>(null),[filter,setFilter]=useState(initialReplyOnly),[selected,setSelected]=useState<SellerInboxRow|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const active=useRef<AbortController|null>(null),epoch=useRef(0),assigning=useRef(false);
  useEffect(()=>()=>{active.current?.abort();epoch.current++},[]);
  async function load(only=filter,keepSelection=false,target:string|null=null){
@@ -12,7 +12,7 @@ export default function SellerInboxReview({send,initialReleaseId=null,autoLoad=f
   try{const p=sellerInbox.parse(await send({actie:'inbox',alleenReactieNodig:only},c.signal));if(!c.signal.aborted&&n===epoch.current){setPage(p);if(target)setSelected(p.items.find(r=>r.releaseId===target)??null);else if(keepSelection)setSelected(old=>old&&p.items.some(r=>r.releaseId===old.releaseId)?old:null)}}
   catch{if(!c.signal.aborted&&n===epoch.current){setError(true);setSelected(null)}}finally{if(!c.signal.aborted&&n===epoch.current)setBusy(false)}
  }
- useEffect(()=>{if(autoLoad)void load(false,false,initialReleaseId)},[send,autoLoad,initialReleaseId]);
+ useEffect(()=>{if(autoLoad){setFilter(initialReplyOnly);void load(initialReplyOnly,false,initialReleaseId)}},[send,autoLoad,initialReleaseId,initialReplyOnly]);
  async function assign(row:SellerInboxRow){if(assigning.current||busy)return;assigning.current=true;active.current?.abort();const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError(false);try{const result=await send({actie:'melding_toewijzen',accountId:row.accountId,releaseId:row.releaseId,aanMij:!(row.meldingRoute==='handmatig'&&row.meldingToewijzing==='aan_mij')},ctrl.signal);if(!result||typeof result!=='object'||!('ok' in result)||result.ok!==true)throw Error('Toewijzing niet bevestigd');if(!ctrl.signal.aborted)await load(filter)}catch{if(!ctrl.signal.aborted){setPage(null);setSelected(null);setError(true)}}finally{assigning.current=false;if(!ctrl.signal.aborted)setBusy(false)}}
  return <section className="seller-inbox-review" aria-label="Centrale berichteninbox">
  <header><div><p className="sd-kicker">COMMUNICATIE</p><h2>Berichteninbox</h2><p>Gesprekken bij actieve verkoopdossiers.</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>void load()}>{page?'Inbox vernieuwen':'Berichteninbox laden'}</button></header>
