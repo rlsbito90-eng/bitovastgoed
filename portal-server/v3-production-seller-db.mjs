@@ -16,6 +16,8 @@ const caKey={seller:'BITO_CONNECT_PRODUCTION_CRM_CA',admin:'BITO_CONNECT_INTERNA
 const identitySql='select current_user::text as current_role, session_user::text as login_role, current_database() as db';
 const sellerLegalSql='select seller_v3_review.seller_legal_registration($1::text,$2::uuid,$3::text,$4::text::jsonb) as result';
 const sellerLegalGate='select seller_v3_review.seller_legal_current($1::text,$2::uuid,$3::text) as allowed';
+const dashboardSql='select seller_v3_review.connect_dashboard_summary($1::uuid,$2::uuid) as result';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const gateSql='select seller_v3_review.runtime_connection_check($1::text,$2::text) as allowed';
 function exactlyAllowed(rows){return rows.length===1&&Object.keys(rows[0]).length===1&&rows[0].allowed===true;}
 function verifyRole(rows,current,login){if(rows.length!==1||rows[0].current_role!==current||rows[0].login_role!==login||rows[0].db!=='postgres')deny();}
@@ -39,7 +41,8 @@ export function runDocumentProductionCommand(kind,statement,values,begin){
  return runV3ProductionCommand(kind,statement,values,begin);
 }
 function runV3ProductionCommand(kind,statement,values,begin){
- assertV3Query(kind,statement,values);
+ if(kind==='admin'&&statement===dashboardSql){if(!Array.isArray(values)||values.length!==2||values.some(v=>typeof v!=='string'||!uuid.test(v)))deny();}
+ else assertV3Query(kind,statement,values);
  if(kind==='seller'&&values[0]!==issuer)deny();
  if(kind==='admin'&&statement.includes('.approve_application(')&&values[1]!==issuer)deny();
  const params=values.map(v=>v instanceof Uint8Array?Buffer.from(v):v);
