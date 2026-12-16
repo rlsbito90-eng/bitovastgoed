@@ -27,7 +27,7 @@ const work:MetricAction[]=[
  {key:'viewings',label:'Bezichtigingsverzoeken',module:'reacties',icon:CalendarDays,reaction:'bezichtiging'},
  {key:'bids',label:'Te beoordelen biedingen',module:'reacties',icon:Handshake,reaction:'bod'},
  {key:'messages',label:'Gesprekken te beantwoorden',module:'verkopers',icon:MessageSquare,sellerTab:'inbox'},
- {key:'legal',label:'Openstaande juridische beoordelingen',module:'documenten',icon:FileText}
+ {key:'legal',label:'Documentconcepten zonder beoordeling',module:'documenten',icon:FileText}
 ];
 export type ManagementAction=Action;
 export type ManagementLink=(action:Action,children:ReactNode,className:string)=>ReactNode;
