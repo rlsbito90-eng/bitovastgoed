@@ -1,4 +1,4 @@
-import {ArrowUpRight,Building2,Users,UserRound,UserPlus,HousePlus,MessageSquare,CalendarDays,Handshake,FileSignature,ShieldCheck,FileText,Settings,LockKeyhole,ListChecks,RefreshCw} from 'lucide-react';
+import {ArrowUpRight,Building2,Users,UserRound,UserPlus,HousePlus,MessageSquare,CalendarDays,Handshake,FileSignature,ShieldCheck,FileText,Settings,LockKeyhole,RefreshCw} from 'lucide-react';
 import type {ReactNode} from 'react';
 import type {DashboardMetricKey,DashboardStatus} from '@/lib/portal/connectDashboardMetrics';
 import './connect-management.css';
