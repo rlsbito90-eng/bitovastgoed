@@ -70,4 +70,3 @@ begin
  return jsonb_build_object('ok',true,'id',p,'revision',rev,'status','toegestaan','vandaag',today,'bewijs',receipt,'bod',b);
 end $$;
 revoke all on function bito_portal_private.runtime_bid_api(text,text,jsonb) from public;
-
