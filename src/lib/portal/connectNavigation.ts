@@ -31,6 +31,7 @@ export function connectHref(section:ConnectSection,scope:{objectId?:string|null;
  if(def.scope==='agreement'&&scope.relationId&&uuid.test(scope.relationId))q.set('relatie',scope.relationId);
  if(def.scope==='agreement'&&scope.agreementMode==='relatie')q.set('scope','relatie');
  if(section==='reacties'){const p=new URLSearchParams(scope.search);const reaction=p.get('connectReactie');if(reaction&&['interesse','bezichtiging','bod'].includes(reaction))q.set('connectReactie',reaction);if(p.get('connectZonderTaak')==='1')q.set('connectZonderTaak','1');}
+ if(section==='investeerders'){const p=new URLSearchParams(scope.search),values=p.getAll('accountStatus');if(values.length===1&&['alle','in_beoordeling','goedgekeurd','afgewezen','opgeschort','ingetrokken'].includes(values[0]))q.set('accountStatus',values[0]);}
  if(section==='verkopers'){const p=new URLSearchParams(scope.search);if(p.getAll('aanmeldingen').length===1&&p.get('aanmeldingen')==='1')q.set('aanmeldingen','1');else if(p.getAll('berichten').length===1&&p.get('berichten')==='1'){q.set('berichten','1');const ids=p.getAll('gesprek');if(ids.length===1&&uuid.test(ids[0]))q.set('gesprek',ids[0]);}}
  return '/connect/'+section+(q.size?'?'+q.toString():'');
 }
