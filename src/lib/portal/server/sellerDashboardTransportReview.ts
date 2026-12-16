@@ -1,3 +1,5 @@
+import {sellerLegalCommand,matchesSellerLegalResponse} from '../../../../portal/sellerLegalContract';
+import type {PilotLegalDocuments} from '../../../../portal/pilotLegalContract';
 import {intakeFileHeader,intakeFileSignature,intakeFileList,intakeFileReceipt,maxIntakeFileBytes} from '../../../../portal/sellerIntakeFileContract';
 import {intakeCommand,intakeReceipt,ownIntakes} from '../../../../portal/sellerIntakeContract';
 import {conversationCommand,conversationPage,conversationReceipt} from '../../../../portal/sellerConversationContract';
@@ -23,7 +25,8 @@ type Verify=(token:string)=>Promise<VerifiedUser|null>;
 const response=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'}});
 async function messageBody(req:Request){if(!req.body||req.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error('body');const reader=req.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,s='';try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384){await reader.cancel();throw Error('size')}s+=decoder.decode(value,{stream:true})}return JSON.parse(s+decoder.decode())}finally{reader.releaseLock()}}
 async function readUpload(req:Request){if(!req.body)throw Error('body');const reader=req.body.getReader(),chunks:Uint8Array[]=[];let n=0;try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>maxIntakeFileBytes){await reader.cancel();throw Error('size')}chunks.push(value)}const bytes=new Uint8Array(n);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}return bytes}finally{reader.releaseLock()}}
-type ReviewDeps={enabled:boolean;origin:string;externalIssuer:string;internalIssuer:string;verify:Verify;lookup:Lookup;allowRequest:(req:Request)=>Promise<boolean>;db:Db};
+export const SELLER_LEGAL_SQL='select seller_v3_review.seller_legal_registration($1::text,$2::uuid,$3::text,$4::text::jsonb) as result';
+type ReviewDeps={legalDocuments?:PilotLegalDocuments;enabled:boolean;origin:string;externalIssuer:string;internalIssuer:string;verify:Verify;lookup:Lookup;allowRequest:(req:Request)=>Promise<boolean>;db:Db};
 export function maakSellerDashboardTransportReview(deps:ReviewDeps){
  return buildReview(deps,false);
 }
@@ -53,11 +56,20 @@ function buildReview(deps:ReviewDeps,stagingOnly:boolean){
    if(photo&&(!releaseId||!mediaId||!uuid.test(releaseId)||!uuid.test(mediaId)||Array.from(url.searchParams.keys()).sort().join(',')!=='mediaId,releaseId'))return response(400,{ok:false});
    if(req.method!=='POST')return response(405,{ok:false});
    if(req.headers.get('Origin')!==deps.origin)return response(403,{ok:false});
-   if(!conversation&&!intake&&!files&&req.body!==null)return response(400,{ok:false});
+   const legal=url.pathname==='/api/verkoper/toegang-aanvragen'&&req.body!==null&&!!deps.legalDocuments;
+   if(!conversation&&!intake&&!files&&!legal&&req.body!==null)return response(400,{ok:false});
    const token=req.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/)?.[1];
    if(!token||token.length>8192)return response(401,{ok:false});
    if(!await deps.allowRequest(req))return response(429,{ok:false});
    const before=await identity(token);if(!before)return response(401,{ok:false});
+   if(legal){
+    let cmd;try{cmd=sellerLegalCommand.parse(await messageBody(req));}catch{return response(400,{ok:false});}
+    const check=await identity(token);if(!check||check.subject!==before.subject||check.sessionId!==before.sessionId||check.email!==before.email)return response(403,{ok:false});
+    const {rows}=await deps.db.query(SELLER_LEGAL_SQL,[before.issuer,before.subject,before.email,JSON.stringify(cmd)]);
+    const row=rows[0];if(rows.length!==1||!row||typeof row!=='object'||!('result' in row))return response(503,{ok:false});
+    const after=await identity(token);if(!after||after.subject!==before.subject||after.sessionId!==before.sessionId||after.email!==before.email)return response(403,{ok:false});
+    return response(200,matchesSellerLegalResponse(row.result,cmd,deps.legalDocuments!));
+   }
    if(files){
     const iid=url.searchParams.get('intakeId');if(!iid||!uuid.test(iid)||Array.from(url.searchParams.keys()).join(',')!=='intakeId')return response(400,{ok:false});
     const args=[before.issuer,before.subject,before.email,iid];let statement=SELLER_REVIEW_FILES_SQL,values:readonly unknown[]=args;
