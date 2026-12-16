@@ -1,3 +1,4 @@
+import {dashboardSummary} from '../connectDashboardSummary';
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
 import {intakeFileList} from '../../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContract';
@@ -8,6 +9,7 @@ import {maakV3StagingSessionCheck,V3_STAGING_ISSUER} from './v3StagingSession';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 export const SELLER_ADMIN_REVIEW_SQL={
+ dashboard:'select seller_v3_review.connect_dashboard_summary($1::uuid,$2::uuid) as result',
  list:'select seller_v3_review.admin_state($1::uuid) as result',
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
  approve:'select seller_v3_review.approve_application($1::uuid,$2::text,$3::uuid,$4::uuid,$5::uuid,$6::text) as result',
@@ -64,6 +66,7 @@ function buildReview(d:ReviewDeps,stagingOnly:boolean){
    let cmd;try{cmd=sellerAdminCommand.parse(await body(r))}catch{return respond(400,{ok:false})}
    let sql:string,values:readonly unknown[];
    switch(cmd.actie){
+    case 'dashboard_telling':sql=SELLER_ADMIN_REVIEW_SQL.dashboard;values=[a.subject,a.sessionId];break;
     case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
     case 'goedkeuren':{const v=await d.lookup(d.externalIssuer,cmd.subject);if(!v||v.issuer!==d.externalIssuer||v.subject!==cmd.subject||v.emailVerified!==true||!v.email||v.email!==v.email.trim().toLowerCase()||v.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))return respond(403,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.approve;values=[a.subject,v.issuer,v.subject,cmd.relatieId,cmd.contactId,v.email];break;}
@@ -88,6 +91,7 @@ function buildReview(d:ReviewDeps,stagingOnly:boolean){
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
+   if(cmd.actie==='dashboard_telling'){const data=dashboardSummary.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='aanmelding_bestanden'){const data=intakeFileList.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='aanmeldingen'||cmd.actie==='aanmeldingen_telling'){const data=cmd.actie==='aanmeldingen'?adminIntakes.parse(result):intakeSummary.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='gesprek_lezen'||cmd.actie==='inbox'){const data=cmd.actie==='inbox'?sellerInbox.parse(result):conversationPage.parse(result);if(cmd.actie==='inbox'&&cmd.alleenReactieNodig&&sellerInbox.parse(data).items.some(i=>!i.reactieNodig))return respond(503,{ok:false});const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
