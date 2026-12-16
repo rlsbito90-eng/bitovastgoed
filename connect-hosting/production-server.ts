@@ -8,6 +8,7 @@ import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
 import {createSellerProductionDb} from '../portal-server/v3-production-seller-db.mjs';
 import {readProductionPilotPolicy} from '../src/lib/portal/server/productionPilotPolicy';
+import {readProductionSellerPolicy} from '../src/lib/portal/server/productionSellerPolicy';
 import {scopePilotPublication} from '../src/lib/portal/server/pilotPublicationScope';
 import {PILOT_LEGAL_STORAGE_APPROVED,readPilotLegalRelease} from '../src/lib/portal/server/pilotLegalRelease';
 
@@ -29,9 +30,11 @@ export function makeProductionExternalServer(deps:Deps){
  let sellerCached:typeof cached;
  return makeProductionBoundary({
   env:deps.env,
-  async readActivation(release:Release){
+  async readActivation(release:Release,request?:Request){
    if(!PILOT_LEGAL_STORAGE_APPROVED||!readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS))return false;
-   if(!readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1'))return false;
+   const issuer='https://'+release.externalProjectRef+'.supabase.co/auth/v1';
+   const seller=!!request&&isSellerWorkspacePath(new URL(request.url).pathname);
+   if(seller?!readProductionSellerPolicy(deps.env,issuer):!readProductionPilotPolicy(deps.env,issuer))return false;
    const identity=JSON.stringify(release);
    if(gate&&gate.identity!==identity)return false;
    if(!gate){
@@ -59,7 +62,7 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!()}:undefined);
+    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!(),authorizeIdentity:verified=>readProductionSellerPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true}:undefined);
     if(seller)sellerCached={identity,handler};else cached={identity,handler};
    }
    return (seller?sellerCached!:cached!).handler(request);
