@@ -43,7 +43,7 @@ export function useConnectDashboardMetrics(scope:Scope):DashboardStatus{
   if(!scope.userId||(!scope.accounts&&!scope.seller))return;
   const controller=new AbortController(),signal=controller.signal;lastAttempt.current=Date.now();
   setState({key,metrics:{},loading:true,updatedAt:null});
-  const token=async()=>{if(signal.aborted)return null;const {data,error}=await supabase.auth.getSession();return !error&&!signal.aborted&&data.session?.user.id===scope.userId?data.session.access_token:null;};
+  const token=async()=>{if(signal.aborted)return null;const {data,error}=await supabase.auth.getSession();return !error&&!signal.aborted&&data.session?.user.id===scope.userId?data.session?.access_token??null:null;};
   const investor=maakAccountInboxClient(token),seller=maakSellerAdminReviewClient(token);
   async function load(){
    const requests:Promise<DashboardMetrics>[]=[];
