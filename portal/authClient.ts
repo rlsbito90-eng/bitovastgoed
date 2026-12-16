@@ -30,6 +30,7 @@ export interface SellerWorkspaceAuth {
   conversation:ReturnType<typeof maakSellerConversationClient>;
 }
 export interface PortalAuth {
+  regularRegistration?:true;
   seller?:SellerWorkspaceAuth;
   aanbod?: AanbodClient;
   pilotLegal?: {documents:PilotLegalDocuments;request:(c:PilotOnboardingCommand)=>Promise<PilotOnboardingResponse>};
@@ -58,6 +59,7 @@ export function maakPortalAuth(): PortalAuth|null {
   const terms=maakVersionedTermsClient(token);
   return {
     aanbod,
+    ...(config.regularRegistration?{regularRegistration:true as const}:{}),
     ...(config.sellerWorkspace?{seller:{
       async sessionKey(){const {data,error}=await client.auth.getSession();if(error)throw Error('Sessie niet beschikbaar');return data.session?.user.id??null;},
       subscribeIdentity(callback){const {data}=client.auth.onAuthStateChange((_event,session)=>callback(session?.user.id??null));return ()=>data.subscription.unsubscribe();},
@@ -72,7 +74,7 @@ export function maakPortalAuth(): PortalAuth|null {
     async requestLink(email,create,workspace) {
       if(workspace==='seller'&&!config.sellerWorkspace)throw Error('Verkopersomgeving niet beschikbaar');
       const {error}=await client.auth.signInWithOtp({
-        email,options:{shouldCreateUser:config.pilotLegal?false:create,emailRedirectTo:window.location.origin+(workspace==='seller'?'/?omgeving=verkoper':'/')},
+        email,options:{shouldCreateUser:config.pilotLegal&&!config.regularRegistration?false:create,emailRedirectTo:window.location.origin+(workspace==='seller'?'/?omgeving=verkoper':'/')},
       });
       if(error) throw new Error('Link niet aangevraagd');
     },
