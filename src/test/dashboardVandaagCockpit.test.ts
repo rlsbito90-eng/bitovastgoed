@@ -68,7 +68,8 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(page).toContain('objects:store.loading?null:actieveObjecten');
     const metrics = readFileSync(resolve(process.cwd(), 'src/lib/dashboard/cockpitMetrics.ts'), 'utf8');
     expect(metrics).toContain('berekenAanbodvolume(input.objects)');
-    expect(page).toContain('aanbodvolume={aanbodvolume}');
+    expect(page).toContain('aanbodvolume={cockpit.activeOfferCents===null?null:');
+    expect(page).toContain('totaal:cockpit.activeOfferCents/100');
     expect(page).not.toContain('kpi-hero');
     expect(page.indexOf('<DashboardKengetallen')).toBeLessThan(page.indexOf('<DashboardWerklijst'));
   });
