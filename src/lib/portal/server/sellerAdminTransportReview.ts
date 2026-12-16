@@ -1,4 +1,4 @@
-import {dashboardSummary} from '../connectDashboardSummary';
+import {dashboardSummary,dashboardDrillPage} from '../connectDashboardSummary';
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
 import {intakeFileList} from '../../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContract';
@@ -9,6 +9,7 @@ import {maakV3StagingSessionCheck,V3_STAGING_ISSUER} from './v3StagingSession';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const issuer=/^https:\/\/[a-z0-9]{20}\.supabase\.co\/auth\/v1$/;
 export const SELLER_ADMIN_REVIEW_SQL={
+ dashboardDrill:'select seller_v3_review.connect_dashboard_drilldown($1::uuid,$2::uuid,$3::text,$4::text) as result',
  dashboard:'select seller_v3_review.connect_dashboard_summary($1::uuid,$2::uuid) as result',
  list:'select seller_v3_review.admin_state($1::uuid) as result',
  sources:'select seller_v3_review.source_directory($1::uuid) as result',
@@ -66,6 +67,7 @@ function buildReview(d:ReviewDeps,stagingOnly:boolean){
    let cmd;try{cmd=sellerAdminCommand.parse(await body(r))}catch{return respond(400,{ok:false})}
    let sql:string,values:readonly unknown[];
    switch(cmd.actie){
+    case 'dashboard_selectie':sql=SELLER_ADMIN_REVIEW_SQL.dashboardDrill;values=[a.subject,a.sessionId,cmd.metric,cmd.cursor];break;
     case 'dashboard_telling':sql=SELLER_ADMIN_REVIEW_SQL.dashboard;values=[a.subject,a.sessionId];break;
     case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
@@ -91,6 +93,7 @@ function buildReview(d:ReviewDeps,stagingOnly:boolean){
    const {rows}=await d.db.query(sql,values);
    if(rows.length!==1||!rows[0]||typeof rows[0]!=='object'||!('result' in rows[0]))return respond(503,{ok:false});
    const result=rows[0].result;
+   if(cmd.actie==='dashboard_selectie'){const data=dashboardDrillPage.parse(result);if(data.metric!==cmd.metric||data.items.some(r=>cmd.cursor!==null&&r.key<=cmd.cursor))return respond(503,{ok:false});const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='dashboard_telling'){const data=dashboardSummary.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='aanmelding_bestanden'){const data=intakeFileList.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
    if(cmd.actie==='aanmeldingen'||cmd.actie==='aanmeldingen_telling'){const data=cmd.actie==='aanmeldingen'?adminIntakes.parse(result):intakeSummary.parse(result);const after=await actor(t);if(!after||after.subject!==a.subject||after.sessionId!==a.sessionId)return respond(403,{ok:false});return respond(200,data);}
