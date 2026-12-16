@@ -2,9 +2,9 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '@/integrations/supabase/client';
 import {maakAccountInboxClient,type InboxPage} from './accountInboxClient';
 import {maakSellerAdminReviewClient,sellerAdminState,sellerInbox} from './sellerAdminReviewContract';
-import {intakeSummary} from '../../../portal/sellerIntakeContract';
+import {dashboardSummary} from './connectDashboardSummary';
 
-export type DashboardMetricKey='investors'|'investorsApproved'|'investorsPending'|'sellers'|'sellersApproved'|'sellersPending'|'objects'|'objectsPublished'|'objectsDraft'|'objectsPaused'|'objectsArchived'|'intakes'|'messages'|'interest'|'viewings'|'bids'|'legal';
+export type DashboardMetricKey='investors'|'investorsApproved'|'investorsPending'|'investorsActive'|'sellers'|'sellersApproved'|'sellersPending'|'sellersActive'|'objects'|'objectsPublished'|'objectsDraft'|'objectsPaused'|'objectsArchived'|'intakes'|'messages'|'interest'|'viewings'|'bids'|'legal';
 export type DashboardMetrics=Partial<Record<DashboardMetricKey,number>>;
 export type DashboardStatus={metrics:DashboardMetrics;loading:boolean;updatedAt:number|null;refresh:()=>void};
 
@@ -47,15 +47,11 @@ export function useConnectDashboardMetrics(scope:Scope):DashboardStatus{
   const investor=maakAccountInboxClient(token),seller=maakSellerAdminReviewClient(token);
   async function load(){
    const requests:Promise<DashboardMetrics>[]=[];
-   if(scope.accounts)requests.push(collectInvestorCounts(investor.read,signal));
-   if(scope.seller){
-    requests.push(seller({actie:'lezen'},signal).then(sellerAccountCounts));
-    // The directory is deliberately provider-verified and may exclude
-    // unverified applicants. It is not a complete registration count.
-    // The complete pending seller metric needs the aggregate endpoint.
-    requests.push(seller({actie:'aanmeldingen_telling'},signal).then(raw=>({intakes:intakeSummary.parse(raw).teBeoordelen})));
-    requests.push(seller({actie:'inbox',alleenReactieNodig:true},signal).then(sellerMessageCount));
-   }
+   // A single, role- and session-checked snapshot is the authoritative source.
+   // Do not fall back to counting seller accounts as registrations or scan
+   // every CRM object. A missing aggregate stays visibly unavailable.
+   if(scope.seller)requests.push(seller({actie:'dashboard_telling'},signal).then(raw=>dashboardSummary.parse(raw)));
+   else if(scope.accounts)requests.push(collectInvestorCounts(investor.read,signal));
    const results=await Promise.allSettled(requests);
    if(signal.aborted)return;
    const metrics:DashboardMetrics={};
