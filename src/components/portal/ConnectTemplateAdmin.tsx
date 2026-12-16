@@ -16,8 +16,8 @@ export const OPERATOR_PROFILE_UI_APPROVED=true;
 // Paired with the closed server gate; no production UI activation yet.
 export const PILOT_DOCUMENT_UI_APPROVED=true; // paired with exact deployment configuration
 const pilotKeys=['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl'];
-export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort,pilotReview=false}:{client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean;pilotReview?:boolean}){
- const [key,setKey]=useState(templateCatalog[0].key);
+export function TemplateEditor({client,documents,activation,conceptOnly=false,operatorPort,pilotReview=false,initialKey=null}:{initialKey?:string|null;client:TemplateClient;operatorPort?:OperatorPort;documents?:ReturnType<typeof maakDocumentAdminClient>;activation?:ReturnType<typeof maakPlatformActivationClient>;conceptOnly?:boolean;pilotReview?:boolean}){
+ const [key,setKey]=useState(templateCatalog.find(c=>c.key===initialKey)?.key??templateCatalog[0].key);
  const entry=templateCatalog.find(e=>e.key===key)!;
  const [workspace,setWorkspace]=useState<TemplateWorkspace|null>(null);
  const [title,setTitle]=useState(''),[text,setText]=useState('');
@@ -115,7 +115,7 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
   <Button variant="outline" size="sm" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}>Opnieuw laden</Button>
  </section>;
 }
-export default function ConnectTemplateAdmin(){
+export default function ConnectTemplateAdmin({initialKey=null}:{initialKey?:string|null}={}){
  const auth=useAuth();
  const clients=useMemo(()=>{const token=async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===auth.user?.id?data.session?.access_token??null:null;};return {client:maakTemplateClient(token),documents:maakDocumentAdminClient(token),activation:maakPlatformActivationClient(token)};},[auth.user?.id]);
  const operatorPort=useMemo(()=>{
@@ -125,5 +125,5 @@ export default function ConnectTemplateAdmin(){
   return maakOperatorProfileProductionCandidateClient(origin,async()=>{const {data,error}=await supabase.auth.getSession();return !error&&data.session?.user.id===subject&&data.session.access_token===token?token:null;});
  },[auth.isAdmin,auth.loading,auth.user?.id,auth.session?.access_token,auth.session?.user.id]);
  if(!auth.isAdmin||auth.loading||!auth.user)return null;
- return <TemplateEditor conceptOnly pilotReview={PILOT_DOCUMENT_UI_APPROVED&&import.meta.env.VITE_CONNECT_PILOT_DOCUMENT_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.origin==='https://bitovastgoed.vercel.app'} key={auth.user.id} client={clients.client} operatorPort={operatorPort} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
+ return <TemplateEditor conceptOnly pilotReview={PILOT_DOCUMENT_UI_APPROVED&&import.meta.env.VITE_CONNECT_PILOT_DOCUMENT_REVIEW_ENABLED==='true'&&typeof window!=='undefined'&&window.location.origin==='https://bitovastgoed.vercel.app'} key={auth.user.id+':'+(initialKey??'')} initialKey={initialKey} client={clients.client} operatorPort={operatorPort} documents={clients.documents} activation={import.meta.env.VITE_CONNECT_VERSIONED_TERMS_ENABLED==='true'?clients.activation:undefined}/>;
 }
