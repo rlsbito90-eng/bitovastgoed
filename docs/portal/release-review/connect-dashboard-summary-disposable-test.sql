@@ -114,7 +114,7 @@ begin
  a:=seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','objects',null);
  b:=seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','objects',a->>'nextCursor');
  if jsonb_array_length(a->'items')<>100 or a->>'nextCursor' is null or jsonb_array_length(b->'items')<>5 or b->>'nextCursor' is not null or exists(select 1 from jsonb_array_elements(a->'items') x join jsonb_array_elements(b->'items') y on x->>'key'=y->>'key') then raise exception 'Cursor pagination mismatch';end if;
-end $;
+end $$;
 reset role;
 reset session authorization;
 update seller_v3_review.pilot_control set internal_admin_enabled=false;
