@@ -187,7 +187,7 @@ describe('Dashboard D4 — verhuisd naar Rapportage', () => {
 
 describe('Dashboard D5 — Lopende transacties', () => {
   it('staat onder Aandacht nodig en rekent op de kandidatenpipeline', () => {
-    expect(page).toContain('<DashboardLopendeTransacties overzicht={lopendeTransacties} />');
+    expect(page).toContain('<DashboardLopendeTransacties overzicht={lopendeTransacties} status={transactionsStatus} />');
     expect(page.indexOf('<DashboardAandacht')).toBeLessThan(page.indexOf('<DashboardLopendeTransacties'));
     expect(page).toContain('bepaalLopendeTransacties({');
     expect(page).toContain('kandidaten: store.pipelineKandidaten');
