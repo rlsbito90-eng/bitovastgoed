@@ -21,6 +21,7 @@ export interface PortalContactOptie {
 interface Props {
   accounts: readonly PortalInboxItem[];
   parentBusy?:boolean;
+  initialFilter?:keyof typeof labels|'alle';
   contactControl?:ReturnType<typeof maakContactControlClient>;
   onContactChanged?:(result:ContactControlResult)=>void;
   onboardingReview?:ReturnType<typeof maakOnboardingReviewClient>;
@@ -35,8 +36,8 @@ const labels = { in_beoordeling:'In beoordeling', goedgekeurd:'Goedgekeurd', afg
 const matchLabels = { uniek_contact:'Contactpersoon gevonden', alleen_relatie:'Relatie gevonden', meerdere_matches:'Meerdere overeenkomsten', geen_match:'Geen bestaande koppeling' } as const;
 
 /** Isolated view, not registered as a CRM route until real authorized API exists. */
-export default function PortalAccountInbox({accounts,parentBusy=false, contactOpties, contactOptiesPerAccount,onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated,contactControl,onContactChanged}:Props) {
-  const [filter,setFilter]=useState<keyof typeof labels|'alle'>('in_beoordeling');
+export default function PortalAccountInbox({accounts,parentBusy=false,initialFilter='in_beoordeling', contactOpties, contactOptiesPerAccount,onBeoordeel,onboardingReview,onAccountApproved,onAccountCorrected,onAccountReactivated,contactControl,onContactChanged}:Props) {
+  const [filter,setFilter]=useState<keyof typeof labels|'alle'>(initialFilter);
   const [selectedId,setSelectedId]=useState('');
   const [search,setSearch]=useState('');
   const [contactKey,setContactKey]=useState('');
