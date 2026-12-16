@@ -28,12 +28,21 @@ async function run(command:string,args:string[],env:Record<string,string>,timeou
 }
 try{
  if(lane!=='scan'&&lane!=='transfer')throw Error('lane');
+ const mode=process.env.BITO_RAILWAY_WORKER_MODE;
  const raw=process.env[configKey];delete process.env[configKey];
+ const revision=(await readFile('/opt/bito-worker/REVISION','utf8')).trim();
+ if(revision!==__BITO_DOCUMENT_WORKER_COMMIT__)throw Error('revision');
+ if(mode==='sealed'){
+  if(raw!==undefined||Object.keys(process.env).some(k=>k.startsWith('BITO_CONNECT_DOCUMENT_WORKER_')||k.startsWith('BITO_CONNECT_PRODUCTION_')||k.startsWith('BITO_CONNECT_INTERNAL_')))throw Error('sealed-config');
+  // No credentials, network requests, signatures or application SQL.
+  if(lane==='scan'&&!await run('/usr/bin/clamscan',['--version'],cleanEnv,10000))throw Error('scanner binary unavailable');
+  console.log(JSON.stringify({component:'bito-connect-'+lane,status:'sealed-installation-verified',revision}));
+  process.exit(0);
+ }
+ if(mode!=='active')throw Error('mode');
  if(!raw||Buffer.byteLength(raw)>98304||Object.keys(process.env).some(k=>k.startsWith('BITO_CONNECT_DOCUMENT_WORKER_')||k.startsWith('BITO_CONNECT_PRODUCTION_')||k.startsWith('BITO_CONNECT_INTERNAL_')))throw Error('config');
  const credential=JSON.parse(raw);
  validateWorkerCredential(lane,credential,__BITO_DOCUMENT_WORKER_COMMIT__);
- const revision=(await readFile('/opt/bito-worker/REVISION','utf8')).trim();
- if(revision!==__BITO_DOCUMENT_WORKER_COMMIT__)throw Error('revision');
  dir=await mkdtemp(join(tmpdir(),'bito-worker-'));
  await writeFile(join(dir,'worker-config'),JSON.stringify(credential),{mode:0o600,flag:'wx'});
  let lastRefresh=0;
