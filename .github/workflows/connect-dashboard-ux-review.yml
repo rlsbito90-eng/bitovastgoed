@@ -27,7 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Dashboard metrics, route permissions, and workspaces
-        run: npx vitest run src/lib/portal/connectDashboardMetrics.test.ts src/lib/portal/connectNavigation.test.ts src/lib/portal/sellerFollowupNavigation.test.ts src/pages/ConnectWorkspacePage.test.tsx
+        run: npx vitest run src/lib/portal/connectDashboardMetrics.test.ts src/lib/portal/connectNavigation.test.ts src/lib/portal/sellerFollowupNavigation.test.ts src/pages/ConnectWorkspacePage.test.tsx src/lib/portal/server/sellerAdminTransportReview.test.ts
       - name: Build full CRM and external portal
         run: |
           npm run build
@@ -39,3 +39,26 @@ jobs:
           node connect-crm-hosting/test-native-production-routes.mjs
       - name: Verify no tracked source was modified
         run: git diff --exit-code
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test exact aggregate, role restrictions and rollback in disposable database
+        env:
+          PGPASSWORD: disposable-test-only
+        run: psql -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -f docs/portal/release-review/connect-dashboard-summary-disposable-test.sql
