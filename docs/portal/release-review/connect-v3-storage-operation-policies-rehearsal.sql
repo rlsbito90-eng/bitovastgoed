@@ -26,7 +26,7 @@ begin
  select pr.oid::text||':'||coalesce(pr.proacl::text,'')||':'||pg_get_functiondef(pr.oid) x from pg_proc pr join pg_namespace n on n.oid=pr.pronamespace where n.nspname in ('seller_v3_review','storage')
  union all select nspname||':'||coalesce(nspacl::text,'') from pg_namespace where nspname in ('seller_v3_review','storage')
  union all select c.oid::text||':'||coalesce(c.relacl::text,'')||':'||c.relrowsecurity::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('seller_v3_review','storage')
- union all select polname||':'||polcmd||':'||polpermissive::text||':'||polroles::text||':'||coalesce(pg_get_expr(polqual,polrelid),'')||':'||coalesce(pg_get_expr(polwithcheck,polrelid),'') from pg_policy where polrelid in ('storage.objects'::regclass,'storage.buckets'::regclass)
+ union all select polname||':'||polcmd::text||':'||polpermissive::text||':'||polroles::text||':'||coalesce(pg_get_expr(polqual,polrelid),'')||':'||coalesce(pg_get_expr(polwithcheck,polrelid),'') from pg_policy where polrelid in ('storage.objects'::regclass,'storage.buckets'::regclass)
  ) q;
  begin
   -- TEMPORARY grants only, covered by rollback. Do not remove the seal.
@@ -69,7 +69,7 @@ begin
  select pr.oid::text||':'||coalesce(pr.proacl::text,'')||':'||pg_get_functiondef(pr.oid) x from pg_proc pr join pg_namespace n on n.oid=pr.pronamespace where n.nspname in ('seller_v3_review','storage')
  union all select nspname||':'||coalesce(nspacl::text,'') from pg_namespace where nspname in ('seller_v3_review','storage')
  union all select c.oid::text||':'||coalesce(c.relacl::text,'')||':'||c.relrowsecurity::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('seller_v3_review','storage')
- union all select polname||':'||polcmd||':'||polpermissive::text||':'||polroles::text||':'||coalesce(pg_get_expr(polqual,polrelid),'')||':'||coalesce(pg_get_expr(polwithcheck,polrelid),'') from pg_policy where polrelid in ('storage.objects'::regclass,'storage.buckets'::regclass)
+ union all select polname||':'||polcmd::text||':'||polpermissive::text||':'||polroles::text||':'||coalesce(pg_get_expr(polqual,polrelid),'')||':'||coalesce(pg_get_expr(polwithcheck,polrelid),'') from pg_policy where polrelid in ('storage.objects'::regclass,'storage.buckets'::regclass)
  ) q;
  if before_hash is distinct from after_hash or has_schema_privilege('authenticated','seller_v3_review','USAGE') or has_function_privilege('authenticated','seller_v3_review.storage_worker_allowed(text,text)'::regprocedure,'EXECUTE') or seller_v3_review.pilot_open() or exists(select 1 from storage.objects) then raise exception 'Rollback mismatch';end if;
  perform set_config('bito.v3_storage_policy_result',jsonb_build_object('status','PASS_ROLLED_BACK','operation_checks',checks,'reviewed_roles',role_checks,'fingerprint_match',true,'actual_gateway_tested',false,'positive_transfer_tested',false)::text,true);
