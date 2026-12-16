@@ -12,10 +12,10 @@ export default function SellerIntakeReview({send,autoLoad=false}:{send:Send;auto
  const row=page?.items.find(i=>i.id===selected),party=row?.relaties.find(r=>r.contactId===contact);
  function choose(r:Row){setSelected(r.id);setContact(r.relaties.length===1?r.relaties[0].contactId:r.nieuweRelatieMogelijk?'new':'');setTarget(r.objecten.length===0?'new':'');setConfirmed(false);setNotice('')}
  async function run(cmd:SellerAdminCommand={actie:'aanmeldingen'}){
-  if(running.current)return;running.current=true;const c=new AbortController();active.current=c;setBusy(true);setError('');setNotice('');
+  if(running.current&&!active.current?.signal.aborted)return;running.current=true;const c=new AbortController();active.current=c;setBusy(true);setError('');setNotice('');
   try{if(cmd.actie!=='aanmeldingen'){sellerAdminResult.parse(await send(cmd,c.signal));if(c.signal.aborted)return;setNotice(cmd.actie==='aanmelding_afwijzen'?'Aanmelding afgewezen.':'Aanmelding verwerkt in het CRM. Geen publicatie of dossiertoegang verleend.');setSelected(null);setConfirmed(false)}
   const data=adminIntakes.parse(await send({actie:'aanmeldingen'},c.signal));if(!c.signal.aborted)setPage(data)
-  }catch{if(!c.signal.aborted){setPage(null);setSelected(null);setError('Resultaat niet bevestigd. Laad de actuele aanmeldingen opnieuw.')}}finally{running.current=false;if(!c.signal.aborted)setBusy(false)}
+  }catch{if(!c.signal.aborted){setPage(null);setSelected(null);setError('Resultaat niet bevestigd. Laad de actuele aanmeldingen opnieuw.')}}finally{if(active.current===c){running.current=false;if(!c.signal.aborted)setBusy(false)}}
  }
  useEffect(()=>{if(autoLoad)void run()},[send,autoLoad]);
  return <section className="seller-inbox-review" aria-label="Objectaanmeldingen beheer"><header><div><p className="sd-kicker">ACQUISITIE</p><h2>Vastgoedaanmeldingen</h2><p>Beoordeel nieuwe proposities en herken bestaande dossiers.</p></div><button type="button" className="secondary" disabled={busy} onClick={()=>void run()}>{page?'Aanmeldingen vernieuwen':'Aanmeldingen laden'}</button></header>
