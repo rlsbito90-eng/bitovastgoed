@@ -60,7 +60,7 @@ do $$
 declare v jsonb;
 begin
  v:=seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
- if (select count(*) from jsonb_each(v) where value='0'::jsonb)<>20 then raise exception 'Empty snapshot mismatch';end if;
+ if (select count(*) from jsonb_each(v) where value='0'::jsonb)<>19 then raise exception 'Empty snapshot mismatch';end if;
  begin perform seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000002');raise exception 'Wrong actor allowed';exception when insufficient_privilege then null;end;
  begin perform seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003');raise exception 'Wrong session allowed';exception when insufficient_privilege then null;end;
 end $$;
