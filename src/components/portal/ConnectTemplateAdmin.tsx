@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
+import {PRIVACY_NOTICE_CANDIDATE} from '@/lib/portal/privacyNoticeCandidate';
 import {LEGAL_DRAFT_BUNDLE_MAX_BYTES,parseLegalDraftBundle,importedDraftFor,unresolvedDraftFields,importMissingLegalDrafts,type LegalDraftBundle,type LegalImportReport} from '@/lib/portal/legalDraftBundle';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
@@ -29,7 +30,8 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
  const [batchConfirm,setBatchConfirm]=useState(false),[batchReport,setBatchReport]=useState<LegalImportReport>({saved:[],skipped:[]}),[batchStatus,setBatchStatus]=useState('');
  const imported=importedDraftFor(bundle,key),openFields=unresolvedDraftFields(text);
  const staticPilot=key==='platform_nda_nl'||key==='terms_of_use_nl';
- const pilotEligible=pilotReview&&pilotKeys.includes(key)&&(!staticPilot||openFields.length===0);
+ const privacyReady=key==='privacy_notice_nl'&&text===PRIVACY_NOTICE_CANDIDATE&&openFields.length===0;
+ const pilotEligible=pilotReview&&(privacyReady||(pilotKeys.includes(key)&&(!staticPilot||openFields.length===0)));
  const documentConceptOnly=conceptOnly&&!pilotEligible;
  useEffect(()=>()=>{importSequence.current++;},[]);
  async function loadBundle(file:File|undefined){
@@ -99,6 +101,7 @@ export function TemplateEditor({client,documents,activation,conceptOnly=false,op
    <div className="flex flex-wrap gap-2">
     <Button disabled={busy||!title.trim()||(!dirty&&!!current.concept)} onClick={()=>void execute({actie:'opslaan',key,expectedRevision:current.concept?.revision??0,kind:entry.kind,language:entry.language,title:title.trim(),text})}>Concept opslaan</Button>
     <Button variant="outline" disabled={busy} onClick={()=>setPreview(v=>!v)}>{preview?'Voorbeeld sluiten':'Voorbeeld bekijken'}</Button>
+    {pilotReview&&key==='privacy_notice_nl'&&!approved&&text!==PRIVACY_NOTICE_CANDIDATE&&<Button variant="outline" disabled={busy||dirty} onClick={()=>{setText(PRIVACY_NOTICE_CANDIDATE);setConfirm(false);setMessage('Voorbereide privacytekst overgenomen. Controleer en sla op als concept. Er is niets beoordeeld of vrijgegeven.');}}>Voorbereide privacytekst overnemen</Button>}
     {dirty&&<Button variant="outline" disabled={busy} onClick={()=>apply(current)}>Wijzigingen verwerpen</Button>}
    </div>
    {preview&&<article className="rounded-md border p-4 space-y-3 min-w-0" aria-label="Documentvoorbeeld"><h3 className="font-semibold break-words">{title}</h3><p className="text-xs text-muted-foreground">Concept voor versie 1 of een volgende officiële vrijgave</p><div className="whitespace-pre-wrap break-words text-sm">{text||'Geen tekst ingevoerd.'}</div></article>}
