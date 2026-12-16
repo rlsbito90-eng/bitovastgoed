@@ -5,13 +5,16 @@ import { useEffect, useMemo, useState } from 'react';
 import TaskRow from '@/components/tasks/TaskRow';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
+import DashboardCockpitSignals from '@/components/dashboard/DashboardCockpitSignals';
+import DashboardCockpitCharts from '@/components/dashboard/DashboardCockpitCharts';
+import { komendeBodGeldigheid, gerealiseerdeCourtagePerMaand, lopendeFaseVerdeling } from '@/lib/dashboard/cockpit';
 import DashboardKengetallen from '@/components/dashboard/DashboardKengetallen';
 import DashboardWerklijst from '@/components/dashboard/DashboardWerklijst';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
-import { bepaalLopendeTransacties } from '@/lib/dashboard/lopendeTransacties';
+import { bepaalLopendeTransacties, MAX_LOPENDE_TRANSACTIES } from '@/lib/dashboard/lopendeTransacties';
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
@@ -125,7 +128,7 @@ export default function DashboardPage() {
     },
   }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, vandaagKey]);
 
-  const lopendeTransacties = useMemo(() => bepaalLopendeTransacties({
+  const alleLopendeTransacties = useMemo(() => bepaalLopendeTransacties({
     objecten,
     kandidaten: store.pipelineKandidaten,
     biedingen: biedingen.items,
@@ -137,7 +140,9 @@ export default function DashboardPage() {
       return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
     },
     actieLabel: type => VOLGENDE_ACTIE_LABELS[type as keyof typeof VOLGENDE_ACTIE_LABELS] ?? null,
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, vandaagKey]);
+  }, nu, Number.POSITIVE_INFINITY), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, vandaagKey]);
+  const lopendeTransacties = {...alleLopendeTransacties, items: alleLopendeTransacties.items.slice(0,MAX_LOPENDE_TRANSACTIES)};
+  const geldigheid = komendeBodGeldigheid(biedingen.items,objecten,nu);
 
   const commissieStats = useMemo(
     () => berekenCommissieStats(deals, (oid) => store.getObjectById(oid)?.vraagprijs, nu.getFullYear()),
@@ -171,7 +176,7 @@ export default function DashboardPage() {
         achterstallig={werklijst.achterstallig.length}
       />
 
-      <nav aria-label="Commerciële werkvoorraad" className="grid grid-cols-2 gap-2.5">
+      <nav aria-label="Commerciële werkvoorraad" className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
         <a href="#dashboard-aandacht" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Objecten met aandacht</span>
           <strong className="text-lg tabular-nums text-accent">{biedingen.loading || biedingen.error ? '—' : aandacht.items.length}</strong>
@@ -180,17 +185,22 @@ export default function DashboardPage() {
           <span className="text-sm">Lopende transacties</span>
           <strong className="text-lg tabular-nums">{lopendeTransacties.totaal}</strong>
         </a>
+        <a href="#dashboard-bodgeldigheid" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
+          <span className="text-sm">Geldigheid biedingen · 7 dagen</span>
+          <strong className="text-lg tabular-nums text-accent">{store.loading || biedingen.loading || biedingen.error ? '—' : geldigheid.items.length}</strong>
+        </a>
       </nav>
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
         <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak}
           onNewTask={()=>setNieuweTaakOpen(true)} />
+        <div className="min-w-0 space-y-3"><div id="dashboard-bodgeldigheid" className="scroll-mt-4"><DashboardCockpitSignals overzicht={geldigheid} status={store.loading || biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'} relatieNaam={id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;}}/></div>
         <div id="dashboard-aandacht" className="min-w-0 scroll-mt-4">
           <DashboardAandacht
             overzicht={aandacht}
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
             onPlanOpvolging={setOpvolgingVoor}
           />
-        </div>
+        </div></div>
       </div>
       <div id="dashboard-transacties" className="scroll-mt-4">
         <DashboardLopendeTransacties overzicht={lopendeTransacties} />
@@ -200,6 +210,11 @@ export default function DashboardPage() {
         {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
       </div>
 
+      <DashboardCockpitCharts
+        courtage={unifiedFees.loading || unifiedFees.error ? null : gerealiseerdeCourtagePerMaand(unifiedFees.rows,nu.getFullYear())}
+        jaar={nu.getFullYear()} maand={nu.getMonth()}
+        fases={store.loading || biedingen.loading || biedingen.error ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
+      />
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}

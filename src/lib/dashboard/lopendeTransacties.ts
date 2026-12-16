@@ -160,7 +160,7 @@ function dagenTussen(van: string, tot: string): number {
 const laatsteDatum = (waarden: (string | null | undefined)[], vandaag: string) =>
   waarden.map(dagSleutel).filter((d): d is string => !!d && d <= vandaag).sort().pop() ?? null;
 
-export function bepaalLopendeTransacties(invoer: TransactieInvoer, now: Date): LopendeTransactiesOverzicht {
+export function bepaalLopendeTransacties(invoer: TransactieInvoer, now: Date, limit = MAX_LOPENDE_TRANSACTIES): LopendeTransactiesOverzicht {
   const vandaag = localDateKey(now);
   const objecten = new Map(invoer.objecten.map(o => [o.id, o]));
   const planDatum = invoer.planDatumVoor ?? (() => null);
@@ -272,5 +272,5 @@ export function bepaalLopendeTransacties(invoer: TransactieInvoer, now: Date): L
     || (a.mijlpaal?.datum ?? '9999-12-31').localeCompare(b.mijlpaal?.datum ?? '9999-12-31')
     || vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit)
     || vergelijk(a,b));
-  return { items: alle.slice(0, MAX_LOPENDE_TRANSACTIES), totaal: alle.length };
+  return { items: alle.slice(0, limit), totaal: alle.length };
 }
