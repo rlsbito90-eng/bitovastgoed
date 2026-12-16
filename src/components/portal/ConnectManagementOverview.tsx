@@ -5,7 +5,7 @@ import type {DashboardMetricKey,DashboardStatus} from '@/lib/portal/connectDashb
 import './connect-management.css';
 type ModuleId='publicaties'|'investeerders'|'verkopers'|'reacties'|'mandaten'|'akkoorden'|'documenten'|'instellingen';
 export type ManagementModule={id:ModuleId;label:string;description:string};
-type Action={label:string;dashboardFilter?:DashboardDrillMetric;pendingOnly?:boolean;module:ModuleId;reaction?:'interesse'|'bezichtiging'|'bod';unassigned?:boolean;sellerTab?:'accounts'|'intakes'|'inbox';investorFilter?:'alle'|'goedgekeurd'|'in_beoordeling'};
+type Action={label:string;dashboardFilter?:DashboardDrillMetric;pendingOnly?:boolean;sellerFilter?:'pending'|'approved';module:ModuleId;reaction?:'interesse'|'bezichtiging'|'bod';unassigned?:boolean;sellerTab?:'accounts'|'intakes'|'inbox';investorFilter?:'alle'|'goedgekeurd'|'in_beoordeling'};
 const icons={publicaties:Building2,investeerders:Users,verkopers:UserRound,reacties:MessageSquare,mandaten:FileSignature,akkoorden:ShieldCheck,documenten:FileText,instellingen:Settings};
 const actions:Action[]=[
  {label:'Registraties en toegang beoordelen',module:'investeerders',investorFilter:'in_beoordeling'},
@@ -15,14 +15,14 @@ const actions:Action[]=[
  {label:'Biedingen beoordelen',module:'reacties',reaction:'bod'},
  {label:'Verkopersmandaten controleren',module:'mandaten'},
  {label:'Juridische documenten beoordelen',module:'documenten'},
- {label:'Verkopersregistraties beoordelen',module:'verkopers',sellerTab:'accounts'},
+ {label:'Verkopersregistraties beoordelen',module:'verkopers',sellerTab:'accounts',sellerFilter:'pending'},
  {label:'Vastgoedaanmeldingen bekijken',module:'verkopers',sellerTab:'intakes'},
  {label:'Berichteninbox openen',module:'verkopers',sellerTab:'inbox'}
 ];
 type MetricAction=Action&{key:DashboardMetricKey;icon:typeof Users};
 const work:MetricAction[]=[
  {key:'investorsPending',label:'Nieuwe investeerdersregistraties',module:'investeerders',icon:UserPlus,investorFilter:'in_beoordeling'},
- {key:'sellersPending',label:'Nieuwe verkopersregistraties',module:'verkopers',icon:UserPlus,sellerTab:'accounts'},
+ {key:'sellersPending',label:'Nieuwe verkopersregistraties',module:'verkopers',icon:UserPlus,sellerTab:'accounts',sellerFilter:'pending'},
  {key:'intakes',label:'Vastgoedaanmeldingen te beoordelen',module:'verkopers',icon:HousePlus,sellerTab:'intakes'},
  {key:'interest',label:'Openstaande interesses',module:'reacties',icon:MessageSquare,reaction:'interesse'},
  {key:'viewings',label:'Bezichtigingsverzoeken',module:'reacties',icon:CalendarDays,reaction:'bezichtiging'},
@@ -44,7 +44,7 @@ export default function ConnectManagementOverview({modules,admin,link,children,d
  <section aria-label="Platform in cijfers"><div className="cm-summary-header"><h3>Platform in cijfers</h3>{dashboard&&<button type="button" className="cm-refresh" disabled={dashboard.loading} onClick={dashboard.refresh}><RefreshCw size={15}/> Vernieuwen</button>}</div>
  <div className="cm-metrics cm-platform">
  {can('investeerders')&&<article><Users size={20}/>{link({label:'Investeerders',module:'investeerders',investorFilter:'alle'},<><strong>{value('investors')}</strong><span>Investeerders</span><ArrowUpRight size={14}/></>,'cm-metric-main')}{detail('Goedgekeurd','investorsApproved',{label:'Goedgekeurde investeerders',module:'investeerders',investorFilter:'goedgekeurd'})}{detail('Actieve toegang','investorsActive',{label:'Investeerders met actieve toegang',module:'investeerders',investorFilter:'goedgekeurd'})}{detail('In beoordeling','investorsPending',{label:'Investeerders in beoordeling',module:'investeerders',investorFilter:'in_beoordeling'})}</article>}
- {can('verkopers')&&<article><UserRound size={20}/>{link({label:'Verkopersaccounts',module:'verkopers',sellerTab:'accounts'},<><strong>{value('sellers')}</strong><span>Verkopersregistraties</span><ArrowUpRight size={14}/></>,'cm-metric-main')}{detail('Goedgekeurd','sellersApproved',{label:'Goedgekeurde verkopers',module:'verkopers',sellerTab:'accounts'})}{detail('Actieve toegang','sellersActive',{label:'Verkopers met actieve toegang',module:'verkopers',sellerTab:'accounts'})}{detail('Nieuwe registraties','sellersPending',{label:'Nieuwe verkopersregistraties',module:'verkopers',sellerTab:'accounts'})}</article>}
+ {can('verkopers')&&<article><UserRound size={20}/>{link({label:'Verkopersaccounts',module:'verkopers',sellerTab:'accounts'},<><strong>{value('sellers')}</strong><span>Verkopersregistraties</span><ArrowUpRight size={14}/></>,'cm-metric-main')}{detail('Goedgekeurd','sellersApproved',{label:'Goedgekeurde verkopers',module:'verkopers',sellerTab:'accounts',sellerFilter:'approved'})}{detail('Actieve toegang','sellersActive',{label:'Verkopers met actieve toegang',module:'verkopers',sellerTab:'accounts'})}{detail('Nieuwe registraties','sellersPending',{label:'Nieuwe verkopersregistraties',module:'verkopers',sellerTab:'accounts',sellerFilter:'pending'})}</article>}
  {can('publicaties')&&<article><Building2 size={20}/>{link({label:'Platformobjecten',module:'publicaties',dashboardFilter:'objects'},<><strong>{value('objects')}</strong><span>Platformobjecten</span><ArrowUpRight size={14}/></>,'cm-metric-main')}{detail('Gepubliceerd','objectsPublished',{label:'Gepubliceerde objecten',module:'publicaties'})}{detail('Concept','objectsDraft',{label:'Conceptpublicaties',module:'publicaties'})}{detail('Gepauzeerd','objectsPaused',{label:'Gepauzeerde publicaties',module:'publicaties'})}{detail('Gearchiveerd','objectsArchived',{label:'Gearchiveerde publicaties',module:'publicaties'})}</article>}
  </div>
  <p className="cm-note" role="status">{dashboard?.loading?'Platformgegevens laden…':dashboard?.updatedAt?'Bijgewerkt '+new Date(dashboard.updatedAt).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'Platformcijfers nog niet beschikbaar.'} · — betekent onbekend of niet volledig beschikbaar, nooit nul. Actieve toegang volgens de database is geen recente inlogactiviteit. Gepubliceerd is de publicatiestatus, niet de externe zichtbaarheid.</p>
