@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: portal_ci_connect_bootstrap
           POSTGRES_PASSWORD: disposable_ci_only
