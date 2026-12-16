@@ -37,7 +37,7 @@ begin
  create function seller_v3_review.seller_legal_registration(p_issuer text,p_subject uuid,p_email text,p_cmd jsonb) returns jsonb language plpgsql security definer set search_path='' as $fn$
  declare refs jsonb; act text:=p_cmd->>'actie';
  begin
-  if not seller_v3_review.runtime_connection_check('vyjocdlwfxrblusfngfq','seller') or not seller_v3_review.intake_identity(p_issuer,p_subject,p_email) then raise exception 'seller_legal_denied' using errcode='42501';end if;
+  if not seller_v3_review.runtime_connection_check('vyjocdlwfxrblusfngfq','seller') or seller_v3_review.intake_identity(p_issuer,p_subject,p_email) is distinct from true then raise exception 'seller_legal_denied' using errcode='42501';end if;
   if jsonb_typeof(p_cmd) is distinct from 'object' or octet_length(p_cmd::text)>2048 then raise exception 'invalid_command';end if;
   perform pg_advisory_xact_lock_shared(hashtextextended('privacy_notice_nl',739145));
   perform pg_advisory_xact_lock_shared(hashtextextended('terms_of_use_nl',739145));
