@@ -12,6 +12,7 @@ const roles=Object.freeze({
 });
 const catalog={
   "seller": [
+    {sql:"select seller_v3_review.seller_legal_registration($1::text,$2::uuid,$3::text,$4::text::jsonb) as result",types:["text","uuid","text","jsonb"]},
     {sql:"select bito_v3_session_review.seller_session_exists($1::uuid,$2::uuid) as allowed",types:["uuid","uuid"]},
     {
       "sql": "select seller_v3_review.request_access($1::text,$2::uuid,$3::text) as result",
