@@ -34,9 +34,11 @@ export default function ConnectInterestFollowup({objectId,relatieId=null,routeFi
  const load=(cursor:string|null)=>run({actie:'interesse_historie',objectId,relatieId,cursor});
  useEffect(()=>{setPage(null);setError(false);if(allowed)void load(null);return()=>req.current?.abort();},[client,allowed,objectId,relatieId]);
  if(!allowed)return null;
- const visible=(page?.items??[]).filter(i=>(filter==='alle'||i.type===filter)&&(!onlyUnassigned||!i.taakId));
+ const onlyOpen=routeFilters&&query.get('connectOpen')==='1';
+ const visible=(page?.items??[]).filter(i=>(!onlyOpen||i.gedeeldeStatus!=='afgesloten')&&(filter==='alle'||i.type===filter)&&(!onlyUnassigned||!i.taakId));
  const typeLabels={alle:'Alle',interesse:'Interesse',bezichtiging:'Bezichtigingen',bod:'Biedingen'} as const;
  return <section className="border rounded-md p-3 space-y-3 min-w-0" aria-label="Bito Connect interesse"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Commerciële reacties · Bito Connect</h3><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>void load(null)}>Vernieuwen</Button></div>
+ {onlyOpen&&<p className="text-xs text-muted-foreground">Dashboardselectie: niet-afgesloten reacties. <button type="button" className="text-primary underline" onClick={()=>{const params=new URLSearchParams(location.search);params.delete('connectOpen');navigate({pathname:location.pathname,search:params.toString()},{replace:true})}}>Alle statussen tonen</button></p>}
  <p className="text-xs text-muted-foreground">Interesse, bezichtigingsverzoeken en koopvoorstellen die via het platform zijn ontvangen. De cijfers betreffen de geladen pagina.</p>
  {busy&&<p role="status" className="text-sm">Reacties laden…</p>}{error&&<div role="alert" className="rounded-md border p-3 text-sm"><p>Reacties konden niet worden geladen. Het aantal reacties is onbekend.</p><Button type="button" variant="outline" size="sm" onClick={()=>void load(null)}>Opnieuw proberen</Button></div>}
  {!busy&&!error&&page&&!page.items.length&&<p className="text-sm text-muted-foreground">Nog geen reacties via Bito Connect.</p>}
