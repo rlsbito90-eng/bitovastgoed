@@ -30,7 +30,7 @@ const deny=(status:number)=>new Response(JSON.stringify({ok:false}),{status,head
  * release boundary and authoritative activation on every request.
  * Uses the existing verified V1 adapters. No internal CRM/admin/worker port,
  * generic query, legacy fallback, or notification dispatch is included. */
-export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments,reviewRegistrationProofs?:RegistrationProofMode,sellerWorkspace?:{db:Parameters<typeof maakSellerDashboardTransportReview>[0]['db'];authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean}){
+export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalHttpDbs,trustedClientKey:(r:Request)=>Promise<string|null>,authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean,pilotDocuments?:PilotLegalDocuments,reviewRegistrationProofs?:RegistrationProofMode,sellerWorkspace?:{db:Parameters<typeof maakSellerDashboardTransportReview>[0]['db'];authorizeIdentity?:(identity:import('../accountToegang').VerifiedPortalIdentity)=>boolean;legalDocuments?:PilotLegalDocuments}){
  if(typeof window!=='undefined'||!ref.test(config.crmProjectRef)||!ref.test(config.externalProjectRef)||config.crmProjectRef===config.externalProjectRef||!validOrigin(config.crmOrigin)||!validOrigin(config.portalOrigin)||config.crmOrigin===config.portalOrigin)throw Error('Invalid external composition targets');
  assertExternalHttpPorts(dbs);
  if(reviewRegistrationProofs===true){assertSyntheticProofReviewOrigin(config.portalOrigin);assertSyntheticProofReviewOrigin(config.crmOrigin);if(!pilotDocuments||typeof authorizeIdentity!=='function')throw Error('Restricted pilot proof review required');}
@@ -69,7 +69,7 @@ export function maakCompleteFreshExternalComposition(config:Config,dbs:ExternalH
   const identity=await verifyProvider(token);
   return identity&&sellerWorkspace.authorizeIdentity!(identity)===true?identity:null;
  }:verify;
- const sellerHandler=sellerWorkspace?maakSellerDashboardTransportReview({...deps,verify:sellerVerify,enabled:true,db:sellerWorkspace.db}):undefined;
+ const sellerHandler=sellerWorkspace?maakSellerDashboardTransportReview({...deps,verify:sellerVerify,enabled:true,db:sellerWorkspace.db,legalDocuments:sellerWorkspace.legalDocuments}):undefined;
  const handlers=new Map<string,(r:Request)=>Promise<Response>>([
   ['/api/portal/account/status',maakStatusHttpCore({config:{enabled:true,portalIssuer:externalIssuer,crmIssuer:internalIssuer},portalOrigin:config.portalOrigin,db:dbs.status,allowRequest,verifieerPortalToken:verify,controleerActueleToegang:live})],
   ['/api/portal/aanbod',protect(offers.offerList)],['/api/portal/aanbod/detail',protect(offers.offerDetail)],
