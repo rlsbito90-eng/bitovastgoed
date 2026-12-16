@@ -46,6 +46,7 @@ export interface TaskRowProps {
   object: { id: string; titel?: string } | null;
   deal: { id: string } | null;
   actions: TaskRowActions;
+  compact?: boolean;
   selectionMode?: boolean;
   selected?: boolean;
   onToggleSelection?: (taskId: string) => void;
@@ -53,7 +54,7 @@ export interface TaskRowProps {
 
 export default function TaskRow({
   task, planning, now, today, relatie: rel, relatieNaam, object: obj, deal, actions,
-  selectionMode = false, selected = false, onToggleSelection,
+  compact = false, selectionMode = false, selected = false, onToggleSelection,
 }: TaskRowProps) {
   const overdue = isTaakTeLaat(task, now);
   const completed = task.status === 'afgerond';
@@ -73,7 +74,7 @@ export default function TaskRow({
     <div
       data-testid="taken-lijstregel"
       onClick={() => selectionMode ? toggleSelection() : actions.openTask(task)}
-      className={`group px-4 sm:px-5 py-3.5 grid grid-cols-[auto,minmax(0,1fr)] gap-x-3 gap-y-2 sm:flex sm:items-center transition-colors cursor-pointer ${selected ? 'bg-accent/8' : 'hover:bg-muted/30'}`}
+      className={`group px-4 sm:px-5 ${compact ? 'py-2.5' : 'py-3.5'} grid grid-cols-[auto,minmax(0,1fr)] gap-x-3 gap-y-2 sm:flex sm:items-center transition-colors cursor-pointer ${selected ? 'bg-accent/8' : 'hover:bg-muted/30'}`}
     >
       <button
         onClick={(event) => { event.stopPropagation(); selectionMode ? toggleSelection() : actions.toggleComplete(event, task); }}
@@ -90,16 +91,16 @@ export default function TaskRow({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-xs text-muted-foreground">
           <span className="font-medium text-muted-foreground/80">{taskSourceLabel(task)}</span>
           {context.map((item, index) => <span key={index} className="flex min-w-0 items-center gap-1.5"><span aria-hidden>·</span><span className="truncate max-w-[220px] sm:max-w-[320px]">{item}</span></span>)}
-          {task.type && <><span aria-hidden>·</span><span>{task.type}</span></>}
+          {!compact && task.type && <><span aria-hidden>·</span><span>{task.type}</span></>}
           {planningLabel && <><span aria-hidden>·</span><span>{planningLabel}</span></>}
           {task.deadline && <><span aria-hidden>·</span><span className={overdue ? 'text-destructive font-medium' : ''}>Deadline {deadlineLabel(task, now)}{overdue ? ' · te laat' : ''}</span></>}
-          {task.notities && <><span aria-hidden>·</span><span className="truncate max-w-[240px] opacity-80">{task.notities}</span></>}
+          {!compact && task.notities && <><span aria-hidden>·</span><span className="truncate max-w-[240px] opacity-80">{task.notities}</span></>}
         </div>
       </div>
 
       <div className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:ml-auto sm:shrink-0">
-        <PrioriteitBadge prioriteit={task.prioriteit} />
-        {!completed && <TaakStatusBadge status={task.status} />}
+        {(!compact || task.prioriteit !== 'normaal') && <PrioriteitBadge prioriteit={task.prioriteit} />}
+        {!completed && (!compact || task.status !== 'open') && <TaakStatusBadge status={task.status} />}
         {!selectionMode && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild onClick={event => event.stopPropagation()}>

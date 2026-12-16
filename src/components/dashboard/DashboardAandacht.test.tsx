@@ -26,6 +26,16 @@ describe('DashboardAandacht', () => {
     expect(screen.getByText('Object A').closest('a')?.getAttribute('href')).toBe('/objecten/A');
   });
 
+  it('toelichting is standaard verborgen en toegankelijk via Details', () => {
+    renderA({ overzicht: { items: [item('A')], onHold: [] } });
+    const details = screen.getByRole('button', { name: 'Details voor Object A' });
+    const uitleg = screen.getByText('Geen betekenisvolle opvolging geregistreerd');
+    expect(uitleg.hidden).toBe(true);
+    fireEvent.click(details);
+    expect(uitleg.hidden).toBe(false);
+    expect(details.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('extra signalen achter +n zijn ook zonder hover (mobiel) te openen', () => {
     renderA({ overzicht: { items: [item('A', { extraSignalen: 1, overigeSignalen: ['Geen kandidaat'] })], onHold: [] } });
     const knop = screen.getByRole('button', { name: '1 ander signaal: Geen kandidaat' });

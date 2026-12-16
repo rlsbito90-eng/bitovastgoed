@@ -11,6 +11,8 @@ interface Props {
   objectenZonderFee: number | null;
   actieveObjecten: number;
   achterstallig: number;
+  gerealiseerdeCourtage?: number | null;
+  gerealiseerdJaar?: number;
 }
 
 const meervoud = (n: number, enkel: string, meer: string) => `${n} ${n === 1 ? enkel : meer}`;
@@ -19,7 +21,7 @@ const meervoud = (n: number, enkel: string, meer: string) => `${n} ${n === 1 ? e
  * Compacte KPI-rij bovenaan het dashboard: vier kengetallen, elk klikbaar naar de lijst erachter.
  * Desktop: vier naast elkaar. Mobiel: 2×2. Deze cijfers komen elders op het dashboard niet terug.
  */
-export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZonderFee, actieveObjecten, achterstallig }: Props) {
+export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZonderFee, actieveObjecten, achterstallig, gerealiseerdeCourtage, gerealiseerdJaar }: Props) {
   const kaart = 'kpi-card min-w-0 !gap-0 lg:!p-5';
   const label = 'text-[11px] font-semibold text-muted-foreground uppercase tracking-[0.08em] leading-tight truncate';
   const waarde = 'font-mono-data text-[18px] sm:text-[22px] font-semibold leading-none mt-2 truncate';
@@ -32,6 +34,7 @@ export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZ
       <Link to="/objecten" className={kaart} title="Som van bekende vraagprijzen van actieve objecten; portefeuilles niet dubbel geteld">
         <p className={label}>Actief aanbodvolume</p>
         <p className={`${waarde} text-foreground`}>{heeftAanbod ? formatCurrencyCompact(aanbodvolume.totaal) : '—'}</p>
+        <p className={toelichting}>{meervoud(actieveObjecten, 'actief object', 'actieve objecten')}</p>
         {aanbodvolume.zonderVraagprijs > 0 && (
           <p className={toelichting}>{meervoud(aanbodvolume.zonderVraagprijs, 'object', 'objecten')} zonder vraagprijs</p>
         )}
@@ -43,9 +46,10 @@ export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZ
           <p className={toelichting}>{meervoud(objectenZonderFee, 'object', 'objecten')} zonder fee</p>
         )}
       </Link>
-      <Link to="/objecten" className={kaart}>
-        <p className={label}>Actieve objecten</p>
-        <p className={`${waarde} text-foreground`}>{actieveObjecten}</p>
+      <Link to="/rapportage" className={kaart} title="Gerealiseerde courtage volgens de centrale feeprojectie; geen bevestiging van betaling">
+        <p className={label}>Gerealiseerde courtage</p>
+        <p className={`${waarde} text-foreground`}>{gerealiseerdeCourtage == null ? '—' : formatCurrencyCompact(gerealiseerdeCourtage)}</p>
+        <p className={toelichting}>{gerealiseerdJaar ?? new Date().getFullYear()} · niet gelijk aan ontvangen betaling</p>
       </Link>
       <Link to="/taken" className={kaart}>
         <p className={label}>Achterstallige taken</p>

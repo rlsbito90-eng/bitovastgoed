@@ -111,10 +111,10 @@ describe('DashboardKengetallen', () => {
 
   it('toont vier KPI-kaarten in vaste volgorde met hun links', () => {
     renderK();
-    const labels = ['Actief aanbodvolume', 'Verwachte courtage', 'Actieve objecten', 'Achterstallige taken'];
+    const labels = ['Actief aanbodvolume', 'Verwachte courtage', 'Gerealiseerde courtage', 'Achterstallige taken'];
     for (const l of labels) expect(screen.getByText(l)).toBeTruthy();
     const links = screen.getAllByRole('link');
-    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/rapportage', '/objecten', '/taken']);
+    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/rapportage', '/rapportage', '/taken']);
     expect(links.map(a => a.querySelector('p')?.textContent)).toEqual(labels);
   });
 
@@ -132,7 +132,7 @@ describe('DashboardKengetallen', () => {
 
   it('toont "—" zonder courtage en het aantal objecten zonder fee', () => {
     renderK({ courtage: 0, objectenZonderFee: 10 });
-    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getByText('Verwachte courtage').closest('a')?.textContent).toContain('—');
     expect(screen.getByText('10 objecten zonder fee')).toBeTruthy();
   });
 

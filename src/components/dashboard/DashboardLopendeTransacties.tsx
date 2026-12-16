@@ -1,7 +1,8 @@
 import { COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Handshake } from 'lucide-react';
-import { formatCurrency } from '@/data/mock-data';
+import { formatCurrency, PIPELINE_FASES } from '@/data/mock-data';
+import { useState } from 'react';
 import type { LopendeTransactie, LopendeTransactiesOverzicht } from '@/lib/dashboard/lopendeTransacties';
 
 interface Props {
@@ -27,6 +28,9 @@ const BOD_STATUS: Record<string, string> = {
 };
 
 function Regel({ t }: { t: LopendeTransactie }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const fases = PIPELINE_FASES.slice(PIPELINE_FASES.findIndex(f => f.key === 'indicatieve_bieding'), PIPELINE_FASES.findIndex(f => f.key === 'transport_closing') + 1);
+  const faseIndex = fases.findIndex(f => f.key === t.fase);
   const actie = t.volgendeActie;
   const opvolging = t.objectOpvolging;
   const datumTekst = (datum: string | null, verlopen: boolean) =>
@@ -40,6 +44,9 @@ function Regel({ t }: { t: LopendeTransactie }) {
         </Link>
         <span data-testid="transactie-fase" className="shrink-0 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{t.faseLabel}</span>
       </div>
+      {faseIndex >= 0 && <div className="flex gap-1 my-2" role="img" aria-label={`Huidige fase: ${t.faseLabel}; fasevolgorde`}>
+        {fases.map((fase, i) => <span key={fase.key} title={fase.label} className={`h-1.5 flex-1 rounded-full ${i <= faseIndex ? 'bg-accent' : 'bg-muted-foreground/20'}`}/>)}
+      </div>}
       <p className="text-xs text-muted-foreground mt-0.5">
         {[t.koper, t.gewensteLevering ? `levering ${korteDatum(t.gewensteLevering)}` : null]
           .filter(Boolean).join(' · ') || 'Koper niet gekoppeld'}
@@ -50,22 +57,23 @@ function Regel({ t }: { t: LopendeTransactie }) {
       )}
       <p className="text-xs text-foreground mt-1">
         <span className="text-muted-foreground">Volgende actie koper: </span>
-        {actie ? <span>{actie.tekst}{datumTekst(actie.datum, actie.verlopen)}</span> : <span className="text-muted-foreground">niet vastgelegd</span>}
+        {actie ? <><span className={detailsOpen ? 'break-words' : 'line-clamp-2 break-words'}>{actie.tekst}</span>{datumTekst(actie.datum, actie.verlopen)}</> : <span className="text-muted-foreground">niet vastgelegd</span>}
       </p>
       {!actie && opvolging && (
         <p data-testid="transactie-objectopvolging" className="text-xs text-foreground mt-0.5">
           <span className="text-muted-foreground">Objectopvolging: </span>
-          <span>{opvolging.tekst}{datumTekst(opvolging.datum, opvolging.verlopen)}</span>
+          <span className={detailsOpen ? 'break-words' : 'line-clamp-2 break-words'}>{opvolging.tekst}</span>{datumTekst(opvolging.datum, opvolging.verlopen)}
           {opvolging.relatieNaam && (
             <span className="text-muted-foreground">{` · ${opvolging.relatieNaam}${opvolging.rol ? ` (${opvolging.rol})` : ''}`}</span>
           )}
         </p>
       )}
       {t.laatsteBod && (
-        <p data-testid="transactie-bod" className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+        <p data-testid="transactie-bod" className="text-sm font-medium text-foreground mt-2 tabular-nums break-words">
           {`Laatste bod ${t.laatsteBod.bedrag != null ? formatCurrency(t.laatsteBod.bedrag) : 'zonder bedrag'} · ${korteDatum(t.laatsteBod.datum)}${BOD_STATUS[t.laatsteBod.status] ? ` · ${BOD_STATUS[t.laatsteBod.status]}` : ''}`}
         </p>
       )}
+      {(actie || opvolging) && <button type="button" aria-expanded={detailsOpen} aria-label={`${detailsOpen ? 'Minder details' : 'Volledige actie'} voor ${t.objectTitel}`} onClick={() => setDetailsOpen(v => !v)} className="text-xs text-muted-foreground hover:text-foreground min-h-8">{detailsOpen ? 'Minder details' : 'Volledige actie'}</button>}
     </div>
   );
 }
@@ -94,7 +102,7 @@ export default function DashboardLopendeTransacties({ overzicht }: Props) {
       {items.length === 0 ? (
         <p className="px-4 sm:px-5 py-4 text-sm text-muted-foreground">Geen lopende transacties vanaf Bieding / prijsvoorstel.</p>
       ) : (
-        <div className="divide-y divide-border/60">
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-border/60">
           {items.map(t => <Regel key={t.objectId} t={t} />)}
         </div>
       )}

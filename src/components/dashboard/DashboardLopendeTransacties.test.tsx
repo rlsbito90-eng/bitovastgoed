@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { LopendeTransactie } from '@/lib/dashboard/lopendeTransacties';
 import DashboardLopendeTransacties from './DashboardLopendeTransacties';
@@ -22,6 +22,16 @@ describe('DashboardLopendeTransacties', () => {
     expect(screen.getByText('Koper BV')).toBeTruthy();
     expect(screen.getByText('Bellen')).toBeTruthy();
     expect(screen.getByText('1 traject · verst gevorderd eerst')).toBeTruthy();
+  });
+
+  it('toont de canonieke fase en maakt de volledige actie uitklapbaar', () => {
+    renderL([t('A', { volgendeActie: { tekst: 'Bellen', datum: '2026-11-01', verlopen: true } })]);
+    expect(screen.getByRole('img', { name: 'Huidige fase: Onderhandeling; fasevolgorde' })).toBeTruthy();
+    const details = screen.getByRole('button', { name: 'Volledige actie voor Object A' });
+    expect(screen.getByText('Bellen').className).toContain('line-clamp-2');
+    fireEvent.click(details);
+    expect(screen.getByText('Bellen').className).not.toContain('line-clamp-2');
+    expect(screen.getByText(/1 nov \(verlopen\)/)).toBeTruthy();
   });
 
   it('stilgevallen traject krijgt een label', () => {

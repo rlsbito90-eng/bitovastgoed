@@ -97,6 +97,7 @@ export default function DashboardPage() {
         object={obj ?? null}
         deal={deal ?? null}
         actions={taakActies}
+        compact
       />
     );
   };
@@ -162,25 +163,41 @@ export default function DashboardPage() {
 
       <DashboardKengetallen
         aanbodvolume={aanbodvolume}
-        courtage={dashboardPipelineFee}
+        courtage={unifiedFees.loading ? null : dashboardPipelineFee}
+        gerealiseerdeCourtage={unifiedFees.loading || unifiedFees.error ? null : unifiedFees.stats.gerealiseerdBedrag}
+        gerealiseerdJaar={nu.getFullYear()}
         objectenZonderFee={objectenZonderFee}
         actieveObjecten={actieveObjecten.length}
         achterstallig={werklijst.achterstallig.length}
       />
 
+      <nav aria-label="Commerciële werkvoorraad" className="grid grid-cols-2 gap-2.5">
+        <a href="#dashboard-aandacht" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
+          <span className="text-sm">Objecten met aandacht</span>
+          <strong className="text-lg tabular-nums text-accent">{biedingen.loading || biedingen.error ? '—' : aandacht.items.length}</strong>
+        </a>
+        <a href="#dashboard-transacties" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
+          <span className="text-sm">Lopende transacties</span>
+          <strong className="text-lg tabular-nums">{lopendeTransacties.totaal}</strong>
+        </a>
+      </nav>
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
         <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak}
           onNewTask={()=>setNieuweTaakOpen(true)} />
-        <div className="space-y-4 lg:space-y-6 min-w-0">
-          <ConnectSellerFollowup/>
+        <div id="dashboard-aandacht" className="min-w-0 scroll-mt-4">
           <DashboardAandacht
             overzicht={aandacht}
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
             onPlanOpvolging={setOpvolgingVoor}
           />
-          {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
-          <DashboardLopendeTransacties overzicht={lopendeTransacties} />
         </div>
+      </div>
+      <div id="dashboard-transacties" className="scroll-mt-4">
+        <DashboardLopendeTransacties overzicht={lopendeTransacties} />
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2 items-start">
+        <ConnectSellerFollowup/>
+        {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
       </div>
 
       <OpvolgingPlannenDialog

@@ -101,6 +101,16 @@ export default function DashboardWerklijst({ groups, renderTask, onNewTask }: Pr
         </div>
       </header>
 
+      <div className="grid grid-cols-3 gap-2 px-4 sm:px-5 pt-3 pb-2" aria-label="Verdeling werkzaamheden">
+        {[
+          { label: 'Achterstallig', aantal: achterstallig.length, danger: true },
+          { label: 'Doorgeschoven', aantal: doorgeschoven.length, danger: false },
+          { label: 'Vandaag', aantal: vandaag.length, danger: false },
+        ].map(g => <div key={g.label} className="rounded-lg border border-border/50 bg-muted/25 px-2 py-2 text-center">
+          <p className={`text-lg font-semibold tabular-nums ${g.danger && g.aantal > 0 ? 'text-destructive' : 'text-foreground'}`}>{g.aantal}</p>
+          <p className="text-[11px] text-muted-foreground break-words">{g.label}</p>
+        </div>)}
+      </div>
       {leeg ? (
         <div className="px-4 sm:px-5 py-4 space-y-3">
           <p className="text-sm text-muted-foreground">Niets gepland voor vandaag.</p>

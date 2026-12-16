@@ -47,6 +47,7 @@ export function bodRegel(bod: AandachtBod): string | null {
 
 function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?: Props['onPlanOpvolging'] }) {
   const [extraOpen, setExtraOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const bod = item.bod ? bodRegel(item.bod) : null;
   return (
     <div data-testid="aandacht-regel" className="flex items-start gap-3 px-4 sm:px-5 py-3">
@@ -72,12 +73,15 @@ function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?
         {extraOpen && item.extraSignalen > 0 && (
           <p data-testid="aandacht-extra" className="text-xs text-muted-foreground mt-0.5">{`Ook: ${item.overigeSignalen.join(', ')}`}</p>
         )}
-        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{item.toelichting}</p>
+        <p hidden={!detailsOpen} className="text-xs text-muted-foreground mt-1 break-words">{item.toelichting}</p>
         {bod && <p data-testid="aandacht-bod" className="text-xs text-foreground mt-0.5 tabular-nums break-words">{bod}</p>}
-        <p className="text-xs text-foreground mt-1">
+        <p className={`text-xs text-foreground mt-1 break-words ${detailsOpen ? '' : 'line-clamp-2'}`}>
           <span className="text-muted-foreground">Volgende actie: </span>
           <span>{item.volgendeActie}</span>
         </p>
+        <button type="button" aria-expanded={detailsOpen} aria-label={`${detailsOpen ? 'Minder details' : 'Details'} voor ${item.titel}`} onClick={() => setDetailsOpen(v => !v)} className="text-xs text-muted-foreground hover:text-foreground min-h-8 inline-flex items-center gap-1">
+          {detailsOpen ? 'Minder details' : 'Details'}<ChevronDown className={`h-3 w-3 ${detailsOpen ? 'rotate-180' : ''}`}/>
+        </button>
       </div>
       {onPlanOpvolging && (
         <button
