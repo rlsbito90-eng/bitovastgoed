@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {PortalAuth,SellerWorkspaceAuth} from './authClient';
 import SellerDashboard from './SellerDashboard';
 import PilotLegalDocuments from './PilotLegalDocuments';
+import {legalDocumentReferences,type PilotLegalDocuments as LegalDocuments} from './pilotLegalContract';
 import SellerIntake from './SellerIntake';
 import './seller-dashboard.css';
 import './external-v2.css';
@@ -20,6 +21,38 @@ function SellerAccount({seller,sessionKey}:{seller:SellerWorkspaceAuth;sessionKe
   <section className="panel"><h2>Toegang tot je verkoopomgeving</h2><p>Bito beoordeelt je aanvraag en bepaalt welke dossiers voor jou worden vrijgegeven.</p><button className="secondary" disabled={busy} onClick={()=>void request()}>Verkoperstoegang aanvragen</button>{notice&&<p role="status">{notice}</p>}</section>
   {tab==='dossiers'?<SellerDashboard load={seller.dashboard} sessionKey={sessionKey} loadPhoto={seller.photo} conversation={seller.conversation}/>:<SellerIntake client={seller.intake} fileClient={seller.files}/>}
  </div>;
+}
+/** No seller dossier or intake component is mounted before current acceptance. */
+function SellerLegalGate({seller,sessionKey,documents}:{seller:SellerWorkspaceAuth;sessionKey:string;documents:LegalDocuments}){
+ const [state,setState]=useState<'loading'|'required'|'accepted'|'error'>('loading');
+ const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState(0);
+ const pending=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  const controller=new AbortController();pending.current=controller;setState('loading');setConfirmed(false);setBusy(false);
+  if(!seller.legal){setState('error');return ()=>controller.abort();}
+  void seller.legal({actie:'lezen'},controller.signal).then(result=>{
+   if(!controller.signal.aborted)setState(result.accepted?'accepted':'required');
+  }).catch(()=>{if(!controller.signal.aborted)setState('error');});
+  return ()=>controller.abort();
+ },[seller,sessionKey,documents,attempt]);
+ async function accept(){
+  const controller=pending.current;
+  if(!controller||controller.signal.aborted||!confirmed||busy||!seller.legal||state!=='required')return;
+  setBusy(true);
+  try{
+   const result=await seller.legal({actie:'bevestigen',legal:{...legalDocumentReferences(documents),termsAccepted:true}},controller.signal);
+   if(!controller.signal.aborted)setState(result.accepted?'accepted':'error');
+  }catch{if(!controller.signal.aborted)setState('error');}
+  finally{if(!controller.signal.aborted)setBusy(false);}
+ }
+ if(state==='accepted')return <SellerAccount seller={seller} sessionKey={sessionKey}/>;
+ return <section className="panel"><h1>Juridische registratie</h1>
+ {state==='loading'?<p role="status">Registratie controleren…</p>:state==='error'?<><p role="alert">De actuele documentversies of je registratie konden niet worden bevestigd. Vernieuw de pagina als de documenten zijn gewijzigd.</p><button className="secondary" onClick={()=>setAttempt(a=>a+1)}>Opnieuw controleren</button></>:<>
+ <p>Lees de gebruiksvoorwaarden en privacyverklaring voordat je de verkoopomgeving gebruikt.</p>
+ <PilotLegalDocuments documents={documents} accepted={confirmed} onAccept={setConfirmed} disabled={busy}/>
+ <button className="primary" disabled={!confirmed||busy} onClick={()=>void accept()}>{busy?'Registratie bevestigen…':'Akkoord vastleggen en doorgaan'}</button>
+ </>}
+ </section>;
 }
 /** Dedicated seller workspace independent of investor-account status.
  * Real same-origin API clients only; authorization remains server-side. */
@@ -60,7 +93,7 @@ export default function SellerWorkspace({auth}:{auth:PortalAuth|null}){
   {!seller?<section className="panel"><h1>Verkoopomgeving</h1><p>De verkopersomgeving is momenteel niet toegankelijk.</p><a href="/">Terug naar Bito Connect</a></section>:
   checking?<section className="panel"><p role="status">Sessie controleren…</p></section>:
   error?<section className="panel"><h2>Toegang tijdelijk niet beschikbaar</h2><p>Er worden geen verkoopdossiers getoond.</p>{notice&&<p role="alert">{notice}</p>}<button className="secondary" onClick={()=>refresh.current()}>Opnieuw controleren</button></section>:
-  session?<SellerAccount key={session+':'+epoch} seller={seller} sessionKey={session+':'+epoch}/>:
+  session?(auth?.pilotLegal?<SellerLegalGate key={session+':'+epoch} seller={seller} sessionKey={session+':'+epoch} documents={auth.pilotLegal.documents}/>:<SellerAccount key={session+':'+epoch} seller={seller} sessionKey={session+':'+epoch}/>):
   <section className="panel"><p className="eyebrow">BITO CONNECT / VERKOPERS</p><h1>Je vastgoed. Jouw verkooptraject.</h1><p>{auth?.pilotLegal?'Gebruik het e-mailadres waarvoor toegang is voorbereid. Na verificatie kun je een verkoopdossier aanvragen of vastgoed vertrouwelijk aanmelden.':'Vraag toegang aan of log in met je e-mailadres. Bekijk uitsluitend jouw vrijgegeven verkoopdossiers en meld nieuw vastgoed vertrouwelijk aan.'}</p>{auth?.pilotLegal&&<PilotLegalDocuments documents={auth.pilotLegal.documents}/>}<div className="tabs"><button type="button" aria-pressed={mode==='login'} onClick={()=>{setMode('login');setNotice('')}}>Inloggen</button>{!auth?.pilotLegal&&<button type="button" aria-pressed={mode==='register'} onClick={()=>{setMode('register');setNotice('')}}>Registreren</button>}</div><form onSubmit={submit}><label>E-mailadres<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><button type="submit" className="primary" disabled={busy}>{mode==='login'||auth?.pilotLegal?'Inloglink aanvragen':'Registratielink aanvragen'}</button></form>{notice&&<p role="status">{notice}</p>}</section>}
  </main></div>;
 }
