@@ -125,7 +125,11 @@ describe('Dashboard D3 — Aandacht nodig', () => {
   it('plannen legt een plandatum vast (geen harde deadline) en werkt de planning direct bij', () => {
     expect(page).toContain('<OpvolgingPlannenDialog');
     expect(page).not.toContain('defaultDeadline={vandaagKey}');
-    expect(page).toContain("{ id, planDatum, planTijd: null, planningBucket: 'open' }");
+    const dialog = readFileSync(resolve(process.cwd(), 'src/components/dashboard/OpvolgingPlannenDialog.tsx'), 'utf8');
+    expect(dialog).toContain('deadline: metDeadline && deadline ? deadline : undefined');
+    expect(dialog).toContain("{ planDatum, planTijd: null, planningBucket: 'open' }");
+    expect(page).toContain('getTaskPlanning(id).then(planning => setPlanningRows');
+    expect(page).toContain('...rows.filter(row => row.id !== id), planning');
   });
 
   it('geeft de partij van een bieding door via de bestaande relatienaam', () => {
