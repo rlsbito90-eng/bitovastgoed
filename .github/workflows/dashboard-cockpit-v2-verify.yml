@@ -55,3 +55,9 @@ jobs:
         env:
           PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/dashboard/attention-review-proof.sql
+      - name: Isolated financial projection proof
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          createdb cockpit_financial_ci
+          PGDATABASE=cockpit_financial_ci psql -X -v ON_ERROR_STOP=1 -f scripts/dashboard/cockpit-financial-proof.sql
