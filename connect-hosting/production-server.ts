@@ -8,7 +8,7 @@ import {maakProductionActivationCheck,type ProductionActivationDb} from '../src/
 import {createProductionDbFactories} from '../portal-server/production-db.mjs';
 import {createSellerProductionDb} from '../portal-server/v3-production-seller-db.mjs';
 import {readProductionPilotPolicy} from '../src/lib/portal/server/productionPilotPolicy';
-import {readProductionSellerPolicy} from '../src/lib/portal/server/productionSellerPolicy';
+import {readProductionRegistrationMode} from '../src/lib/portal/server/productionRegistrationMode';
 import {scopePilotPublication} from '../src/lib/portal/server/pilotPublicationScope';
 import {PILOT_LEGAL_STORAGE_APPROVED,readPilotLegalRelease} from '../src/lib/portal/server/pilotLegalRelease';
 
@@ -34,7 +34,8 @@ export function makeProductionExternalServer(deps:Deps){
    if(!PILOT_LEGAL_STORAGE_APPROVED||!readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS))return false;
    const issuer='https://'+release.externalProjectRef+'.supabase.co/auth/v1';
    const seller=!!request&&isSellerWorkspacePath(new URL(request.url).pathname);
-   if(seller?!readProductionSellerPolicy(deps.env,issuer):!readProductionPilotPolicy(deps.env,issuer))return false;
+   const mode=readProductionRegistrationMode(deps.env,issuer);
+   if(seller?!mode?.seller:!mode?.investor)return false;
    const identity=JSON.stringify(release);
    if(gate&&gate.identity!==identity)return false;
    if(!gate){
@@ -55,6 +56,10 @@ export function makeProductionExternalServer(deps:Deps){
    if(!existing){
     const dbs=deps.createDbs(release);assertExternalHttpPorts(dbs);
     if(!gate||gate.identity!==identity||Object.values(dbs).some(db=>db===gate?.db))throw Error('Missing isolated activation connection');
+    const issuer='https://'+release.externalProjectRef+'.supabase.co/auth/v1';
+    const mode=readProductionRegistrationMode(deps.env,issuer);
+    if(!mode||(seller?!mode.seller:!mode.investor))throw Error('Missing production registration mode');
+    const scopedDbs=mode.kind==='regular'?dbs:scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,issuer));
     const documents=readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS);
     if(!documents)throw Error('Missing reviewed legal documents');
     const handler=maakCompleteFreshExternalComposition({
@@ -62,7 +67,13 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!(),legalDocuments:documents,authorizeIdentity:verified=>readProductionSellerPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true}:undefined);
+    },scopedDbs,deps.trustedClientKey,verified=>{
+      const current=readProductionRegistrationMode(deps.env,issuer);
+      return current?.kind===mode.kind&&current.investor?.allows(verified)===true;
+     },documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!(),legalDocuments:documents,authorizeIdentity:verified=>{
+      const current=readProductionRegistrationMode(deps.env,issuer);
+      return current?.kind===mode.kind&&current.seller?.allows(verified)===true;
+     }}:undefined);
     if(seller)sellerCached={identity,handler};else cached={identity,handler};
    }
    return (seller?sellerCached!:cached!).handler(request);
