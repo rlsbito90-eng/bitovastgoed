@@ -1,3 +1,4 @@
+import {dashboardDrillMetric} from './connectDashboardSummary';
 export const CONNECT_SECTIONS=[
  {id:'overzicht',label:'Overzicht',description:'Centrale werkruimte',scope:'none',access:'any'},
  {id:'publicaties',label:'Publicaties',description:'Concepten, aanbod en documenten',scope:'object',access:'publication'},
@@ -30,9 +31,10 @@ export function connectHref(section:ConnectSection,scope:{objectId?:string|null;
  if((def.scope==='object'||def.scope==='agreement')&&scope.objectId&&uuid.test(scope.objectId))q.set('object',scope.objectId);
  if(def.scope==='agreement'&&scope.relationId&&uuid.test(scope.relationId))q.set('relatie',scope.relationId);
  if(def.scope==='agreement'&&scope.agreementMode==='relatie')q.set('scope','relatie');
- if(section==='reacties'){const p=new URLSearchParams(scope.search);const reaction=p.get('connectReactie');if(reaction&&['interesse','bezichtiging','bod'].includes(reaction))q.set('connectReactie',reaction);if(p.get('connectZonderTaak')==='1')q.set('connectZonderTaak','1');}
+ if(['publicaties','reacties','documenten'].includes(section)){const p=new URLSearchParams(scope.search),values=p.getAll('dashboardFilter'),m=dashboardDrillMetric.safeParse(values.length===1?values[0]:null);if(m.success&&(section==='publicaties'?m.data.startsWith('objects'):section==='reacties'?['interest','viewings','bids'].includes(m.data):m.data==='legal'))q.set('dashboardFilter',m.data);if(section==='documenten'){const keys=p.getAll('template');if(keys.length===1&&/^[a-z][a-z0-9_]{0,79}$/.test(keys[0]))q.set('template',keys[0]);}}
+ if(section==='reacties'){const p=new URLSearchParams(scope.search);const reaction=p.get('connectReactie');if(reaction&&['interesse','bezichtiging','bod'].includes(reaction))q.set('connectReactie',reaction);if(p.get('connectZonderTaak')==='1')q.set('connectZonderTaak','1');if(p.getAll('connectOpen').length===1&&p.get('connectOpen')==='1')q.set('connectOpen','1');}
  if(section==='investeerders'){const p=new URLSearchParams(scope.search),values=p.getAll('accountStatus');if(values.length===1&&['alle','in_beoordeling','goedgekeurd','afgewezen','opgeschort','ingetrokken'].includes(values[0]))q.set('accountStatus',values[0]);}
- if(section==='verkopers'){const p=new URLSearchParams(scope.search);if(p.getAll('aanmeldingen').length===1&&p.get('aanmeldingen')==='1')q.set('aanmeldingen','1');else if(p.getAll('berichten').length===1&&p.get('berichten')==='1'){q.set('berichten','1');const ids=p.getAll('gesprek');if(ids.length===1&&uuid.test(ids[0]))q.set('gesprek',ids[0]);}}
+ if(section==='verkopers'){const p=new URLSearchParams(scope.search);if(p.getAll('aanmeldingen').length===1&&p.get('aanmeldingen')==='1'){q.set('aanmeldingen','1');if(p.getAll('pending').length===1&&p.get('pending')==='1')q.set('pending','1');}else if(p.getAll('berichten').length===1&&p.get('berichten')==='1'){q.set('berichten','1');if(p.getAll('reply').length===1&&p.get('reply')==='1')q.set('reply','1');const ids=p.getAll('gesprek');if(ids.length===1&&uuid.test(ids[0]))q.set('gesprek',ids[0]);}}
  return '/connect/'+section+(q.size?'?'+q.toString():'');
 }
 export function connectSection(path:string):ConnectSection|null{if(path==='/connect'||path==='/connect/')return 'overzicht';return CONNECT_SECTIONS.find(s=>path==='/connect/'+s.id)?.id??null;}
