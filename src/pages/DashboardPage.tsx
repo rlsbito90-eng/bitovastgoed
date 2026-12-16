@@ -23,12 +23,11 @@ import { bepaalLopendeTransacties, MAX_LOPENDE_TRANSACTIES } from '@/lib/dashboa
 import { useBiedingen } from '@/hooks/useBiedingen';
 import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
-import { berekenAanbodvolume } from '@/lib/dashboard/aanbodvolume';
+import { buildCockpitMetrics } from '@/lib/dashboard/cockpitMetrics';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
 import {
   getAllMatchesFromData,
-  berekenCommissieStats,
   VOLGENDE_ACTIE_LABELS,
 } from '@/data/mock-data';
 import type { Taak } from '@/data/mock-data';
@@ -116,7 +115,7 @@ export default function DashboardPage() {
   };
 
   const actieveObjecten = useMemo(() => objecten.filter(o => !o.isArchived), [objecten]);
-  const aanbodvolume = useMemo(() => berekenAanbodvolume(actieveObjecten), [actieveObjecten]);
+
 
   const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
@@ -161,15 +160,15 @@ export default function DashboardPage() {
   const lopendeTransacties = {...alleLopendeTransacties, items: alleLopendeTransacties.items.slice(0,MAX_LOPENDE_TRANSACTIES)};
   const geldigheid = komendeBodGeldigheid(biedingen.items,objecten,nu);
 
-  const commissieStats = useMemo(
-    () => berekenCommissieStats(deals, (oid) => store.getObjectById(oid)?.vraagprijs, nu.getFullYear()),
-    [deals, store, nu],
-  );
-
-  const dashboardPipelineFee = unifiedFees.error
-    ? commissieStats.pipelineBedragTotaal
-    : unifiedFees.stats.pipelineBedrag;
-
+  const cockpit=buildCockpitMetrics({
+    objects:store.loading?null:actieveObjecten,
+    fees:unifiedFees.loading||unifiedFees.error?null:unifiedFees.rows,
+    year:nu.getFullYear(),
+    overdueTasks:store.loading?null:werklijst.achterstallig.length,
+    taskScope:'visible',
+    attention:store.loading||biedingen.loading||biedingen.error?null:{required:aandacht.items.length,managed:reviews.ready?aandacht.beheerst:null},
+  });
+  const euro=(v:number|null)=>v===null?null:v/100;
 
   const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
   const objectenZonderFee = unifiedFees.error || unifiedFees.loading
@@ -184,19 +183,19 @@ export default function DashboardPage() {
       />
 
       <DashboardKengetallen
-        aanbodvolume={aanbodvolume}
-        courtage={unifiedFees.loading ? null : dashboardPipelineFee}
-        gerealiseerdeCourtage={unifiedFees.loading || unifiedFees.error ? null : unifiedFees.stats.gerealiseerdBedrag}
+        aanbodvolume={cockpit.activeOfferCents===null?null:{totaal:cockpit.activeOfferCents/100,zonderVraagprijs:cockpit.unpricedEntries??0}}
+        courtage={euro(cockpit.expectedFeeCents)}
+        gerealiseerdeCourtage={euro(cockpit.realizedFeeCents)}
         gerealiseerdJaar={nu.getFullYear()}
         objectenZonderFee={objectenZonderFee}
-        actieveObjecten={actieveObjecten.length}
-        achterstallig={werklijst.achterstallig.length}
+        actieveObjecten={cockpit.activeObjects}
+        achterstallig={cockpit.overdueTasks}
       />
 
       <nav aria-label="Commerciële werkvoorraad" className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
         <a href="#dashboard-aandacht" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Objecten met aandacht</span>
-          <strong className="text-lg tabular-nums text-accent">{biedingen.loading || biedingen.error ? '—' : aandacht.items.length}</strong>
+          <strong className="text-lg tabular-nums text-accent">{cockpit.attentionRequired??'—'}</strong>
         </a>
         <a href="#dashboard-transacties" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Lopende transacties</span>

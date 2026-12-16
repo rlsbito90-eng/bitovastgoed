@@ -22,3 +22,6 @@ Test bestaande dashboard-, taak- en Connect-regressies plus KPI onbekend versus 
 - SQL-voorstel docs/dashboard-aandacht-review-closed.sql: niet geïnstalleerd, geen migratiebestand; afzonderlijke geïsoleerde RLS-proef en onafhankelijke voor-/nacontrole vereist vóór activering. Native moet hetzelfde servercontract gebruiken, geen lokale parallelle status.
 
 - Aanvulling: een vóór de geldigheid ingeplande vervolgactie voor de juiste relatie kan bij één open bod het signaal in Gepland plaatsen. Een andere relatie, meerdere open biedingen of een naderende harde datum kunnen niet op die manier worden afgedekt. CI voert naast webtests een aparte PostgreSQL-proef uit tegen uitsluitend synthetische rollen en objecten; productierollen blijven apart te verifiëren.
+
+## Gedeelde KPI-presentatie
+De webpagina gebruikt buildCockpitMetrics als presentatiecontract, met eurocenten, expliciete onbekendwaarden en taskScope=visible. Native V9 heeft vooralsnog scope=own. De fixture is synthetisch; er is nog geen gemeenschappelijke geautoriseerde serverprojectie. De legacy dealfallback bij een fout in de centrale feeprojectie wordt niet langer als gelijkwaardig financieel totaal getoond. De huidige DataStore biedt nog geen volledige broncompleetheidsstatus bij alle fouten of paginalimieten; vóór servervrijgave is die verificatie verplicht.

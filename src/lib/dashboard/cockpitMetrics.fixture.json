@@ -1,0 +1,14 @@
+{
+  "activeOfferCents": 100000000,
+  "unpricedEntries": 1,
+  "activeObjects": 3,
+  "expectedFeeCents": 2000000,
+  "realizedFeeCents": 0,
+  "realizedYear": 2026,
+  "overdueTasks": 2,
+  "taskScope": "visible",
+  "attentionRequired": 1,
+  "attentionPlanned": 0,
+  "attentionWaiting": 0,
+  "attentionDeferred": 0
+}
