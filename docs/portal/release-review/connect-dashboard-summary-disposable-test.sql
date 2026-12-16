@@ -15,9 +15,9 @@ grant usage on schema seller_v3_review to bito_v3_admin_exec,bito_v3_admin_login
 create table bito_portal_private.settings(singleton boolean,enabled boolean,external_issuer text);
 create table bito_portal_private.accounts(identity_issuer text,status text,relatie_id uuid,contactpersoon_id uuid);
 create table bito_portal_private.publications(id uuid,object_id uuid,status text);
-create table bito_portal_private.interest_events(id uuid,kind text);
+create table bito_portal_private.interest_events(id uuid,kind text,publication_id uuid);
 create table bito_portal_private.activity_progress(event_id uuid,version int,status text);
-create table bito_portal_private.bid_receipts(bid_id uuid);
+create table bito_portal_private.bid_receipts(bid_id uuid,publication_id uuid);
 create table bito_portal_private.agreement_template_drafts(template_key text,revision int);
 create table bito_portal_private.agreement_template_reviews(template_key text,revision int);
 create table public.biedingen(id uuid,status text);
@@ -57,7 +57,7 @@ end $$;
 set session authorization bito_v3_admin_login;
 set role bito_v3_admin_exec;
 do $$
-declare v jsonb;
+declare v jsonb;d jsonb;
 begin
  v:=seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
  if (select count(*) from jsonb_each(v) where value='0'::jsonb)<>19 then raise exception 'Empty snapshot mismatch';end if;
@@ -76,10 +76,12 @@ insert into seller_v3_review.accounts values
  ('30000000-0000-4000-8000-000000000003','https://qjidjzhqftohhfuqlsbj.supabase.co/auth/v1','30000000-0000-4000-8000-000000000004','suspended',null,null,null);
 insert into seller_v3_review.applications values('https://qjidjzhqftohhfuqlsbj.supabase.co/auth/v1','30000000-0000-4000-8000-000000000005');
 insert into bito_portal_private.publications select gen_random_uuid(),gen_random_uuid(),s from unnest(array['concept','gepubliceerd','gepauzeerd','gearchiveerd']) s;
-insert into bito_portal_private.interest_events values('40000000-0000-4000-8000-000000000001','interesse'),('40000000-0000-4000-8000-000000000002','interesse'),('40000000-0000-4000-8000-000000000003','bezichtiging');
+insert into bito_portal_private.interest_events(id,kind) values('40000000-0000-4000-8000-000000000001','interesse'),('40000000-0000-4000-8000-000000000002','interesse'),('40000000-0000-4000-8000-000000000003','bezichtiging');
 insert into bito_portal_private.activity_progress values('40000000-0000-4000-8000-000000000002',1,'ontvangen'),('40000000-0000-4000-8000-000000000002',2,'afgesloten');
 insert into public.biedingen values('50000000-0000-4000-8000-000000000001','ontvangen'),('50000000-0000-4000-8000-000000000002','afgewezen'),('50000000-0000-4000-8000-000000000003','ontvangen');
-insert into bito_portal_private.bid_receipts values('50000000-0000-4000-8000-000000000001'),('50000000-0000-4000-8000-000000000001'),('50000000-0000-4000-8000-000000000002');
+insert into bito_portal_private.bid_receipts(bid_id) values('50000000-0000-4000-8000-000000000001'),('50000000-0000-4000-8000-000000000001'),('50000000-0000-4000-8000-000000000002');
+update bito_portal_private.interest_events set publication_id=(select id from bito_portal_private.publications where status='gepubliceerd');
+update bito_portal_private.bid_receipts set publication_id=(select id from bito_portal_private.publications where status='gepubliceerd');
 insert into seller_v3_review.intakes values('ontvangen'),('verwerkt');
 insert into seller_v3_review.releases values('60000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001'),('60000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000001'),('60000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000003');
 insert into seller_v3_review.messages values
@@ -95,6 +97,11 @@ declare v jsonb;
 begin
  v:=seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
  if v <> '{"investors":3,"investorsApproved":1,"investorsPending":1,"investorsActive":0,"sellers":3,"sellersApproved":1,"sellersPending":1,"sellersActive":0,"objects":4,"objectsDraft":1,"objectsPublished":1,"objectsPaused":1,"objectsArchived":1,"intakes":1,"messages":1,"interest":1,"viewings":1,"bids":1,"legal":2}'::jsonb then raise exception 'Non-empty snapshot mismatch: %',v;end if;
+ for d in select to_jsonb(m) from unnest(array['objects','objectsDraft','objectsPublished','objectsPaused','objectsArchived','interest','viewings','bids','legal']) m loop
+  if (select coalesce(sum((r->>'count')::int),0) from jsonb_array_elements(seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002',d#>>'{}',null)->'items') r)<>(v->>(d#>>'{}'))::int then raise exception 'Drilldown total mismatch: %',d;end if;
+ end loop;
+ begin perform seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','illegal',null);raise exception 'Unsupported filter allowed';exception when invalid_parameter_value then null;end;
+ begin perform seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003','objects',null);raise exception 'Wrong session allowed';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
 reset session authorization;
