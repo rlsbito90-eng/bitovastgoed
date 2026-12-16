@@ -1,3 +1,4 @@
+import {maakSellerLegalClient} from './sellerLegalContract';
 import {downloadOwnRegistrationProof} from './pilotRegistrationProofDownload';
 import {maakPilotOnboardingClient,type PilotLegalDocuments,type PilotOnboardingCommand,type PilotOnboardingResponse} from './pilotLegalContract';
 import {maakSellerAccessRequestClient,maakSellerDashboardClient,maakSellerPhotoClient} from './sellerDashboardClient';
@@ -18,6 +19,7 @@ import type { AccountStatus } from '../src/lib/portal/accountToegang';
 
 export type Status = { status: AccountStatus; toegang: boolean };
 export interface SellerWorkspaceAuth {
+  legal?:ReturnType<typeof maakSellerLegalClient>;
   sessionKey():Promise<string|null>;
   subscribeIdentity(callback:(key:string|null)=>void):()=>void;
   requestAccess:ReturnType<typeof maakSellerAccessRequestClient>;
@@ -59,6 +61,7 @@ export function maakPortalAuth(): PortalAuth|null {
     ...(config.sellerWorkspace?{seller:{
       async sessionKey(){const {data,error}=await client.auth.getSession();if(error)throw Error('Sessie niet beschikbaar');return data.session?.user.id??null;},
       subscribeIdentity(callback){const {data}=client.auth.onAuthStateChange((_event,session)=>callback(session?.user.id??null));return ()=>data.subscription.unsubscribe();},
+      ...(config.pilotLegal?{legal:maakSellerLegalClient(token,config.pilotLegal)}:{}),
       requestAccess:maakSellerAccessRequestClient(token),dashboard:maakSellerDashboardClient(token),photo:maakSellerPhotoClient(token),
       intake:maakSellerIntakeClient(token),files:maakSellerIntakeFileClient(token),conversation:maakSellerConversationClient(token)
     }}:{}),
