@@ -55,7 +55,7 @@ export function assertClosedPilotReviewBuild(env){
  const id=APPROVED_PRODUCTION_IDENTITY;
  if(APPROVED_PRODUCTION_TARGETS!==null||env.VERCEL!=='1'||env.VERCEL_ENV!=='preview'||env.VERCEL_TARGET_ENV!=='preview'||env.VERCEL_PROJECT_ID!==id.projectId||
  env.VERCEL_GIT_PROVIDER!=='github'||env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
- env.VERCEL_GIT_COMMIT_REF!=='integration/connect-crm-20261208'||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??''))deny();
+ !['integration/connect-crm-20261208','feat/connect-external-v2-20261213'].includes(env.VERCEL_GIT_COMMIT_REF)||!(/^[a-f0-9]{40}$/).test(env.VERCEL_GIT_COMMIT_SHA??''))deny();
  const rejected=Object.keys(env).filter(k=>forbiddenReviewVariable(k,env));
  if(rejected.length){
   // Report names of standard config keys only, never any environment values.
