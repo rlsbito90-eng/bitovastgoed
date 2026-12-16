@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "regions": ["arn1"],
   "installCommand": "cd .. && npm ci && npm ci --prefix portal-server",
   "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
