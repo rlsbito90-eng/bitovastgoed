@@ -7,7 +7,7 @@ import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
 import TaakFormDialog from '@/components/forms/TaakFormDialog';
 import DashboardCockpitSignals from '@/components/dashboard/DashboardCockpitSignals';
 import DashboardCockpitCharts from '@/components/dashboard/DashboardCockpitCharts';
-import { komendeBodGeldigheid, gerealiseerdeCourtagePerMaand, lopendeFaseVerdeling } from '@/lib/dashboard/cockpit';
+import { komendeBodGeldigheid, lopendeFaseVerdeling } from '@/lib/dashboard/cockpit';
 import DashboardKengetallen from '@/components/dashboard/DashboardKengetallen';
 import DashboardWerklijst from '@/components/dashboard/DashboardWerklijst';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
@@ -24,6 +24,7 @@ import { useBiedingen } from '@/hooks/useBiedingen';
 import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
 import { aggregateStatus, pendingDashboardSources, planningCoversTasks, type DashboardSourceStatus } from '@/lib/dashboard/sourceHealth';
+import { projectCockpitCommercial } from '@/lib/dashboard/cockpitCommercial';
 import { buildCockpitMetrics } from '@/lib/dashboard/cockpitMetrics';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
@@ -180,6 +181,22 @@ export default function DashboardPage() {
     taskScope:'visible',
     attention:store.loading||attentionStatus!=='klaar'?null:{required:aandacht.items.length,managed:canReview?aandacht.beheerst:null},
   });
+  const commercial=projectCockpitCommercial({
+    work:workStatus==='klaar'?werklijst:null,
+    attention:attentionStatus==='klaar'?{items:aandacht.items,beheerst:canReview?aandacht.beheerst:null}:null,
+    transactions:transactionsStatus==='klaar'?alleLopendeTransacties:null,
+    validity:validityStatus==='klaar'?geldigheid:null,
+    fees:unifiedFees.loading||unifiedFees.error?null:unifiedFees.rows,
+    year:nu.getFullYear(),
+    context:task=>{
+      const deal=task.dealId?store.getDealById(task.dealId):null;
+      const object=task.objectId?store.getObjectById(task.objectId):deal?store.getObjectById(deal.objectId):null;
+      const relation=task.relatieId?store.getRelatieById(task.relatieId):null;
+      return [object?.titel,relation?getRelatieNaamCompact(relation,store.contactpersonen):null].filter(Boolean).join(' · ')||null;
+    },
+    planDate:task=>planningFor(task).planDatum,
+    party:id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;},
+  });
   const euro=(v:number|null)=>v===null?null:v/100;
 
   const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
@@ -207,15 +224,15 @@ export default function DashboardPage() {
       <nav aria-label="Commerciële werkvoorraad" className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
         <a href="#dashboard-aandacht" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Objecten met aandacht</span>
-          <strong className="text-lg tabular-nums text-accent">{cockpit.attentionRequired??'—'}</strong>
+          <strong className="text-lg tabular-nums text-accent">{commercial.attentionTotal??'—'}</strong>
         </a>
         <a href="#dashboard-transacties" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Lopende transacties</span>
-          <strong className="text-lg tabular-nums">{transactionsStatus==='klaar'?lopendeTransacties.totaal:'—'}</strong>
+          <strong className="text-lg tabular-nums">{commercial.transactionsTotal??'—'}</strong>
         </a>
         <a href="#dashboard-bodgeldigheid" className="section-card p-3 flex items-center justify-between gap-2 hover:border-accent/50">
           <span className="text-sm">Geldigheid biedingen · 7 dagen</span>
-          <strong className="text-lg tabular-nums text-accent">{validityStatus!=='klaar' ? '—' : geldigheid.items.length}</strong>
+          <strong className="text-lg tabular-nums text-accent">{commercial.bidValidityTotal??'—'}</strong>
         </a>
       </nav>
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
@@ -244,7 +261,7 @@ export default function DashboardPage() {
       </div>
 
       <DashboardCockpitCharts
-        courtage={unifiedFees.loading || unifiedFees.error ? null : gerealiseerdeCourtagePerMaand(unifiedFees.rows,nu.getFullYear())}
+        courtage={commercial.monthlyFeeCents?.map(c=>c/100)??null}
         jaar={nu.getFullYear()} maand={nu.getMonth()}
         fases={transactionsStatus!=='klaar' ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
       />

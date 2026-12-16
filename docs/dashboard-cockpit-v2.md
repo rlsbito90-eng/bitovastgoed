@@ -34,3 +34,5 @@ Exacte rijtelling bij de bestaande relevante queries, geen periodieke extra data
 
 ## Commerciële uitvoer voor native
 projectCockpitCommercial projecteert bestaande canonieke werklijst, aandacht, transacties, biedingsgeldigheid en fee-maanden naar een beperkt read-only contract. Actieve en beheerde aandacht hebben afzonderlijke totalen; maximaal 20 van elk, geen volledige historie of interne review-sleutel. Transactieaantallen en faseverdeling vereisen de volledige selectie, niet de drie dashboardkaarten. Een bron met ongeldige biedingsregistraties wordt niet als volledig gepresenteerd. Contractfixture is synthetisch en wordt ook door Swift gelezen. Serverautorisatie en daadwerkelijke datasetlevering zijn afzonderlijk vereist.
+
+DashboardPage gebruikt de projectie nu voor de drie signaaltellingen en de maandgrafiek. Uitgebreide bestaande webcomponenten en afhandelacties blijven ongewijzigd. Connect/bezichtigingen zijn nog afzonderlijke bronnen. Geen extra netwerkaanroep; de projectie is een lokale pure berekening op dezelfde reeds geladen selectie.
