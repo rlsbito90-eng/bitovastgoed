@@ -33,6 +33,14 @@ describe('Aandacht afhandeling',()=>{
   expect(reviewDatumGeldig(i,'2026-12-24',now)).toBe(false);
   expect(reviewDatumGeldig(i,'2026-12-23',now)).toBe(true);
  });
+ it('een relevante geplande biedingsopvolging dekt alleen de juiste wederpartij vóór de geldigheid',()=>{
+  const t={id:'t',titel:'Bod opvolgen',objectId:'o',relatieId:'r',status:'open',deadline:null};
+  const get=(relatieId:string,datum:string)=>bepaalAandacht({...open,taken:[{...t,relatieId}],planDatumVoor:()=>datum},now);
+  expect(verdeelAandacht(get('r','2026-12-20'),[],now).beheerst[0].mode).toBe('gepland');
+  expect(get('andere','2026-12-20').items).toHaveLength(1);
+  expect(get('r','2026-12-24').items).toHaveLength(1);
+  expect(reviewDatumGeldig(bepaalAandacht(open,now).items[0],'2026-12-99',now)).toBe(false);
+ });
  it('geplande zachte opvolging staat apart, heropenen laat het oorspronkelijke signaal zien',()=>{
   const a=bepaalAandacht({...basis,taken:[{id:'t',titel:'Kandidaten zoeken',objectId:'o',status:'open',deadline:null}],planDatumVoor:()=> '2026-12-20'},now);
   expect(verdeelAandacht(a,[],now).beheerst[0].mode).toBe('gepland');

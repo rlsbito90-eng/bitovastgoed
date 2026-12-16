@@ -7,7 +7,8 @@ export type BeheerstItem = { item:AandachtItem; mode:'gepland'|'wachten'|'uitges
 export function reviewDatumGeldig(item:AandachtItem,datum:string,now:Date){
  const today=localDateKey(now), b=item.beoordeling;
  const max=new Date(now);max.setDate(max.getDate()+90);
- return !!b&&!b.blokkade&&b.sleutel.length<=8000&&/^\d{4}-\d{2}-\d{2}$/.test(datum)&&datum>today&&datum<=localDateKey(max)&&
+ const dateValid=/^\d{4}-\d{2}-\d{2}$/.test(datum)&&Number.isFinite(Date.parse(datum))&&new Date(datum+'T12:00:00Z').toISOString().slice(0,10)===datum;
+ return !!b&&!b.blokkade&&b.sleutel.length<=8000&&dateValid&&datum>today&&datum<=localDateKey(max)&&
    (!b.uitersteReview||datum<b.uitersteReview);
 }
 export function verdeelAandacht(overzicht:AandachtOverzicht,reviews:AandachtReview[],now:Date){

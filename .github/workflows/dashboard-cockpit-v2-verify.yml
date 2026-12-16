@@ -24,3 +24,32 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx vitest run src/components/dashboard src/lib/dashboard src/test/dashboardVandaagCockpit.test.ts src/test/bidDeadlineIntegration.test.ts src/test/unifiedFeeReporting.test.ts
       - run: npm run build
+
+  review-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: attention_review_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d attention_review_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_only
+      PGDATABASE: attention_review_ci
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: psql -X -v ON_ERROR_STOP=1 -f scripts/dashboard/attention-review-proof.sql

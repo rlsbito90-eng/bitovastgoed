@@ -60,6 +60,7 @@ export default function OpvolgingPlannenDialog({ item, onOpenChange, onGepland }
         const taakId = await createManualTaskWithReminder({
           titel: naam,
           objectId: item.objectId,
+          ...(item.bod?.relatieId ? { relatieId: item.bod.relatieId } : {}),
           type: 'Algemeen',
           deadline: metDeadline && deadline ? deadline : undefined,
           prioriteit: 'normaal',

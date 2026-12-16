@@ -468,8 +468,21 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
         actieveKandidaten.map(k=>JSON.stringify([k.relatieId,k.pipelineFase,k.volgendeActieDatum,k.updatedAt])).sort(),
         objectTaken.map(t=>JSON.stringify([t.id,t.status,t.deadline,t.deadlineTijd??null,planDatum(t)])).sort()]);
       regel.beoordeling={sleutel,blokkade,...(hardeDatums[0]?{uitersteReview:hardeDatums[0]}:{})};
-      if(opgevolgd&&!heeftOpenBod&&!blokkade&&gepland&&gepland.datum>vandaag){
-        geplandItems.push({...regel,geplandTot:gepland.datum});
+      // An explicitly linked, future follow-up for the one open bid can cover that
+      // bid, not an unrelated task or the action of another bidder. Other unresolved
+      // signals and any deadline on/before that plan stay visible.
+      const bodRelatie=openBiedingen.length===1?openBiedingen[0].relatieId:null;
+      const bodPlanning=bodRelatie?[
+        ...objectTaken.filter(t=>t.relatieId===bodRelatie&&t.status!=='wacht_op_reactie').map(t=>dagSleutel(planDatum(t))),
+        ...actieveKandidaten.filter(k=>k.relatieId===bodRelatie).map(k=>dagSleutel(k.volgendeActieDatum))
+      ].filter((d):d is string=>!!d&&d>vandaag).sort()[0]:null;
+      const dekking=heeftOpenBod
+        ? (signalen.length===1?bodPlanning:null)
+        : gepland?.datum;
+      // The relevant candidate action itself is not a contractual deadline.
+      const hardeDeadline=[...objectTaken.map(t=>t.deadline),...openBiedingen.map(b=>b.geldigTot)].map(dagSleutel).filter((d):d is string=>!!d).sort()[0];
+      if(opgevolgd&&!blokkade&&dekking&&dekking>vandaag&&(!hardeDeadline||dekking<hardeDeadline)){
+        geplandItems.push({...regel,geplandTot:dekking});
         continue;
       }
     }
