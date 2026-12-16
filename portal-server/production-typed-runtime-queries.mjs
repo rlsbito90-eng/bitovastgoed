@@ -6,7 +6,7 @@ export function typedRuntimeReleaseEnabled(env,release){
 }
 const cap=(signature,legacy,implementation)=>`select to_regprocedure('${signature}') is not null as installed, coalesce(has_function_privilege(current_user,to_regprocedure('${signature}')::oid,'EXECUTE'),false) as executable, coalesce(has_function_privilege(current_user,to_regprocedure('${legacy}')::oid,'EXECUTE'),false) as legacy_execute, ${implementation?`to_regprocedure('${implementation}') is not null`:'false'} as implementation_installed, ${implementation?`coalesce(has_function_privilege(current_user,to_regprocedure('${implementation}')::oid,'EXECUTE'),false)`:'false'} as implementation_execute`;
 export const PILOT_DOCUMENT_REVIEW_APPROVED=true; // reviewed internal candidate; exact release pin still required
-export const PILOT_DOCUMENT_KEYS=Object.freeze(['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl']);
+export const PILOT_DOCUMENT_KEYS=Object.freeze(['platform_nda_nl','terms_of_use_nl','seller_mandate_nl','buyer_fee_nl','privacy_notice_nl']);
 export const TYPED_RUNTIME_SQL=Object.freeze({
  documentReview:'select bito_portal_private.review_pilot_document_session($1::uuid,$2::uuid,$3::text::jsonb) as result',
  legalStatus:cap('bito_portal_private.review_typed_object_config_session(uuid,uuid,jsonb)','bito_portal_private.runtime_object_config(uuid,jsonb)'),
