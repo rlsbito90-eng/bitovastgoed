@@ -10,11 +10,12 @@ import SellerIntakeReview from './SellerIntakeReview';
 import SellerAccountManagementReview from './SellerAccountManagementReview';
 import SellerInboxReview from './SellerInboxReview';
 import '../../../portal/seller-dashboard.css';
+import './seller-management-crm.css';
 export default function ConnectSellerFollowup({mode='dashboard',releaseId=null}:{mode?:'dashboard'|'inbox'|'intakes'|'accounts';releaseId?:string|null}){
  const auth=useAuth(),access=connectAccess(auth,IS_OFFLINE_PREVIEW),token=auth.session?.access_token;
  const send=useMemo(()=>maakSellerAdminReviewClient(async()=>token??null),[token]);
  if(!token||!sellerFollowupAllowed(auth,IS_OFFLINE_PREVIEW,access.admin))return null;
- return mode==='accounts'?<SellerAccountManagementReview enabled sourceBacked sessionKey={auth.user!.id} send={send} applicants={[]} releaseChoices={[]}/>:mode==='intakes'?<SellerIntakeReview key={auth.user?.id} send={send} autoLoad/>:mode==='inbox'?<SellerInboxReview key={auth.user?.id+':'+(releaseId??'')} send={send} initialReleaseId={releaseId} autoLoad/>:<Followup key={auth.user?.id} send={send}/>;
+ return <div className="connect-seller-crm min-w-0">{mode==='accounts'?<SellerAccountManagementReview enabled sourceBacked internalWorkspace autoLoad sessionKey={auth.user!.id} send={send} applicants={[]} releaseChoices={[]}/>:mode==='intakes'?<SellerIntakeReview key={auth.user?.id} send={send} autoLoad/>:mode==='inbox'?<SellerInboxReview key={auth.user?.id+':'+(releaseId??'')} send={send} initialReleaseId={releaseId} autoLoad/>:<Followup key={auth.user?.id} send={send}/>}</div>;
 }
 function Followup({send}:{send:ReturnType<typeof maakSellerAdminReviewClient>}){
  const [state,setState]=useState<{data:SellerInbox|null;failed:boolean;source:typeof send}>({data:null,failed:false,source:send});
