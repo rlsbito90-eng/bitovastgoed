@@ -6,6 +6,7 @@ import type { TaskPlanningMeta } from '@/lib/tasks/planning';
 import { groupTodayWork, isTaskRolledOver } from '@/lib/tasks/workView';
 
 const page = readFileSync(resolve(process.cwd(), 'src/pages/DashboardPage.tsx'), 'utf8');
+const selection = readFileSync(resolve(process.cwd(), 'src/lib/dashboard/cockpitSelection.ts'), 'utf8');
 
 const now = new Date('2026-11-03T10:00:00');
 const taak = (id: string, over: Partial<Taak> = {}): Taak =>
@@ -59,7 +60,8 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
 
   it('dashboard gebruikt de werklijst en TaskRow, zonder de oude Vandaag-strip, hero en KPI-kaarten', () => {
     expect(page).toContain('listTaskPlanning');
-    expect(page).toMatch(/groupTodayWork\(taken,\s*planningFor,\s*nu,\s*\(a,b\)=>vergelijkCommercielePrioriteit\(prioriteit\(a\),prioriteit\(b\)\)\)/);
+    expect(page).toContain('selectCockpitWork(');
+    expect(selection).toContain('groupTodayWork(source.taken,t=>planningForTask(t,source.planning),now,');
     expect(page).toContain('<DashboardWerklijst');
     expect(page).toContain('<TaskRow');
     expect(page).toContain('<TaakAfrondenDialog');
@@ -114,7 +116,8 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
 describe('Dashboard D3 — Aandacht nodig', () => {
   it('staat naast Mijn werkzaamheden en gebruikt de gedeelde logica', () => {
     expect(page).toContain('<DashboardAandacht');
-    expect(page).toContain('bepaalAandacht(');
+    expect(page).toContain('selectCockpitAttention(');
+    expect(selection).toContain('bepaalAandacht(');
     expect(page).toContain('useBiedingen({ all: true })');
     expect(page).toContain('lg:grid-cols-2');
     expect(page.indexOf('<DashboardWerklijst')).toBeLessThan(page.indexOf('<DashboardAandacht'));
@@ -123,7 +126,7 @@ describe('Dashboard D3 — Aandacht nodig', () => {
   it('leest live uit de store, zodat nieuwe taken en contactmomenten direct doorwerken', () => {
     expect(page).toContain('store.contactMoments');
     expect(page).toContain('store.pipelineKandidaten');
-    expect(page).toContain('planningById.get(taak.id)?.planDatum');
+    expect(selection).toContain('source.planning.get(t.id)?.planDatum');
   });
 
   it('plannen legt een plandatum vast (geen harde deadline) en werkt de planning direct bij', () => {
@@ -137,7 +140,7 @@ describe('Dashboard D3 — Aandacht nodig', () => {
   });
 
   it('geeft de partij van een bieding door via de bestaande relatienaam', () => {
-    expect(page).toContain('relatieNaam: id =>');
+    expect(page).toContain('relatieNaam:id=>');
     expect(page).toContain('getRelatieNaamCompact(rel, store.contactpersonen)');
   });
 
@@ -189,7 +192,8 @@ describe('Dashboard D5 — Lopende transacties', () => {
   it('staat onder Aandacht nodig en rekent op de kandidatenpipeline', () => {
     expect(page).toContain('<DashboardLopendeTransacties overzicht={lopendeTransacties} status={transactionsStatus} />');
     expect(page.indexOf('<DashboardAandacht')).toBeLessThan(page.indexOf('<DashboardLopendeTransacties'));
-    expect(page).toContain('bepaalLopendeTransacties({');
-    expect(page).toContain('kandidaten: store.pipelineKandidaten');
+    expect(page).toContain('selectCockpitTransactions(');
+    expect(selection).toContain('bepaalLopendeTransacties({');
+    expect(page).toContain('kandidaten:store.pipelineKandidaten');
   });
 });

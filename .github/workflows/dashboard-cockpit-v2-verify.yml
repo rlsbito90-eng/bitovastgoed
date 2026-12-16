@@ -22,7 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npx vitest run src/components/dashboard src/lib/dashboard src/test/dashboardVandaagCockpit.test.ts src/test/bidDeadlineIntegration.test.ts src/test/unifiedFeeReporting.test.ts
+      - run: TZ=Europe/Amsterdam npx vitest run src/components/dashboard src/lib/dashboard src/test/dashboardVandaagCockpit.test.ts src/test/bidDeadlineIntegration.test.ts src/test/unifiedFeeReporting.test.ts
       - run: npm run build
 
   review-database:

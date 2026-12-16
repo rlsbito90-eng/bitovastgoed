@@ -1,6 +1,6 @@
 import {BEZICHTIGINGEN_V1_ENABLED} from '@/lib/bezichtigingen/feature';
 import DashboardBezichtigingen from '@/components/dashboard/DashboardBezichtigingen';
-import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import { selectCockpitWork, selectCockpitAttention, selectCockpitTransactions, type CockpitSource } from '@/lib/dashboard/cockpitSelection';
 import { useEffect, useMemo, useState } from 'react';
 import TaskRow from '@/components/tasks/TaskRow';
 import TaakAfrondenDialog from '@/components/forms/TaakAfrondenDialog';
@@ -19,19 +19,15 @@ import { reviewDatumGeldig, verdeelAandacht, type AandachtReview } from '@/lib/d
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
-import { bepaalLopendeTransacties, MAX_LOPENDE_TRANSACTIES } from '@/lib/dashboard/lopendeTransacties';
+import { MAX_LOPENDE_TRANSACTIES } from '@/lib/dashboard/lopendeTransacties';
 import { useBiedingen } from '@/hooks/useBiedingen';
-import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
+import { type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
 import { aggregateStatus, pendingDashboardSources, planningCoversTasks, type DashboardSourceStatus } from '@/lib/dashboard/sourceHealth';
 import { projectCockpitCommercial } from '@/lib/dashboard/cockpitCommercial';
 import { buildCockpitMetrics } from '@/lib/dashboard/cockpitMetrics';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
-import {
-  getAllMatchesFromData,
-  VOLGENDE_ACTIE_LABELS,
-} from '@/data/mock-data';
 import type { Taak } from '@/data/mock-data';
 import PageHeader from '@/components/PageHeader';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
@@ -42,7 +38,6 @@ import {
   type TaskPlanningMeta,
 } from '@/lib/tasks/planning';
 import {
-  groupTodayWork,
   localDateKey,
   planningForTask,
 } from '@/lib/tasks/workView';
@@ -79,18 +74,8 @@ export default function DashboardPage() {
 
   const planningById = useMemo(() => taskPlanningMap(planningRows), [planningRows]);
   const planningFor = (task: Taak) => planningForTask(task, planningById);
-  const werklijst = useMemo(() => {
-    const objectById=new Map(objecten.map(o=>[o.id,o]));
-    const dealById=new Map(deals.map(d=>[d.id,d]));
-    const prioriteit=(task:Taak)=>{
-      const deal=task.dealId?dealById.get(task.dealId):undefined;
-      const objectId=task.objectId??deal?.objectId;
-      const relatieId=task.relatieId??deal?.relatieId;
-      const kandidaat=objectId&&relatieId?store.pipelineKandidaten.find(k=>k.objectId===objectId&&k.relatieId===relatieId&&k.pipelineFase!=='afgevallen'&&k.pipelineFase!=='afgerond'):undefined;
-      return effectieveCommercielePrioriteit(kandidaat?.commercielePrioriteit,objectId?objectById.get(objectId)?.commercielePrioriteit:undefined);
-    };
-    return groupTodayWork(taken, planningFor, nu,(a,b)=>vergelijkCommercielePrioriteit(prioriteit(a),prioriteit(b)));
-  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten,nu]);
+  const werklijst = useMemo(()=>selectCockpitWork({objecten,deals,taken,kandidaten:store.pipelineKandidaten,planning:planningById},nu),
+    [taken,planningById,objecten,deals,store.pipelineKandidaten,nu]);
   const { actions: taakActies, afrondenTaak, setAfrondenTaak } = useTaskRowActions({
     planningFor,
     setPlanningRows,
@@ -121,7 +106,6 @@ export default function DashboardPage() {
   const actieveObjecten = useMemo(() => objecten.filter(o => !o.isArchived), [objecten]);
 
 
-  const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
   const biedingen = useBiedingen({ all: true });
   const source=store.dashboardSources??pendingDashboardSources;
@@ -134,22 +118,12 @@ export default function DashboardPage() {
   const canReview=reviews.ready&&attentionStatus==='klaar'&&!store.loading;
   const asSectionStatus=(s:DashboardSourceStatus)=>s==='onvolledig'?'fout' as const:s;
   const [opvolgingVoor, setOpvolgingVoor] = useState<AandachtItem | null>(null);
-  const rawAandacht = useMemo(() => bepaalAandacht({
-    objecten,
-    kandidaten: store.pipelineKandidaten,
-    biedingen: biedingen.items,
-    contactMoments: store.contactMoments,
-    taken,
-    deals,
-    matches,
-    aantalZoekprofielen: store.zoekprofielen.filter(z => z.status === 'actief').length,
-    toonGepland:canReview,
-    planDatumVoor: taak => planningById.get(taak.id)?.planDatum ?? null,
-    relatieNaam: id => {
-      const rel = store.getRelatieById(id);
-      return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
-    },
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, nu, canReview]);
+  const cockpitSource=useMemo<CockpitSource>(()=>({
+    objecten,deals,taken,kandidaten:store.pipelineKandidaten,zoekprofielen:store.zoekprofielen,
+    biedingen: biedingen.items,contactMoments:store.contactMoments,planning:planningById,
+    relatieNaam:id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;},
+  }),[objecten,deals,taken,store.pipelineKandidaten,store.zoekprofielen,biedingen.items,store.contactMoments,planningById,store.relaties,store.contactpersonen]);
+  const rawAandacht=useMemo(()=>selectCockpitAttention(cockpitSource,nu,canReview),[cockpitSource,nu,canReview]);
   const aandacht=verdeelAandacht(rawAandacht,canReview?reviews.rows:[],nu);
   const saveReview=async(r:AandachtReview)=>{
     const item=rawAandacht.items.find(i=>i.objectId===r.objectId);
@@ -157,19 +131,7 @@ export default function DashboardPage() {
     await reviews.save(r);toast.success('Beoordeling opgeslagen');
   };
 
-  const alleLopendeTransacties = useMemo(() => bepaalLopendeTransacties({
-    objecten,
-    kandidaten: store.pipelineKandidaten,
-    biedingen: biedingen.items,
-    contactMoments: store.contactMoments,
-    taken,
-    planDatumVoor: taak => planningById.get(taak.id)?.planDatum ?? null,
-    relatieNaam: id => {
-      const rel = store.getRelatieById(id);
-      return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
-    },
-    actieLabel: type => VOLGENDE_ACTIE_LABELS[type as keyof typeof VOLGENDE_ACTIE_LABELS] ?? null,
-  }, nu, Number.POSITIVE_INFINITY), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, vandaagKey]);
+  const alleLopendeTransacties=useMemo(()=>selectCockpitTransactions(cockpitSource,nu),[cockpitSource,nu]);
   const lopendeTransacties = {...alleLopendeTransacties, items: alleLopendeTransacties.items.slice(0,MAX_LOPENDE_TRANSACTIES)};
   const geldigheid = komendeBodGeldigheid(biedingen.items,objecten,nu);
 
