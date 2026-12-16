@@ -1,0 +1,9 @@
+# Production worker storage foundation — 16 December 2026
+
+Exact CRM production target: vyjocdlwfxrblusfngfq. SQL source: 653d7d4c225c4e39bd7b9881965faa0f73a29611, docs/portal/release-review/connect-v3-production-sealed-storage-worker.sql.
+
+Rollback mode: PASS_ROLLED_BACK; 550 function permission checks, 2 tables, 5 functions. Independent readback confirmed identity table and issuance function absent, the new helper grant rolled back, runtime false, zero active V3 logins.
+
+Migration connect_v3_production_sealed_storage_worker applied successfully from the exact same source with explicit install mode. Independent postflight: 15 V3 tables and 70 V3 functions; zero worker identities and jobs; zero active V3 logins; runtime false. Existing storage policies: 14 before and after. Existing table/column/function/schema ACL and policy fingerprint (excluding only the intentionally changed session helper ACL): fe3be7c4e54048ec741ccd495b441533 before and after. Existing grantee ACL fingerprint for that helper, excluding the new V3 owner grant: 85c336ae386af94ee338555587d30ee7 before and after. New narrow helper EXECUTE grant confirmed. Two lease entrypoints granted only to the transfer execution role; internal lease helpers not granted to application roles.
+
+No Auth accounts, storage objects, storage policies, production role logins, existing CRM records or public activation changed. The actual Storage gateway worker isolation, production operational row policies, worker identity/credentials, persistent host, live scanner/transfer and external release still need completion. No synthetic account acceptance requested or performed.
