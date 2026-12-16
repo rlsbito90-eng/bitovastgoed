@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {dashboardSummary} from './connectDashboardSummary';
+import {dashboardSummary,dashboardDrillCommand,dashboardDrillPage} from './connectDashboardSummary';
 import {intakeFileList} from '../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../portal/sellerIntakeContract';
 import {conversationPage,messageText} from '../../../portal/sellerConversationContract';
@@ -13,6 +13,7 @@ export type SellerInboxRow=z.infer<typeof sellerInboxRow>;
 export const sellerAdminCommand=z.discriminatedUnion('actie',[
  z.object({actie:z.literal('lezen')}).strict(),
  z.object({actie:z.literal('dashboard_telling')}).strict(),
+ dashboardDrillCommand,
  z.object({actie:z.literal('bronnen')}).strict(),
  z.object({actie:z.literal('aanmeldingen')}).strict(),
  z.object({actie:z.literal('aanmelding_bestanden'),intakeId:id}).strict(),
@@ -45,6 +46,6 @@ export function maakSellerAdminReviewClient(token:()=>Promise<string|null>,send:
   const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele CRM-sessie');
   const r=await send('/api/internal/connect/verkopers-review',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(sellerAdminCommand.parse(cmd)),cache:'no-store',credentials:'omit',redirect:'error',signal});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Verkopersbeheer niet beschikbaar');
-  const data=await r.json();return cmd.actie==='dashboard_telling'?dashboardSummary.parse(data):cmd.actie==='lezen'?sellerAdminState.parse(data):cmd.actie==='bronnen'?sellerSourceDirectory.parse(data):cmd.actie==='aanmelding_bestanden'?intakeFileList.parse(data):cmd.actie==='aanmeldingen_telling'?intakeSummary.parse(data):cmd.actie==='aanmeldingen'?adminIntakes.parse(data):cmd.actie==='inbox'?sellerInbox.parse(data):cmd.actie==='gesprek_lezen'?conversationPage.parse(data):sellerAdminResult.parse(data);
+  const data=await r.json();return cmd.actie==='dashboard_selectie'?dashboardDrillPage.parse(data):cmd.actie==='dashboard_telling'?dashboardSummary.parse(data):cmd.actie==='lezen'?sellerAdminState.parse(data):cmd.actie==='bronnen'?sellerSourceDirectory.parse(data):cmd.actie==='aanmelding_bestanden'?intakeFileList.parse(data):cmd.actie==='aanmeldingen_telling'?intakeSummary.parse(data):cmd.actie==='aanmeldingen'?adminIntakes.parse(data):cmd.actie==='inbox'?sellerInbox.parse(data):cmd.actie==='gesprek_lezen'?conversationPage.parse(data):sellerAdminResult.parse(data);
  };
 }
