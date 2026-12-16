@@ -1,0 +1,67 @@
+{
+  "work": [
+    {
+      "kind": "overdue",
+      "total": 0,
+      "items": []
+    },
+    {
+      "kind": "rolledOver",
+      "total": 0,
+      "items": []
+    },
+    {
+      "kind": "today",
+      "total": 0,
+      "items": []
+    }
+  ],
+  "attention": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Voorbeeld A",
+      "signal": "Open bieding",
+      "nextAction": "Verkoper opvolgen",
+      "mode": "required",
+      "reviewOn": null,
+      "reason": null,
+      "mayDefer": false,
+      "reviewRevision": null
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "title": "Voorbeeld B",
+      "signal": "Open bieding",
+      "nextAction": "Verkoper opvolgen",
+      "mode": "waiting",
+      "reviewOn": "2026-12-20",
+      "reason": "Reactie verkoper",
+      "mayDefer": false,
+      "reviewRevision": null
+    }
+  ],
+  "attentionTotal": 1,
+  "attentionManagedTotal": 1,
+  "transactions": [],
+  "transactionsTotal": 0,
+  "bidValidity": [],
+  "bidValidityTotal": 0,
+  "monthlyFeeCents": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "stageCounts": [],
+  "sellerMessages": null,
+  "submissions": null,
+  "viewings": null
+}
