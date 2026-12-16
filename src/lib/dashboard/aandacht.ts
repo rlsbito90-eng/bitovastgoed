@@ -1,5 +1,6 @@
 import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import type { Bieding, BiedingStatus } from '@/lib/biedingen/types';
+import { isVerlopen, bidDeadlineInstant } from '@/lib/biedingen/format';
 import { OPEN_BIEDING_STATUSSEN } from '@/lib/biedingen/status';
 import { localDateKey } from '@/lib/tasks/workView';
 
@@ -57,6 +58,7 @@ export interface AandachtTaak {
   /** Nodig om een door de kandidaat gegenereerde opvolgtaak niet dubbel te tonen. */
   relatieId?: string | null;
   deadline?: string | null;
+  deadlineTijd?: string | null;
   status: string;
   softDeletedAt?: string | null;
 }
@@ -75,7 +77,7 @@ export interface AandachtMatch {
 export interface AandachtInvoer {
   objecten: AandachtObject[];
   kandidaten: AandachtKandidaat[];
-  biedingen: Pick<Bieding, 'id' | 'objectId' | 'relatieId' | 'bedrag' | 'bieddatum' | 'status' | 'richting' | 'geldigTot' | 'createdAt' | 'updatedAt'>[];
+  biedingen: Pick<Bieding, 'id' | 'objectId' | 'relatieId' | 'bedrag' | 'bieddatum' | 'status' | 'richting' | 'geldigTot' | 'geldigTotTijd' | 'createdAt' | 'updatedAt'>[];
   contactMoments: AandachtContactMoment[];
   taken: AandachtTaak[];
   deals?: AandachtDeal[];
@@ -85,6 +87,8 @@ export interface AandachtInvoer {
   aantalZoekprofielen: number;
   /** Plandatum van een taak (Taken-module); valt anders terug op de deadline. */
   planDatumVoor?: (taak: AandachtTaak) => string | null | undefined;
+  /** Opt-in: ook reeds geplande zachte signalen apart tonen. */
+  toonGepland?: boolean;
   /** Naam van de partij achter een bieding; null als onbekend. */
   relatieNaam?: (relatieId: string) => string | null | undefined;
 }
@@ -117,11 +121,15 @@ export interface AandachtItem {
   dagenStil: number | null;
   /** Bij een bod met open status, ook wanneer de geregistreerde geldigheid verstreken is. */
   bod?: AandachtBod;
+  /** Exacte onderliggende situatie voor tijdelijke beoordeling; nooit gebaseerd op titel alleen. */
+  beoordeling?: { sleutel:string; blokkade:boolean; uitersteReview?:string; };
+  geplandTot?: string;
 }
 
 export interface AandachtOverzicht {
   items: AandachtItem[];
   onHold: AandachtItem[];
+  gepland?: AandachtItem[];
 }
 
 const ACTIEVE_OBJECTSTATUSSEN = new Set(['te_beoordelen', 'beschikbaar', 'onder_optie']);
@@ -177,9 +185,8 @@ function korteDatum(sleutel: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 }
 
-function bodIsVerlopen(b: { geldigTot?: string | null }, vandaag: string): boolean {
-  const tot = dagSleutel(b.geldigTot);
-  return !!tot && tot < vandaag;
+function bodIsVerlopen(b: AandachtInvoer['biedingen'][number], now: Date): boolean {
+  return isVerlopen(b,now);
 }
 
 function biedingSignaal(b: AandachtInvoer['biedingen'][number]): { label: string; volgendeActie: string } {
@@ -233,6 +240,7 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
 
   const items: AandachtItem[] = [];
   const onHold: AandachtItem[] = [];
+  const geplandItems: AandachtItem[] = [];
 
   for (const object of invoer.objecten) {
     if (object.isArchived || object.softDeletedAt) continue;
@@ -309,18 +317,18 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
     // automatisch af. Verberg zo'n bod dus niet, maar vraag om statuscontrole.
     const openBiedingen = biedingen
       .filter(b => OPEN_STATUSSEN.has(b.status))
-      .sort((a, b) => Number(bodIsVerlopen(b, vandaag)) - Number(bodIsVerlopen(a, vandaag))
+      .sort((a, b) => Number(bodIsVerlopen(b, now)) - Number(bodIsVerlopen(a, now))
         || (dagSleutel(b.bieddatum) ?? '').localeCompare(dagSleutel(a.bieddatum) ?? '')
         || b.createdAt.localeCompare(a.createdAt));
-    const verlopenBiedingen = openBiedingen.filter(b => bodIsVerlopen(b, vandaag));
+    const verlopenBiedingen = openBiedingen.filter(b => bodIsVerlopen(b, now));
     const heeftOpenBod = openBiedingen.length > 0;
 
     const drempel = bepaalDrempelGeenActiviteit(actieveKandidaten, heeftOpenBod);
-    const stil = dagenStil != null && dagenStil > drempel && !opgevolgd;
+    const stil = dagenStil != null && dagenStil > drempel && (!opgevolgd || invoer.toonGepland);
     const geenKandidaat = KANDIDAAT_ZOEKEN_STATUSSEN.has(object.status)
       && actieveKandidaten.length === 0
       && (dealsPer.get(object.id) ?? []).length === 0
-      && !opgevolgd;
+      && (!opgevolgd || invoer.toonGepland);
 
     // Een verlopen kandidaatopvolging mag niet onder de stilte-drempel verdwijnen.
     // Dezelfde actie staat soms al als centrale taak in 'Mijn werkzaamheden':
@@ -344,7 +352,7 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
       const bod = openBiedingen[0];
       const { label, volgendeActie } = biedingSignaal(bod);
       const extraBoden = openBiedingen.length - 1;
-      const geldigheidVerstreken = bodIsVerlopen(bod, vandaag);
+      const geldigheidVerstreken = bodIsVerlopen(bod, now);
       const delen = geldigheidVerstreken
         ? [`Geldigheidsdatum verstreken op ${korteDatum(dagSleutel(bod.geldigTot)!)}; bod staat nog open in CRM`]
         : [label];
@@ -446,12 +454,31 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
     const signaal=signalen[0];
     const bijbehorendeKandidaat=signaal.bod?.relatieId ? actieveKandidaten.find(k=>k.relatieId===signaal.bod?.relatieId) : signaal.signaal==='opvolging_kandidaat_achterstallig' ? kandidaatActieAchterstallig?.kandidaat : undefined;
     const commercielePrioriteit=effectieveCommercielePrioriteit(bijbehorendeKandidaat?.commercielePrioriteit,object.commercielePrioriteit);
-    items.push({ ...signaal, ...(commercielePrioriteit!=='normaal'?{commercielePrioriteit}:{}), extraSignalen: signalen.length - 1, overigeSignalen: signalen.slice(1).map(x => x.label) });
+    const regel: AandachtItem = { ...signaal, ...(commercielePrioriteit!=='normaal'?{commercielePrioriteit}:{}), extraSignalen: signalen.length - 1, overigeSignalen: signalen.slice(1).map(x => x.label) };
+    if(invoer.toonGepland){
+      const objectTaken=takenPer.get(object.id)??[];
+      const hardeDatums=[...objectTaken.map(t=>t.deadline),...openBiedingen.map(b=>b.geldigTot),...actieveKandidaten.map(k=>k.volgendeActieDatum)].map(dagSleutel).filter((d):d is string=>!!d).sort();
+      const ongeldigeBodTijd=openBiedingen.some(b=>!!b.geldigTot&&!!b.geldigTotTijd&&bidDeadlineInstant(b.geldigTot,b.geldigTotTijd.slice(0,8))===null);
+      const blokkade=!!achterstallig||!!kandidaatActieAchterstallig||verlopenBiedingen.length>0||openBiedingen.length>1||ongeldigeBodTijd||hardeDatums.some(d=>d<=vandaag);
+      // Volledige open biedingsset, kandidaatversies, bestaande planning, signalen en activiteit.
+      // Geen dagelijks veranderende stilte-teller, titel, notitie of contactinhoud.
+      const sleutel=JSON.stringify([object.status,laatste??object.datumToegevoegd??null,
+        signalen.map(x=>x.signaal),
+        openBiedingen.map(b=>JSON.stringify([b.id,b.status,b.richting,b.geldigTot,b.geldigTotTijd??null,b.bedrag,b.updatedAt])).sort(),
+        actieveKandidaten.map(k=>JSON.stringify([k.relatieId,k.pipelineFase,k.volgendeActieDatum,k.updatedAt])).sort(),
+        objectTaken.map(t=>JSON.stringify([t.id,t.status,t.deadline,t.deadlineTijd??null,planDatum(t)])).sort()]);
+      regel.beoordeling={sleutel,blokkade,...(hardeDatums[0]?{uitersteReview:hardeDatums[0]}:{})};
+      if(opgevolgd&&!heeftOpenBod&&!blokkade&&gepland&&gepland.datum>vandaag){
+        geplandItems.push({...regel,geplandTot:gepland.datum});
+        continue;
+      }
+    }
+    items.push(regel);
   }
 
   const rang: Record<AandachtSignaal, number> = { bieding_geldigheid_verstreken: 0, open_bieding: 1, opvolging_kandidaat_achterstallig: 2, geen_activiteit: 3, geen_kandidaat: 4, on_hold: 5 };
   const opStilte = (a: AandachtItem, b: AandachtItem) => (b.dagenStil ?? -1) - (a.dagenStil ?? -1) || a.titel.localeCompare(b.titel, 'nl');
   items.sort((a, b) => rang[a.signaal] - rang[b.signaal] || (rang[a.signaal]>=3 ? vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit) : 0) || opStilte(a, b));
   onHold.sort(opStilte);
-  return { items, onHold };
+  return { items, onHold, ...(invoer.toonGepland?{gepland:geplandItems}:{}) };
 }

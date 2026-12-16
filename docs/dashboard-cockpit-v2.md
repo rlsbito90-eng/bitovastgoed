@@ -14,3 +14,9 @@ Basis: e7efdefeb6413c75748930c48047452fc7ba847c (laatst gerapporteerde productie
 
 ## Acceptatie
 Test bestaande dashboard-, taak- en Connect-regressies plus KPI onbekend versus nul, uitklappen, deadlines, taakacties, fasevolgorde, mobiele en desktopweergave en licht/donker. Controleer feitelijke productiebron vóór samenvoegen. Build 6 blijft onaangetast.
+
+## Afhandelbare aandacht — gesloten uitbreidingskandidaat
+- Afhandelen opent de bestaande dossier-, contactregistratie- en taakplanningacties; nooit een object verwijderen om een signaal kwijt te raken.
+- Opt-in VITE_CRM_AANDACHT_REVIEW_V1 (standaard uit): geplande zachte opvolging, wachten op reactie en tijdelijk uitstellen worden apart weergegeven; alleen echte actiepunten tellen mee. Heropenen is mogelijk. Wachten/uitstellen heeft reden en toekomstige controledatum (max 90 dagen) en geen extra taak. Eén actuele beoordeling per gebruiker/object; bestaande dossierhistorie blijft intact, geen apart historisch beoordelingslog in deze versie.
+- Beoordeling vervalt bij gewijzigde onderliggende signalen, op controledag, bij achterstand, meerdere open biedingen of ongeldige biedingstijd. Controledatum strikt vóór relevante harde datum. Harde deadlines worden nooit weggefilterd door deze beoordeling. Uitstel is conservatief; geen algemene negeerknop.
+- SQL-voorstel docs/dashboard-aandacht-review-closed.sql: niet geïnstalleerd, geen migratiebestand; afzonderlijke geïsoleerde RLS-proef en onafhankelijke voor-/nacontrole vereist vóór activering. Native moet hetzelfde servercontract gebruiken, geen lokale parallelle status.

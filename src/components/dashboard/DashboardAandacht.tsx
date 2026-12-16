@@ -1,8 +1,10 @@
 import { COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BellRing, CalendarPlus, ChevronDown, ChevronRight, PauseCircle } from 'lucide-react';
+import { BellRing, CalendarPlus, ChevronDown, ChevronRight, PauseCircle, MoreHorizontal } from 'lucide-react';
 import type { AandachtBod, AandachtItem, AandachtOverzicht, AandachtSignaal } from '@/lib/dashboard/aandacht';
+import type { BeheerstItem } from '@/lib/dashboard/aandachtReview';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { formatCurrency } from '@/data/mock-data';
 
 export const AANDACHT_MAX_ZICHTBAAR = 5;
@@ -11,6 +13,11 @@ interface Props {
   overzicht: AandachtOverzicht;
   /** Opent het plannen van een opvolging (plandatum) voor dit object, vooraf ingevuld met de vervolgstap. */
   onPlanOpvolging?: (item: AandachtItem) => void;
+  onContact?: (item:AandachtItem)=>void;
+  onReview?: (item:AandachtItem,mode:'wachten'|'uitgesteld')=>void;
+  onReopen?: (item:AandachtItem)=>void;
+  beheerst?:BeheerstItem[];
+  reviewError?:boolean;
   /** Laadstatus van de biedingen; zonder biedingen is het overzicht nog niet betrouwbaar. */
   status?: 'laden' | 'fout' | 'klaar';
 }
@@ -45,7 +52,7 @@ export function bodRegel(bod: AandachtBod): string | null {
   return delen.length > 0 ? delen.join(' · ') : null;
 }
 
-function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?: Props['onPlanOpvolging'] }) {
+function Regel({ item, onPlanOpvolging, onContact, onReview }: { item: AandachtItem; onPlanOpvolging?: Props['onPlanOpvolging']; onContact?:Props['onContact']; onReview?:Props['onReview'] }) {
   const [extraOpen, setExtraOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const bod = item.bod ? bodRegel(item.bod) : null;
@@ -83,7 +90,18 @@ function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?
           {detailsOpen ? 'Minder details' : 'Details'}<ChevronDown className={`h-3 w-3 ${detailsOpen ? 'rotate-180' : ''}`}/>
         </button>
       </div>
-      {onPlanOpvolging && (
+      {(onContact||onReview) ? <DropdownMenu>
+        <DropdownMenuTrigger asChild><button type="button" className="shrink-0 rounded-md border border-border px-2 py-1.5 min-h-9 text-xs inline-flex items-center gap-1" aria-label={'Afhandelen '+item.titel}>Afhandelen <MoreHorizontal className="h-4 w-4"/></button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild><Link to={'/objecten/'+item.objectId}>Oorzaak oplossen · dossier openen</Link></DropdownMenuItem>
+          {onContact&&<DropdownMenuItem onSelect={()=>onContact(item)}>Contactmoment registreren</DropdownMenuItem>}
+          {onPlanOpvolging&&<DropdownMenuItem onSelect={()=>onPlanOpvolging(item)}>Opvolging plannen</DropdownMenuItem>}
+          {onReview&&item.beoordeling&&!item.beoordeling.blokkade&&item.beoordeling.sleutel.length<=8000&&<>
+            <DropdownMenuItem onSelect={()=>onReview(item,'wachten')}>Wachten op reactie</DropdownMenuItem>
+            <DropdownMenuItem onSelect={()=>onReview(item,'uitgesteld')}>Tijdelijk uitstellen</DropdownMenuItem>
+          </>}
+        </DropdownMenuContent>
+      </DropdownMenu> : onPlanOpvolging && (
         <button
           type="button"
           onClick={() => onPlanOpvolging(item)}
@@ -102,9 +120,10 @@ function Regel({ item, onPlanOpvolging }: { item: AandachtItem; onPlanOpvolging?
  * Aandacht nodig: per object één regel met het belangrijkste signaal en een concrete vervolgstap.
  * Objecten die on hold staan, staan apart en ingeklapt.
  */
-export default function DashboardAandacht({ overzicht, onPlanOpvolging, status = 'klaar' }: Props) {
+export default function DashboardAandacht({ overzicht, onPlanOpvolging, onContact, onReview, onReopen, beheerst=[], reviewError, status = 'klaar' }: Props) {
   const [alles, setAlles] = useState(false);
   const [onHoldOpen, setOnHoldOpen] = useState(false);
+  const [beheerstOpen,setBeheerstOpen]=useState(false);
   const { items, onHold } = overzicht;
   const zichtbaar = alles ? items : items.slice(0, AANDACHT_MAX_ZICHTBAAR);
 
@@ -122,6 +141,7 @@ export default function DashboardAandacht({ overzicht, onPlanOpvolging, status =
         <Link to="/objecten" className="section-link inline-flex items-center gap-1">Objecten <ChevronRight className="h-3 w-3" /></Link>
       </header>
 
+      {reviewError&&<p role="status" className="px-4 py-2 text-xs text-warning">Beoordelingen niet beschikbaar; signalen blijven zichtbaar.</p>}
       {status === 'fout' && (
         <p data-testid="aandacht-fout" className="px-4 sm:px-5 py-2 text-xs text-destructive border-b border-border/60">
           Biedingen konden niet worden geladen; open biedingen ontbreken in dit overzicht.
@@ -130,7 +150,7 @@ export default function DashboardAandacht({ overzicht, onPlanOpvolging, status =
 
       {status !== 'laden' && items.length > 0 && (
         <div className="divide-y divide-border/60">
-          {zichtbaar.map(item => <Regel key={item.objectId} item={item} onPlanOpvolging={onPlanOpvolging} />)}
+          {zichtbaar.map(item => <Regel key={item.objectId} item={item} onPlanOpvolging={onPlanOpvolging} onContact={onContact} onReview={onReview} />)}
         </div>
       )}
       {status !== 'laden' && items.length > AANDACHT_MAX_ZICHTBAAR && (
@@ -143,6 +163,10 @@ export default function DashboardAandacht({ overzicht, onPlanOpvolging, status =
         </button>
       )}
 
+      {status==='klaar'&&beheerst.length>0&&<div className="border-t border-border/60">
+        <button type="button" aria-expanded={beheerstOpen} onClick={()=>setBeheerstOpen(v=>!v)} className="w-full flex items-center justify-between px-4 py-3 text-xs font-medium text-muted-foreground"><span>Opvolging gepland / wachten / uitgesteld ({beheerst.length})</span><ChevronDown className="h-4 w-4"/></button>
+        {beheerstOpen&&<div className="divide-y divide-border/60">{beheerst.map(({item,mode,reviewOn,reason})=><div key={item.objectId} className="px-4 py-2.5 flex items-start gap-2"><div className="min-w-0 flex-1"><Link className="text-sm font-medium hover:underline" to={'/objecten/'+item.objectId}>{item.titel}</Link><p className="text-xs text-muted-foreground break-words">{mode==='gepland'?'Opvolging gepland':mode==='wachten'?'Wachten op reactie':'Uitgesteld'} · {korteDatum(reviewOn)}{reason?' · '+reason:''}</p></div>{mode!=='gepland'&&onReopen&&<button type="button" onClick={()=>onReopen(item)} className="text-xs text-accent min-h-8">Heropenen</button>}</div>)}</div>}
+      </div>}
       {status !== 'laden' && onHold.length > 0 && (
         <div className="border-t border-border/60">
           <button

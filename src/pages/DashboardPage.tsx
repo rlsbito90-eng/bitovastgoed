@@ -11,6 +11,11 @@ import { komendeBodGeldigheid, gerealiseerdeCourtagePerMaand, lopendeFaseVerdeli
 import DashboardKengetallen from '@/components/dashboard/DashboardKengetallen';
 import DashboardWerklijst from '@/components/dashboard/DashboardWerklijst';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
+import { toast } from 'sonner';
+import ContactMomentFormDialog from '@/components/forms/ContactMomentFormDialog';
+import AandachtReviewDialog from '@/components/dashboard/AandachtReviewDialog';
+import { useAandachtReview } from '@/hooks/useAandachtReview';
+import { reviewDatumGeldig, verdeelAandacht, type AandachtReview } from '@/lib/dashboard/aandachtReview';
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
@@ -51,7 +56,12 @@ import {
 export default function DashboardPage() {
   const store = useDataStore();
   const { objecten, deals, taken } = store;
-  const nu = new Date();
+  const [clock,setClock]=useState(()=>new Date());
+  useEffect(()=>{const tick=()=>setClock(new Date());const timer=window.setInterval(tick,15000);window.addEventListener('focus',tick);return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);};},[]);
+  const nu = clock;
+  const reviews=useAandachtReview();
+  const [contactVoor,setContactVoor]=useState<AandachtItem|null>(null);
+  const [reviewVoor,setReviewVoor]=useState<{item:AandachtItem;mode:'wachten'|'uitgesteld'}|null>(null);
   const unifiedFees = useUnifiedFeeReporting(nu.getFullYear());
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
   const [nieuweTaakOpen, setNieuweTaakOpen] = useState(false);
@@ -77,7 +87,7 @@ export default function DashboardPage() {
       return effectieveCommercielePrioriteit(kandidaat?.commercielePrioriteit,objectId?objectById.get(objectId)?.commercielePrioriteit:undefined);
     };
     return groupTodayWork(taken, planningFor, nu,(a,b)=>vergelijkCommercielePrioriteit(prioriteit(a),prioriteit(b)));
-  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten]);
+  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten,nu]);
   const { actions: taakActies, afrondenTaak, setAfrondenTaak } = useTaskRowActions({
     planningFor,
     setPlanningRows,
@@ -112,7 +122,7 @@ export default function DashboardPage() {
 
   const biedingen = useBiedingen({ all: true });
   const [opvolgingVoor, setOpvolgingVoor] = useState<AandachtItem | null>(null);
-  const aandacht = useMemo(() => bepaalAandacht({
+  const rawAandacht = useMemo(() => bepaalAandacht({
     objecten,
     kandidaten: store.pipelineKandidaten,
     biedingen: biedingen.items,
@@ -121,12 +131,19 @@ export default function DashboardPage() {
     deals,
     matches,
     aantalZoekprofielen: store.zoekprofielen.filter(z => z.status === 'actief').length,
+    toonGepland:reviews.ready,
     planDatumVoor: taak => planningById.get(taak.id)?.planDatum ?? null,
     relatieNaam: id => {
       const rel = store.getRelatieById(id);
       return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
     },
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, vandaagKey]);
+  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, nu, reviews.ready]);
+  const aandacht=verdeelAandacht(rawAandacht,reviews.rows,nu);
+  const saveReview=async(r:AandachtReview)=>{
+    const item=rawAandacht.items.find(i=>i.objectId===r.objectId);
+    if(!item||item.beoordeling?.sleutel!==r.sleutel||!r.reviewOn||!reviewDatumGeldig(item,r.reviewOn,new Date())||biedingen.loading||biedingen.error||store.loading)throw Error('Signaal gewijzigd');
+    await reviews.save(r);toast.success('Beoordeling opgeslagen');
+  };
 
   const alleLopendeTransacties = useMemo(() => bepaalLopendeTransacties({
     objecten,
@@ -199,6 +216,11 @@ export default function DashboardPage() {
             overzicht={aandacht}
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
             onPlanOpvolging={setOpvolgingVoor}
+            onContact={setContactVoor}
+            onReview={reviews.ready&&!biedingen.loading&&!biedingen.error&&!store.loading?(item,mode)=>setReviewVoor({item,mode}):undefined}
+            beheerst={aandacht.beheerst}
+            reviewError={reviews.error}
+            onReopen={reviews.ready?item=>{if(item.beoordeling)void reviews.save({objectId:item.objectId,sleutel:item.beoordeling.sleutel,mode:'heropenen',reviewOn:null,reason:''}).catch(()=>toast.error('Heropenen niet bevestigd.'));}:undefined}
           />
         </div></div>
       </div>
@@ -215,6 +237,8 @@ export default function DashboardPage() {
         jaar={nu.getFullYear()} maand={nu.getMonth()}
         fases={store.loading || biedingen.loading || biedingen.error ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
       />
+      {contactVoor&&<ContactMomentFormDialog open onOpenChange={v=>{if(!v)setContactVoor(null);}} defaultObjectId={contactVoor.objectId} defaultRelatieId={contactVoor.bod?.relatieId??undefined}/>}
+      {reviewVoor&&reviews.ready&&<AandachtReviewDialog key={reviewVoor.item.objectId+reviewVoor.mode} item={rawAandacht.items.find(i=>i.objectId===reviewVoor.item.objectId)??reviewVoor.item} mode={reviewVoor.mode} onClose={()=>setReviewVoor(null)} onSave={saveReview}/>}
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}
