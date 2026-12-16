@@ -28,13 +28,13 @@ function Management({send,applicants:fixtureApplicants,releaseChoices:fixtureCho
  const applicant=applicants.find(x=>x.id===subject),party=applicant?.relaties.find(x=>x.id===relation),selected=state?.accounts.find(x=>x.id===account&&x.status==='approved'),projection=releaseChoices.find(x=>x.id===object&&x.accountId===selected?.id);
  const reviewProjection=projection?(shareConditionTexts?projection.projectie:omitConditionTexts(projection.projectie)):null;
  async function execute(command:SellerAdminCommand){
-  if(inFlight.current)return;inFlight.current=true;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setNotice('');setPending(null);
+  if(inFlight.current&&!active.current?.signal.aborted)return;inFlight.current=true;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setError('');setNotice('');setPending(null);
   try{
    if(command.actie!=='lezen'){sellerAdminResult.parse(await send(sellerAdminCommand.parse(command),ctrl.signal));if(ctrl.signal.aborted)return;setNotice(internalWorkspace?'Wijziging bevestigd.':'Wijziging bevestigd in de reviewomgeving.');setConfirmed(false);setReleaseConfirmed(false);setShareConditionTexts(false);setUpdateTarget(null);setUpdateTitle('');setUpdateText('');setUpdateConfirmed(false)}
    const next=sellerAdminState.parse(await send({actie:'lezen'},ctrl.signal));
    const nextSources=sourceBacked?sellerSourceDirectory.parse(await send({actie:'bronnen'},ctrl.signal)):null;
    if(!ctrl.signal.aborted){setState(next);setSources(nextSources);if(sourceBacked){setSubject('');setRelation('');setContact('');setAccount('');setObject('');setConfirmed(false);setReleaseConfirmed(false);setShareConditionTexts(false)}}
-  }catch{if(!ctrl.signal.aborted){setState(null);setSources(null);setError('Resultaat niet bevestigd. Laad de actuele stand opnieuw voordat je verdergaat.')}}finally{inFlight.current=false;if(!ctrl.signal.aborted)setBusy(false)}
+  }catch{if(!ctrl.signal.aborted){setState(null);setSources(null);setError('Resultaat niet bevestigd. Laad de actuele stand opnieuw voordat je verdergaat.')}}finally{if(active.current===ctrl){inFlight.current=false;if(!ctrl.signal.aborted)setBusy(false)}}
  }
  useEffect(()=>{if(autoLoad)void execute({actie:'lezen'});},[autoLoad,send]);
  return <section aria-label="Verkopersaccounts review" className="seller-account-management space-y-4 rounded-xl border p-4">
