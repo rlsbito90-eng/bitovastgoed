@@ -74,7 +74,7 @@ export function makeProductionBoundary({env,readActivation,handle}){
    if(url.origin!==release.portalOrigin||(!paths.has(url.pathname)&&!sellerEnabled)||(!allowsQuery&&url.search))return deny(404);
    if(request.method!=='POST')return deny(405);
    if(request.headers.get('Origin')!==release.portalOrigin)return deny(403);
-   if(typeof readActivation!=='function'||typeof handle!=='function'||await readActivation(release)!==true)return deny();
+   if(typeof readActivation!=='function'||typeof handle!=='function'||await readActivation(release,request)!==true)return deny();
    const result=await handle(request,release);
    if(!(result instanceof Response)||result.status<200||(result.status>=300&&result.status<400)||result.headers.has('Location'))return deny();
    const safe=new Headers(headers);
