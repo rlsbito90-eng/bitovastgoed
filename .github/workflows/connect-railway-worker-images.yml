@@ -1,0 +1,56 @@
+name: Connect Railway worker images
+on:
+  push:
+    branches: [feat/connect-external-v2-20261213]
+    paths:
+      - 'connect-external-v3/**'
+      - 'portal-server/**'
+      - 'portal/**'
+      - 'src/lib/portal/**'
+      - 'package*.json'
+      - 'tsconfig*.json'
+      - '.github/workflows/connect-railway-worker-images.yml'
+permissions:
+  contents: read
+concurrency:
+  group: connect-railway-worker-images-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [scan, transfer]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build revision-bound private worker
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build --build-arg "RAILWAY_GIT_COMMIT_SHA=$GITHUB_SHA" -f "connect-external-v3/worker-host/Dockerfile.$LANE" -t "bito-worker:$LANE" .
+      - name: Verify sealed installation without network or credentials
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          image="bito-worker:$LANE"
+          output="$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -e BITO_RAILWAY_WORKER_MODE=sealed "$image")"
+          EXPECTED_LANE="$LANE" OUTPUT="$output" node -e 'const a=JSON.parse(process.env.OUTPUT);if(a.component!=="bito-connect-"+process.env.EXPECTED_LANE||a.status!=="sealed-installation-verified"||a.revision!==process.env.GITHUB_SHA)process.exit(1)'
+          for mode in active unknown; do
+            set +e
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -e "BITO_RAILWAY_WORKER_MODE=$mode" "$image"
+            status=$?
+            set -e
+            test "$status" = 1
+          done
+          set +e
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -e BITO_RAILWAY_WORKER_MODE=sealed -e BITO_RAILWAY_WORKER_CONFIG=invalid "$image"
+          status=$?
+          set -e
+          test "$status" = 1
