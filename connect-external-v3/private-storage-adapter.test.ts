@@ -104,3 +104,51 @@ describe('staging Storage gateway boundary',()=>{
   await expect(createV3StagingStorage({...config,scope:{...config.scope,path:'../'+path}})).rejects.toThrow();
  });
 });
+
+import {makeStagingStorageLease,STAGING_LEASE_SQL} from './staging-storage-lease';
+describe('staging storage lease lifecycle',()=>{
+ const fileId='22222222-2222-4222-8222-222222222222',subject='11111111-1111-4111-8111-111111111111',sessionId='33333333-3333-4333-8333-333333333333';
+ const scope={fileId,path,digest:'a'.repeat(64),mime:'application/pdf',size:20};
+ function fixture(){
+  const storage={putIfAbsent:vi.fn(async()=>{}),read:vi.fn(async()=>new Uint8Array(20))};
+  const query=vi.fn(async(_sql:string,_values:readonly unknown[])=>({rows:[{allowed:true}]}));
+  const make=vi.fn(async()=>storage);
+  const identity=vi.fn(async()=>({subject,sessionId,token:'a.b.c'}));
+  const acquire=makeStagingStorageLease({projectRef:'omdxaxicsolspjzbsjfb',publishableKey:'sb_publishable_synthetic',db:{query},identity},make);
+  return {storage,query,make,identity,acquire};
+ }
+ it('issues a verified exact-file lease, rejects concurrent acquisition and revokes once',async()=>{
+  const f=fixture(),lease=await f.acquire(scope);
+  expect(f.query).toHaveBeenCalledWith(STAGING_LEASE_SQL.issue,[fileId,sessionId]);
+  expect(f.make.mock.invocationCallOrder[0]).toBeLessThan(f.query.mock.invocationCallOrder[0]);
+  await expect(f.acquire(scope)).rejects.toThrow();
+  await lease.storage.read(path);
+  await Promise.all([lease.close(),lease.close()]);
+  expect(f.query).toHaveBeenCalledTimes(2);
+  expect(f.query).toHaveBeenLastCalledWith(STAGING_LEASE_SQL.revoke,[fileId,sessionId]);
+  await expect(lease.storage.read(path)).rejects.toThrow();
+  const next=await f.acquire(scope);await next.close();
+ });
+ it('fails closed on denied or ambiguous issuance and never exposes storage',async()=>{
+  const f=fixture();
+  f.query.mockResolvedValueOnce({rows:[{allowed:false}]});
+  await expect(f.acquire(scope)).rejects.toThrow();
+  f.query.mockRejectedValueOnce(Error('network error'));
+  await expect(f.acquire(scope)).rejects.toThrow();
+  expect(f.storage.read).not.toHaveBeenCalled();
+  expect(f.storage.putIfAbsent).not.toHaveBeenCalled();
+  expect(f.query).toHaveBeenCalledTimes(2);
+ });
+ it('does not request a lease when identity verification fails',async()=>{
+  const f=fixture();f.make.mockRejectedValueOnce(Error('invalid identity'));
+  await expect(f.acquire(scope)).rejects.toThrow();
+  expect(f.query).not.toHaveBeenCalled();
+ });
+ it('closes the local adapter even if revocation fails',async()=>{
+  const f=fixture(),lease=await f.acquire(scope);
+  f.query.mockRejectedValueOnce(Error('network failure'));
+  await expect(lease.close()).rejects.toThrow();
+  await expect(lease.storage.read(path)).rejects.toThrow();
+  expect(f.storage.read).not.toHaveBeenCalled();
+ });
+});
