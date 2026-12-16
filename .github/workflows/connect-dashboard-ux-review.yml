@@ -1,0 +1,41 @@
+name: Connect dashboard UX review
+on:
+  push:
+    branches: [feat/connect-dashboard-ux-20261216]
+permissions:
+  contents: read
+concurrency:
+  group: connect-dashboard-ux-review
+  cancel-in-progress: true
+jobs:
+  ux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify isolation and accepted production ancestry
+        run: |
+          git merge-base --is-ancestor e7efdefeb6413c75748930c48047452fc7ba847c HEAD
+          git diff --check e7efdefeb6413c75748930c48047452fc7ba847c HEAD
+          node -e 'const c=require("./vercel.json");if(c.git.deploymentEnabled["feat/connect-dashboard-ux-20261216"]!==false||c.git.deploymentEnabled["integration/connect-crm-20261208"]!==false)throw Error("Automatic deployment is not sealed")'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Dashboard metrics, route permissions, and workspaces
+        run: npx vitest run src/lib/portal/connectDashboardMetrics.test.ts src/lib/portal/connectNavigation.test.ts src/lib/portal/sellerFollowupNavigation.test.ts src/pages/ConnectWorkspacePage.test.tsx
+      - name: Build full CRM and external portal
+        run: |
+          npm run build
+          npm run build:portal
+      - name: Verify production route build is still closed without credentials
+        run: |
+          npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+          node connect-crm-hosting/build-production-review.mjs
+          node connect-crm-hosting/test-native-production-routes.mjs
+      - name: Verify no tracked source was modified
+        run: git diff --exit-code
