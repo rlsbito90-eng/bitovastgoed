@@ -1,4 +1,4 @@
-import {dashboardSummary,dashboardDrillPage} from '../connectDashboardSummary';
+import {dashboardSummary,dashboardDrillPage,validDashboardDrillKey} from '../connectDashboardSummary';
 import {sellerAdminCommand,sellerAdminState,sellerAdminResult,sellerSourceDirectory,sellerInbox} from '../sellerAdminReviewContract';
 import {intakeFileList} from '../../../../portal/sellerIntakeFileContract';
 import {adminIntakes,intakeSummary} from '../../../../portal/sellerIntakeContract';
@@ -67,7 +67,7 @@ function buildReview(d:ReviewDeps,stagingOnly:boolean){
    let cmd;try{cmd=sellerAdminCommand.parse(await body(r))}catch{return respond(400,{ok:false})}
    let sql:string,values:readonly unknown[];
    switch(cmd.actie){
-    case 'dashboard_selectie':sql=SELLER_ADMIN_REVIEW_SQL.dashboardDrill;values=[a.subject,a.sessionId,cmd.metric,cmd.cursor];break;
+    case 'dashboard_selectie':if(cmd.cursor!==null&&!validDashboardDrillKey(cmd.metric,cmd.cursor))return respond(400,{ok:false});sql=SELLER_ADMIN_REVIEW_SQL.dashboardDrill;values=[a.subject,a.sessionId,cmd.metric,cmd.cursor];break;
     case 'dashboard_telling':sql=SELLER_ADMIN_REVIEW_SQL.dashboard;values=[a.subject,a.sessionId];break;
     case 'lezen':sql=SELLER_ADMIN_REVIEW_SQL.list;values=[a.subject];break;
     case 'bronnen':sql=SELLER_ADMIN_REVIEW_SQL.sources;values=[a.subject];break;
