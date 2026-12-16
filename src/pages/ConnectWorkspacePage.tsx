@@ -1,8 +1,8 @@
 import {lazy,Suspense,useMemo,useState} from 'react';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
-import {Network,LayoutDashboard,Building2,Users,MessageSquare,FileSignature,ShieldCheck,FileText,Settings,ArrowLeft,ArrowUpRight,Search} from 'lucide-react';
+import {Network,LayoutDashboard,Building2,Users,MessageSquare,FileSignature,ShieldCheck,FileText,Settings,UserRound,ArrowLeft,ArrowUpRight,Search} from 'lucide-react';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
-import {sellerFollowupAllowed,sellerFollowupTarget,sellerIntakeTarget,sellerAccountsTarget,sellerAccountsHref} from '@/lib/portal/sellerFollowupNavigation';
+import {sellerFollowupAllowed,sellerFollowupTarget,sellerIntakeTarget,sellerAccountsTarget,sellerAccountsHref,sellerIntakeHref,sellerFollowupHref} from '@/lib/portal/sellerFollowupNavigation';
 import ConnectManagementOverview from '@/components/portal/ConnectManagementOverview';
 import {useAuth} from '@/hooks/useAuth';
 import {useDataStore} from '@/hooks/useDataStore';
@@ -15,7 +15,7 @@ const History=lazy(()=>import('@/components/portal/ConnectAgreementHistory'));
 const RelationHistory=lazy(()=>import('@/components/portal/ConnectRelationAgreements'));
 const Accounts=lazy(()=>import('@/components/portal/ConnectAccountAdmin'));
 const Documents=lazy(()=>import('@/components/portal/ConnectTemplateAdmin'));
-const icons={overzicht:LayoutDashboard,publicaties:Building2,investeerders:Users,reacties:MessageSquare,mandaten:FileSignature,akkoorden:ShieldCheck,documenten:FileText,instellingen:Settings};
+const icons={overzicht:LayoutDashboard,publicaties:Building2,investeerders:Users,verkopers:UserRound,reacties:MessageSquare,mandaten:FileSignature,akkoorden:ShieldCheck,documenten:FileText,instellingen:Settings};
 const pending=<p role="status" className="p-4 text-sm text-muted-foreground">Werkruimte laden…</p>;
 type Choice={id:string;label:string;detail?:string};
 function ScopePicker({choices,selected,kind,onSelect,loading}:{choices:Choice[];selected:string|null;kind:'object'|'relatie';onSelect:(id:string)=>void;loading:boolean}){
@@ -42,6 +42,7 @@ export default function ConnectWorkspacePage(){
  if(!def||!sections.length)return <div className="p-6"><h1 className="text-xl font-semibold">Bito Connect</h1><p className="mt-2 text-sm text-muted-foreground">Deze werkruimte is niet beschikbaar voor je huidige toegang.</p><Link className="text-primary underline" to="/">Terug naar dashboard</Link></div>;
  const Icon=icons[def.id];
  const sellerTarget=sellerFollowupTarget(location.search),sellerAllowed=sellerFollowupAllowed(auth,IS_OFFLINE_PREVIEW,access.admin);
+ const sellerMode=sellerTarget.inbox?'inbox':sellerIntakeTarget(location.search)?'intakes':'accounts';
  return <div className="mx-auto max-w-[1440px] px-3 py-4 sm:px-6 sm:py-6 space-y-5" data-testid="connect-workspace">
   <header className="space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><Network className="h-5 w-5"/>Bito Connect</span><Link to="/" className="text-sm text-muted-foreground inline-flex gap-1 items-center"><ArrowLeft className="h-4 w-4"/>CRM-dashboard</Link></div><div className="flex gap-3 items-center"><Icon className="h-7 w-7 shrink-0 text-muted-foreground"/><div><h1 className="text-2xl font-semibold tracking-tight">{def.label}</h1><p className="text-sm text-muted-foreground">{def.description}</p></div></div></header>
   <nav aria-label="Connect werkruimtes" className="flex gap-1 overflow-x-auto border-b pb-2">{sections.map(s=><Link key={s.id} aria-current={s.id===section?'page':undefined} className={'shrink-0 rounded-md px-3 py-2 text-sm '+(s.id===section?'bg-primary text-primary-foreground font-medium':'text-muted-foreground hover:bg-muted')} to={href(s.id)}>{s.label}</Link>)}</nav>
@@ -58,6 +59,7 @@ export default function ConnectWorkspacePage(){
    {section==='investeerders'&&<div className="rounded-xl border bg-card p-4"><Accounts/></div>}
    {section==='documenten'&&<div className="rounded-xl border bg-card p-4"><Documents/></div>}
   </Suspense>
+  {section==='verkopers'&&sellerAllowed&&<><nav className="flex flex-wrap gap-2" aria-label="Verkoperswerkruimtes">{([{id:'accounts',label:'Registraties en accounts',href:sellerAccountsHref()},{id:'intakes',label:'Vastgoedaanmeldingen',href:sellerIntakeHref()},{id:'inbox',label:'Berichteninbox',href:sellerFollowupHref()}] as const).map(t=><Link key={t.id} aria-current={sellerMode===t.id?'page':undefined} className={'rounded-md border px-3 py-2 text-sm '+(sellerMode===t.id?'bg-primary text-primary-foreground':'bg-card hover:bg-muted')} to={t.href}>{t.label}</Link>)}</nav><ConnectSellerFollowup key={sellerMode} mode={sellerMode} releaseId={sellerTarget.releaseId}/></>}
   {section==='instellingen'&&sellerAccountsTarget(location.search)&&sellerAllowed&&<ConnectSellerFollowup mode="accounts"/>}
   {section==='instellingen'&&sellerTarget.inbox&&sellerAllowed&&<ConnectSellerFollowup mode="inbox" releaseId={sellerTarget.releaseId}/>}
   {section==='instellingen'&&sellerIntakeTarget(location.search)&&sellerAllowed&&<ConnectSellerFollowup mode="intakes"/>}
