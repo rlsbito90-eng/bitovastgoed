@@ -62,7 +62,7 @@ export function makeProductionExternalServer(deps:Deps){
      portalOrigin:release.portalOrigin,externalProjectRef:release.externalProjectRef,
      externalPublishableKey:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_PUBLISHABLE_KEY??'',
      externalSecret:deps.env.BITO_CONNECT_PRODUCTION_EXTERNAL_SECRET??''
-    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!(),authorizeIdentity:verified=>readProductionSellerPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true}:undefined);
+    },scopePilotPublication(dbs,()=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')),deps.trustedClientKey,verified=>readProductionPilotPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true,documents,'production-candidate',seller?{db:deps.createSellerWorkspaceDb!(),legalDocuments:documents,authorizeIdentity:verified=>readProductionSellerPolicy(deps.env,'https://'+release.externalProjectRef+'.supabase.co/auth/v1')?.allows(verified)===true}:undefined);
     if(seller)sellerCached={identity,handler};else cached={identity,handler};
    }
    return (seller?sellerCached!:cached!).handler(request);
