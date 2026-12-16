@@ -14,6 +14,8 @@ const flag={seller:'BITO_CONNECT_PRODUCTION_SELLER_WORKSPACE_ENABLED',admin:'BIT
 const passwordKey={seller:'BITO_CONNECT_PRODUCTION_SELLER_DB_PASSWORD',admin:'BITO_CONNECT_INTERNAL_SELLER_DB_PASSWORD'};
 const caKey={seller:'BITO_CONNECT_PRODUCTION_CRM_CA',admin:'BITO_CONNECT_INTERNAL_CRM_CA'};
 const identitySql='select current_user::text as current_role, session_user::text as login_role, current_database() as db';
+const sellerLegalSql='select seller_v3_review.seller_legal_registration($1::text,$2::uuid,$3::text,$4::text::jsonb) as result';
+const sellerLegalGate='select seller_v3_review.seller_legal_current($1::text,$2::uuid,$3::text) as allowed';
 const gateSql='select seller_v3_review.runtime_connection_check($1::text,$2::text) as allowed';
 function exactlyAllowed(rows){return rows.length===1&&Object.keys(rows[0]).length===1&&rows[0].allowed===true;}
 function verifyRole(rows,current,login){if(rows.length!==1||rows[0].current_role!==current||rows[0].login_role!==login||rows[0].db!=='postgres')deny();}
@@ -47,7 +49,10 @@ function runV3ProductionCommand(kind,statement,values,begin){
   await conn.unsafe('set local role '+role);
   verifyRole(await conn.unsafe(identitySql),role,login);
   if(!exactlyAllowed(await conn.unsafe(gateSql,[identity.crmProjectRef,kind],{prepare:false})))deny();
- },async conn=>({rows:await conn.unsafe(statement,params,{prepare:false})}));
+ },async conn=>{
+  if(kind==='seller'&&statement!==sellerLegalSql&&!exactlyAllowed(await conn.unsafe(sellerLegalGate,params.slice(0,3),{prepare:false})))deny();
+  return {rows:await conn.unsafe(statement,params,{prepare:false})};
+ });
 }
 export function createSellerProductionDb(kind,env){
  const cfg=validateSellerProductionTransport(kind,env);
