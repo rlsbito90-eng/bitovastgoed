@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { formatCurrencyCompact } from '@/data/mock-data';
+import { formatCurrency, formatCurrencyCompact } from '@/data/mock-data';
 import type { Aanbodvolume } from '@/lib/dashboard/aanbodvolume';
 
 interface Props {
@@ -18,8 +18,8 @@ interface Props {
 const meervoud = (n: number, enkel: string, meer: string) => `${n} ${n === 1 ? enkel : meer}`;
 
 /**
- * Compacte KPI-rij bovenaan het dashboard: vier kengetallen, elk klikbaar naar de lijst erachter.
- * Desktop: vier naast elkaar. Mobiel: 2×2. Deze cijfers komen elders op het dashboard niet terug.
+ * Aanbodvolume als brede hoofdkaart, daaronder vier klikbare kengetallen.
+ * Desktop: vier naast elkaar. Mobiel: 2×2.
  */
 export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZonderFee, actieveObjecten, achterstallig, gerealiseerdeCourtage, gerealiseerdJaar }: Props) {
   const kaart = 'kpi-card min-w-0 !gap-0 lg:!p-5';
@@ -31,13 +31,16 @@ export default function DashboardKengetallen({ aanbodvolume, courtage, objectenZ
 
   return (
     <section data-testid="dashboard-kengetallen" aria-label="Kengetallen" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-4">
-      <Link to="/objecten" className={kaart} title="Som van bekende vraagprijzen van actieve objecten; portefeuilles niet dubbel geteld">
+      <Link to="/objecten" data-testid="dashboard-aanbodvolume-hero" className={`${kaart} col-span-full !p-5 sm:!p-6 border-accent/30`} title="Som van bekende vraagprijzen van actieve objecten; portefeuilles niet dubbel geteld">
         <p className={label}>Actief aanbodvolume</p>
-        <p className={`${waarde} text-foreground`}>{heeftAanbod ? formatCurrencyCompact(aanbodvolume.totaal) : '—'}</p>
-        <p className={toelichting}>{meervoud(actieveObjecten, 'actief object', 'actieve objecten')}</p>
+        <p className="font-mono-data text-3xl sm:text-4xl lg:text-5xl font-semibold leading-tight mt-2 text-foreground break-words">{heeftAanbod ? formatCurrency(aanbodvolume.totaal) : '—'}</p>
         {aanbodvolume.zonderVraagprijs > 0 && (
           <p className={toelichting}>{meervoud(aanbodvolume.zonderVraagprijs, 'object', 'objecten')} zonder vraagprijs</p>
         )}
+      </Link>
+      <Link to="/objecten" className={kaart}>
+        <p className={label}>Actieve objecten</p>
+        <p className={`${waarde} text-foreground`}>{actieveObjecten}</p>
       </Link>
       <Link to="/rapportage" className={kaart} title="1 economische fee per object">
         <p className={label}>Verwachte courtage</p>

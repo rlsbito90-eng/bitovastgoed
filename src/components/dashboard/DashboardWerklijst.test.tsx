@@ -109,12 +109,12 @@ describe('DashboardKengetallen', () => {
   const renderK = (props: Partial<React.ComponentProps<typeof DashboardKengetallen>> = {}) =>
     render(<MemoryRouter><DashboardKengetallen aanbodvolume={{ totaal: 12630000, zonderVraagprijs: 0 }} courtage={51950} objectenZonderFee={0} actieveObjecten={12} achterstallig={0} {...props} /></MemoryRouter>);
 
-  it('toont vier KPI-kaarten in vaste volgorde met hun links', () => {
+  it('toont de hoofdkaart en vier KPI-kaarten in vaste volgorde met hun links', () => {
     renderK();
-    const labels = ['Actief aanbodvolume', 'Verwachte courtage', 'Gerealiseerde courtage', 'Achterstallige taken'];
+    const labels = ['Actief aanbodvolume', 'Actieve objecten', 'Verwachte courtage', 'Gerealiseerde courtage', 'Achterstallige taken'];
     for (const l of labels) expect(screen.getByText(l)).toBeTruthy();
     const links = screen.getAllByRole('link');
-    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/rapportage', '/rapportage', '/taken']);
+    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/objecten', '/rapportage', '/rapportage', '/taken']);
     expect(links.map(a => a.querySelector('p')?.textContent)).toEqual(labels);
   });
 
