@@ -1,0 +1,9 @@
+# Production V3 storage gateway installation — 16 December 2026
+
+Exact source: 31c7188e73252a8070aab447d2c8a92c8a1c947b, connect-v3-production-sealed-storage-gateway.sql. Target: CRM production vyjocdlwfxrblusfngfq.
+
+Rollback result: PASS_ROLLED_BACK; 6 new Storage policies, 8 exact operational read-policy amendments. Restricted worker identity marker could see zero existing storage objects. The marker was rolled back; no Auth account was created. Independent readback: 14 original Storage policies, zero new policies/worker identities, gateway helper and helper grant rolled back, runtime false.
+
+Permanent install from same source with explicit install mode: success (connect_v3_production_sealed_storage_gateway). Independent postflight: 20 Storage policies (14 original + 6 new), 50 operational row policies, 50 sealed policies, zero worker identities/jobs/active V3 logins, runtime false. Existing ACL/policy fingerprint excluding only the six additions and eight intended policy amendments: 95a0fc6c87a70909e2dda8272eaa602b before and after. No authenticated schema USAGE, no authenticated gateway-helper EXECUTE, two policy-bound boolean helpers only. Worker access is constrained to exact leased upload/read operations; signed URLs, overwrite, list and delete are not authorized for the registered worker. No existing documents modified.
+
+The gateway requires session_user supabase_storage_admin, effective authenticated role, the exact Storage operation and a current valid job. Actual hosted gateway session identity and positive upload/download behavior have not been verified. The runtime seal, existing literal-false policies, disabled logins and absent worker identity prevent activation. Persistent worker host, credential provisioning, full effective authorization review and external release remain outstanding. Supabase documented operation identifiers: https://supabase.com/docs/guides/storage/security/permissions.
