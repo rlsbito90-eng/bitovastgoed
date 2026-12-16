@@ -108,7 +108,7 @@ reset session authorization;
 insert into bito_portal_private.publications select gen_random_uuid(),gen_random_uuid(),'concept' from generate_series(1,101);
 set session authorization bito_v3_admin_login;
 set role bito_v3_admin_exec;
-do $
+do $$
 declare a jsonb;b jsonb;
 begin
  a:=seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','objects',null);
