@@ -93,7 +93,7 @@ insert into bito_portal_private.agreement_template_reviews values('reviewed',2),
 set session authorization bito_v3_admin_login;
 set role bito_v3_admin_exec;
 do $$
-declare v jsonb;
+declare v jsonb;d jsonb;
 begin
  v:=seller_v3_review.connect_dashboard_summary('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
  if v <> '{"investors":3,"investorsApproved":1,"investorsPending":1,"investorsActive":0,"sellers":3,"sellersApproved":1,"sellersPending":1,"sellersActive":0,"objects":4,"objectsDraft":1,"objectsPublished":1,"objectsPaused":1,"objectsArchived":1,"intakes":1,"messages":1,"interest":1,"viewings":1,"bids":1,"legal":2}'::jsonb then raise exception 'Non-empty snapshot mismatch: %',v;end if;
@@ -103,6 +103,18 @@ begin
  begin perform seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','illegal',null);raise exception 'Unsupported filter allowed';exception when invalid_parameter_value then null;end;
  begin perform seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000003','objects',null);raise exception 'Wrong session allowed';exception when insufficient_privilege then null;end;
 end $$;
+reset role;
+reset session authorization;
+insert into bito_portal_private.publications select gen_random_uuid(),gen_random_uuid(),'concept' from generate_series(1,101);
+set session authorization bito_v3_admin_login;
+set role bito_v3_admin_exec;
+do $
+declare a jsonb;b jsonb;
+begin
+ a:=seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','objects',null);
+ b:=seller_v3_review.connect_dashboard_drilldown('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','objects',a->>'nextCursor');
+ if jsonb_array_length(a->'items')<>100 or a->>'nextCursor' is null or jsonb_array_length(b->'items')<>5 or b->>'nextCursor' is not null or exists(select 1 from jsonb_array_elements(a->'items') x join jsonb_array_elements(b->'items') y on x->>'key'=y->>'key') then raise exception 'Cursor pagination mismatch';end if;
+end $;
 reset role;
 reset session authorization;
 update seller_v3_review.pilot_control set internal_admin_enabled=false;
