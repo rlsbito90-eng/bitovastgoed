@@ -1,0 +1,22 @@
+/* Internal CRM only. The external seller portal retains its own visual system. */
+.connect-seller-crm{min-width:0;--sd-navy:hsl(var(--foreground));--sd-muted:hsl(var(--muted-foreground));--sd-border:hsl(var(--border));--sd-gold:hsl(var(--primary))}
+.connect-seller-crm .seller-inbox-review,.connect-seller-crm .seller-account-management,.connect-seller-crm .sd-section,.connect-seller-crm .sd-conversation,.connect-seller-crm .sd-intake-confirm{background:hsl(var(--card));color:hsl(var(--card-foreground));border-color:hsl(var(--border));min-width:0;overflow-wrap:anywhere}
+.connect-seller-crm .sib-summary>div,.connect-seller-crm .sd-conversation-message,.connect-seller-crm .sd-message{background:hsl(var(--muted));color:hsl(var(--foreground))}
+.connect-seller-crm .sib-row,.connect-seller-crm .sib-thread{border-color:hsl(var(--border))}
+.connect-seller-crm .sib-row p,.connect-seller-crm .sib-row small,.connect-seller-crm .sd-muted,.connect-seller-crm .sib-answered{color:hsl(var(--muted-foreground))}
+.connect-seller-crm .sib-reply,.connect-seller-crm .sd-kicker{color:hsl(var(--primary))}
+.connect-seller-crm .seller-inbox-review h2,.connect-seller-crm .seller-account-management h2{font-size:1.15rem;font-weight:650;line-height:1.4}
+.connect-seller-crm .seller-account-management h3,.connect-seller-crm .sd-intake-confirm h3{font-weight:600;margin-bottom:8px}
+.connect-seller-crm .seller-account-management label,.connect-seller-crm .sd-intake-confirm label{display:grid;gap:6px;margin:10px 0;font-size:.875rem;min-width:0}
+.connect-seller-crm .seller-account-management label:has(input[type=checkbox]),.connect-seller-crm .sd-intake-confirm label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px}
+.connect-seller-crm input:not([type=checkbox]),.connect-seller-crm select,.connect-seller-crm textarea{display:block;width:100%;min-width:0;padding:9px 11px;border:1px solid hsl(var(--border));border-radius:7px;background:hsl(var(--background));color:hsl(var(--foreground));font:inherit}
+.connect-seller-crm input[type=checkbox]{flex-shrink:0;accent-color:hsl(var(--primary));margin-top:3px}
+.connect-seller-crm button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid hsl(var(--border));background:hsl(var(--background));color:hsl(var(--foreground));font-size:.875rem;font-weight:500;line-height:1.4;border-radius:7px;padding:8px 12px;min-height:36px;max-width:100%;white-space:normal;margin:3px 4px 3px 0;cursor:pointer}
+.connect-seller-crm button:hover:not(:disabled){background:hsl(var(--muted))}
+.connect-seller-crm button:disabled,.connect-seller-crm select:disabled{opacity:.55;cursor:not-allowed}
+.connect-seller-crm button[aria-pressed=true],.connect-seller-crm button.sd-primary{background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:hsl(var(--primary))}
+.connect-seller-crm button:focus-visible,.connect-seller-crm select:focus-visible,.connect-seller-crm textarea:focus-visible,.connect-seller-crm input:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
+.connect-seller-crm [role=alert]{color:hsl(var(--destructive))}
+.connect-seller-crm .seller-account-management>p,.connect-seller-crm .seller-inbox-review>header p{font-size:.875rem;color:hsl(var(--muted-foreground))}
+.connect-seller-crm .seller-account-management article{overflow-wrap:anywhere}
+@media(min-width:950px){.connect-seller-crm .seller-account-management section[aria-label="Verkoper goedkeuren"],.connect-seller-crm .seller-account-management section[aria-label="Verkoopdossier vrijgeven"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.connect-seller-crm .seller-account-management section[aria-label="Verkoper goedkeuren"]>h3,.connect-seller-crm .seller-account-management section[aria-label="Verkoopdossier vrijgeven"]>h3,.connect-seller-crm .seller-account-management section[aria-label="Verkoopdossier vrijgeven"]>div{grid-column:1/-1}}
