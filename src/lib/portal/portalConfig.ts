@@ -10,6 +10,7 @@ export interface PortalBrowserConfig {
   emailPreferences?: true;
   sellerWorkspace?: true;
   pilotLegal?: PilotLegalDocuments;
+  regularRegistration?: true;
 }
 function projectRef(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -34,5 +35,6 @@ export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBro
     if(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED!=='true'||env.VITE_CONNECT_ONBOARDING_NDA_ENABLED!=='true'||typeof env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS!=='string')return null;
     try{pilotLegal=pilotLegalDocuments.parse(JSON.parse(env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS));}catch{return null;}
   }
-  return { ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
+  if(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'&&!pilotLegal)return null;
+  return { ...(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'?{regularRegistration:true as const}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
 }
