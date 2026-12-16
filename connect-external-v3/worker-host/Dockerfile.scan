@@ -1,0 +1,23 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY portal-server/package.json portal-server/package-lock.json ./portal-server/
+RUN npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+COPY tsconfig*.json ./
+COPY portal-server/ ./portal-server/
+COPY portal/ ./portal/
+COPY src/ ./src/
+COPY connect-external-v3/ ./connect-external-v3/
+ARG RAILWAY_GIT_COMMIT_SHA
+RUN node connect-external-v3/worker-host/build-railway.mjs scan "${RAILWAY_GIT_COMMIT_SHA}"
+
+FROM node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends clamav clamav-freshclam ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && install -d -o node -g node -m 0700 /var/lib/clamav \
+ && chown -R node:node /var/lib/clamav \
+ && printf '%s\n' 'DatabaseOwner node' 'DatabaseDirectory /var/lib/clamav' 'DatabaseMirror database.clamav.net' 'ConnectTimeout 20' 'ReceiveTimeout 90' > /etc/bito-freshclam.conf
+COPY --from=build /opt/bito-worker/ /opt/bito-worker/
+WORKDIR /opt/bito-worker
+USER node
+ENTRYPOINT ["node","/opt/bito-worker/scheduler.mjs","scan"]
