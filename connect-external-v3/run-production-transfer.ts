@@ -16,6 +16,7 @@ let acquire:AcquireTransferStorage|undefined;
 try{
  const env=loadWorkerCredential('transfer');
  const port=createDocumentProductionDb('transfer',env);
+ db=port;
  const report=await runTransferBatch(port,async scope=>{
   if(controller.signal.aborted)throw Error('Worker stopped');
   if(!acquire){
