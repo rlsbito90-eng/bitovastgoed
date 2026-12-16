@@ -16,6 +16,8 @@ const caKey={seller:'BITO_CONNECT_PRODUCTION_CRM_CA',admin:'BITO_CONNECT_INTERNA
 const identitySql='select current_user::text as current_role, session_user::text as login_role, current_database() as db';
 const sellerLegalSql='select seller_v3_review.seller_legal_registration($1::text,$2::uuid,$3::text,$4::text::jsonb) as result';
 const sellerLegalGate='select seller_v3_review.seller_legal_current($1::text,$2::uuid,$3::text) as allowed';
+const dashboardDrillSql='select seller_v3_review.connect_dashboard_drilldown($1::uuid,$2::uuid,$3::text,$4::text) as result';
+const dashboardMetrics=new Set(['objects','objectsDraft','objectsPublished','objectsPaused','objectsArchived','interest','viewings','bids','legal']);
 const dashboardSql='select seller_v3_review.connect_dashboard_summary($1::uuid,$2::uuid) as result';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const gateSql='select seller_v3_review.runtime_connection_check($1::text,$2::text) as allowed';
@@ -42,6 +44,7 @@ export function runDocumentProductionCommand(kind,statement,values,begin){
 }
 function runV3ProductionCommand(kind,statement,values,begin){
  if(kind==='admin'&&statement===dashboardSql){if(!Array.isArray(values)||values.length!==2||values.some(v=>typeof v!=='string'||!uuid.test(v)))deny();}
+ else if(kind==='admin'&&statement===dashboardDrillSql){if(!Array.isArray(values)||values.length!==4||values.slice(0,2).some(v=>typeof v!=='string'||!uuid.test(v))||!dashboardMetrics.has(values[2])||!(values[3]===null||typeof values[3]==='string'&&(values[2]==='legal'?/^[a-z][a-z0-9_]{0,79}$/.test(values[3]):uuid.test(values[3]))))deny();}
  else assertV3Query(kind,statement,values);
  if(kind==='seller'&&values[0]!==issuer)deny();
  if(kind==='admin'&&statement.includes('.approve_application(')&&values[1]!==issuer)deny();
