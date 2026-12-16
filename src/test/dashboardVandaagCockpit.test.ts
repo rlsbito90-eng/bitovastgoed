@@ -65,7 +65,9 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(page).toContain('<TaakAfrondenDialog');
     expect(page).not.toContain('<VandaagStrip');
     expect(page).not.toContain('<KPICard');
-    expect(page).toContain('berekenAanbodvolume(actieveObjecten)');
+    expect(page).toContain('objects:store.loading?null:actieveObjecten');
+    const metrics = readFileSync(resolve(process.cwd(), 'src/lib/dashboard/cockpitMetrics.ts'), 'utf8');
+    expect(metrics).toContain('berekenAanbodvolume(input.objects)');
     expect(page).toContain('aanbodvolume={aanbodvolume}');
     expect(page).not.toContain('kpi-hero');
     expect(page.indexOf('<DashboardKengetallen')).toBeLessThan(page.indexOf('<DashboardWerklijst'));
@@ -98,7 +100,8 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
   });
 
   it('achterstallig-kengetal komt uit dezelfde werklijst', () => {
-    expect(page).toContain('achterstallig={werklijst.achterstallig.length}');
+    expect(page).toContain('overdueTasks:store.loading?null:werklijst.achterstallig.length');
+    expect(page).toContain('achterstallig={cockpit.overdueTasks}');
   });
 
   it('de vier kengetallen komen niet nog eens elders op het dashboard terug', () => {
