@@ -24,6 +24,14 @@ jobs:
       - run: npx tsc --noEmit
       - run: TZ=Europe/Amsterdam npx vitest run src/components/dashboard src/lib/dashboard src/test/dashboardVandaagCockpit.test.ts src/test/bidDeadlineIntegration.test.ts src/test/unifiedFeeReporting.test.ts
       - run: npm run build
+      - run: node scripts/dashboard/build-cockpit-server.mjs "$RUNNER_TEMP/cockpit-server"
+      - run: TZ=Europe/Amsterdam node scripts/dashboard/check-cockpit-server.mjs "$RUNNER_TEMP/cockpit-server"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-server-${{ github.sha }}
+          path: ${{ runner.temp }}/cockpit-server/
+          retention-days: 7
+          if-no-files-found: error
 
   review-database:
     runs-on: ubuntu-latest
