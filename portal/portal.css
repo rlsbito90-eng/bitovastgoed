@@ -351,3 +351,15 @@
 .connect-legal-documents{min-width:0;margin:1rem 0;padding:1rem;border:1px solid #ded5c9;border-radius:8px;background:#faf8f5;overflow-wrap:anywhere}.connect-legal-documents h3{margin:0 0 .4rem;font-size:1rem}.connect-legal-document{margin:.65rem 0;border:1px solid #ded5c9;border-radius:6px;background:white;padding:.65rem}.connect-legal-document summary{cursor:pointer;font-size:.9rem;font-weight:650}.connect-legal-document article{white-space:pre-wrap;max-height:40vh;overflow:auto;margin-top:.7rem;font-size:.9rem}.connect-legal-check{display:flex;align-items:flex-start;gap:.65rem;margin-top:1rem}.connect-legal-check input{width:auto;margin-top:.25rem;flex-shrink:0}
 
 .buyer-conditions{margin:18px 0;padding:14px;border:1px solid #ded9d1;border-radius:12px;min-width:0}.buyer-conditions h4{margin:0 0 8px}.buyer-conditions>p{font-size:.84rem;line-height:1.5}.buyer-condition-entry{border:1px solid #ded9d1;border-radius:10px;padding:12px;min-width:0;margin:14px 0;background:#faf8f4}.buyer-condition-entry legend{font-weight:600;padding:0 6px}.buyer-condition-entry input,.buyer-condition-entry textarea,.buyer-condition-entry select{width:100%;min-width:0;box-sizing:border-box}.buyer-condition-entry button{margin-top:8px}.buyer-conditions button{white-space:normal}
+
+/* Compact public legal links: the full approved document opens on demand. */
+.connect-legal-links{margin:.85rem 0 0;text-align:center;min-width:0}
+.connect-legal-links nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.2rem .65rem;color:#596573;font-size:.8rem}
+.connect-legal-links nav button{border:0;background:transparent;color:#455462;font:inherit;text-decoration:underline;text-underline-offset:3px;padding:.45rem .15rem;min-height:36px}
+.connect-legal-links nav button:hover{color:#072438}
+.connect-legal-dialog{width:min(42rem,calc(100% - 2rem));max-height:85dvh;margin:auto;padding:1.25rem;border:1px solid #ded5c9;border-radius:12px;background:#fff;color:#072438;text-align:left;overflow:auto;box-shadow:0 12px 40px #07243826}
+.connect-legal-dialog::backdrop{background:#07243880}
+.connect-legal-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.connect-legal-dialog-header h2{margin:0;font-size:1.1rem}
+.connect-legal-dialog-header button{background:#fff;border:1px solid #ded5c9;border-radius:7px;color:#072438;padding:.5rem .75rem;min-height:44px}
+.connect-legal-dialog article{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.65}
