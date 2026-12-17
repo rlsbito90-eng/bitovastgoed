@@ -4,7 +4,7 @@
 import {PILOT_LEGAL_STORAGE_APPROVED,readPilotLegalRelease} from '../src/lib/portal/server/pilotLegalRelease';
 import {readProductionRegistrationMode} from '../src/lib/portal/server/productionRegistrationMode';
 import {APPROVED_EXTERNAL_EDGE} from '../portal-server/external-ingress.mjs';
-import {APPROVED_PRODUCTION_TARGETS,validateProductionRelease} from '../portal-server/production-boundary.mjs';
+import {APPROVED_PRODUCTION_TARGETS,PRODUCTION_DOCUMENT_UPLOAD_APPROVED,validateProductionRelease} from '../portal-server/production-boundary.mjs';
 type Env=Record<string,string|undefined>;
 export function productionBrowserEnvironment(env:Env){
  const release=validateProductionRelease(env,APPROVED_PRODUCTION_TARGETS);
@@ -23,6 +23,7 @@ export function productionBrowserEnvironment(env:Env){
   VITE_CONNECT_PILOT_LEGAL_ENABLED:'true',
   VITE_CONNECT_PILOT_LEGAL_DOCUMENTS:JSON.stringify(documents),
   VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'true',
+  VITE_CONNECT_SELLER_DOCUMENTS_PAUSED:PRODUCTION_DOCUMENT_UPLOAD_APPROVED?'false':'true',
   VITE_CONNECT_SELLER_WORKSPACE_ENABLED:mode.seller?'true':'false',
   VITE_CONNECT_REGULAR_REGISTRATION_ENABLED:mode.kind==='regular'?'true':'false'
  });
