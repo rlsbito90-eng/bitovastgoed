@@ -9,6 +9,7 @@ export interface PortalBrowserConfig {
   onboardingNda?: true;
   emailPreferences?: true;
   sellerWorkspace?: true;
+  sellerDocumentsPaused?: true;
   pilotLegal?: PilotLegalDocuments;
   regularRegistration?: true;
 }
@@ -36,5 +37,5 @@ export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBro
     try{pilotLegal=pilotLegalDocuments.parse(JSON.parse(env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS));}catch{return null;}
   }
   if(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'&&!pilotLegal)return null;
-  return { ...(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'?{regularRegistration:true as const}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
+  return { ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'&&env.VITE_CONNECT_SELLER_DOCUMENTS_PAUSED==='true'?{sellerDocumentsPaused:true as const}:{}), ...(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'?{regularRegistration:true as const}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
 }
