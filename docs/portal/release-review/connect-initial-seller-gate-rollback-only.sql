@@ -59,7 +59,7 @@ BEGIN
  JOIN pg_policy o ON o.polrelid=p.polrelid AND o.polname=replace(p.polname,'sealed','operational')
  WHERE p.polname LIKE 'bito_v3_sealed_guard_%' AND NOT p.polpermissive
  AND position('''seller''::text' IN concat(pg_get_expr(o.polqual,o.polrelid),pg_get_expr(o.polwithcheck,o.polrelid)))>0;
- IF actual IS DISTINCT FROM targets OR cardinality(targets)<>18 THEN RAISE EXCEPTION 'Exact seller guard inventory mismatch';END IF;
+ IF cardinality(actual) IS DISTINCT FROM 18 OR cardinality(targets)<>18 OR NOT (actual @> targets AND targets @> actual) THEN RAISE EXCEPTION 'Exact seller guard inventory mismatch';END IF;
  SELECT pg_get_functiondef('seller_v3_review.pilot_open()'::regprocedure) INTO original_pilot;
  SELECT pg_get_functiondef('seller_v3_review.runtime_connection_check(text,text)'::regprocedure) INTO original_gate;
  IF NOT has_function_privilege('bito_v3_seller_exec',upload_fn,'EXECUTE')
