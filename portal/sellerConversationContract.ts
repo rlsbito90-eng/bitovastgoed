@@ -14,7 +14,7 @@ export type ConversationClient=(cmd:ConversationCommand,signal?:AbortSignal)=>Pr
 export function maakSellerConversationClient(token:()=>Promise<string|null>,send:typeof fetch=fetch):ConversationClient{
  return async(cmd,signal)=>{
   const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele sessie');
-  const r=await send('/api/verkoper/berichten',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(conversationCommand.parse(cmd)),cache:'no-store',credentials:'omit',redirect:'error',signal});
+  const r=await send('/api/verkoper/berichten',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(conversationCommand.parse(cmd)),cache:'no-store',credentials:'same-origin',redirect:'error',signal});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Dossiergesprek niet beschikbaar');
   const v=await r.json();return cmd.actie==='lezen'?conversationPage.parse(v):conversationReceipt.parse(v);
  };

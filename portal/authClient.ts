@@ -86,7 +86,7 @@ export function maakPortalAuth(): PortalAuth|null {
       if(!data.session) return null;
       const response=await fetch('/api/portal/account/status',{
         method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,Accept:'application/json'},
-        cache:'no-store',credentials:'omit',redirect:'error',
+        cache:'no-store',credentials:'same-origin',redirect:'error',
       });
       if(!response.ok) throw new Error('Status niet beschikbaar');
       const result:unknown=await response.json();

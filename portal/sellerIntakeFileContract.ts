@@ -20,8 +20,8 @@ export function maakSellerIntakeFileClient(token:()=>Promise<string|null>,send:t
  const auth=async(signal?:AbortSignal)=>{const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele sessie');return 'Bearer '+t};
  const response=async(r:Response)=>{if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Documentaanlevering niet beschikbaar');return r.json()};
  return {
-  list:async(intakeId,signal)=>intakeFileList.parse(await response(await send('/api/verkoper/objectaanmelding/bestanden?intakeId='+id.parse(intakeId),{method:'POST',headers:{Authorization:await auth(signal),Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error',signal}))),
+  list:async(intakeId,signal)=>intakeFileList.parse(await response(await send('/api/verkoper/objectaanmelding/bestanden?intakeId='+id.parse(intakeId),{method:'POST',headers:{Authorization:await auth(signal),Accept:'application/json'},cache:'no-store',credentials:'same-origin',redirect:'error',signal}))),
   upload:async(meta,file,signal)=>{const m=intakeFileHeader.parse(meta);if(file.size<12||file.size>maxIntakeFileBytes||file.type!==m.mime)throw Error('Ongeldig bestand');
-  return intakeFileReceipt.parse(await response(await send('/api/verkoper/objectaanmelding/bestanden?intakeId='+m.intakeId,{method:'POST',headers:{Authorization:await auth(signal),Accept:'application/json','Content-Type':m.mime,'X-Upload-Request':m.requestId,'X-Upload-Name':encodeURIComponent(m.naam),'X-Upload-Category':m.categorie},body:file,cache:'no-store',credentials:'omit',redirect:'error',signal})))}
+  return intakeFileReceipt.parse(await response(await send('/api/verkoper/objectaanmelding/bestanden?intakeId='+m.intakeId,{method:'POST',headers:{Authorization:await auth(signal),Accept:'application/json','Content-Type':m.mime,'X-Upload-Request':m.requestId,'X-Upload-Name':encodeURIComponent(m.naam),'X-Upload-Category':m.categorie},body:file,cache:'no-store',credentials:'same-origin',redirect:'error',signal})))}
  };
 }

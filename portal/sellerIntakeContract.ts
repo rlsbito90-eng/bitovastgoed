@@ -22,6 +22,6 @@ export const intakeSummary=z.object({teBeoordelen:z.number().int().nonnegative()
 export const adminIntakes=z.object({items:z.array(adminIntakeRow).max(50),meer:z.boolean()}).strict();
 export function maakSellerIntakeClient(token:()=>Promise<string|null>,send:typeof fetch=fetch):IntakeClient{return async(cmd,signal)=>{
  const t=await token();if(!t||signal?.aborted)throw Error('Geen actuele sessie');
- const r=await send('/api/verkoper/objectaanmelding',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(intakeCommand.parse(cmd)),cache:'no-store',credentials:'omit',redirect:'error',signal});
+ const r=await send('/api/verkoper/objectaanmelding',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(intakeCommand.parse(cmd)),cache:'no-store',credentials:'same-origin',redirect:'error',signal});
  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Aanmelding niet beschikbaar');const v=await r.json();return cmd.actie==='lezen'?ownIntakes.parse(v):intakeReceipt.parse(v);
 }}

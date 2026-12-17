@@ -40,7 +40,7 @@ export interface AgreementClient{
 export function maakAgreementClient(token:()=>Promise<string|null>,send:typeof fetch=fetch):AgreementClient{
  async function post(cmd:AgreementRequest){
   const t=await token();if(!t)throw Error('Geen sessie');
-  const r=await send('/api/portal/voorwaarden',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(agreementRequest.parse(cmd)),credentials:'omit',cache:'no-store',redirect:'error'});
+  const r=await send('/api/portal/voorwaarden',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(agreementRequest.parse(cmd)),credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Voorwaarden niet beschikbaar');
   return r.json();
  }

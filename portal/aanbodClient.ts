@@ -26,7 +26,7 @@ export function projectAanbodItem(v:unknown,detail=false):BeslotenPropositie{
 export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
  async function post(path:string){
   const t=await token();if(!t)throw new Error('Geen sessie');
-  return fetch(path,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error'});
+  return fetch(path,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/json'},cache:'no-store',credentials:'same-origin',redirect:'error'});
  }
  return {
   voorwaarden:maakAgreementClient(token),
@@ -40,7 +40,7 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
   async brochure(id,revision,signal){
    const t=await token();if(!t)throw new Error('Geen sessie');
    const params=new URLSearchParams({id,revision:String(revision)});
-   const r=await fetch('/api/portal/aanbod/brochure?'+params,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/pdf'},cache:'no-store',credentials:'omit',redirect:'error',signal});
+   const r=await fetch('/api/portal/aanbod/brochure?'+params,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:'application/pdf'},cache:'no-store',credentials:'same-origin',redirect:'error',signal});
    if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!=='application/pdf'||!r.body)throw new Error('Brochure niet beschikbaar');
    const reader=r.body.getReader();const chunks:Uint8Array[]=[];let total=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_MEDIA_BYTES)throw new Error('Brochure te groot');chunks.push(value);}}
@@ -52,7 +52,7 @@ export function maakAanbodClient(token:()=>Promise<string|null>):AanbodClient{
   async media(id,revision,item,signal){
    const t=await token();if(!t)throw new Error('Geen sessie');
    const params=new URLSearchParams({id,revision:String(revision),mediaId:item.id});
-   const r=await fetch('/api/portal/aanbod/media?'+params,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:item.mime},cache:'no-store',credentials:'omit',redirect:'error',signal});
+   const r=await fetch('/api/portal/aanbod/media?'+params,{method:'POST',headers:{Authorization:'Bearer '+t,Accept:item.mime},cache:'no-store',credentials:'same-origin',redirect:'error',signal});
    if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!==item.mime||!r.body||item.bytes>MAX_MEDIA_BYTES)throw new Error('Bestand niet beschikbaar');
    const reader=r.body.getReader();const chunks:Uint8Array[]=[];let total=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>item.bytes||total>MAX_MEDIA_BYTES)throw new Error('Bestand te groot');chunks.push(value);}}

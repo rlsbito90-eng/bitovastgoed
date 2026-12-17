@@ -39,7 +39,7 @@ export function matchesObjectTerms(cmd:ObjectTermsCommand,result:ObjectTermsResp
 export function maakVersionedTermsClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
  async function post(scope:'platform'|'object',cmd:PlatformTermsCommand|ObjectTermsCommand){
   const t=await token();if(!t)throw Error('Geen sessie');
-  const r=await send('/api/portal/akkoorden/'+scope,{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'omit',cache:'no-store',redirect:'error'});
+  const r=await send('/api/portal/akkoorden/'+scope,{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Akkoord niet beschikbaar');
   return r.json();
  }

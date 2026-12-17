@@ -20,7 +20,7 @@ export const receiptTitles={platform_nda:'Algemene geheimhoudingsovereenkomst',o
 export function maakOwnReceiptClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
  return async(cursor:string|null)=>{
   const cmd=ownReceiptCommand.parse({cursor});const t=await token();if(!t)throw Error('Geen sessie');
-  const r=await send('/api/portal/akkoorden/historie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'omit',cache:'no-store',redirect:'error'});
+  const r=await send('/api/portal/akkoorden/historie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Overeenkomsten niet beschikbaar');
   return receiptPage.parse(await r.json());
  };
@@ -30,8 +30,9 @@ export const ownReceiptDownload=z.object({bewijs:id}).strict();
 export const relationReceiptDownload=ownReceiptDownload.extend({relatieId:id}).strict();
 /** Download only bytes returned by the authenticated server; never construct a
  * purported signed receipt from mutable browser data. */
+const externalPdfPaths=new Set(['/api/portal/akkoorden/registratie-pdf','/api/portal/akkoorden/platform-pdf','/api/portal/akkoorden/bewijs-pdf']);
 export async function downloadAgreementPdf(token:string,path:string,command:unknown,filename:string,send:typeof fetch=fetch){
- const r=await send(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/pdf'},body:JSON.stringify(command),credentials:'omit',cache:'no-store',redirect:'error'});
+ const r=await send(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/pdf'},body:JSON.stringify(command),credentials:externalPdfPaths.has(path)?'same-origin':'omit',cache:'no-store',redirect:'error'});
  if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!=='application/pdf')throw Error('PDF niet beschikbaar');
  const bytes=await r.arrayBuffer();if(bytes.byteLength<5||bytes.byteLength>5*1024*1024||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('Ongeldig PDF-document');
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));

@@ -17,7 +17,7 @@ export function maakSellerLegalClient(token:()=>Promise<string|null>,documents:P
  return async(raw:SellerLegalCommand,signal?:AbortSignal)=>{
   const cmd=sellerLegalCommand.parse(raw),t=await token();
   if(!t||signal?.aborted)throw Error('Geen actuele sessie');
-  const response=await send('/api/verkoper/toegang-aanvragen',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'omit',cache:'no-store',redirect:'error',signal});
+  const response=await send('/api/verkoper/toegang-aanvragen',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(cmd),credentials:'same-origin',cache:'no-store',redirect:'error',signal});
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Juridische registratie niet beschikbaar');
   return matchesSellerLegalResponse(await response.json(),cmd,documents);
  };

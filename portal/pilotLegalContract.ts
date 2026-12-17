@@ -24,7 +24,7 @@ export function maakPilotOnboardingClient(token:()=>Promise<string|null>,documen
  const d=pilotLegalDocuments.parse(documents);
  return async(cmd:PilotOnboardingCommand)=>{
   const c=pilotOnboardingCommand.parse(cmd),t=await token();if(!t)throw Error('Geen sessie');
-  const response=await send('/api/portal/akkoorden/registratie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'omit',cache:'no-store',redirect:'error'});
+  const response=await send('/api/portal/akkoorden/registratie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Registratie niet bevestigd');
   const result=pilotOnboardingResponse.parse(await response.json());
   if(!matchesPilotOnboarding(c,result,d))throw Error('Juridisch registratiebewijs niet bevestigd');

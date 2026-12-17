@@ -16,7 +16,7 @@ export type SellerResponse=z.infer<typeof sellerResponse>;
 export function maakMandaatLinkClient(token:string,send:typeof fetch=fetch){
  return async(cmd:SellerCommand,signal?:AbortSignal)=>{
   if(!secretPattern.test(token))throw Error('Link ongeldig');
-  const r=await send('/api/verkoper/mandaat',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(sellerCommand.parse(cmd)),credentials:'omit',cache:'no-store',redirect:'error',signal});
+  const r=await send('/api/verkoper/mandaat',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(sellerCommand.parse(cmd)),credentials:'same-origin',cache:'no-store',redirect:'error',signal});
   if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Link niet beschikbaar');
   return sellerResponse.parse(await r.json());
  };

@@ -19,7 +19,7 @@ export function matchesOnboarding(cmd:OnboardingCommand,result:OnboardingRespons
 export function maakOnboardingClient(token:()=>Promise<string|null>,send:typeof fetch=fetch){
  return async(cmd:OnboardingCommand)=>{
   const c=onboardingCommand.parse(cmd);const t=await token();if(!t)throw Error('Geen sessie');
-  const response=await send('/api/portal/akkoorden/registratie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'omit',cache:'no-store',redirect:'error'});
+  const response=await send('/api/portal/akkoorden/registratie',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(c),credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Registratieakkoord niet beschikbaar');
   const result=onboardingResponse.parse(await response.json());if(!matchesOnboarding(c,result))throw Error('Registratieakkoord niet bevestigd');return result;
  };
