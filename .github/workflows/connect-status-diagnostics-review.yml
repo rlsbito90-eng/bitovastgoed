@@ -29,7 +29,7 @@ jobs:
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - name: Account status and portal regression (isolated mocks)
         run: |
-          npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/server/productionAccountStatusIntegration.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/statusObservability.test.ts
+          npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/server/productionAccountStatusIntegration.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/statusObservability.test.ts src/lib/portal/server/accountStatusAvailabilityDiagnostic.test.ts
       - name: CRM and portal application builds (no production credentials)
         run: |
           npm run build
