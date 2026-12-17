@@ -47,7 +47,7 @@ const states: readonly string[] = ['in_beoordeling','goedgekeurd','afgewezen','o
 
 export function maakPortalAuth(): PortalAuth|null {
   const config=__BITO_CONNECT_CONFIG__;
-  if(!config) return null;
+  if(!config||config.canonicalOrigin&&window.location.origin!==config.canonicalOrigin) return null;
   const client=createClient(config.authUrl,config.publishableKey,{
     auth:{flowType:'pkce',storageKey:'bito-portal-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
   });
