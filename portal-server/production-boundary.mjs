@@ -19,6 +19,8 @@ export const APPROVED_PRODUCTION_IDENTITY=Object.freeze({
  projectId:'prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'
 });
 export const APPROVED_PRODUCTION_TARGETS=null;
+// Initial launch excludes seller document intake until worker safety is proven.
+export const PRODUCTION_DOCUMENT_UPLOAD_APPROVED=false;
 const CRM=APPROVED_PRODUCTION_IDENTITY.crmProjectRef;
 const BLOCKED_REFS=new Set([CRM,'omdxaxicsolspjzbsjfb','xfygspvpeugxowxbcvnm','ljudxyrqoifhfikueric']);
 const BLOCKED_PROJECTS=new Set(['prj_oU7EipRl3D0tgO8RN1Wowv2rHhbh','prj_c1Y9znOjf4LXIJlig25Kzpugs445','prj_yqF0AaRVQoEIFSI5ggpds58pEkyM']);
@@ -29,6 +31,7 @@ const PROJECT=/^prj_[A-Za-z0-9]{10,80}$/;
 const validOrigin=s=>{try{const u=new URL(s);return u.protocol==='https:'&&u.origin===s&&!u.port&&!u.hostname.endsWith('.vercel.app')&&u.hostname!=='localhost'&&u.hostname.includes('.');}catch{return false;}};
 export const SELLER_WORKSPACE_PATHS=Object.freeze(['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/foto','/api/verkoper/berichten','/api/verkoper/objectaanmelding','/api/verkoper/objectaanmelding/bestanden']);
 export const isSellerWorkspacePath=path=>SELLER_WORKSPACE_PATHS.includes(path);
+export const isProductionSellerWorkspacePath=path=>isSellerWorkspacePath(path)&&(path!=='/api/verkoper/objectaanmelding/bestanden'||PRODUCTION_DOCUMENT_UPLOAD_APPROVED);
 const paths=new Map([
  ['/api/portal/account/status',false],['/api/portal/aanbod',true],['/api/portal/aanbod/detail',true],
  ['/api/portal/aanbod/brochure',true],['/api/portal/aanbod/media',true],['/api/portal/voorwaarden',false],
@@ -68,7 +71,7 @@ export function makeProductionBoundary({env,readActivation,handle}){
   try{
    const release=validateProductionRelease(env,APPROVED_PRODUCTION_TARGETS);
    const url=new URL(request.url);
-   const seller=isSellerWorkspacePath(url.pathname);
+   const seller=isProductionSellerWorkspacePath(url.pathname);
    const sellerEnabled=seller&&env.BITO_CONNECT_PRODUCTION_SELLER_WORKSPACE_ENABLED==='true';
    const allowsQuery=sellerEnabled?['/api/verkoper/foto','/api/verkoper/objectaanmelding/bestanden'].includes(url.pathname):paths.get(url.pathname);
    if(url.origin!==release.portalOrigin||(!paths.has(url.pathname)&&!sellerEnabled)||(!allowsQuery&&url.search))return deny(404);
