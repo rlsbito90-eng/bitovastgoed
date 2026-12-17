@@ -30,7 +30,7 @@ jobs:
       - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - name: Regression of production boundaries, portal configuration and seller journeys
         run: |
-          node --test portal-server/test-production-boundary.mjs portal-server/test-production-db.mjs portal-server/test-external-ingress.mjs portal-server/test-closed-production-edge.mjs
+          node --test portal-server/test-production-boundary.mjs portal-server/test-production-db.mjs portal-server/test-external-ingress.mjs portal-server/test-closed-production-edge.mjs portal-server/test-initial-seller-document-hold.mjs
           npx vitest run src/lib/portal/portalConfig.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts connect-crm-hosting/production-server.test.ts
       - name: Build both applications without real credentials
         run: |
