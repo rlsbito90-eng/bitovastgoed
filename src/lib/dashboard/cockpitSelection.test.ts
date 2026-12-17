@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildCanonicalCockpitSnapshot,selectCockpitWork,type CockpitSource,type CockpitCoverage} from './cockpitSelection';
+import {buildCanonicalCockpitSnapshot,canonicalReviewCapabilities,prepareCanonicalCockpitReview,selectCockpitWork,type CockpitSource,type CockpitCoverage} from './cockpitSelection';
 import type {Taak,ObjectVastgoed} from '@/data/mock-data';
 const time=new Date('2026-12-17T10:00:00+01:00');
 const task={id:'t',titel:'Opvolgen',status:'open',prioriteit:'normaal',deadline:'2026-12-16'} as Taak;
@@ -21,5 +21,25 @@ describe('canonical selection for both interfaces',()=>{
   expect(result.commercial.attentionTotal).toBeNull();
   expect(result.commercial.transactionsTotal).toBeNull();
   expect(result.commercial.monthlyFeeCents).toBeNull();
+ });
+});
+
+describe('private review preparation for native',()=>{
+ const eligible={...source,taken:[],planning:new Map(),objecten:[{...source.objecten[0],datumToegevoegd:'2026-11-01'}]};
+ it('returns a capability only for an active eligible item and rechecks the full source',()=>{
+  const [cap]=canonicalReviewCapabilities(eligible,coverage,[],time);
+  expect(cap.objectId).toBe('o');expect(cap.actions).toEqual(['wachten','uitgesteld']);
+  const request={objectId:cap.objectId,sleutel:cap.sleutel,mode:'wachten' as const,reviewOn:'2026-12-20',reason:' Reactie verkoper '};
+  const saved=prepareCanonicalCockpitReview(eligible,coverage,[],request,time);
+  expect(saved.reason).toBe('Reactie verkoper');
+  expect(canonicalReviewCapabilities(eligible,coverage,[saved],time)[0].actions).toEqual(['heropenen']);
+  expect(prepareCanonicalCockpitReview(eligible,coverage,[saved],{...saved,mode:'heropenen',reason:'',reviewOn:null},time).mode).toBe('heropenen');
+  expect(()=>prepareCanonicalCockpitReview(eligible,coverage,[],{...request,sleutel:'old'},time)).toThrow();
+  expect(()=>prepareCanonicalCockpitReview(eligible,{...coverage,contactmomenten:'onvolledig'},[],request,time)).toThrow();
+  expect(()=>prepareCanonicalCockpitReview(eligible,coverage,[saved],request,time)).toThrow();
+ });
+ it('never issues a capability for overdue work or missing planning',()=>{
+  expect(canonicalReviewCapabilities(source,coverage,[],time)).toEqual([]);
+  expect(()=>canonicalReviewCapabilities({...source,planning:new Map()},coverage,[],time)).toThrow();
  });
 });

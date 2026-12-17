@@ -4,7 +4,7 @@ import { groupTodayWork, planningForTask } from '@/lib/tasks/workView';
 import type {TaskPlanningMeta} from '@/lib/tasks/planning';
 import { bepaalAandacht, type AandachtInvoer } from './aandacht';
 import { bepaalLopendeTransacties } from './lopendeTransacties';
-import { verdeelAandacht, type AandachtReview } from './aandachtReview';
+import { verdeelAandacht, prepareAandachtReview, reviewDatumGeldig, type AandachtReview } from './aandachtReview';
 import { komendeBodGeldigheid } from './cockpit';
 import { buildCockpitMetrics } from './cockpitMetrics';
 import { projectCockpitCommercial } from './cockpitCommercial';
@@ -82,4 +82,31 @@ export function buildCanonicalCockpitSnapshot(source:CockpitSource,coverage:Cock
   context:t=>{const deal=source.deals.find(d=>d.id===t.dealId),o=source.objecten.find(x=>x.id===(t.objectId??deal?.objectId));return [o?.titel,t.relatieId?source.relatieNaam(t.relatieId):null].filter(Boolean).join(' · ')||null;},
   planDate:t=>source.planning.get(t.id)?.planDatum??null,party:source.relatieNaam});
  return {metrics,commercial};
+}
+
+/** Private server input only: never serialize the raw sleutel to a client.
+ * The caller must bind the snapshot to current authority, then apply the
+ * prepared write in the same transaction. No authorization is inferred. */
+function canonicalReviewState(source:CockpitSource,coverage:CockpitCoverage,reviews:AandachtReview[],now:Date){
+ if(!Number.isFinite(now.getTime())||Intl.DateTimeFormat().resolvedOptions().timeZone!=='Europe/Amsterdam')throw Error('Ongeldige peildatum of tijdzone');
+ const needed:(keyof CockpitCoverage)[]=['objecten','taken','deals','kandidaten','planning','contactmomenten','zoekprofielen','biedingen','reviews'];
+ if(!needed.every(k=>coverage[k]==='klaar')||!planningCoversTasks(source.taken,[...source.planning.values()]))throw Error('Onvolledige bron');
+ const raw=selectCockpitAttention(source,now,true);
+ return {raw,current:verdeelAandacht(raw,reviews,now)};
+}
+export function canonicalReviewCapabilities(source:CockpitSource,coverage:CockpitCoverage,reviews:AandachtReview[],now:Date){
+ const {current}=canonicalReviewState(source,coverage,reviews,now);
+ const tomorrow=new Date(now);tomorrow.setDate(tomorrow.getDate()+1);
+ const localDay=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ return [
+  ...current.items.slice(0,20).filter(i=>reviewDatumGeldig(i,localDay(tomorrow),now)).map(i=>({objectId:i.objectId,sleutel:i.beoordeling!.sleutel,actions:['wachten','uitgesteld'] as const,previous:reviews.find(r=>r.objectId===i.objectId)??null})),
+  ...current.beheerst.slice(0,20).filter(m=>m.mode!=='gepland'&&m.item.beoordeling?.sleutel).map(m=>({objectId:m.item.objectId,sleutel:m.item.beoordeling!.sleutel,actions:['heropenen'] as const,previous:reviews.find(r=>r.objectId===m.item.objectId)??null})),
+ ];
+}
+export function prepareCanonicalCockpitReview(source:CockpitSource,coverage:CockpitCoverage,reviews:AandachtReview[],request:AandachtReview,now:Date){
+ const {raw}=canonicalReviewState(source,coverage,reviews,now);
+ const caps=canonicalReviewCapabilities(source,coverage,reviews,now);
+ const cap=caps.find(c=>c.objectId===request.objectId&&(c.actions as readonly string[]).includes(request.mode));
+ if(!cap||cap.sleutel!==request.sleutel)throw Error('Beoordeling niet beschikbaar');
+ return prepareAandachtReview(raw,reviews,request,now);
 }

@@ -9,7 +9,7 @@ const out=resolve(process.argv[2]??'');
 if(!process.argv[2]||out===root||out===resolve(root,'src'))throw Error('Explicit separate output directory required');
 await mkdir(out,{recursive:true});
 const result=await build({
- stdin:{contents:"export { buildCanonicalCockpitSnapshot } from './src/lib/dashboard/cockpitSelection.ts';",resolveDir:root,sourcefile:'cockpit-server-entry.ts',loader:'ts'},
+ stdin:{contents:"export { buildCanonicalCockpitSnapshot, canonicalReviewCapabilities, prepareCanonicalCockpitReview } from './src/lib/dashboard/cockpitSelection.ts';",resolveDir:root,sourcefile:'cockpit-server-entry.ts',loader:'ts'},
  bundle:true,platform:'node',format:'esm',target:'node24',treeShaking:true,
  alias:{'@':resolve(root,'src')},outfile:resolve(out,'cockpit-server.mjs'),metafile:true,
  legalComments:'none',logLevel:'warning',
