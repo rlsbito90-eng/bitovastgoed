@@ -123,7 +123,9 @@ async function buildClosedApplication(env,mode='normal',browserProjection){
  assert(files.some(p=>p===resolve(here,'dist/index.html')));
  assert(!files.some(p=>/\.map$|service-worker|sw\.js$|manifest\.json$|(?:^|\/)server\.mjs$|(?:^|\/)proof\.mjs$/i.test(p)));
  const body=(await Promise.all(files.filter(p=>/\.(html|js|css|json|txt)$/i.test(p)).map(p=>readFile(p,'utf8')))).join('\n');
- for(const marker of [APPROVED_PRODUCTION_IDENTITY.crmProjectRef,...(mode==='active'?[]:[APPROVED_PRODUCTION_IDENTITY.externalProjectRef]),'sb_secret_','/api/internal/connect/','/api/proof','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS','synthetic-private-canary'])assert(!body.includes(marker),'Private runtime marker in browser bundle');
+ const markers=[['internal CRM project reference',APPROVED_PRODUCTION_IDENTITY.crmProjectRef],...(mode==='active'?[]:[['external project reference',APPROVED_PRODUCTION_IDENTITY.externalProjectRef]]),['secret key prefix','sb_secret_'],['internal API path','/api/internal/connect/'],['proof API path','/api/proof'],['private password configuration name','BITO_CONNECT_PRODUCTION_PORT_PASSWORDS'],['private canary','synthetic-private-canary']];
+ const matches=markers.filter(([,marker])=>body.includes(marker)).map(([label])=>label);
+ assert.equal(matches.length,0,'Private runtime marker in browser bundle: '+matches.join(', '));
  assert(body.includes('Bito Connect'));
  console.log(mode==='active'?'PASS: approved production application bundle, 21 external wrappers, projected public config':'PASS: closed production application bundle, 21 external wrappers, default-denied API, isolated browser output');
 }
