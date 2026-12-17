@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS,validateProductionRelease,makeProductionBoundary} from './production-boundary.mjs';
+import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS,validateProductionRelease,makeProductionBoundary,PRODUCTION_DOCUMENT_UPLOAD_APPROVED,isProductionSellerWorkspacePath,isSellerWorkspacePath} from './production-boundary.mjs';
 // Exact owner-approved identities and verified pooler pins. No external service is contacted.
 const targets=Object.freeze({...APPROVED_PRODUCTION_IDENTITY});
 const commit='a'.repeat(40);
@@ -39,4 +39,10 @@ test('exact approved pooler hosts are independently pinned; arbitrary hosts deni
 test('canonical CRM origin is the exact verified Vercel alias, not the marketing website or a preview',()=>{
  assert.equal(targets.crmOrigin,'https://bitovastgoed.vercel.app');
  for(const crmOrigin of ['https://bitovastgoed.nl','https://www.bitovastgoed.nl','https://bitovastgoed-git-main-bitovastgoed.vercel.app','https://bitovastgoed.vercel.app.evil.invalid'])assert.throws(()=>validateProductionRelease(env,{...targets,crmOrigin}));
+});
+test('first operational launch retains seller intake and conversations but denies the document route',()=>{
+ assert.equal(PRODUCTION_DOCUMENT_UPLOAD_APPROVED,false);
+ for(const path of ['/api/verkoper/dashboard','/api/verkoper/toegang-aanvragen','/api/verkoper/objectaanmelding','/api/verkoper/berichten','/api/verkoper/foto'])assert.equal(isProductionSellerWorkspacePath(path),true);
+ assert.equal(isSellerWorkspacePath('/api/verkoper/objectaanmelding/bestanden'),true);
+ assert.equal(isProductionSellerWorkspacePath('/api/verkoper/objectaanmelding/bestanden'),false);
 });
