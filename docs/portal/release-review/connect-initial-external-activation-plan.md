@@ -13,7 +13,7 @@ Never target the CRM hosting project with this release.
 - Validated seller_v3_sealed_runtime constraint enforces NOT runtime_enabled.
 - 25 restrictive sealed guards, 25 sealed permissive policies and 50 operational policies.
 - All 25 sealed restrictive guards are owned/scoped to bito_connect_v3_closed_owner and currently use internal_admin_open().
-- Of those, 17 restrictive guards have a corresponding operational guard referencing the seller role; verify exact inventory again before any SQL change. Preserve all operational conditions.
+- Of those, 18 restrictive guards have a corresponding operational guard referencing the seller role; verify exact inventory again before any SQL change. Preserve all operational conditions.
 - Seller, scan and transfer login roles are NOLOGIN, non-superuser, non-BYPASSRLS, with zero observed sessions.
 - Seller executor has EXECUTE on own_intake_files(text,uuid,text,uuid) and upload_intake_file(text,uuid,text,uuid,uuid,text,text,text,bytea), despite the transport denial. Neither is to be available in the initial release.
 - Five legal document releases exist, all official version 1. Before deployment verify exact active release IDs, canonical hashes and text equality against the browser projection. Do not copy document text into logs.
@@ -24,7 +24,7 @@ Keep the original runtime seal and its constraint intact. Introduce a dedicated 
 
 Review and minimally extend pilot_open() and runtime_connection_check(text,text) so internal administration retains its exact existing behavior. A seller request can qualify only through the dedicated seller gate; scan and transfer must remain denied. Preserve owner, SECURITY DEFINER/INVOKER, empty search_path, and existing ACLs. If a separate helper is introduced, restrict its EXECUTE to the existing closed owner and strictly necessary roles; never grant PUBLIC, anon, authenticated or service_role access.
 
-Only consider the 17 existing restrictive guards that pair with seller-specific operational policies. For those, extend the restrictive guard from the current internal-admin predicate to internal-admin OR the dedicated seller predicate, preserving every existing operational allow and restrictive condition and the original sealed permissive false policies. No changes to the eight admin/worker-only guards. Do not add any direct CRM table grants.
+Only consider the 18 existing restrictive guards that pair with seller-specific operational policies. For those, extend the restrictive guard from the current internal-admin predicate to internal-admin OR the dedicated seller predicate, preserving every existing operational allow and restrictive condition and the original sealed permissive false policies. No changes to the seven admin/worker-only guards. Do not add any direct CRM table grants.
 
 Revoke effective EXECUTE of the two intake-file functions from the seller executor before enabling the seller role; inspect direct, inherited and PUBLIC ACLs. Preserve internal administrator rights and all storage boundaries. Confirm scan and transfer login/worker privileges remain closed, including storage gateway. A browser or transport denial alone is insufficient.
 
