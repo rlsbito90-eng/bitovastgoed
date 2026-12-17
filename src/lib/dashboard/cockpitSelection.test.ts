@@ -39,7 +39,8 @@ describe('private review preparation for native',()=>{
   expect(()=>prepareCanonicalCockpitReview(eligible,coverage,[saved],request,time)).toThrow();
  });
  it('never issues a capability for overdue work or missing planning',()=>{
-  expect(canonicalReviewCapabilities(source,coverage,[],time)).toEqual([]);
+  expect(canonicalReviewCapabilities({...source,taken:[{...task,objectId:'o'}]},coverage,[],time)).toEqual([]);
+  expect(canonicalReviewCapabilities(source,coverage,[],time)).toHaveLength(1); // unrelated task must not block this dossier
   expect(()=>canonicalReviewCapabilities({...source,planning:new Map()},coverage,[],time)).toThrow();
  });
 });
