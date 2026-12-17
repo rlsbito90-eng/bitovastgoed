@@ -2,7 +2,7 @@
 // authoritative database runtime gate must both pass. No login, grant or
 // runtime activation is installed here. Each host receives only its own role.
 import postgres from 'postgres';
-import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS,validateProductionRelease} from './production-boundary.mjs';
+import {APPROVED_PRODUCTION_IDENTITY,APPROVED_PRODUCTION_TARGETS,PRODUCTION_DOCUMENT_UPLOAD_APPROVED,validateProductionRelease} from './production-boundary.mjs';
 import {APPROVED_INTERNAL_TARGET,validateInternalRelease} from './production-internal-db.mjs';
 import {isApprovedProductionCA} from './production-db.mjs';
 import {assertV3Query} from './v3-staging-ports.mjs';
@@ -36,6 +36,7 @@ export function validateSellerProductionTransport(kind,env){
 }
 export function runSellerProductionCommand(kind,statement,values,begin){
  if(kind!=='seller'&&kind!=='admin')deny();
+ if(kind==='seller'&&!PRODUCTION_DOCUMENT_UPLOAD_APPROVED&&typeof statement==='string'&&/\.(?:upload_intake_file|own_intake_files)\(/.test(statement))deny();
  return runV3ProductionCommand(kind,statement,values,begin);
 }
 export function runDocumentProductionCommand(kind,statement,values,begin){
