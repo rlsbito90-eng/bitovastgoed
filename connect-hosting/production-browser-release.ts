@@ -15,6 +15,7 @@ export function productionBrowserEnvironment(env:Env){
  if(!APPROVED_EXTERNAL_EDGE||!PILOT_LEGAL_STORAGE_APPROVED||!documents||!mode||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey))throw Error('Production browser release prerequisites not satisfied');
  return Object.freeze({
   VITE_PORTAL_ENABLED:'true',
+  VITE_CONNECT_CANONICAL_ORIGIN:release.portalOrigin,
   VITE_PORTAL_AUTH_URL:'https://'+release.externalProjectRef+'.supabase.co',
   PORTAL_INTERNAL_AUTH_URL:'https://'+release.crmProjectRef+'.supabase.co',
   VITE_PORTAL_AUTH_PUBLISHABLE_KEY:publishableKey,
