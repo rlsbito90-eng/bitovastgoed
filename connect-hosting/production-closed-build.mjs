@@ -106,6 +106,16 @@ async function buildClosedApplication(env,mode='normal',browserProjection){
  if(mode!=='preview'&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('external-edge-review.mjs')))deny();
  if((mode==='normal'||mode==='active')&&Object.keys(built.metafile.inputs).some(p=>p.endsWith('closed-production-edge.mjs')))deny();
  if(mode==='production-edge'&&Object.keys(built.metafile.inputs).some(p=>/node_modules\/(?:postgres|@supabase)\/|production-db\.mjs$|production-server\.ts$|connectExternalComposition\.ts$/.test(p.replaceAll('\\\\','/'))))deny();
+ // Advisory snapshot 2026-12-17, checked against actual emitted server code.
+ const reviewedPackages=["@hono/node-server","@humanfs/node","@lovable.dev/mcp-js","@modelcontextprotocol/sdk","@tailwindcss/typography","@tootallnate/once","@typescript-eslint/eslint-plugin","@typescript-eslint/parser","@typescript-eslint/type-utils","@typescript-eslint/typescript-estree","@typescript-eslint/utils","@vitest/mocker","baseline-browser-mapping","brace-expansion","browserslist","esbuild","flatted","form-data","js-yaml","minimatch","postcss-selector-parser","semver","typescript-eslint","vitest","ws"];
+ const emittedModules=Object.values(built.metafile.outputs).flatMap(o=>Object.entries(o.inputs).filter(([,m])=>m.bytesInOutput>0).map(([id])=>'/'+id.replaceAll('\\','/')));
+ const advisoryMatches=reviewedPackages.filter(name=>emittedModules.some(id=>id.includes('/node_modules/'+name+'/')));
+ assert.equal(advisoryMatches.length,0,'Unreviewed advisory package in external server output: '+advisoryMatches.join(', '));
+ // The bundle must not pull any of these packages as runtime externals either.
+ const runtimeImports=Object.values(built.metafile.outputs).flatMap(o=>o.imports.filter(i=>i.external).map(i=>i.path));
+ const externalMatches=reviewedPackages.filter(name=>runtimeImports.some(id=>id===name||id.startsWith(name+'/')));
+ assert.equal(externalMatches.length,0,'Unreviewed advisory package in external server imports: '+externalMatches.join(', '));
+ console.log('PASS: external server output excludes all 25 advisory package names');
  const m=await import(pathToFileURL(output).href);
  assert.deepEqual(Object.keys(m),['fetchConnectPreview']);
  if(mode!=='active')for(const path of [...paths,'/api/proof','/api/internal/connect/accounts']){
