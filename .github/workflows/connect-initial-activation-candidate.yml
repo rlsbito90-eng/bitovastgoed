@@ -30,7 +30,7 @@ jobs:
       - name: Exact production and browser boundaries
         run: |
           node --test portal-server/test-initial-external-activation.mjs portal-server/test-initial-seller-document-hold.mjs portal-server/test-external-ingress.mjs
-          npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+          npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/server/productionAccountStatusIntegration.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts
       - name: Actual external production build without real credentials
         run: node connect-hosting/build-initial-activation-ci.mjs
       - name: CRM regression build
