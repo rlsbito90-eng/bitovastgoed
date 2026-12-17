@@ -85,4 +85,16 @@ describe('isolated full production account status route',()=>{
   const f=fixture();f.q('status').mockRejectedValue(Error('isolated query failure'));const r=await f.server(req());
   expect(r.status).toBe(503);expect(await r.json()).toEqual({ok:false,reden:'niet_beschikbaar'});expect(f.q('live')).not.toHaveBeenCalled();
  });
+ it('reports the response boundary without altering denied or failed account status responses',async()=>{
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+  try{
+   const closed=fixture();closed.activation.mockResolvedValue({rows:[{allowed:false}]});
+   const denied=await closed.server(req());expect(denied.status).toBe(503);expect(await denied.json()).toEqual({ok:false});
+   expect(closed.createDbs).not.toHaveBeenCalled();expect(warn).toHaveBeenCalledExactlyOnceWith('[bito-connect] account_status_http_503','before_application');
+   warn.mockClear();
+   const failed=fixture();failed.q('status').mockRejectedValue(Error('isolated marker must not be logged'));
+   const r=await failed.server(req());expect(r.status).toBe(503);expect(await r.json()).toEqual({ok:false,reden:'niet_beschikbaar'});
+   expect(warn.mock.calls).toEqual([['[bito-connect] account_status_unavailable','status_query'],['[bito-connect] account_status_http_503','application']]);
+  }finally{warn.mockRestore()}
+ });
 });
