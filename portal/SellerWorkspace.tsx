@@ -19,7 +19,7 @@ function SellerAccount({seller,sessionKey}:{seller:SellerWorkspaceAuth;sessionKe
  return <div className="connect-workspace">
   <nav className="tabs v2-tabs" aria-label="Verkopersomgeving"><button type="button" aria-pressed={tab==='dossiers'} onClick={()=>setTab('dossiers')}>Mijn verkoopdossiers</button><button type="button" aria-pressed={tab==='aanmelden'} onClick={()=>setTab('aanmelden')}>Vastgoed aanmelden</button></nav>
   <section className="panel"><h2>Toegang tot je verkoopomgeving</h2><p>Bito beoordeelt je aanvraag en bepaalt welke dossiers voor jou worden vrijgegeven.</p><button className="secondary" disabled={busy} onClick={()=>void request()}>Verkoperstoegang aanvragen</button>{notice&&<p role="status">{notice}</p>}</section>
-  {tab==='dossiers'?<SellerDashboard load={seller.dashboard} sessionKey={sessionKey} loadPhoto={seller.photo} conversation={seller.conversation}/>:<SellerIntake client={seller.intake} fileClient={seller.files}/>}
+  {tab==='dossiers'?<SellerDashboard load={seller.dashboard} sessionKey={sessionKey} loadPhoto={seller.photo} conversation={seller.conversation}/>:<><SellerIntake client={seller.intake} fileClient={seller.documentsPaused?undefined:seller.files}/>{seller.documentsPaused&&<section className="panel" aria-label="Documenten"><h3>Documenten aanleveren</h3><p>Je kunt vastgoed alvast aanmelden. Het uploaden van vertrouwelijke documenten is tijdelijk niet beschikbaar. We nemen zo nodig rechtstreeks contact met je op voor een veilige aanlevering.</p></section>}</>}
  </div>;
 }
 /** No seller dossier or intake component is mounted before current acceptance. */
