@@ -10,6 +10,7 @@ export interface PortalBrowserConfig {
   emailPreferences?: true;
   sellerWorkspace?: true;
   sellerDocumentsPaused?: true;
+  canonicalOrigin?: 'https://connect.bitovastgoed.nl';
   pilotLegal?: PilotLegalDocuments;
   regularRegistration?: true;
 }
@@ -25,6 +26,7 @@ function projectRef(value: unknown): string | null {
 
 export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBrowserConfig | null {
   if (env.VITE_PORTAL_ENABLED !== 'true') return null;
+  if(env.VITE_CONNECT_CANONICAL_ORIGIN!==undefined&&env.VITE_CONNECT_CANONICAL_ORIGIN!=='https://connect.bitovastgoed.nl')return null;
   const portal = projectRef(env.VITE_PORTAL_AUTH_URL);
   const crm = projectRef(env.PORTAL_INTERNAL_AUTH_URL ?? env.VITE_PORTAL_CRM_AUTH_URL);
   const key = env.VITE_PORTAL_AUTH_PUBLISHABLE_KEY;
@@ -37,5 +39,5 @@ export function leesPortalBrowserConfig(env: Record<string, unknown>): PortalBro
     try{pilotLegal=pilotLegalDocuments.parse(JSON.parse(env.VITE_CONNECT_PILOT_LEGAL_DOCUMENTS));}catch{return null;}
   }
   if(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'&&!pilotLegal)return null;
-  return { ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'&&env.VITE_CONNECT_SELLER_DOCUMENTS_PAUSED==='true'?{sellerDocumentsPaused:true as const}:{}), ...(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'?{regularRegistration:true as const}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
+  return { ...(env.VITE_CONNECT_CANONICAL_ORIGIN==='https://connect.bitovastgoed.nl'?{canonicalOrigin:env.VITE_CONNECT_CANONICAL_ORIGIN as 'https://connect.bitovastgoed.nl'}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'&&env.VITE_CONNECT_SELLER_DOCUMENTS_PAUSED==='true'?{sellerDocumentsPaused:true as const}:{}), ...(env.VITE_CONNECT_REGULAR_REGISTRATION_ENABLED==='true'?{regularRegistration:true as const}:{}), ...(env.VITE_CONNECT_SELLER_WORKSPACE_ENABLED==='true'?{sellerWorkspace:true as const}:{}), ...(pilotLegal?{pilotLegal}:{}), authUrl: 'https://' + portal + '.supabase.co', publishableKey: key, ...(env.VITE_CONNECT_EMAIL_PREFERENCES_ENABLED==='true'?{emailPreferences:true as const}:{}), ...(env.VITE_CONNECT_VERSIONED_TERMS_ENABLED === 'true' ? {versionedTerms:true as const,...(env.VITE_CONNECT_ONBOARDING_NDA_ENABLED==='true'?{onboardingNda:true as const}:{})} : {}) };
 }
