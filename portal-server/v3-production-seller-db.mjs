@@ -71,6 +71,7 @@ export function createSellerProductionDb(kind,env){
 // Its protected deployment pins the same reviewed production release identity.
 export function createDocumentProductionDb(kind,env){
  if(kind!=='scan'&&kind!=='transfer')deny();
+ if(!PRODUCTION_DOCUMENT_UPLOAD_APPROVED)deny();
  if(!APPROVED_PRODUCTION_TARGETS||Object.entries(identity).some(([k,v])=>APPROVED_PRODUCTION_TARGETS[k]!==v)||
  env.BITO_CONNECT_DOCUMENT_WORKER_ENABLED!=='true'||env.BITO_CONNECT_DOCUMENT_WORKER_CRM_REF!==identity.crmProjectRef||
  env.BITO_CONNECT_DOCUMENT_WORKER_EXTERNAL_REF!==identity.externalProjectRef||
