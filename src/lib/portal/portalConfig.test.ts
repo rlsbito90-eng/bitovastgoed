@@ -28,6 +28,10 @@ describe('isolated portal browser configuration',()=>{
       expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_URL:url})).toBeNull();
     }
   });
+  it('accepts only the canonical external production origin when configured',()=>{
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_CANONICAL_ORIGIN:'https://connect.bitovastgoed.nl'})?.canonicalOrigin).toBe('https://connect.bitovastgoed.nl');
+    for(const origin of ['https://bitovastgoed.vercel.app','https://connect.bitovastgoed.nl.evil.invalid','https://connect.bitovastgoed.nl/','https://preview.vercel.app'])expect(leesPortalBrowserConfig({...config,VITE_CONNECT_CANONICAL_ORIGIN:origin})).toBeNull();
+  });
   it('projects the seller document pause only for an enabled seller workspace',()=>{
     expect(leesPortalBrowserConfig({...config,VITE_CONNECT_SELLER_DOCUMENTS_PAUSED:'true'})?.sellerDocumentsPaused).toBeUndefined();
     expect(leesPortalBrowserConfig({...config,VITE_CONNECT_SELLER_WORKSPACE_ENABLED:'true',VITE_CONNECT_SELLER_DOCUMENTS_PAUSED:'true'})?.sellerDocumentsPaused).toBe(true);
