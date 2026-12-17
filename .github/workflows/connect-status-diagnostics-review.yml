@@ -30,8 +30,12 @@ jobs:
       - name: Account status and portal regression (isolated mocks)
         run: |
           npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/server/productionAccountStatusIntegration.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/statusObservability.test.ts src/lib/portal/server/accountStatusAvailabilityDiagnostic.test.ts
-      - name: CRM and portal application builds (no production credentials)
+      - name: Existing production security boundary regressions (isolated)
+        run: node --test portal-server/test-initial-external-activation.mjs portal-server/test-initial-seller-document-hold.mjs portal-server/test-external-ingress.mjs
+      - name: Actual external production server and browser bundle (isolated build fixtures)
+        run: node connect-hosting/build-initial-activation-ci.mjs
+      - name: CRM application and server regression builds (no production credentials)
         run: |
           npm run build
-          npm run build:portal
+          node connect-crm-hosting/build-production-review.mjs
       - run: git diff --exit-code
