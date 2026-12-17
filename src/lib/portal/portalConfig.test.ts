@@ -28,6 +28,11 @@ describe('isolated portal browser configuration',()=>{
       expect(leesPortalBrowserConfig({...config,VITE_PORTAL_AUTH_URL:url})).toBeNull();
     }
   });
+  it('projects the seller document pause only for an enabled seller workspace',()=>{
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_SELLER_DOCUMENTS_PAUSED:'true'})?.sellerDocumentsPaused).toBeUndefined();
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_SELLER_WORKSPACE_ENABLED:'true',VITE_CONNECT_SELLER_DOCUMENTS_PAUSED:'true'})?.sellerDocumentsPaused).toBe(true);
+    expect(leesPortalBrowserConfig({...config,VITE_CONNECT_SELLER_WORKSPACE_ENABLED:'true'})?.sellerDocumentsPaused).toBeUndefined();
+  });
   it('projects investor email preferences only on explicit opt-in',()=>{
     expect(leesPortalBrowserConfig(config)?.emailPreferences).toBeUndefined();
     expect(leesPortalBrowserConfig({...config,VITE_CONNECT_EMAIL_PREFERENCES_ENABLED:'true'})?.emailPreferences).toBe(true);
