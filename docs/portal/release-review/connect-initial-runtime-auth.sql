@@ -25,7 +25,7 @@ BEGIN
   EXECUTE fp_sql INTO observed;
   IF observed IS DISTINCT FROM expected OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname=ANY(roles) AND (rolinherit OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
   OR EXISTS(SELECT 1 FROM pg_roles r CROSS JOIN pg_class c JOIN pg_namespace ns ON ns.oid=c.relnamespace WHERE r.rolname=ANY(roles) AND ns.nspname IN ('public','auth','storage','bito_portal_private') AND c.relkind IN ('r','p','v','m','f') AND has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
-  
+
   THEN RAISE EXCEPTION 'Role privilege or catalog drift'; END IF;
  END IF;
  phases:=CASE WHEN mode='rehearse' THEN ARRAY['prepare-connections','close'] ELSE ARRAY[mode] END;
@@ -39,9 +39,9 @@ BEGIN
     FOREACH r IN ARRAY roles LOOP EXECUTE format('ALTER ROLE %I LOGIN VALID UNTIL %L',r,trial_expiry);END LOOP;
     IF (SELECT count(*) FROM pg_roles WHERE rolname=ANY(roles) AND rolcanlogin AND rolvaliduntil=trial_expiry)<>cardinality(roles)
      OR (false) THEN RAISE EXCEPTION 'Connection phase did not remain sealed';END IF;
-   
+
    ELSIF phase='close' THEN
-    
+
     FOREACH r IN ARRAY roles LOOP EXECUTE format('ALTER ROLE %I NOLOGIN VALID UNTIL %L',r,closed_expiry);END LOOP;
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname=ANY(roles) AND (rolcanlogin OR rolvaliduntil IS DISTINCT FROM closed_expiry)) OR (false) THEN RAISE EXCEPTION 'Closure check failed';END IF;
    END IF;
