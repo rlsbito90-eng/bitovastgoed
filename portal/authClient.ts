@@ -26,6 +26,7 @@ export interface SellerWorkspaceAuth {
   dashboard:ReturnType<typeof maakSellerDashboardClient>;
   photo:ReturnType<typeof maakSellerPhotoClient>;
   intake:ReturnType<typeof maakSellerIntakeClient>;
+  documentsPaused?:true;
   files:ReturnType<typeof maakSellerIntakeFileClient>;
   conversation:ReturnType<typeof maakSellerConversationClient>;
 }
@@ -65,6 +66,7 @@ export function maakPortalAuth(): PortalAuth|null {
       subscribeIdentity(callback){const {data}=client.auth.onAuthStateChange((_event,session)=>callback(session?.user.id??null));return ()=>data.subscription.unsubscribe();},
       ...(config.pilotLegal?{legal:maakSellerLegalClient(token,config.pilotLegal)}:{}),
       requestAccess:maakSellerAccessRequestClient(token),dashboard:maakSellerDashboardClient(token),photo:maakSellerPhotoClient(token),
+      ...(config.sellerDocumentsPaused?{documentsPaused:true as const}:{}),
       intake:maakSellerIntakeClient(token),files:maakSellerIntakeFileClient(token),conversation:maakSellerConversationClient(token)
     }}:{}),
     ...(config.pilotLegal?{pilotLegal:{documents:config.pilotLegal,request:maakPilotOnboardingClient(token,config.pilotLegal)}}:{}),
