@@ -1,12 +1,33 @@
 import {describe,it,expect} from 'vitest';
 import {bepaalAandacht,type AandachtInvoer} from './aandacht';
-import {verdeelAandacht,reviewDatumGeldig,type AandachtReview} from './aandachtReview';
+import {verdeelAandacht,reviewDatumGeldig,prepareAandachtReview,type AandachtReview} from './aandachtReview';
 const now=new Date('2026-12-17T10:00:00+01:00');
 const basis:AandachtInvoer={objecten:[{id:'o',titel:'Object A',status:'beschikbaar',datumToegevoegd:'2026-11-01'}],kandidaten:[],biedingen:[],contactMoments:[],taken:[],matches:[],aantalZoekprofielen:0,toonGepland:true};
 const bieding:AandachtInvoer['biedingen'][number]={id:'b',objectId:'o',relatieId:'r',bedrag:300000,bieddatum:'2026-12-16',status:'ontvangen',richting:'van_koper',geldigTot:'2026-12-24',geldigTotTijd:'17:00',createdAt:'2026-12-16T10:00:00Z',updatedAt:'2026-12-16T10:00:00Z'};
 const open={...basis,biedingen:[bieding],kandidaten:[{objectId:'o',relatieId:'r',pipelineFase:'onderhandeling',createdAt:'2026-12-16'}]};
 const review=(i:ReturnType<typeof bepaalAandacht>['items'][number],over:Partial<AandachtReview>={}):AandachtReview=>({objectId:i.objectId,sleutel:i.beoordeling!.sleutel,mode:'wachten',reviewOn:'2026-12-20',reason:'Reactie verkoper',...over});
 describe('Aandacht afhandeling',()=>{
+ it('heropent bij een nieuw betekenisvol contactmoment op dezelfde dag, niet bij systeemlog',()=>{
+  const contact={id:'c1',objectId:'o',momentDate:'2026-12-17',momentTime:'08:00',isSystem:false};
+  const source={...open,contactMoments:[contact]};
+  const raw=bepaalAandacht(source,now),r=review(raw.items[0]);
+  expect(verdeelAandacht(raw,[r],now).beheerst).toHaveLength(1);
+  const added={...contact,id:'c2',momentTime:'09:00'};
+  expect(verdeelAandacht(bepaalAandacht({...source,contactMoments:[contact,added]},now),[r],now).items).toHaveLength(1);
+  expect(verdeelAandacht(bepaalAandacht({...source,contactMoments:[contact,{...added,isSystem:true}]},now),[r],now).beheerst).toHaveLength(1);
+ });
+ it('weigert verouderde dialoog, urgent uitstel, dubbele beoordeling en heropening zonder huidige review',()=>{
+  const raw=bepaalAandacht(open,now),r=review(raw.items[0]);
+  expect(prepareAandachtReview(raw,[],r,now)).toEqual(r);
+  expect(()=>prepareAandachtReview(raw,[r],r,now)).toThrow();
+  expect(()=>prepareAandachtReview(raw,[],{...r,sleutel:'old'},now)).toThrow();
+  expect(()=>prepareAandachtReview(raw,[],{...r,reviewOn:'2026-12-24'},now)).toThrow();
+  const reopen={...r,mode:'heropenen' as const,reviewOn:null,reason:''};
+  expect(prepareAandachtReview(raw,[r],reopen,now)).toEqual(reopen);
+  expect(()=>prepareAandachtReview(raw,[],reopen,now)).toThrow();
+  const changed=bepaalAandacht({...open,biedingen:[{...bieding,bedrag:320000}]},now);
+  expect(()=>prepareAandachtReview(changed,[r],reopen,now)).toThrow();
+ });
  it('afwachten haalt een object uit actie vereist zonder bod af te sluiten; controledag heropent',()=>{
   const a=bepaalAandacht(open,now),r=review(a.items[0]);
   const result=verdeelAandacht(a,[r],now);

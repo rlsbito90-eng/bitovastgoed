@@ -46,6 +46,10 @@ export interface AandachtKandidaat {
 }
 
 export interface AandachtContactMoment {
+  id?: string;
+  momentTime?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
   objectId?: string | null;
   momentDate: string;
   isSystem: boolean;
@@ -462,7 +466,11 @@ export function bepaalAandacht(invoer: AandachtInvoer, now: Date): AandachtOverz
       const blokkade=!!achterstallig||!!kandidaatActieAchterstallig||verlopenBiedingen.length>0||openBiedingen.length>1||ongeldigeBodTijd||hardeDatums.some(d=>d<=vandaag);
       // Volledige open biedingsset, kandidaatversies, bestaande planning, signalen en activiteit.
       // Geen dagelijks veranderende stilte-teller, titel, notitie of contactinhoud.
-      const sleutel=JSON.stringify([object.status,laatste??object.datumToegevoegd??null,
+      const contactVersies=(momentenPer.get(object.id)??[])
+        .filter(m=>{const day=dagSleutel(m.momentDate);return !!day&&day<=vandaag;})
+        .map(m=>JSON.stringify([m.id??null,m.momentDate,m.momentTime??null,m.createdAt??null,m.updatedAt??null])).sort();
+      const sleutel=JSON.stringify(['review-v2',object.status,laatste??object.datumToegevoegd??null,
+        contactVersies,
         signalen.map(x=>x.signaal),
         openBiedingen.map(b=>JSON.stringify([b.id,b.status,b.richting,b.geldigTot,b.geldigTotTijd??null,b.bedrag,b.updatedAt])).sort(),
         actieveKandidaten.map(k=>JSON.stringify([k.relatieId,k.pipelineFase,k.volgendeActieDatum,k.updatedAt])).sort(),

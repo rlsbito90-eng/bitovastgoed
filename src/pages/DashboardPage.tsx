@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import ContactMomentFormDialog from '@/components/forms/ContactMomentFormDialog';
 import AandachtReviewDialog from '@/components/dashboard/AandachtReviewDialog';
 import { useAandachtReview } from '@/hooks/useAandachtReview';
-import { reviewDatumGeldig, verdeelAandacht, type AandachtReview } from '@/lib/dashboard/aandachtReview';
+import { prepareAandachtReview, verdeelAandacht, type AandachtReview } from '@/lib/dashboard/aandachtReview';
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
@@ -126,9 +126,12 @@ export default function DashboardPage() {
   const rawAandacht=useMemo(()=>selectCockpitAttention(cockpitSource,nu,canReview),[cockpitSource,nu,canReview]);
   const aandacht=verdeelAandacht(rawAandacht,canReview?reviews.rows:[],nu);
   const saveReview=async(r:AandachtReview)=>{
-    const item=rawAandacht.items.find(i=>i.objectId===r.objectId);
-    if(!item||item.beoordeling?.sleutel!==r.sleutel||!r.reviewOn||!reviewDatumGeldig(item,r.reviewOn,new Date())||!canReview)throw Error('Signaal gewijzigd');
-    await reviews.save(r);toast.success('Beoordeling opgeslagen');
+    if(!canReview)throw Error('Bronnen onvolledig');
+    const instant=new Date();
+    const latest=selectCockpitAttention(cockpitSource,instant,true);
+    const prepared=prepareAandachtReview(latest,reviews.rows,r,instant);
+    await reviews.save(prepared);
+    toast.success(r.mode==='heropenen'?'Signaal heropend':'Beoordeling opgeslagen');
   };
 
   const alleLopendeTransacties=useMemo(()=>selectCockpitTransactions(cockpitSource,nu),[cockpitSource,nu]);
@@ -210,7 +213,7 @@ export default function DashboardPage() {
             onReview={canReview?(item,mode)=>setReviewVoor({item,mode}):undefined}
             beheerst={aandacht.beheerst}
             reviewError={reviews.error}
-            onReopen={canReview?item=>{if(item.beoordeling)void reviews.save({objectId:item.objectId,sleutel:item.beoordeling.sleutel,mode:'heropenen',reviewOn:null,reason:''}).catch(()=>toast.error('Heropenen niet bevestigd.'));}:undefined}
+            onReopen={canReview?item=>{if(item.beoordeling)void saveReview({objectId:item.objectId,sleutel:item.beoordeling.sleutel,mode:'heropenen',reviewOn:null,reason:''}).catch(()=>toast.error('Heropenen niet bevestigd.'));}:undefined}
           />
         </div></div>
       </div>
@@ -228,7 +231,7 @@ export default function DashboardPage() {
         fases={transactionsStatus!=='klaar' ? null : lopendeFaseVerdeling(alleLopendeTransacties.items)}
       />
       {contactVoor&&<ContactMomentFormDialog open onOpenChange={v=>{if(!v)setContactVoor(null);}} defaultObjectId={contactVoor.objectId} defaultRelatieId={contactVoor.bod?.relatieId??undefined}/>}
-      {reviewVoor&&canReview&&<AandachtReviewDialog key={reviewVoor.item.objectId+reviewVoor.mode} item={rawAandacht.items.find(i=>i.objectId===reviewVoor.item.objectId)??reviewVoor.item} mode={reviewVoor.mode} onClose={()=>setReviewVoor(null)} onSave={saveReview}/>}
+      {reviewVoor&&canReview&&<AandachtReviewDialog key={reviewVoor.item.objectId+reviewVoor.mode} item={reviewVoor.item} mode={reviewVoor.mode} onClose={()=>setReviewVoor(null)} onSave={saveReview}/>}
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}
