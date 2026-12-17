@@ -1,9 +1,8 @@
 import {createHash} from 'node:crypto';
 import {pilotLegalDocuments,type PilotLegalDocuments} from '../../../../portal/pilotLegalContract';
-// Review only. Do not remove this source-controlled hold until an isolated
-// SQL rehearsal, exact grants, durable evidence, access enforcement and
-// owner-reviewed official document versions have been accepted.
-export const PILOT_LEGAL_STORAGE_APPROVED=false;
+// Closed SQL rehearsal and official v1 releases verified; the database
+// still independently enforces the current exact references and active gate.
+export const PILOT_LEGAL_STORAGE_APPROVED=true;
 export function readPilotLegalRelease(raw:string|undefined):PilotLegalDocuments|null{
  try{
   const d=pilotLegalDocuments.parse(JSON.parse(raw??''));
