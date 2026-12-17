@@ -1,3 +1,4 @@
+import TransactionDossierLink from '@/components/transacties/TransactionDossierLink';
 import CommercielePrioriteitSelect from '@/components/CommercielePrioriteitSelect';
 import { lazy, Suspense, useEffect, useRef, useState, useMemo, ReactNode } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
@@ -1152,6 +1153,7 @@ export default function ObjectDetailPage() {
 
   return (
     <div className="page-shell-detail">
+      <TransactionDossierLink objectId={object.id} />
       {/* Breadcrumb */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Link to="/objecten" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">

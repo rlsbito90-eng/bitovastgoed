@@ -1,3 +1,4 @@
+import { TRANSACTIONS_ENABLED } from '@/lib/transacties/feature';
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -76,6 +77,7 @@ const navItems: NavItem[] = [
   { path: "/referentieobjecten", label: "Referenties", icon: Library, group: "Vastgoed" },
   { path: "/vastgoedrekenen", label: "Vastgoedrekenen", icon: Calculator, group: "Vastgoed", groupEnd: true },
   { path: "/deals", label: "Deals", icon: Handshake, group: "Transacties" },
+  ...(TRANSACTIONS_ENABLED ? [{ path: "/transacties", label: "Transacties", icon: Handshake, group: "Transacties" as const }] : []),
   { path: "/pipeline", label: "Pipeline", icon: GitBranch, group: "Transacties", groupEnd: true },
   { path: "/vastgoedkansen", label: "Vastgoedkansen", icon: Lightbulb, group: "Acquisitie" },
   { path: "/acquisitie", label: "Acquisitie", icon: Target, group: "Acquisitie" },

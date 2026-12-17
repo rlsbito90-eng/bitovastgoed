@@ -1,3 +1,4 @@
+import TransactionDossierLink from '@/components/transacties/TransactionDossierLink';
 import CommercielePrioriteitSelect from '@/components/CommercielePrioriteitSelect';
 import { effectieveCommercielePrioriteit, COMMERCIELE_PRIORITEIT_LABELS } from '@/lib/commercielePrioriteit';
 import { useState, ReactNode } from 'react';
@@ -75,6 +76,7 @@ export default function DealDetailPage() {
 
   return (
     <div className="page-shell-detail">
+      <TransactionDossierLink dealId={deal.id} />
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Link to="/deals" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft className="h-4 w-4" /> Deals

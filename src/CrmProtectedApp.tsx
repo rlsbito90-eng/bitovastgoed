@@ -1,3 +1,4 @@
+import { TRANSACTIONS_ENABLED } from '@/lib/transacties/feature';
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
 import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
@@ -23,6 +24,7 @@ const RelatiesPage = lazy(() => import('@/pages/RelatiesPage'));
 const RelatieDetailPage = lazy(() => import('@/pages/RelatieDetailPage'));
 const ObjectenPage = lazy(() => import('@/pages/ObjectenPage'));
 const ObjectDetailPage = lazy(() => import('@/pages/ObjectDetailPage'));
+const TransactionsPage = lazy(() => import('@/pages/TransactionsPage'));
 const DealsPage = lazy(() => import('@/pages/DealsPage'));
 const DealDetailPage = lazy(() => import('@/pages/DealDetailPage'));
 const ZoekprofielenPage = lazy(() => import('@/pages/ZoekprofielenPage'));
@@ -101,6 +103,8 @@ export default function CrmProtectedApp() {
                     <Route path="/objecten" element={<ObjectenPage />} />
                     <Route path="/objecten/:id" element={<CrmDetailNavigationBoundary fallbackPath="/objecten" fallbackLabel="Objecten" source="object-detail"><SafeObjectDetailRoute /></CrmDetailNavigationBoundary>} />
                     <Route path="/deals" element={<DealsPage />} />
+                    {TRANSACTIONS_ENABLED && <Route path="/transacties" element={<TransactionsPage />} />}
+                    {TRANSACTIONS_ENABLED && <Route path="/transacties/:id" element={<TransactionsPage />} />}
                     <Route path="/deals/:id" element={<CrmDetailNavigationBoundary fallbackPath="/deals" fallbackLabel="Deals" source="deal-detail"><DealDetailPage /></CrmDetailNavigationBoundary>} />
                     <Route path="/zoekprofielen" element={<ZoekprofielenPage />} />
                     <Route path="/pipeline" element={<PipelinePage />} />
