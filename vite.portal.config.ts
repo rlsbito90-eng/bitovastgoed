@@ -12,6 +12,13 @@ function connectBoundary():Plugin{
  return {
   name:'bito-connect-boundary',
   generateBundle(_options,bundle){
+   // Advisory snapshot 2026-12-17: block audited vulnerable package names
+   // in the actual emitted external client, independent of npm dev flags.
+   const reviewedPackages=["@hono/node-server","@humanfs/node","@lovable.dev/mcp-js","@modelcontextprotocol/sdk","@tailwindcss/typography","@tootallnate/once","@typescript-eslint/eslint-plugin","@typescript-eslint/parser","@typescript-eslint/type-utils","@typescript-eslint/typescript-estree","@typescript-eslint/utils","@vitest/mocker","baseline-browser-mapping","brace-expansion","browserslist","esbuild","flatted","form-data","js-yaml","minimatch","postcss-selector-parser","semver","typescript-eslint","vitest","ws"];
+   const emittedModules=Object.values(bundle).flatMap(output=>output.type==='chunk'?Object.entries(output.modules).filter(([,m])=>m.renderedLength>0).map(([id])=>id.replaceAll('\\','/')):[]);
+   const matches=reviewedPackages.filter(name=>emittedModules.some(id=>id.includes('/node_modules/'+name+'/')));
+   if(matches.length)this.error('Unreviewed advisory package in external browser output: '+matches.join(', '));
+   console.log('PASS: external browser output excludes all 25 advisory package names');
    for(const output of Object.values(bundle)){
     if(output.type!=='chunk')continue;
     for(const id of Object.keys(output.modules)){
