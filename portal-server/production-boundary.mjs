@@ -18,7 +18,10 @@ export const APPROVED_PRODUCTION_IDENTITY=Object.freeze({
  portalOrigin:'https://connect.bitovastgoed.nl',
  projectId:'prj_QMx7ArR38iYAz1WApdqKYqWBOzkn'
 });
-export const APPROVED_PRODUCTION_TARGETS=null;
+// Initial operational candidate: exact external project only. This record
+// does not open either database gate or assign a public domain.
+export const APPROVED_PRODUCTION_TARGETS=APPROVED_PRODUCTION_IDENTITY;
+export const APPROVED_PRODUCTION_BRANCH='feat/connect-external-activation-20261217';
 // Initial launch excludes seller document intake until worker safety is proven.
 export const PRODUCTION_DOCUMENT_UPLOAD_APPROVED=false;
 const CRM=APPROVED_PRODUCTION_IDENTITY.crmProjectRef;
@@ -56,7 +59,7 @@ export function validateProductionRelease(env,record){
  if(env.VERCEL!=='1'||env.VERCEL_ENV!=='production'||env.VERCEL_TARGET_ENV!=='production'||
  env.VERCEL_PROJECT_ID!==projectId||env.VERCEL_GIT_PROVIDER!=='github'||
  env.VERCEL_GIT_REPO_OWNER!=='rlsbito90-eng'||env.VERCEL_GIT_REPO_SLUG!=='bitovastgoed'||
- env.VERCEL_GIT_COMMIT_REF!=='main'||env.VERCEL_GIT_COMMIT_SHA!==commit||
+ env.VERCEL_GIT_COMMIT_REF!==APPROVED_PRODUCTION_BRANCH||env.VERCEL_GIT_COMMIT_SHA!==commit||
  env.BITO_CONNECT_PRODUCTION_ENABLED!=='true'||env.BITO_CONNECT_PRODUCTION_CRM_REF!==crmProjectRef||
  env.BITO_CONNECT_PRODUCTION_EXTERNAL_REF!==externalProjectRef||env.BITO_CONNECT_PRODUCTION_ORIGIN!==portalOrigin||
  env.BITO_CONNECT_PRODUCTION_CRM_POOLER_HOST!==crmPoolerHost||env.BITO_CONNECT_PRODUCTION_EXTERNAL_POOLER_HOST!==externalPoolerHost||
