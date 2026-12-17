@@ -1,0 +1,40 @@
+name: Connect initial activation candidate
+on:
+  push:
+    branches: [feat/connect-external-activation-20261217]
+permissions:
+  contents: read
+concurrency:
+  group: connect-initial-activation-candidate
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm accepted source and isolated deployment
+        run: |
+          git merge-base --is-ancestor af8daba7b850be3e35d819bbe2386df286e36fad HEAD
+          git diff --check af8daba7b850be3e35d819bbe2386df286e36fad HEAD
+          node -e 'const c=require("./vercel.json");if(c.git.deploymentEnabled["feat/connect-external-activation-20261217"]!==false||c.git.deploymentEnabled["integration/connect-crm-20261208"]!==false)throw Error("Automatic deployment is not sealed")'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - name: Exact production and browser boundaries
+        run: |
+          node --test portal-server/test-initial-external-activation.mjs portal-server/test-initial-seller-document-hold.mjs portal-server/test-external-ingress.mjs
+          npx vitest run src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts
+      - name: Actual external production build without real credentials
+        run: node connect-hosting/build-initial-activation-ci.mjs
+      - name: CRM regression build
+        run: |
+          npm run build
+          node connect-crm-hosting/build-production-review.mjs
+      - run: git diff --exit-code
