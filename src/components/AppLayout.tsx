@@ -1,4 +1,5 @@
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
+import { BITO_AI_PATH, BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -23,6 +24,7 @@ import {
   Radar,
   Plus,
   Lightbulb,
+  Sparkles,
 } from "lucide-react";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { useSwipeMenu } from "@/hooks/useSwipeMenu";
@@ -64,11 +66,13 @@ type NavItem = {
   icon: any;
   group: NavGroup;
   groupEnd?: boolean;
+  adminOnly?: boolean;
 };
 
 const navItems: NavItem[] = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard, group: "Werk" },
   { path: "/taken", label: "Taken", icon: CheckSquare, group: "Werk" },
+  ...(BITO_AI_V1_ENABLED ? [{ path: BITO_AI_PATH, label: "Bito AI", icon: Sparkles, group: "Werk" as const, adminOnly: true }] : []),
   ...(BEZICHTIGINGEN_V1_ENABLED ? [{path:"/bezichtigingen",label:"Bezichtigingen",icon:CalendarDays,group:"Werk" as const}] : []),
   { path: "/relaties", label: "Relaties", icon: Users, group: "Werk", groupEnd: true },
   { path: "/objecten", label: "Aanbod", icon: Building2, group: "Vastgoed" },
@@ -212,6 +216,8 @@ function GlobalSearch() {
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
+  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin);
   const location = useLocation();
   const navigate = useNavigate();
   const mainScrollRef = useRef<HTMLElement>(null);
@@ -274,7 +280,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           )}
         </Link>
         <nav className={`flex-1 space-y-0.5 overflow-y-auto py-4 ${desktopCollapsed ? "px-2" : "px-3"}`}>
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = isNavItemActive(item.path, location.pathname);
             return (
               <div key={item.path}>
@@ -407,9 +413,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               </div>
 
               <nav className="min-h-0 flex-1 overflow-y-auto pr-1" aria-label="Hoofdnavigatie">
-                {navItems.map((item, index) => {
+                {visibleNavItems.map((item, index) => {
                   const isActive = isNavItemActive(item.path, location.pathname);
-                  const showGroup = index === 0 || navItems[index - 1].group !== item.group;
+                  const showGroup = index === 0 || visibleNavItems[index - 1].group !== item.group;
                   return (
                     <div key={item.path}>
                       {showGroup && (
