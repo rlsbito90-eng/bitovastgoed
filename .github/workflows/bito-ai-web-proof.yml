@@ -1,0 +1,48 @@
+name: Bito AI web interface proof
+on:
+  push:
+    branches: [feat/bito-ai-foundation, review/bito-ai-live-20261218]
+    paths:
+      - 'src/lib/bitoAi/**'
+      - 'src/components/bito-ai/**'
+      - 'src/components/pipeline/KandidaatVoorstellenR2.tsx'
+      - 'src/components/vastgoedrekenen/ScenarioEditor.tsx'
+      - 'src/components/biedingen/BiedingenSection.tsx'
+      - 'src/hooks/useVastgoedrekenen.tsx'
+      - 'src/hooks/useDataStore.tsx'
+      - 'src/pages/DashboardPage.tsx'
+      - 'src/pages/BitoAiPage.tsx'
+      - 'src/components/AppLayout.tsx'
+      - 'src/CrmProtectedApp.tsx'
+      - 'src/test/bitoAi/**'
+      - 'tests/bito-ai/web-client.test.mjs'
+      - '.github/workflows/bito-ai-web-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bito-ai-web-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install existing locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Browser contract and transport tests
+        run: node --test tests/bito-ai/web-client.test.mjs
+      - name: React workspace, route guard and existing navigation tests
+        run: npx vitest run src/test/bitoAi src/test/navigation/acquisitieNavActive.test.ts src/test/admin/mobileMenuGebruikersbeheer.test.tsx src/test/offMarket/v21/desktopSidebarActiveStyling.test.tsx src/components/pipeline/KandidaatVoorstellenR2.ux.test.tsx src/test/matchingAanbiederUiContract.test.ts src/lib/matching/objectAanbiederUitsluiting.test.ts src/lib/matching/matchBewijskwaliteit.test.ts src/lib/matching/voorstelPrioriteit.test.ts
+      - name: Production format build with module enabled (no deployment)
+        env:
+          VITE_BITO_AI_V1: 'true'
+        run: npm run build
+      - name: Preserve current Connect production build proof
+        run: node connect-crm-hosting/build-production-review.mjs

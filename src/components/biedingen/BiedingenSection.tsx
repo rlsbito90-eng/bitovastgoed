@@ -1,3 +1,6 @@
+import { BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
+import BitoAiContextReview from '@/components/bito-ai/BitoAiContextReview';
+import {buildNegotiationAnalysis} from '@/lib/bitoAi/analysisContext';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarPlus2, Check, ChevronDown, ChevronUp, Clock3, CornerDownRight, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
@@ -243,6 +246,7 @@ export default function BiedingenSection({
                 {traject.laatsteKopersbod && traject.laatsteVerkopersvoorstel && (
                   <VoorwaardenVergelijking before={traject.laatsteKopersbod} after={traject.laatsteVerkopersvoorstel} beforeLabel="Koper" afterLabel="Verkoper" />
                 )}
+                {BITO_AI_V1_ENABLED&&!loading&&!error&&traject.isOpen&&('objectId' in scope||'dealId' in scope)&&<BitoAiContextReview scopeKey={traject.key} title="AI-onderhandelingsanalyse" description="Beoordeel de actuele biedpositie en voorwaarden." notice="Alleen de getoonde biedbedragen en gecodeerde voorwaarden worden verzonden; namen, adres, communicatie en notities niet." ready={!loading&&!error} text={buildNegotiationAnalysis(traject,vraagprijs)}/>}
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <span>Laatste stap: <span className="font-medium text-foreground">{laatste.status === 'aangepast_bod_gevraagd' ? 'Aangepast bod gevraagd' : laatsteMoment.label}</span> · {laatste.status === 'aangepast_bod_gevraagd' ? 'tijdstip in wijzigingslogboek' : laatsteMoment.datum ? fmtDate(laatsteMoment.datum) : 'datum onbekend'}</span>
                   {traject.verschil != null && <span>Verschil laatste voorstellen: <span className="font-semibold text-foreground">{fmtEur(Math.abs(traject.verschil))}</span></span>}

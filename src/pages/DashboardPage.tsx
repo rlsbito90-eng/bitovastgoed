@@ -1,3 +1,5 @@
+import { BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
+import BitoAiProactivePanel from '@/components/bito-ai/BitoAiProactivePanel';
 import {BEZICHTIGINGEN_V1_ENABLED} from '@/lib/bezichtigingen/feature';
 import DashboardBezichtigingen from '@/components/dashboard/DashboardBezichtigingen';
 import { effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit } from '@/lib/commercielePrioriteit';
@@ -51,13 +53,15 @@ export default function DashboardPage() {
   const nu = new Date();
   const unifiedFees = useUnifiedFeeReporting(nu.getFullYear());
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
+  const [planningReady,setPlanningReady]=useState(false);
   const [nieuweTaakOpen, setNieuweTaakOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setPlanningReady(false);
     void listTaskPlanning()
-      .then(rows => { if (!cancelled) setPlanningRows(rows); })
-      .catch(error => console.error('Dashboard taakplanning laden mislukt', error));
+      .then(rows => { if (!cancelled) {setPlanningRows(rows);setPlanningReady(true);} })
+      .catch(error => {if(!cancelled)setPlanningReady(false);console.error('Dashboard taakplanning laden mislukt', error);});
     return () => { cancelled = true; };
   }, [taken.length]);
 
@@ -178,6 +182,7 @@ export default function DashboardPage() {
             status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
             onPlanOpvolging={setOpvolgingVoor}
           />
+          {BITO_AI_V1_ENABLED&&<BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={store.aiAttentionSourceReady===true&&!store.loading&&!biedingen.loading&&!biedingen.error&&planningReady}/>}
           {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
           <DashboardLopendeTransacties overzicht={lopendeTransacties} />
         </div>
@@ -195,8 +200,9 @@ export default function DashboardPage() {
       <TaakAfrondenDialog open={!!afrondenTaak} onOpenChange={value => { if (!value) setAfrondenTaak(null); }} taak={afrondenTaak} />
       <TaakFormDialog open={nieuweTaakOpen} onOpenChange={setNieuweTaakOpen}
         onSaved={()=>{
-          void listTaskPlanning().then(setPlanningRows)
-            .catch(error=>console.error('Dashboard taakplanning vernieuwen mislukt',error));
+          setPlanningReady(false);
+          void listTaskPlanning().then(rows=>{setPlanningRows(rows);setPlanningReady(true);})
+            .catch(error=>{setPlanningReady(false);console.error('Dashboard taakplanning vernieuwen mislukt',error);});
         }} />
     </div>
   );

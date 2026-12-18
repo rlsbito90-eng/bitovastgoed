@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["fra1"],
+  "regions": [
+    "fra1"
+  ],
   "rewrites": [
     {
       "source": "/((?!api/internal/connect).*)",
@@ -16,7 +18,8 @@
       "integration/connect-crm-20261208": false,
       "review/connect-legal-evidence-20261210": false,
       "feat/connect-external-v2-20261213": false,
-      "feat/connect-dashboard-ux-20261216": false
+      "feat/connect-dashboard-ux-20261216": false,
+      "review/bito-ai-live-20261218": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",

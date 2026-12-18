@@ -1,4 +1,5 @@
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
+import { BITO_AI_PATH, BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -24,6 +25,7 @@ import {
   Plus,
   Lightbulb,
   Network,
+  Sparkles,
 } from "lucide-react";
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import { useSwipeMenu } from "@/hooks/useSwipeMenu";
@@ -68,11 +70,13 @@ type NavItem = {
   icon: any;
   group: NavGroup;
   groupEnd?: boolean;
+  adminOnly?: boolean;
 };
 
 const navItems: NavItem[] = [
   { path: "/", label: "Dashboard", icon: LayoutDashboard, group: "Werk" },
   { path: "/taken", label: "Taken", icon: CheckSquare, group: "Werk" },
+  ...(BITO_AI_V1_ENABLED ? [{ path: BITO_AI_PATH, label: "Bito AI", icon: Sparkles, group: "Werk" as const, adminOnly: true }] : []),
   ...(BEZICHTIGINGEN_V1_ENABLED ? [{path:"/bezichtigingen",label:"Bezichtigingen",icon:CalendarDays,group:"Werk" as const}] : []),
   { path: "/relaties", label: "Relaties", icon: Users, group: "Werk", groupEnd: true },
   { path: "/objecten", label: "Aanbod", icon: Building2, group: "Vastgoed" },
@@ -224,11 +228,13 @@ function GlobalSearch() {
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
+  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin);
   const location = useLocation();
   const navigate = useNavigate();
   const connectPermissions=connectAccess(useAuth(),IS_OFFLINE_PREVIEW);
-  const connectIndex=navItems.findIndex(i=>i.path==='/vastgoedkansen');
-  const menuItems=connectSections(connectPermissions).length?[...navItems.slice(0,connectIndex),{path:'/connect',label:'Bito Connect',icon:Network,group:'Bito Connect' as const,groupEnd:true},...navItems.slice(connectIndex)]:navItems;
+  const connectIndex=visibleNavItems.findIndex(i=>i.path==='/vastgoedkansen');
+  const menuItems=connectSections(connectPermissions).length?[...visibleNavItems.slice(0,connectIndex),{path:'/connect',label:'Bito Connect',icon:Network,group:'Bito Connect' as const,groupEnd:true},...visibleNavItems.slice(connectIndex)]:visibleNavItems;
   const mainScrollRef = useRef<HTMLElement>(null);
   const isTaskPage = isTaskPageScrollRoute(location.pathname);
   const isRelatiePage = isRelatiePageScrollRoute(location.pathname);

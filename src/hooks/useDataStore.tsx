@@ -11,7 +11,7 @@ import { leesCommercieleRollen, schrijfCommercieleRollen } from '@/lib/relaties/
 import { numeriekPatchVeld } from '@/lib/relaties/numeriekPatchVeld';
 import {leesJuridischeHoedanigheid,schrijfJuridischeHoedanigheid} from '@/lib/relaties/juridischeHoedanigheid';
 import { leesPartijprofiel, leesVastgoedStrategieen, schrijfPartijprofiel, schrijfVastgoedStrategieen } from '@/lib/relaties/partijprofiel';
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { guardObjectPatch, type GuardedObjectPatch } from '@/lib/dataIntegrity/objectPayload';
@@ -969,6 +969,7 @@ interface DataStore {
   pipelineStages: PipelineStage[];
   jaarDoelen: JaarDoel[];
   loading: boolean;
+  aiAttentionSourceReady?: boolean;
   refresh: () => Promise<void>;
 
   // Relaties
@@ -1122,10 +1123,14 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
   const [objectReferenties, setObjectReferenties] = useState<ObjectReferentie[]>([]);
   const [contactMoments, setContactMoments] = useState<ContactMoment[]>([]);
   const [loading, setLoading] = useState(false);
+  const [aiAttentionSourceReady,setAiAttentionSourceReady]=useState(false);
+  const aiAttentionSequence=useRef(0);
 
 
   const refresh = useCallback(async () => {
     if (!heeftToegang) return;
+    const sequence=++aiAttentionSequence.current;
+    setAiAttentionSourceReady(false);
     setLoading(true);
     try {
       const [
@@ -1155,6 +1160,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
         supabase.from('contact_moments' as any).select('*').order('moment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
       ]);
 
+      if(aiAttentionSequence.current!==sequence)return;
       if (relRes.data) setRelaties(relRes.data.map(relatieFromDb));
       if (cpRes.data) setContactpersonen((cpRes.data as any[]).map(contactpersoonFromDb));
       if (objRes.data) setObjecten(objRes.data.map(objectFromDb));
@@ -1182,8 +1188,9 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
       if (pipeDefRes.data) setPipelines((pipeDefRes.data as any[]).map(pipelineDefFromDb));
       if (pipeStageRes.data) setPipelineStages((pipeStageRes.data as any[]).map(pipelineStageFromDb));
       if (cmRes.data) setContactMoments((cmRes.data as any[]).map(contactMomentFromDb));
+      setAiAttentionSourceReady([relRes,cpRes,objRes,dealRes,taakRes,zpRes,pipeRes,cmRes].every(res=>!res.error&&Array.isArray(res.data)));
     } finally {
-      setLoading(false);
+      if(aiAttentionSequence.current===sequence)setLoading(false);
     }
   }, [heeftToegang]);
 
@@ -1939,7 +1946,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
   const store: DataStore = {
     relaties, contactpersonen, objecten, huurders, documenten, fotos, huurMetrics,
-    deals, taken, zoekprofielen, dealObjecten, dealKandidaten, jaarDoelen, loading, refresh,
+    deals, taken, zoekprofielen, dealObjecten, dealKandidaten, jaarDoelen, loading, aiAttentionSourceReady:heeftToegang&&aiAttentionSourceReady, refresh,
 
     contactMoments, addContactMoment, updateContactMoment, deleteContactMoment, getContactMomentsFor,
 

@@ -1,4 +1,5 @@
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
+import { BITO_AI_PATH, BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
 import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import CrmDetailNavigationBoundary from '@/components/CrmDetailNavigationBoundary';
@@ -19,6 +20,7 @@ const AcquisitieTargetDetailPage = lazy(() => import('@/pages/AcquisitieTargetDe
 const AcquisitieCampagneDetailPage = lazy(() => import('@/pages/AcquisitieCampagneDetailPage'));
 const AcquisitieFunnelMetPrestatiesPage = lazy(() => import('@/pages/AcquisitieFunnelMetPrestatiesPage'));
 const BezichtigingenPage = lazy(() => import('@/pages/BezichtigingenPage'));
+const BitoAiPage = lazy(() => import('@/pages/BitoAiPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const RelatiesPage = lazy(() => import('@/pages/RelatiesPage'));
 const RelatieDetailPage = lazy(() => import('@/pages/RelatieDetailPage'));
@@ -119,6 +121,7 @@ export default function CrmProtectedApp() {
                     <Route path="/off-market/:id" element={<CrmDetailNavigationBoundary fallbackPath="/off-market" fallbackLabel="Off-Market Radar" source="off-market-detail"><OffMarketSignaalRoutePage /></CrmDetailNavigationBoundary>} />
                     <Route path="/referentieobjecten" element={<ReferentieObjectenPage />} />
                     <Route path="/taken" element={<TakenPage />} />
+                    {BITO_AI_V1_ENABLED && <Route path={BITO_AI_PATH} element={<ProtectedRoute vereistAdmin><BitoAiPage /></ProtectedRoute>} />}
                     {BEZICHTIGINGEN_V1_ENABLED && <Route path="/bezichtigingen" element={<BezichtigingenPage />} />}
                     <Route path="/taken/:id" element={<CrmDetailNavigationBoundary fallbackPath="/taken" fallbackLabel="Taken" source="taak-detail"><TaakDetailPage /></CrmDetailNavigationBoundary>} />
                     <Route path="/vastgoedrekenen" element={<VastgoedrekenenPage />} />

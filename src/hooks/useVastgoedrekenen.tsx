@@ -483,6 +483,8 @@ export function useQuickscanDetail(calculationId: string | undefined) {
 }
 
 export function useScenarioChildren(scenarioId: string | undefined) {
+  const [analysisSourceId, setAnalysisSourceId] = useState<string|null>(null);
+  const analysisFetchSequence=useRef(0);
   const [components, setComponents] = useState<Component[]>([]);
   const [acquisitionComponents, setAcquisitionComponents] = useState<AcquisitionComponent[]>([]);
   const [acquisitionUnitLinks, setAcquisitionUnitLinks] = useState<AcquisitionUnitLink[]>([]);
@@ -497,6 +499,8 @@ export function useScenarioChildren(scenarioId: string | undefined) {
 
   const fetchAll = useCallback(async () => {
     if (!scenarioId) return;
+    const analysisSequence=++analysisFetchSequence.current;
+    setAnalysisSourceId(null);
     setLoading(true);
     const untyped = supabase as unknown as { from: (table: string) => any };
     const [c, acq, acqLinks, k, w, so, r, o] = await Promise.all([
@@ -509,6 +513,7 @@ export function useScenarioChildren(scenarioId: string | undefined) {
       supabase.from('risk_analysis').select('*').eq('scenario_id', scenarioId).order('created_at'),
       supabase.from('calculation_outputs').select('*').eq('scenario_id', scenarioId).maybeSingle(),
     ]);
+    if(analysisFetchSequence.current!==analysisSequence)return;
     setComponents((c.data ?? []) as Component[]);
     const acquisitionError = acq.error ?? acqLinks.error;
     if (!acquisitionError) {
@@ -536,6 +541,7 @@ export function useScenarioChildren(scenarioId: string | undefined) {
     setSellOffUnits((so.data ?? []) as SellOffUnit[]);
     setRisks((r.data ?? []) as RiskItem[]);
     setOutput((o.data as CalcOutput) ?? null);
+    setAnalysisSourceId([c,acq,acqLinks,k,w,so].every(res=>!res.error&&Array.isArray(res.data))?scenarioId:null);
     setLoading(false);
   }, [scenarioId]);
 
@@ -754,6 +760,7 @@ export function useScenarioChildren(scenarioId: string | undefined) {
     components, acquisitionComponents, acquisitionUnitLinks, acquisitionStructureStatus,
     acquisitionStructureMessage: acquisitionStructureStatusMessage(acquisitionStructureStatus, acquisitionStructureError),
     costs, wwsUnits, sellOffUnits, risks, output, loading,
+    analysisSourceReady: !loading && !!scenarioId && analysisSourceId===scenarioId && acquisitionStructureStatus==='available',
     refetch: fetchAll, upsertOutput,
     createAcquisitionComponent, updateAcquisitionComponent, deleteAcquisitionComponent, setAcquisitionComponentLinks,
     createStrategyUnit, updateStrategyUnit, deleteStrategyUnit, importStrategyFromComponents,
