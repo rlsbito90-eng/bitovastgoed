@@ -87,3 +87,17 @@ describe('Bito AI web workspace',()=>{
     expect(client.run).toHaveBeenCalledTimes(1);
   });
 });
+
+it('chat sends once with Enter and retains the exchange, Shift+Enter does not send', async()=>{
+ const run=vi.fn(async (_:string,c:BitoAiCommand)=>answer(c));
+ render(<BitoAiWorkspace chat accessToken="test" client={{status:async()=>ready,run}}/>);
+ await screen.findByText('Handmatige opdrachten toegestaan');
+ const field=screen.getByLabelText('Vraag aan Bito AI');
+ fireEvent.change(field,{target:{value:'Welke objecten hebben hoge prioriteit?'}});
+ fireEvent.keyDown(field,{key:'Enter',shiftKey:true});
+ expect(run).not.toHaveBeenCalled();
+ fireEvent.keyDown(field,{key:'Enter'});
+ await screen.findByText('Concept ter beoordeling.');
+ expect(run).toHaveBeenCalledTimes(1);
+ expect(field).toHaveValue('');
+});
