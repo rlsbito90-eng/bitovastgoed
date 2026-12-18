@@ -35,7 +35,10 @@ function BudgetBar({label,used,limit}:{label:string;used:number;limit:number}) {
   </div>;
 }
 
-export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analysisTitle,analysisDescription,analysisNotice}:{accessToken:string;client:BitoAiClient;fixedAnalysis?:string;analysisTitle?:string;analysisDescription?:string;analysisNotice?:string}) {
+export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnalysis,analysisTitle,analysisDescription,analysisNotice}:{chat?:boolean;accessToken:string;client:BitoAiClient;fixedAnalysis?:string;analysisTitle?:string;analysisDescription?:string;analysisNotice?:string}) {
+  const [history,setHistory]=useState<{q:string;a:string}[]>([]);
+  const inputRef=useRef<HTMLTextAreaElement>(null);
+
   const token=useRef(accessToken);
   const mounted=useRef(false);
   const statusSequence=useRef(0);
@@ -76,16 +79,18 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analys
     return ()=>{mounted.current=false;statusSequence.current++;statusController.current?.abort();};
   },[refreshStatus]);
 
-  const runnable=!running&&!statusLoading&&!uncertain&&canRequest(status)&&!!text.trim()&&bytes<=MAX_INPUT_BYTES;
+  useEffect(()=>{if(chat&&!running)inputRef.current?.focus();},[chat,running]);
+  const outgoing=chat?'BITO_CHAT_V2 '+JSON.stringify({question:text.trim(),previous:history.slice(-4).map(h=>h.q.slice(0,400))}):text.trim();
+  const runnable=inputBytes(outgoing)<=MAX_INPUT_BYTES&&!running&&!statusLoading&&!uncertain&&canRequest(status)&&!!text.trim()&&bytes<=MAX_INPUT_BYTES;
   async function submit(event:React.FormEvent) {
     event.preventDefault();
     // Synchronous ref blocks double clicks before React commits the disabled state.
     if(inFlight.current||!runnable)return;
     inFlight.current=true;setRunning(true);setRunError(null);setCopyStatus(null);setResult(null);
     try {
-      const command={requestId:crypto.randomUUID(),mode:fixedAnalysis===undefined?mode:('analyse' as const),text:text.trim()};
+      const command={requestId:crypto.randomUUID(),mode:chat?('analyse' as const):fixedAnalysis===undefined?mode:('analyse' as const),text:outgoing};
       const answer=await client.run(token.current,command);
-      if(mounted.current)setResult(answer);
+      if(mounted.current){setResult(answer);if(chat){setHistory(h=>[...h,{q:text.trim(),a:answer.text}]);setText('');}}
     } catch(error) {
       if(mounted.current){
         setRunError(messageForError(error));
@@ -113,15 +118,18 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analys
   const ready=canRequest(status);
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5 pb-10">
-      <PageHeader title={fixedAnalysis===undefined?"Bito AI":(analysisTitle??"AI-matchanalyse")} subtitle={fixedAnalysis===undefined?"Concepten, samenvattingen en commerciële analyses.":(analysisDescription??"Controleer de gecodeerde matchgegevens vóór uitvoering.")}
+      <PageHeader title={fixedAnalysis===undefined?"Bito AI":(analysisTitle??"AI-matchanalyse")} subtitle={fixedAnalysis===undefined?(chat?"Doorzoek je CRM of schrijf een concept.":"Concepten, samenvattingen en commerciële analyses."):(analysisDescription??"Controleer de gecodeerde matchgegevens vóór uitvoering.")}
         actions={<span role="status" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${ready?'border-accent/30 text-foreground':'border-border bg-muted/50 text-muted-foreground'}`}>
           {statusLoading?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:ready?<CheckCircle2 className="h-3.5 w-3.5 text-accent"/>:<ShieldCheck className="h-3.5 w-3.5"/>}{label}
         </span>}/>
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <Card className="min-w-0 space-y-5 p-4 sm:p-6">
-            <form onSubmit={submit} className="space-y-5">
-              {fixedAnalysis===undefined&&<fieldset disabled={running} className="space-y-2">
+            {chat&&history.length>0&&<div className="space-y-4 max-h-[45vh] overflow-auto" role="log" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>
+{history.map((h,i)=><div key={i} className="space-y-2 text-sm"><div className="ml-auto w-fit max-w-[90%] rounded-xl bg-muted p-3 whitespace-pre-wrap break-words">{h.q}</div><div className="whitespace-pre-wrap break-words leading-6">{h.a}</div></div>)}
+</div>}
+<form onSubmit={submit} className="space-y-5">
+              {!chat&&fixedAnalysis===undefined&&<fieldset disabled={running} className="space-y-2">
                 <legend className="mb-2 text-sm font-semibold">Wat wil je doen?</legend>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {modes.map(({value,label:modeLabel,icon:Icon,description})=><label key={value}
@@ -138,13 +146,17 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analys
               </fieldset>}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <label htmlFor="bito-ai-text" className="text-sm font-semibold">{fixedAnalysis===undefined?"Jouw opdracht":"Gegevens voor AI (alleen lezen)"}</label>
+                  <label htmlFor="bito-ai-text" className="text-sm font-semibold">{fixedAnalysis===undefined?(chat?"Vraag aan Bito AI":"Jouw opdracht"):"Gegevens voor AI (alleen lezen)"}</label>
                   <span className={`text-xs tabular-nums ${bytes>MAX_INPUT_BYTES?'text-destructive':'text-muted-foreground'}`}>{bytes.toLocaleString('nl-NL')} / {MAX_INPUT_BYTES.toLocaleString('nl-NL')} bytes</span>
                 </div>
-                <Textarea id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
-                  className="min-h-44 resize-y leading-relaxed" placeholder="Typ hier je opdracht en de noodzakelijke informatie…" aria-describedby="bito-ai-privacy"/>
+                <Textarea ref={inputRef} onKeyDown={event=>{
+ if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||fixedAnalysis!==undefined)return;
+ event.preventDefault();
+ if(!event.repeat&&runnable) event.currentTarget.form?.requestSubmit();
+}} id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
+                  className="min-h-44 resize-y leading-relaxed" placeholder={chat?"Welke objecten hebben hoge prioriteit?":"Typ hier je opdracht en de noodzakelijke informatie…"} aria-describedby="bito-ai-privacy"/>
                 <p id="bito-ai-privacy" className="text-xs leading-relaxed text-muted-foreground">
-                  {fixedAnalysis===undefined?"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens.":(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
+                  {fixedAnalysis===undefined?(chat?"Enter verstuurt · Shift+Enter voor een nieuwe regel. Je vraag en maximaal vier vorige vragen kunnen naar OpenAI. Gesprek blijft in dit scherm.":"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens."):(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
                 </p>
               </div>
               {runError&&<div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
@@ -157,11 +169,11 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analys
                   onClick={()=>{setUncertain(false);setRunError(null);setText('');}}>Kostenstatus gecontroleerd — nieuwe opdracht</Button>
               </div>}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                {fixedAnalysis===undefined&&<Button type="button" variant="ghost" disabled={running||(!text&&!result)} onClick={()=>{setText('');setResult(null);setCopyStatus(null);}}>
-                  Invoer wissen
+                {fixedAnalysis===undefined&&<Button type="button" variant="ghost" disabled={running||(!text&&!result&&!history.length)} onClick={()=>{setHistory([]);setText('');setResult(null);setCopyStatus(null);}}>
+                  {chat?"Nieuw gesprek":"Invoer wissen"}
                 </Button>}
                 <Button type="submit" className="w-full sm:w-auto" disabled={!runnable}>
-                  {running?<Loader2 className="animate-spin" />:<Sparkles/>}{running?'Opdracht wordt verwerkt…':'Opdracht uitvoeren'}
+                  {running?<Loader2 className="animate-spin" />:<Sparkles/>}{running?'Opdracht wordt verwerkt…':chat?'Versturen':'Opdracht uitvoeren'}
                 </Button>
               </div>
               {!ready&&!running&&<p className="text-xs text-muted-foreground">Uitvoeren kan pas nadat de server en het budget zijn vrijgegeven.</p>}
@@ -176,10 +188,10 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analys
             {running?<p role="status" className="text-sm text-muted-foreground">Bito AI werkt aan je opdracht.</p>:result?
               <div className="space-y-3">
                 <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs">
-                  <span className="font-medium">Ter beoordeling — niet verzonden of opgeslagen in een dossier</span>
+                  <span className="font-medium">{chat?"Alleen lezen · laatste antwoord":"Ter beoordeling — niet verzonden of opgeslagen in een dossier"}</span>
                   <span className="tabular-nums">Verbruik: {formatUsdMicros(result.chargeMicros)}</span>
                 </div>
-                <div className="whitespace-pre-wrap break-words text-sm leading-7 text-foreground">{result.text}</div>
+                {!chat&&<div className="whitespace-pre-wrap break-words text-sm leading-7 text-foreground">{result.text}</div>}
                 {copyStatus&&<p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
               </div>:<p className="text-sm text-muted-foreground">Hier verschijnt het resultaat van een uitgevoerde opdracht.</p>}
           </Card>
