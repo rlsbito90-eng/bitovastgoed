@@ -4,6 +4,8 @@ on:
     branches: [feat/bito-ai-foundation]
     paths:
       - 'supabase/migration-drafts/bito_ai_budget_v1.sql'
+      - 'supabase/migration-drafts/bito_ai_session_authority_v1.sql'
+      - 'supabase/functions/bito-ai/**'
       - 'supabase/functions/_shared/bito-ai/**'
       - 'tests/bito-ai/**'
       - '.github/workflows/bito-ai-budget-proof.yml'
@@ -52,3 +54,5 @@ jobs:
           fi
       - name: Real isolated ledger, role and concurrency proof
         run: bash tests/bito-ai/run-budget-postgres-proof.sh
+      - name: Real isolated session authority and revocation proof
+        run: bash tests/bito-ai/run-session-postgres-proof.sh
