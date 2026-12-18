@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardCopy, FileText, ListChecks, Loader2, RefreshCw, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
+import BitoAiAnswer from './BitoAiAnswer';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -38,6 +39,7 @@ function BudgetBar({label,used,limit}:{label:string;used:number;limit:number}) {
 export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnalysis,analysisTitle,analysisDescription,analysisNotice}:{chat?:boolean;accessToken:string;client:BitoAiClient;fixedAnalysis?:string;analysisTitle?:string;analysisDescription?:string;analysisNotice?:string}) {
   const [history,setHistory]=useState<{q:string;a:string}[]>([]);
   const inputRef=useRef<HTMLTextAreaElement>(null);
+  const latestAnswer=useRef<HTMLDivElement>(null);
 
   const token=useRef(accessToken);
   const mounted=useRef(false);
@@ -79,7 +81,9 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
     return ()=>{mounted.current=false;statusSequence.current++;statusController.current?.abort();};
   },[refreshStatus]);
 
-  useEffect(()=>{if(chat&&!running)inputRef.current?.focus();},[chat,running]);
+  // Scroll to the start of the new response once; do not jump on status refresh
+  // or automatically open the mobile keyboard.
+  useEffect(()=>{if(chat&&history.length)latestAnswer.current?.scrollIntoView?.({block:'start',behavior:'instant'});},[chat,history.length]);
   const outgoing=chat?'BITO_CHAT_V3 '+JSON.stringify({question:text.trim(),previous:history.slice(-4).map(h=>h.q.slice(0,400))}):text.trim();
   const runnable=inputBytes(outgoing)<=MAX_INPUT_BYTES&&!running&&!statusLoading&&!uncertain&&canRequest(status)&&!!text.trim()&&bytes<=MAX_INPUT_BYTES;
   async function submit(event:React.FormEvent) {
@@ -105,11 +109,11 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
       }
     }
   }
-  async function copy() {
-    if(!result)return;
+  async function copy(value=result?.text) {
+    if(!value)return;
     try {
-      await navigator.clipboard.writeText(result.text);
-      if(mounted.current)setCopyStatus('Concept gekopieerd.');
+      await navigator.clipboard.writeText(value);
+      if(mounted.current)setCopyStatus(chat?'Antwoord gekopieerd.':'Concept gekopieerd.');
     } catch {
       if(mounted.current)setCopyStatus('Kopiëren is niet gelukt. Selecteer de tekst handmatig.');
     }
@@ -125,9 +129,23 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
       <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <Card className="min-w-0 space-y-5 p-4 sm:p-6">
-            {chat&&history.length>0&&<div className="space-y-4 max-h-[45vh] overflow-auto" role="log" ref={el=>{if(el)el.scrollTop=el.scrollHeight}}>
-{history.map((h,i)=><div key={i} className="space-y-2 text-sm"><div className="ml-auto w-fit max-w-[90%] rounded-xl bg-muted p-3 whitespace-pre-wrap break-words">{h.q}</div><div className="whitespace-pre-wrap break-words leading-6">{h.a}</div></div>)}
-</div>}
+            {chat&&(history.length>0||running)&&<div className="min-w-0 space-y-6" role="log" aria-label="Gesprek met Bito AI">
+                {history.map((h,i)=><div key={i} className="min-w-0 space-y-4 border-b border-border/70 pb-5">
+                  <div className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-br-sm bg-muted px-4 py-2.5 text-sm leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{h.q}</div>
+                  <div ref={i===history.length-1?latestAnswer:undefined} className="min-w-0 scroll-mt-24">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-accent" aria-hidden/>Bito AI</span>
+                      <Button type="button" variant="ghost" size="icon" aria-label={'Antwoord '+(i+1)+' kopiëren'} onClick={()=>void copy(h.a)}><ClipboardCopy className="h-4 w-4"/></Button>
+                    </div>
+                    <BitoAiAnswer text={h.a}/>
+                  </div>
+                </div>)}
+                {running&&<div className="space-y-3">
+                  <div className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-br-sm bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{text.trim()}</div>
+                  <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Bito AI zoekt en verwerkt je vraag…</p>
+                </div>}
+                {chat&&copyStatus&&<p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
+              </div>}
 <form onSubmit={submit} className="space-y-5">
               {!chat&&fixedAnalysis===undefined&&<fieldset disabled={running} className="space-y-2">
                 <legend className="mb-2 text-sm font-semibold">Wat wil je doen?</legend>
@@ -150,11 +168,11 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
                   <span className={`text-xs tabular-nums ${bytes>MAX_INPUT_BYTES?'text-destructive':'text-muted-foreground'}`}>{bytes.toLocaleString('nl-NL')} / {MAX_INPUT_BYTES.toLocaleString('nl-NL')} bytes</span>
                 </div>
                 <Textarea ref={inputRef} onKeyDown={event=>{
- if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||fixedAnalysis!==undefined)return;
+ if(!chat||event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||fixedAnalysis!==undefined)return;
  event.preventDefault();
  if(!event.repeat&&runnable) event.currentTarget.form?.requestSubmit();
 }} id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
-                  className="min-h-44 resize-y leading-relaxed" placeholder={chat?"Welke objecten hebben hoge prioriteit?":"Typ hier je opdracht en de noodzakelijke informatie…"} aria-describedby="bito-ai-privacy"/>
+                  className={chat?"min-h-[76px] max-h-48 resize-y text-base leading-relaxed":"min-h-44 resize-y leading-relaxed"} rows={chat?2:undefined} placeholder={chat?"Welke objecten hebben hoge prioriteit?":"Typ hier je opdracht en de noodzakelijke informatie…"} aria-describedby="bito-ai-privacy"/>
                 <p id="bito-ai-privacy" className="text-xs leading-relaxed text-muted-foreground">
                   {fixedAnalysis===undefined?(chat?"Enter verstuurt · Shift+Enter voor een nieuwe regel. Je vraag, maximaal vier vorige vragen en geselecteerde CRM-gegevens kunnen naar OpenAI voor het antwoord. Gesprek blijft in dit scherm.":"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens."):(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
                 </p>
@@ -180,7 +198,7 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
             </form>
           </Card>
 
-          <Card className="min-w-0 p-4 sm:p-6">
+          {(!chat||result)&&<Card className={chat?"min-w-0 p-3 sm:p-4":"min-w-0 p-4 sm:p-6"}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-base font-semibold"><FileText className="h-4 w-4 text-muted-foreground"/> Resultaat</h2>
               {result&&<Button type="button" variant="outline" size="sm" onClick={()=>void copy()}><ClipboardCopy/> Kopiëren</Button>}
@@ -191,10 +209,10 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
                   <span className="font-medium">{chat?"Alleen lezen · laatste antwoord":"Ter beoordeling — niet verzonden of opgeslagen in een dossier"}</span>
                   <span className="tabular-nums">Verbruik: {formatUsdMicros(result.chargeMicros)}</span>
                 </div>
-                {!chat&&<div className="whitespace-pre-wrap break-words text-sm leading-7 text-foreground">{result.text}</div>}
-                {copyStatus&&<p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
+                {!chat&&<BitoAiAnswer text={result.text}/>} 
+                {!chat&&copyStatus&&<p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
               </div>:<p className="text-sm text-muted-foreground">Hier verschijnt het resultaat van een uitgevoerde opdracht.</p>}
-          </Card>
+          </Card>}
         </div>
 
         <Card className="min-w-0 space-y-4 p-4 sm:p-5">
@@ -225,3 +243,4 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
     </div>
   );
 }
+

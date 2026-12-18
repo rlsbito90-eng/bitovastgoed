@@ -18,7 +18,7 @@ function make(options={}) {
   const env={BITO_AI_ROUTE_ENABLED:'true',BITO_AI_PAID_ENABLED:'true',BITO_AI_EXPECTED_PROJECT_REF:'abcdefghijklmnopqrst',
     BITO_AI_ALLOWED_ORIGINS:origin,SUPABASE_URL:url,SUPABASE_ANON_KEY:anon,
     SUPABASE_SERVICE_ROLE_KEY:service,BITO_AI_OPENAI_API_KEY:key,...options.env};
-  let check=0;
+  let check=0, providerCalls=0, reserves=0, settlements=0;
   const handler=createBitoAiHandler({
     getEnv:name=>{events.push(['env',name]);return env[name];},
     createClient:(base,apiKey,opts)=>{
@@ -29,6 +29,11 @@ function make(options={}) {
       if(apiKey===anon) {
         assert.equal(opts.global.headers.Authorization,'Bearer '+token);
         return {
+          ...(options.chat?{from:(table)=>{
+            assert.equal(table,'taken');events.push(['crm-read',table]);
+            const query={select(fields,opts){assert.equal(fields,'titel,status');assert.equal(opts.count,'exact');return query;},is(){return query;},eq(k,v){assert.equal(k,'status');assert.equal(v,'open');return query;},limit(n){assert.equal(n,30);return Promise.resolve({data:[{titel:'Controleer koopovereenkomst',status:'open'}],count:1,error:null});}};
+            return query;
+          }}:{}),
           auth:{getUser:async jwt=>{
             events.push(['getUser']); assert.equal(jwt,token);
             if(options.authError) return {error:{message:'do not expose'}};
@@ -50,8 +55,8 @@ function make(options={}) {
         events.push(['budget',name,args]);
         if(name==='bito_ai_budget_status')return {data:{...status,...options.status}};
         if(name==='bito_ai_budget_policy')return {data:{...policy,...options.policy}};
-        if(name==='bito_ai_budget_reserve')return {data:options.reserve??true};
-        if(name==='bito_ai_budget_settle')return {data:options.settle??true};
+        if(name==='bito_ai_budget_reserve')return {data:options.reserves?.[reserves++]??options.reserve??true};
+        if(name==='bito_ai_budget_settle')return {data:options.settlements?.[settlements++]??options.settle??true};
         if(name==='bito_ai_budget_uncertain')return {data:true};
         throw Error('unexpected RPC');
       }};
@@ -65,9 +70,14 @@ function make(options={}) {
       assert.equal(body.model,policy.model);
       assert.equal(body.store,false);
       assert.deepEqual(body.tools,[]);
-      assert.equal(body.input[0].content[0].text,command.text);
+      const call=providerCalls++;
+      let output='Concept.';
+      if(options.chat){
+        if(call===0){assert.match(body.input[0].content[0].text,/^BITO_CHAT_V3 /);output=JSON.stringify({queries:[{table:'taken',fields:['titel','status'],filters:[['status','eq','open']]}]});}
+        else {assert.equal(call,1);const context=JSON.parse(body.input[0].content[0].text);assert.equal(context.evidence[0].rows[0].titel,'Controleer koopovereenkomst');assert.match(body.instructions,/Markdown/);output='### Openstaande taken\n- **Controleer koopovereenkomst**';if(options.secondProviderError)throw Error('private provider error');}
+      } else assert.equal(body.input[0].content[0].text,command.text);
       return {ok:true,json:async()=>({status:'completed',service_tier:'default',model:policy.model,
-        output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Concept.'}]}],
+        output:[{type:'message',role:'assistant',content:[{type:'output_text',text:output}]}],
         usage:{input_tokens:100,output_tokens:10}})};
     },
   });
@@ -204,4 +214,26 @@ test('no browser origin can be used by a bearer client but still requires sessio
   const res=await invoke({action:'status'},{headers:{origin:null}});
   await failure(res,'not_authorized',403);assert(noService(events));
   assert.equal(res.headers.get('access-control-allow-origin'),null);
+});
+
+const chatCommand={...command,mode:'analyse',text:'BITO_CHAT_V3 '+JSON.stringify({question:'Welke taken staan open?',previous:[]})};
+test('V3 runs two separately reserved and settled calls, only user-scoped CRM reads',async()=>{
+ const {invoke,events}=make({chat:true});
+ const response=await invoke(chatCommand);assert.equal(response.status,200);
+ const {result}=await response.json();assert.equal(result.requestId,requestId);assert.equal(result.inputTokens,200);assert.equal(result.outputTokens,20);assert.equal(result.chargeMicros,240);assert.match(result.text,/Openstaande taken/);
+ const ledger=events.filter(e=>e[0]==='budget'&&/reserve|settle/.test(e[1]));
+ assert.equal(ledger.length,4);assert.equal(ledger[0][2].p_request_id,requestId);assert.equal(ledger[0][2].p_request_id,ledger[1][2].p_request_id);assert.notEqual(ledger[2][2].p_request_id,requestId);assert.equal(ledger[2][2].p_request_id,ledger[3][2].p_request_id);
+ assert.equal(events.filter(e=>e[0]==='crm-read').length,1);assert.equal(events.filter(e=>e[0]==='provider').length,2);
+});
+test('V3 second reservation denied returns human readable CRM data and only first settled charge',async()=>{
+ const {invoke,events}=make({chat:true,reserves:[true,false]});
+ const response=await invoke(chatCommand);assert.equal(response.status,200);const {result}=await response.json();assert.equal(result.chargeMicros,120);assert.match(result.text,/budgetbewaking/);assert.match(result.text,/Controleer koopovereenkomst/);assert.doesNotMatch(result.text,/"source":/);assert.equal(events.filter(e=>e[0]==='provider').length,1);
+});
+test('V3 second provider uncertainty fails closed and never automatically retries',async()=>{
+ const {invoke,events}=make({chat:true,secondProviderError:true});
+ await failure(await invoke(chatCommand),'provider_unavailable',502);assert.equal(events.filter(e=>e[0]==='provider').length,2);assert.equal(events.filter(e=>e[1]==='bito_ai_budget_uncertain').length,1);
+});
+test('V3 failed second settlement never presents a settled response',async()=>{
+ const {invoke,events}=make({chat:true,settlements:[true,false]});
+ await failure(await invoke(chatCommand),'accounting_unavailable',503);assert.equal(events.filter(e=>e[0]==='provider').length,2);
 });

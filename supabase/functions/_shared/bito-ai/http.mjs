@@ -223,8 +223,11 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
                 });
                 result.text=answer.text; result.inputTokens+=answer.inputTokens; result.outputTokens+=answer.outputTokens; result.chargeMicros+=answer.chargeMicros;
               } catch(error) {
-                if(error instanceof BitoAiError&&error.code==='unauthorized')return fail('unauthorized');
-                result.text='De aanvullende AI-interpretatie is niet voltooid. Controleer het kostenoverzicht; er is geen automatische herhaling.\n\n'+result.text;
+                // Only a confirmed reserve denial proves the second call did not
+                // run. Any other error may leave a hold: return the normal error
+                // contract so the UI does not report a misleading settled answer.
+                if(!(error instanceof BitoAiError)||error.code!=='budget_denied')throw error;
+                result.text='Het aanvullende antwoord is door de budgetbewaking geblokkeerd. Hieronder staan de opgehaalde CRM-gegevens.\n\n'+result.text;
               }
             }
           }
@@ -238,3 +241,4 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
     }
   };
 }
+

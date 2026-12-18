@@ -1,7 +1,7 @@
 name: Bito AI budget proof (isolated PostgreSQL)
 on:
   push:
-    branches: [feat/bito-ai-foundation, review/bito-ai-live-20261218]
+    branches: [feat/bito-ai-foundation, review/bito-ai-live-20261218, feat/bito-ai-agent-v3-20261218]
     paths:
       - 'supabase/migration-drafts/bito_ai_budget_v1.sql'
       - 'supabase/migration-drafts/bito_ai_session_authority_v1.sql'
