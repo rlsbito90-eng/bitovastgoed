@@ -1,3 +1,26 @@
+
+async function objectLookup(client, question) {
+  const q=question.toLowerCase().replace(/[“”"'‘’?!.,:]/g,' ').replace(/\s+/g,' ').trim();
+  if(!/\b(objecten|panden|aanbod|proposities|vastgoedobjecten|dossiers)\b/.test(q) ||
+     !/\b(prioriteit|prioriteiten|prio|geprioriteerd|prioriteitsniveau)\b/.test(q) ||
+     question.length>350 || /[\n{}]/.test(question)) return null;
+  const levels=['hoog','normaal','laag'].filter((_,i)=>[/\b(hoog|hoge|hoogste)\b/,/\b(normaal|normale)\b/,/\b(laag|lage|laagste)\b/][i].test(q));
+  const unknown=q.split(' ').filter(w=>!('welke wat zijn is hoeveel toon geef laat zien lijst overzicht maak met van mij me mijn onze ons de het een alle aan op hebben heeft staat staan in er voor dit dat die en of uit wil ik graag kun kan jij je zoeken vind zoek haal crm bito huidige actieve objecten panden aanbod proposities vastgoedobjecten dossiers commerciële commerciele prioriteit prioriteiten prio geprioriteerd prioriteitsniveau hoog hoge hoogste normaal normale laag lage laagste per gegroepeerd naar sorteer gerangschikt'.split(' ').includes(w)));
+  if(unknown.length) return 'Ik kan deze combinatie van filters nog niet betrouwbaar toepassen. Vraag bijvoorbeeld “Welke objecten hebben hoge prioriteit?” of “Toon alle objecten per prioriteit”.';
+  let query=client.from('objecten').select('objectnaam,adres,plaats,status,commerciele_prioriteit',{count:'exact'})
+    .is('soft_deleted_at',null).or('is_archived.is.null,is_archived.eq.false').order('plaats').order('id');
+  if(levels.length) query=query.in('commerciele_prioriteit',levels);
+  const {data,error,count}=await query.range(0,499);
+  if(error||!Array.isArray(data)||count!==data.length) return 'Het CRM kon geen volledige lijst ophalen. Probeer het opnieuw of kies één prioriteit.';
+  const lines=['CRM · Niet-gearchiveerde objecten · '+data.length+' gevonden'];
+  for(const level of levels.length?levels:['hoog','normaal','laag','overig']){
+    const rows=data.filter(r=>level==='overig'?!['hoog','normaal','laag'].includes(r.commerciele_prioriteit):r.commerciele_prioriteit===level);
+    if(!rows.length&&level==='overig')continue;
+    lines.push('',level.toUpperCase()+' ('+rows.length+')');
+    for(const r of rows) lines.push('• '+[r.adres||r.objectnaam||'Naam ontbreekt',r.plaats].filter(Boolean).join(', ')+' — '+String(r.status||'status onbekend').replaceAll('_',' '));
+  }
+  return lines.join('\n');
+}
 import { BitoAiError, executeBitoAi, validateConfig } from './service.mjs';
 import { createBitoAiBudget } from './budget.mjs';
 import { createOpenAiProvider } from './openai.mjs';
@@ -156,6 +179,8 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
       if (input.action === 'status') return reply(200,{ status:statusView(await budget.status(),paidGateOpen) });
       const config = await budget.getPolicy();
       validateConfig(config);
+      const lookup=await objectLookup(userClient,input.text);
+      if(lookup!==null) return reply(200,{result:{requestId:input.requestId,mode:input.mode,text:lookup,inputTokens:0,outputTokens:0,chargeMicros:0,reviewRequired:true}});
       const provider = createOpenAiProvider({apiKey:credentials(getEnv,'BITO_AI_OPENAI_API_KEY'),fetchImpl});
       const {action:_, ...command} = input;
       // Recheck the same session/role immediately before the paid reserve/execute
