@@ -1,4 +1,5 @@
 import {planner, renderPlan} from './lookup.mjs';
+import {agentPlanner,gather,synthesisInput,synthesisInstructions,fallback} from './agent.mjs';
 
 async function objectLookup(client, question) {
   const q=question.toLowerCase().replace(/[“”"'‘’?!.,:]/g,' ').replace(/\s+/g,' ').trim();
@@ -180,9 +181,10 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
       if (input.action === 'status') return reply(200,{ status:statusView(await budget.status(),paidGateOpen) });
       const config = await budget.getPolicy();
       validateConfig(config);
-      const chat=input.text.startsWith('BITO_CHAT_V2 ');
+      const agent=input.text.startsWith('BITO_CHAT_V3 ');
+      const chat=agent||input.text.startsWith('BITO_CHAT_V2 ');
       const message=chat?JSON.parse(input.text.slice('BITO_CHAT_V2 '.length)):null;
-      if(chat&&(typeof message?.question!=='string'||!message.question.trim()||!Array.isArray(message.previous)))return fail('invalid_request');
+      if(chat&&(typeof message?.question!=='string'||!message.question.trim()||!Array.isArray(message.previous)||message.previous.length>8||message.previous.some(p=>typeof p!=='string')))return fail('invalid_request');
       const lookup=chat?(message.previous.length===0&&/^welke objecten hebben (?:de )?(?:prioriteit ["'“]?(hoog|normaal|laag)["'”]?|(hoge|normale|lage) prioriteit)\??$/i.test(message.question)?await objectLookup(userClient,message.question):null):await objectLookup(userClient,input.text);
       if(lookup!==null) return reply(200,{result:{requestId:input.requestId,mode:input.mode,text:lookup,inputTokens:0,outputTokens:0,chargeMicros:0,reviewRequired:true}});
       const provider = createOpenAiProvider({apiKey:credentials(getEnv,'BITO_AI_OPENAI_API_KEY'),fetchImpl});
@@ -190,7 +192,7 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
       // Recheck the same session/role immediately before the paid reserve/execute
       // path. Rejection or unavailable authority never reaches provider.generate.
       const result = await executeBitoAi({ credential:token, request:command }, {
-        config,budget,provider:chat?{generate:args=>provider.generate({...args,instructions:planner()})}:provider,authorize:async credential=>{
+        config,budget,provider:chat?{generate:args=>provider.generate({...args,instructions:agent?agentPlanner():planner()})}:provider,authorize:async credential=>{
           if (credential !== token) return null;
           const current = await verifyCrmAdmin(userClient,token);
           return current.userId === actor.userId ? current : null;
@@ -199,7 +201,34 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
       if(chat){
         const current=await verifyCrmAdmin(userClient,token);
         if(current.userId!==actor.userId)return fail('unauthorized');
-        result.text=await renderPlan(userClient,result.text);
+        if(!agent){result.text=await renderPlan(userClient,result.text);}
+        else {
+          const selected=await gather(userClient,result.text);
+          if(selected.answer){result.text=selected.answer;}
+          else {
+            const evidence=selected.evidence;
+            const sourceText=synthesisInput(JSON.stringify({question:message.question,previous:message.previous}),evidence,config.maxInputBytes);
+            result.text=fallback(evidence);
+            if(sourceText&&evidence.some(e=>!e.error)){
+              const current=await verifyCrmAdmin(userClient,token);
+              if(current.userId!==actor.userId)return fail('unauthorized');
+              try {
+                const answer=await executeBitoAi({credential:token,request:{requestId:crypto.randomUUID(),mode:command.mode,text:sourceText}},{
+                  config,budget,provider:{generate:args=>provider.generate({...args,instructions:synthesisInstructions()})},
+                  authorize:async credential=>{
+                    if(credential!==token)return null;
+                    const renewed=await verifyCrmAdmin(userClient,token);
+                    return renewed.userId===actor.userId?renewed:null;
+                  }
+                });
+                result.text=answer.text; result.inputTokens+=answer.inputTokens; result.outputTokens+=answer.outputTokens; result.chargeMicros+=answer.chargeMicros;
+              } catch(error) {
+                if(error instanceof BitoAiError&&error.code==='unauthorized')return fail('unauthorized');
+                result.text='De aanvullende AI-interpretatie is niet voltooid. Controleer het kostenoverzicht; er is geen automatische herhaling.\n\n'+result.text;
+              }
+            }
+          }
+        }
       }
       return reply(200,{ result });
     } catch (error) {

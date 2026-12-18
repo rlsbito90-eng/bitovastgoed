@@ -80,7 +80,7 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
   },[refreshStatus]);
 
   useEffect(()=>{if(chat&&!running)inputRef.current?.focus();},[chat,running]);
-  const outgoing=chat?'BITO_CHAT_V2 '+JSON.stringify({question:text.trim(),previous:history.slice(-4).map(h=>h.q.slice(0,400))}):text.trim();
+  const outgoing=chat?'BITO_CHAT_V3 '+JSON.stringify({question:text.trim(),previous:history.slice(-4).map(h=>h.q.slice(0,400))}):text.trim();
   const runnable=inputBytes(outgoing)<=MAX_INPUT_BYTES&&!running&&!statusLoading&&!uncertain&&canRequest(status)&&!!text.trim()&&bytes<=MAX_INPUT_BYTES;
   async function submit(event:React.FormEvent) {
     event.preventDefault();
@@ -118,7 +118,7 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
   const ready=canRequest(status);
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5 pb-10">
-      <PageHeader title={fixedAnalysis===undefined?"Bito AI":(analysisTitle??"AI-matchanalyse")} subtitle={fixedAnalysis===undefined?(chat?"Doorzoek je CRM of schrijf een concept.":"Concepten, samenvattingen en commerciële analyses."):(analysisDescription??"Controleer de gecodeerde matchgegevens vóór uitvoering.")}
+      <PageHeader title={fixedAnalysis===undefined?"Bito AI":(analysisTitle??"AI-matchanalyse")} subtitle={fixedAnalysis===undefined?(chat?"Stel een vraag over je CRM of vraag om een commercieel advies.":"Concepten, samenvattingen en commerciële analyses."):(analysisDescription??"Controleer de gecodeerde matchgegevens vóór uitvoering.")}
         actions={<span role="status" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${ready?'border-accent/30 text-foreground':'border-border bg-muted/50 text-muted-foreground'}`}>
           {statusLoading?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:ready?<CheckCircle2 className="h-3.5 w-3.5 text-accent"/>:<ShieldCheck className="h-3.5 w-3.5"/>}{label}
         </span>}/>
@@ -156,7 +156,7 @@ export default function BitoAiWorkspace({chat=false,accessToken,client,fixedAnal
 }} id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
                   className="min-h-44 resize-y leading-relaxed" placeholder={chat?"Welke objecten hebben hoge prioriteit?":"Typ hier je opdracht en de noodzakelijke informatie…"} aria-describedby="bito-ai-privacy"/>
                 <p id="bito-ai-privacy" className="text-xs leading-relaxed text-muted-foreground">
-                  {fixedAnalysis===undefined?(chat?"Enter verstuurt · Shift+Enter voor een nieuwe regel. Je vraag en maximaal vier vorige vragen kunnen naar OpenAI. Gesprek blijft in dit scherm.":"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens."):(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
+                  {fixedAnalysis===undefined?(chat?"Enter verstuurt · Shift+Enter voor een nieuwe regel. Je vraag, maximaal vier vorige vragen en geselecteerde CRM-gegevens kunnen naar OpenAI voor het antwoord. Gesprek blijft in dit scherm.":"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens."):(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
                 </p>
               </div>
               {runError&&<div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
