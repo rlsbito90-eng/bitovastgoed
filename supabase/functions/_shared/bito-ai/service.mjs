@@ -32,7 +32,7 @@ export function usdMicrosForTokens(input, output, inputRate, outputRate) {
 
 export function validateConfig(config) {
   if (config?.enabled !== true) throw new BitoAiError('disabled');
-  if (config.pricingVerified !== true || typeof config.model !== 'string' || !MODEL.test(config.model) ||
+  if (config.pricingVerified !== true || !integer(config.policyVersion, 1) || typeof config.model !== 'string' || !MODEL.test(config.model) ||
       !integer(config.inputRateMicrosPerMillion, 1) || !integer(config.outputRateMicrosPerMillion, 1) ||
       // This ceiling must be verified to cover the provider model's ENTIRE possible input,
       // including instructions and protocol overhead. A character estimate is insufficient.
@@ -77,7 +77,7 @@ function validateRequest(request, maxInputBytes) {
  * - budget.uncertain: keep the complete reservation, recording only a reason;
  *   ceiling violations must pause further paid requests pending reconciliation.
  *   A crash/timeout must never automatically release a reservation.
- * Production adapters are intentionally not registered in this phase.
+ * The SQL/RPC adapter is available but not deployed or registered in this phase.
  */
 export async function executeBitoAi({ credential, request }, dependencies) {
   const { config, authorize, budget, provider } = dependencies;
@@ -95,7 +95,7 @@ export async function executeBitoAi({ credential, request }, dependencies) {
   let reserved;
   try {
     reserved = await budget.reserve({
-      ...key, mode: input.mode, model: policy.model,
+      ...key, mode: input.mode, model: policy.model, policyVersion: policy.policyVersion,
       amountMicros: policy.reservationMicros,
       dailyLimitMicros: policy.dailyLimitMicros,
       monthlyLimitMicros: policy.monthlyLimitMicros,

@@ -8,7 +8,7 @@ const requestId = 'a4d5a5fd-38c8-4589-b6b0-1daf0a3ef242';
 const request = { requestId, mode: 'concept', text: 'Schrijf een korte zakelijke bevestiging.' };
 const input = { credential: 'unit-test-only', request };
 const config = {
-  enabled: true, pricingVerified: true, model: 'unit-test-model',
+  enabled: true, pricingVerified: true, policyVersion: 1, model: 'unit-test-model',
   inputRateMicrosPerMillion: 1000000, outputRateMicrosPerMillion: 2000000,
   providerInputCeilingTokens: 10000, maxOutputTokens: 1000, maxInputBytes: 500,
   dailyLimitMicros: 50000, monthlyLimitMicros: 25000000, dailyRequestLimit: 5,
@@ -125,12 +125,13 @@ test('OpenAI adapter uses fixed destination, store=false and no tools', async ()
     assert.equal(init.redirect, 'error');
     const body = JSON.parse(init.body);
     assert.equal(body.store, false);
+    assert.equal(body.service_tier, 'default');
     assert.equal(body.max_output_tokens, 1000);
     assert.equal(body.tool_choice, 'none');
     assert.deepEqual(body.tools, []);
     assert.deepEqual(body.input[0].content, [{ type: 'input_text', text: request.text }]);
     return { ok: true, json: async () => ({
-      status: 'completed', model: config.model, output: [
+      status: 'completed', service_tier: 'default', model: config.model, output: [
         { type: 'reasoning' },
         { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Concept' }] },
       ], usage: { input_tokens: 100, output_tokens: 10 },
@@ -143,8 +144,9 @@ test('OpenAI adapter uses fixed destination, store=false and no tools', async ()
 test('OpenAI adapter refuses non-completed, tool and refusal responses', async () => {
   for (const body of [
     { status: 'incomplete', output: [] },
-    { status: 'completed', output: [{ type: 'function_call' }] },
-    { status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'refusal', refusal: 'Nee' }] }] },
+    { status: 'completed', service_tier: 'default', output: [{ type: 'function_call' }] },
+    { status: 'completed', service_tier: 'default', output: [{ type: 'message', role: 'assistant', content: [{ type: 'refusal', refusal: 'Nee' }] }] },
+    { status: 'completed', service_tier: 'priority', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Concept' }] }] },
   ]) {
     const p = createOpenAiProvider({ apiKey: 'unit-test-key', fetchImpl: async () => ({ ok: true, json: async () => body }) });
     await rejectsWith(p.generate({ model: config.model, maxOutputTokens: 1000, instructions: 'test', text: request.text }), 'provider_response_invalid');

@@ -22,6 +22,7 @@ export function createOpenAiProvider({ apiKey, fetchImpl = globalThis.fetch, tim
           max_output_tokens: maxOutputTokens,
           truncation: 'disabled',
           store: false,
+          service_tier: 'default',
           tools: [],
           tool_choice: 'none',
           stream: false,
@@ -29,7 +30,7 @@ export function createOpenAiProvider({ apiKey, fetchImpl = globalThis.fetch, tim
       });
       if (!res.ok) throw new BitoAiError('provider_http_error');
       const body = await res.json();
-      if (body?.status !== 'completed' || !Array.isArray(body.output) ||
+      if (body?.status !== 'completed' || body?.service_tier !== 'default' || !Array.isArray(body.output) ||
           body.output.some(item => item?.type !== 'message' && item?.type !== 'reasoning')) {
         throw new BitoAiError('provider_response_invalid');
       }
