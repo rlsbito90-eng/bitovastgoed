@@ -1,3 +1,6 @@
+import { BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
+import BitoAiContextReview from '@/components/bito-ai/BitoAiContextReview';
+import { buildScenarioAnalysis } from '@/lib/bitoAi/analysisContext';
 import { lazy, Suspense, useMemo, useState, useEffect, useRef, type ReactNode } from 'react';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -211,7 +214,7 @@ export default function ScenarioEditor(props: Props) {
   const {
     components, acquisitionComponents, acquisitionUnitLinks, acquisitionStructureStatus, acquisitionStructureMessage,
     costs, wwsUnits, sellOffUnits,
-    loading: childrenLoading, refetch, upsertOutput,
+    loading: childrenLoading, analysisSourceReady, refetch, upsertOutput,
     createAcquisitionComponent, updateAcquisitionComponent, deleteAcquisitionComponent, setAcquisitionComponentLinks,
     createStrategyUnit, updateStrategyUnit, deleteStrategyUnit, importStrategyFromComponents,
   } = useScenarioChildren(s.id);
@@ -1071,6 +1074,7 @@ export default function ScenarioEditor(props: Props) {
             <SectionGroup step={num('cockpit')} title="Scenario-cockpit / resultaat" hint="Detail: conclusie, aandachtspunten en €/m²-kengetallen" />
             <div id="sec-resultaat" className="scroll-mt-32 lg:scroll-mt-36">
               <ResultaatKaart o={outputs} s={s} compact />
+              {BITO_AI_V1_ENABLED&&<BitoAiContextReview scopeKey={s.id} title="AI-vastgoedanalyse" description={dirty?'Analyseer de huidige, nog niet opgeslagen scenario-invoer.':'Beoordeel de uitkomsten van de bestaande vastgoedberekening.'} notice="De getoonde bedragen, rekenuitkomsten en controlecategorieën worden verzonden; namen, adressen, dossier-ID’s en vrije tekst niet." ready={analysisSourceReady && !childrenLoading && s.id===scenario.id && !!taxSettings && (costDraftDirtyRef.current || areScenarioCostsEqual(draftCosts,costs))} text={analysisSourceReady?buildScenarioAnalysis(s,outputs,dirty):null}/>}
             </div>
 
             {/* 4D: Investerings-waterfall — pure SVG, geen rekenlogica */}

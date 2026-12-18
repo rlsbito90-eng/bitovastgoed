@@ -35,7 +35,7 @@ function BudgetBar({label,used,limit}:{label:string;used:number;limit:number}) {
   </div>;
 }
 
-export default function BitoAiWorkspace({accessToken,client,fixedAnalysis}:{accessToken:string;client:BitoAiClient;fixedAnalysis?:string}) {
+export default function BitoAiWorkspace({accessToken,client,fixedAnalysis,analysisTitle,analysisDescription,analysisNotice}:{accessToken:string;client:BitoAiClient;fixedAnalysis?:string;analysisTitle?:string;analysisDescription?:string;analysisNotice?:string}) {
   const token=useRef(accessToken);
   const mounted=useRef(false);
   const statusSequence=useRef(0);
@@ -113,7 +113,7 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis}:{acce
   const ready=canRequest(status);
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5 pb-10">
-      <PageHeader title={fixedAnalysis===undefined?"Bito AI":"AI-matchanalyse"} subtitle={fixedAnalysis===undefined?"Concepten, samenvattingen en commerciële analyses.":"Controleer de gecodeerde matchgegevens vóór uitvoering."}
+      <PageHeader title={fixedAnalysis===undefined?"Bito AI":(analysisTitle??"AI-matchanalyse")} subtitle={fixedAnalysis===undefined?"Concepten, samenvattingen en commerciële analyses.":(analysisDescription??"Controleer de gecodeerde matchgegevens vóór uitvoering.")}
         actions={<span role="status" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${ready?'border-accent/30 text-foreground':'border-border bg-muted/50 text-muted-foreground'}`}>
           {statusLoading?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:ready?<CheckCircle2 className="h-3.5 w-3.5 text-accent"/>:<ShieldCheck className="h-3.5 w-3.5"/>}{label}
         </span>}/>
@@ -144,7 +144,7 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis}:{acce
                 <Textarea id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
                   className="min-h-44 resize-y leading-relaxed" placeholder="Typ hier je opdracht en de noodzakelijke informatie…" aria-describedby="bito-ai-privacy"/>
                 <p id="bito-ai-privacy" className="text-xs leading-relaxed text-muted-foreground">
-                  {fixedAnalysis===undefined?"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens.":"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM."}
+                  {fixedAnalysis===undefined?"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens.":(analysisNotice??"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM.")}
                 </p>
               </div>
               {runError&&<div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
@@ -203,7 +203,7 @@ export default function BitoAiWorkspace({accessToken,client,fixedAnalysis}:{acce
               </dl>
               {status.warning!=='ok'&&<div className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground"><AlertTriangle className="h-4 w-4 shrink-0"/>
                 {status.warning==='50_percent'?'50% van het maandbudget gebruikt of gereserveerd.':status.warning==='80_percent'?'80% van het maandbudget gebruikt of gereserveerd.':status.warning==='paused'?'Kostencontrole vereist; nieuwe opdrachten zijn geblokkeerd.':status.warning==='limit'?'Maandbudget bereikt.':'De databasevrijgave staat uit.'}</div>}
-              <p className="text-xs leading-relaxed text-muted-foreground">Bedragen in USD, inclusief reserveringen. De server handhaaft de limieten vóór iedere betaalde opdracht.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">Bedragen in USD, inclusief reserveringen en conservatieve kostenbewaking. De server handhaaft de limieten vóór iedere betaalde opdracht.</p>
             </>:<div role="status" className="space-y-2 rounded-lg border border-border bg-muted/40 p-3">
               <p className="text-sm font-medium">Budgetstatus niet beschikbaar</p>
               <p className="text-xs leading-relaxed text-muted-foreground">{statusError??'Er is geen bevestigde serverstatus.'}</p>
