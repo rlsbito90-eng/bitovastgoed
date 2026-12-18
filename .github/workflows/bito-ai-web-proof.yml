@@ -5,6 +5,7 @@ on:
     paths:
       - 'src/lib/bitoAi/**'
       - 'src/components/bito-ai/**'
+      - 'src/components/pipeline/KandidaatVoorstellenR2.tsx'
       - 'src/pages/BitoAiPage.tsx'
       - 'src/components/AppLayout.tsx'
       - 'src/CrmProtectedApp.tsx'
@@ -33,7 +34,7 @@ jobs:
       - name: Browser contract and transport tests
         run: node --test tests/bito-ai/web-client.test.mjs
       - name: React workspace, route guard and existing navigation tests
-        run: npx vitest run src/test/bitoAi src/test/navigation/acquisitieNavActive.test.ts src/test/admin/mobileMenuGebruikersbeheer.test.tsx src/test/offMarket/v21/desktopSidebarActiveStyling.test.tsx
+        run: npx vitest run src/test/bitoAi src/test/navigation/acquisitieNavActive.test.ts src/test/admin/mobileMenuGebruikersbeheer.test.tsx src/test/offMarket/v21/desktopSidebarActiveStyling.test.tsx src/components/pipeline/KandidaatVoorstellenR2.ux.test.tsx src/test/matchingAanbiederUiContract.test.ts src/lib/matching/objectAanbiederUitsluiting.test.ts src/lib/matching/matchBewijskwaliteit.test.ts src/lib/matching/voorstelPrioriteit.test.ts
       - name: Production format build with module enabled (no deployment)
         env:
           VITE_BITO_AI_V1: 'true'

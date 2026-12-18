@@ -35,7 +35,7 @@ function BudgetBar({label,used,limit}:{label:string;used:number;limit:number}) {
   </div>;
 }
 
-export default function BitoAiWorkspace({accessToken,client}:{accessToken:string;client:BitoAiClient}) {
+export default function BitoAiWorkspace({accessToken,client,fixedAnalysis}:{accessToken:string;client:BitoAiClient;fixedAnalysis?:string}) {
   const token=useRef(accessToken);
   const mounted=useRef(false);
   const statusSequence=useRef(0);
@@ -44,8 +44,9 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
   const [status,setStatus]=useState<BitoAiStatus|null>(null);
   const [statusLoading,setStatusLoading]=useState(true);
   const [statusError,setStatusError]=useState<string|null>(null);
-  const [mode,setMode]=useState<BitoAiMode>('concept');
-  const [text,setText]=useState('');
+  const [mode,setMode]=useState<BitoAiMode>(fixedAnalysis===undefined?'concept':'analyse');
+  const [draft,setText]=useState('');
+  const text=fixedAnalysis??draft;
   const [running,setRunning]=useState(false);
   const [result,setResult]=useState<BitoAiResult|null>(null);
   const [runError,setRunError]=useState<string|null>(null);
@@ -82,7 +83,7 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
     if(inFlight.current||!runnable)return;
     inFlight.current=true;setRunning(true);setRunError(null);setCopyStatus(null);setResult(null);
     try {
-      const command={requestId:crypto.randomUUID(),mode,text:text.trim()};
+      const command={requestId:crypto.randomUUID(),mode:fixedAnalysis===undefined?mode:('analyse' as const),text:text.trim()};
       const answer=await client.run(token.current,command);
       if(mounted.current)setResult(answer);
     } catch(error) {
@@ -112,7 +113,7 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
   const ready=canRequest(status);
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-5 pb-10">
-      <PageHeader title="Bito AI" subtitle="Concepten, samenvattingen en commerciële analyses."
+      <PageHeader title={fixedAnalysis===undefined?"Bito AI":"AI-matchanalyse"} subtitle={fixedAnalysis===undefined?"Concepten, samenvattingen en commerciële analyses.":"Controleer de gecodeerde matchgegevens vóór uitvoering."}
         actions={<span role="status" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${ready?'border-accent/30 text-foreground':'border-border bg-muted/50 text-muted-foreground'}`}>
           {statusLoading?<Loader2 className="h-3.5 w-3.5 animate-spin"/>:ready?<CheckCircle2 className="h-3.5 w-3.5 text-accent"/>:<ShieldCheck className="h-3.5 w-3.5"/>}{label}
         </span>}/>
@@ -120,7 +121,7 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
         <div className="min-w-0 space-y-4">
           <Card className="min-w-0 space-y-5 p-4 sm:p-6">
             <form onSubmit={submit} className="space-y-5">
-              <fieldset disabled={running} className="space-y-2">
+              {fixedAnalysis===undefined&&<fieldset disabled={running} className="space-y-2">
                 <legend className="mb-2 text-sm font-semibold">Wat wil je doen?</legend>
                 <div className="grid gap-2 sm:grid-cols-3">
                   {modes.map(({value,label:modeLabel,icon:Icon,description})=><label key={value}
@@ -134,16 +135,16 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
                     <span className="text-xs leading-relaxed text-muted-foreground">{description}</span>
                   </label>)}
                 </div>
-              </fieldset>
+              </fieldset>}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <label htmlFor="bito-ai-text" className="text-sm font-semibold">Jouw opdracht</label>
+                  <label htmlFor="bito-ai-text" className="text-sm font-semibold">{fixedAnalysis===undefined?"Jouw opdracht":"Gegevens voor AI (alleen lezen)"}</label>
                   <span className={`text-xs tabular-nums ${bytes>MAX_INPUT_BYTES?'text-destructive':'text-muted-foreground'}`}>{bytes.toLocaleString('nl-NL')} / {MAX_INPUT_BYTES.toLocaleString('nl-NL')} bytes</span>
                 </div>
-                <Textarea id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running}
+                <Textarea id="bito-ai-text" value={text} onChange={event=>setText(event.target.value)} disabled={running} readOnly={fixedAnalysis!==undefined}
                   className="min-h-44 resize-y leading-relaxed" placeholder="Typ hier je opdracht en de noodzakelijke informatie…" aria-describedby="bito-ai-privacy"/>
                 <p id="bito-ai-privacy" className="text-xs leading-relaxed text-muted-foreground">
-                  Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens.
+                  {fixedAnalysis===undefined?"Gebruik alleen gegevens die nodig zijn. Deel geen wachtwoorden, geheime sleutels of onnodige persoonsgegevens.":"Alleen de getoonde codes, categorieën en bewijsstatussen worden verzonden; namen en dossiergegevens blijven in CRM."}
                 </p>
               </div>
               {runError&&<div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
@@ -156,9 +157,9 @@ export default function BitoAiWorkspace({accessToken,client}:{accessToken:string
                   onClick={()=>{setUncertain(false);setRunError(null);setText('');}}>Kostenstatus gecontroleerd — nieuwe opdracht</Button>
               </div>}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <Button type="button" variant="ghost" disabled={running||(!text&&!result)} onClick={()=>{setText('');setResult(null);setCopyStatus(null);}}>
+                {fixedAnalysis===undefined&&<Button type="button" variant="ghost" disabled={running||(!text&&!result)} onClick={()=>{setText('');setResult(null);setCopyStatus(null);}}>
                   Invoer wissen
-                </Button>
+                </Button>}
                 <Button type="submit" className="w-full sm:w-auto" disabled={!runnable}>
                   {running?<Loader2 className="animate-spin" />:<Sparkles/>}{running?'Opdracht wordt verwerkt…':'Opdracht uitvoeren'}
                 </Button>

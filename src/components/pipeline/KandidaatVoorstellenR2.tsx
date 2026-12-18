@@ -7,6 +7,8 @@ import { groepeerOndernemingsMatches } from '@/lib/relaties/ondernemingsKoppelin
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { herstelKandidaatVolgorde, type KandidaatTerugkeer, type KandidaatFilter } from '@/lib/matching/kandidaatSelectieTerugkeer';
 import { Check, Search, UserPlus, ArrowUpRight } from 'lucide-react';
+import { BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
+import BitoAiMatchingReview from '@/components/bito-ai/BitoAiMatchingReview';
 import { MatchOnderbouwing } from '@/components/matching/MatchOnderbouwing';
 import type { ObjectBesluiten } from '@/hooks/useObjectMatchBesluiten';
 import { useMatchingRendementscriteria, type Rendementscriterium } from '@/hooks/useRelatieMatchingData';
@@ -254,6 +256,11 @@ export function KandidaatVoorstellenR2(props: KandidaatVoorstellenProps) {
     {gefilterd.length===0&&<p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
       Geen voorstellen in deze selectie. Pas het filter aan of gebruik ‘Alle relaties’ voor een handmatige koppeling.
     </p>}
+    {BITO_AI_V1_ENABLED&&klaar&&!props.beoordelingenFout&&!bezig&&voorgesteld.length>0&&
+      <BitoAiMatchingReview objectKey={props.object.id} portfolio={props.object.isPortefeuille===true}
+        candidates={voorgesteld.filter(p=>!props.reedsGekoppeld.has(p.relatieId)&&props.besluiten[p.relatieId]?.status!=='afgewezen')
+          .slice(0,8).map(p=>({id:p.relatieId,label:props.relatieNaam(p.relatieId),route:p.besteRoute,rendement:p.rendement,
+            prioriteit:p.prioriteit,kwaliteit:p.kwaliteit,shortlisted:props.besluiten[p.relatieId]?.status==='interessant'}))}/>}
     {voorgesteld.map((p,index)=>{
       const besluit=props.besluiten[p.relatieId];
       const route=p.besteRoute;
