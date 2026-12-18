@@ -1,3 +1,4 @@
+import {planner, renderPlan} from './lookup.mjs';
 
 async function objectLookup(client, question) {
   const q=question.toLowerCase().replace(/[“”"'‘’?!.,:]/g,' ').replace(/\s+/g,' ').trim();
@@ -179,19 +180,27 @@ export function createBitoAiHandler({ getEnv, createClient, fetchImpl = globalTh
       if (input.action === 'status') return reply(200,{ status:statusView(await budget.status(),paidGateOpen) });
       const config = await budget.getPolicy();
       validateConfig(config);
-      const lookup=await objectLookup(userClient,input.text);
+      const chat=input.text.startsWith('BITO_CHAT_V2 ');
+      const message=chat?JSON.parse(input.text.slice('BITO_CHAT_V2 '.length)):null;
+      if(chat&&(typeof message?.question!=='string'||!message.question.trim()||!Array.isArray(message.previous)))return fail('invalid_request');
+      const lookup=chat?(message.previous.length===0&&/^welke objecten hebben (?:de )?(?:prioriteit ["'“]?(hoog|normaal|laag)["'”]?|(hoge|normale|lage) prioriteit)\??$/i.test(message.question)?await objectLookup(userClient,message.question):null):await objectLookup(userClient,input.text);
       if(lookup!==null) return reply(200,{result:{requestId:input.requestId,mode:input.mode,text:lookup,inputTokens:0,outputTokens:0,chargeMicros:0,reviewRequired:true}});
       const provider = createOpenAiProvider({apiKey:credentials(getEnv,'BITO_AI_OPENAI_API_KEY'),fetchImpl});
       const {action:_, ...command} = input;
       // Recheck the same session/role immediately before the paid reserve/execute
       // path. Rejection or unavailable authority never reaches provider.generate.
       const result = await executeBitoAi({ credential:token, request:command }, {
-        config,budget,provider,authorize:async credential=>{
+        config,budget,provider:chat?{generate:args=>provider.generate({...args,instructions:planner()})}:provider,authorize:async credential=>{
           if (credential !== token) return null;
           const current = await verifyCrmAdmin(userClient,token);
           return current.userId === actor.userId ? current : null;
         },
       });
+      if(chat){
+        const current=await verifyCrmAdmin(userClient,token);
+        if(current.userId!==actor.userId)return fail('unauthorized');
+        result.text=await renderPlan(userClient,result.text);
+      }
       return reply(200,{ result });
     } catch (error) {
       // Only fixed codes leave this layer, no raw provider/DB errors or secrets.
