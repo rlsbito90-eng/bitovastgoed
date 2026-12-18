@@ -15,5 +15,5 @@ export default function BitoAiPage() {
   if(!BITO_AI_V1_ENABLED||!isAdmin||!user||!session?.access_token||session.user.id!==user.id)
     return <p role="status" className="text-sm text-muted-foreground">Bito AI is niet beschikbaar voor deze sessie.</p>;
   // A user switch unmounts and clears all confidential local editor/result state.
-  return <BitoAiWorkspace key={user.id} accessToken={session.access_token} client={client}/>;
+  return <BitoAiWorkspace chat key={user.id} accessToken={session.access_token} client={client}/>;
 }
