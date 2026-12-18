@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: 24
       - name: Install existing locked dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
       - name: Browser contract and transport tests
         run: node --test tests/bito-ai/web-client.test.mjs
       - name: React workspace, route guard and existing navigation tests
