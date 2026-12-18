@@ -1,5 +1,6 @@
 // External production composition, separate from the protected preview build.
 // Not deployed. The reviewed production target record is deliberately empty.
+import {createAccountStatusAvailabilityDiagnostic} from './account-status-availability-diagnostic';
 import {makeProductionBoundary,isSellerWorkspacePath} from '../portal-server/production-boundary.mjs';
 import {maakCompleteFreshExternalComposition,assertExternalHttpPorts,type ExternalHttpDbs} from '../src/lib/portal/server/connectExternalComposition';
 
@@ -28,7 +29,8 @@ export function makeProductionExternalServer(deps:Deps){
  let gate:{identity:string;db:ProductionActivationDb;check:()=>Promise<boolean>}|undefined;
  let cached:{identity:string;handler:(r:Request)=>Promise<Response>}|undefined;
  let sellerCached:typeof cached;
- return makeProductionBoundary({
+ const diagnostics=createAccountStatusAvailabilityDiagnostic();
+ const boundary=makeProductionBoundary({
   env:deps.env,
   async readActivation(release:Release,request?:Request){
    if(!PILOT_LEGAL_STORAGE_APPROVED||!readPilotLegalRelease(deps.env.BITO_CONNECT_PRODUCTION_LEGAL_DOCUMENTS))return false;
@@ -76,9 +78,11 @@ export function makeProductionExternalServer(deps:Deps){
      }}:undefined);
     if(seller)sellerCached={identity,handler};else cached={identity,handler};
    }
+   diagnostics.markApplicationReached(request);
    return (seller?sellerCached!:cached!).handler(request);
   }
  });
+ return (request:Request)=>diagnostics.observe(request,boundary);
 }
 
 /** Closed, source-approved entry for the future production host. No provider

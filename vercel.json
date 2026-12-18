@@ -18,7 +18,8 @@
       "feat/connect-external-v2-20261213": false,
       "feat/connect-dashboard-ux-20261216": false,
       "feat/connect-external-release-20261217": false,
-      "feat/connect-external-activation-20261217": false
+      "feat/connect-external-activation-20261217": false,
+      "review/connect-status-diagnostics-20261217": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",

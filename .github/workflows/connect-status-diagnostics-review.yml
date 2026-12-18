@@ -1,0 +1,41 @@
+name: Connect account status diagnostics review
+on:
+  push:
+    branches: [review/connect-status-diagnostics-20261217]
+permissions:
+  contents: read
+concurrency:
+  group: connect-account-status-diagnostics-review
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm isolated review branch and no automatic deployment
+        run: |
+          git merge-base --is-ancestor fea583a0826f954e17a8ae8a97d3a8a9cb1e105f HEAD
+          git diff --check fea583a0826f954e17a8ae8a97d3a8a9cb1e105f HEAD
+          node -e 'const c=require("./vercel.json");if(c.git.deploymentEnabled["review/connect-status-diagnostics-20261217"]!==false)throw Error("Review is not isolated")'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - name: Account status and portal regression (isolated mocks)
+        run: |
+          npx vitest run portal/ProtectedTransport.test.ts src/lib/portal/server/productionAccountStatusIntegration.test.ts src/lib/portal/portalConfig.test.ts src/lib/portal/server/productionRegistrationMode.test.ts src/lib/portal/server/sellerDashboardTransportReview.test.ts src/lib/portal/server/connectExternalComposition.test.ts src/lib/portal/server/statusObservability.test.ts src/lib/portal/server/accountStatusAvailabilityDiagnostic.test.ts
+      - name: Existing production security boundary regressions (isolated)
+        run: node --test portal-server/test-initial-external-activation.mjs portal-server/test-initial-seller-document-hold.mjs portal-server/test-external-ingress.mjs
+      - name: Actual external production server and browser bundle (isolated build fixtures)
+        run: node connect-hosting/build-initial-activation-ci.mjs
+      - name: CRM application and server regression builds (no production credentials)
+        run: |
+          npm run build
+          node connect-crm-hosting/build-production-review.mjs
+      - run: git diff --exit-code
