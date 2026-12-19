@@ -22,7 +22,8 @@
       "review/bito-ai-live-20261218": false,
       "review/bito-ai-v2-20261218": false,
       "feat/bito-ai-agent-v3-20261218": false,
-      "review/web-dashboard-live-20261220": false
+      "review/web-dashboard-live-20261220": false,
+      "review/web-dashboard-live-smoke-20261220": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",

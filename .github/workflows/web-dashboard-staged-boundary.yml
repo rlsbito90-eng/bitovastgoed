@@ -1,0 +1,49 @@
+name: Web dashboard staged release boundary
+on:
+  push:
+    branches: [review/web-dashboard-live-smoke-20261220]
+permissions:
+  contents: read
+jobs:
+  boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm staged CRM shell and exact production edge gate
+        shell: bash
+        env:
+          BASE: https://bitovastgoed-mxo6bcl7d-bitovastgoed.vercel.app
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp)
+          trap 'rm -f "$tmp"' EXIT
+          for path in / /objecten /relaties /taken /connect /bito-ai; do
+            code=$(curl --silent --show-error --proto '=https' --max-time 15 --max-redirs 0 --output "$tmp" --write-out '%{http_code}' "$BASE$path")
+            test "$code" = 200
+            grep -q 'id="root"' "$tmp"
+            echo "PASS staged CRM shell $path"
+          done
+          probe() {
+            local label="$1"; shift
+            local code
+            code=$(curl --silent --show-error --proto '=https' --max-time 15 --max-redirs 0 --output "$tmp" --write-out '%{http_code}' "$@" "$BASE/api/internal/connect/accounts?edge-review=1")
+            python3 - "$tmp" "$code" "$label" <<'PY'
+          import json,sys
+          p,code,label=sys.argv[1:]
+          if code != '200':
+              raise SystemExit(label + ': HTTP ' + code + ' (not a verified edge proof)')
+          with open(p) as f:
+              v=json.load(f)
+          assert set(v)=={'ok','validSingle','sampleReflected','sampleContained','forwardedMatches'}
+          assert all(type(x) is bool for x in v.values())
+          assert v['ok'] and v['validSingle'] and not v['sampleReflected'] and not v['sampleContained']
+          print(label+': PASS')
+          PY
+          }
+          probe baseline
+          probe injected_vercel_header -H 'x-vercel-forwarded-for: 192.0.2.19'
+          probe injected_forwarded_header -H 'x-forwarded-for: 198.51.100.27'
+          probe conflicting_headers -H 'x-vercel-forwarded-for: 203.0.113.31' -H 'x-forwarded-for: 198.51.100.27' -H 'x-real-ip: 192.0.2.19' -H 'Forwarded: for=192.0.2.19'
+          probe ipv6_sample -H 'x-vercel-forwarded-for: 2001:db8::19'
+          probe injected_chain -H 'x-vercel-forwarded-for: 192.0.2.19, 198.51.100.27'
+          echo 'WEB_DASHBOARD_STAGED_BOUNDARY_PASS'
