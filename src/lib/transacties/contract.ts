@@ -86,3 +86,19 @@ export const operatorActionSchema=z.enum(['verify_party','resolve_issue','confir
 export type OperatorAction=z.infer<typeof operatorActionSchema>;
 export const commandReceiptSchema=z.object({schema_version:z.literal(1),transaction_id:id,request_id:id,revision:z.number().int().nonnegative()});
 export type TransactionCommand={revision:number;request_id:string;action:OperatorAction;subject_id:string;occurred_at:string;evidence:string;data:Record<string,string>};
+
+export const transactionStartCandidateSchema=z.object({
+ bid_id:id,deal_id:id,object_id:id,relation_id:id,object_name:z.string(),buyer_name:z.string(),
+ amount:z.string().regex(/^[1-9][0-9]{0,13}$/).refine(v=>Number(v)<=90071992547409),
+ accepted_at:z.string().refine(v=>Number.isFinite(Date.parse(v))),
+});
+export const transactionStartListSchema=z.object({schema_version:z.literal(1),deal_id:id,items:z.array(transactionStartCandidateSchema)}).superRefine((v,ctx)=>{
+ const seen=new Set<string>();
+ for(const item of v.items){
+  if(item.deal_id!==v.deal_id||seen.has(item.bid_id))ctx.addIssue({code:'custom',message:'Onjuiste biedingsselectie'});
+  seen.add(item.bid_id);
+ }
+});
+export const transactionStartReceiptSchema=z.object({schema_version:z.literal(1),transaction_id:id,request_id:id,outcome:z.enum(['created','existing'])});
+export type TransactionStartCandidate=z.infer<typeof transactionStartCandidateSchema>;
+export type TransactionStartRequest=Pick<TransactionStartCandidate,'bid_id'|'deal_id'|'object_id'|'relation_id'|'amount'|'accepted_at'>&{request_id:string;evidence:string};

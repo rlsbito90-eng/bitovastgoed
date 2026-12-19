@@ -4,6 +4,7 @@ import { Link,useParams,useSearchParams } from 'react-router-dom';
 import { ArrowLeft,RefreshCw,AlertCircle } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/hooks/useAuth';
+import TransactionStartPage from '@/components/transacties/TransactionStartPage';
 import TransactionActionPanel,{type OperatorSelection} from '@/components/transacties/TransactionActionPanel';
 import { useTransactionList,useTransactionSnapshot } from '@/lib/transacties/api';
 import { dateLabel,money,textLabel,statusLabel,roleLabels,phaseLabels,phaseOrder,dispositionLabels,type TransactionSnapshot,type TransactionRow } from '@/lib/transacties/contract';
@@ -85,4 +86,4 @@ function Dossier({id}:{id:string}){
  {tab==='Tijdlijn'&&<Section title="Transactiehistorie"><Rows rows={d.timeline}>{x=><Grid><Field label="Gebeurtenis" value={textLabel(x.action)}/><Field label="Geregistreerd" value={dateLabel(x.occurred_at)}/><Field label="Revisie" value={String(x.revision??'—')}/></Grid>}</Rows></Section>}
  </div>;
 }
-export default function TransactionsPage(){const {id}=useParams<{id:string}>();const {user}=useAuth();return id?<Dossier key={id+':'+(user?.id??'signed-out')} id={id}/>:<ListPage key={user?.id??'signed-out'}/>;}
+export default function TransactionsPage(){const {id}=useParams<{id:string}>();const {user}=useAuth();return id==='start'?<TransactionStartPage key={user?.id??'signed-out'}/>:id?<Dossier key={id+':'+(user?.id??'signed-out')} id={id}/>:<ListPage key={user?.id??'signed-out'}/>;}

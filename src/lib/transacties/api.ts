@@ -1,14 +1,14 @@
 import { useCallback,useEffect,useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { TRANSACTIONS_ENABLED } from './feature';
-import { transactionListSchema,transactionSnapshotSchema,transactionIdSchema,commandReceiptSchema,type TransactionCommand } from './contract';
+import { transactionListSchema,transactionSnapshotSchema,transactionIdSchema,commandReceiptSchema,transactionStartListSchema,transactionStartReceiptSchema,type TransactionCommand,type TransactionStartRequest } from './contract';
 
 // Planned same-origin route. No credentials in configuration, no fallback to legacy tables.
 const root='/api/crm/transacties/v1';
 export class TransactionRequestError extends Error {
  constructor(readonly status:number){super('Transactieverzoek niet beschikbaar');}
 }
-async function request(path:string,token:string,signal?:AbortSignal,command?:TransactionCommand):Promise<unknown>{
+async function request(path:string,token:string,signal?:AbortSignal,command?:TransactionCommand|TransactionStartRequest):Promise<unknown>{
  const response=await fetch(root+path,{method:command?'POST':'GET',headers:{Accept:'application/json',Authorization:'Bearer '+token,...(command?{'Content-Type':'application/json'}:{})},...(command?{body:JSON.stringify(command)}:{}),cache:'no-store',credentials:'omit',redirect:'error',signal});
  if(!response.ok)throw new TransactionRequestError(response.status);
  if(!response.headers.get('content-type')?.includes('application/json'))throw new TransactionRequestError(503);
@@ -65,5 +65,21 @@ export async function postTransactionCommand(id:string,token:string,command:Tran
  if(!TRANSACTIONS_ENABLED||!transactionIdSchema.safeParse(id).success||!token)throw new TransactionRequestError(403);
  const receipt=commandReceiptSchema.parse(await request('/'+encodeURIComponent(id)+'/command',token,undefined,command));
  if(receipt.transaction_id!==id.toLowerCase()||receipt.request_id!==command.request_id||receipt.revision!==command.revision+1)throw new Error('Onbevestigde wijziging');
+ return receipt;
+}
+
+export function useTransactionStartCandidates(dealId:string,refresh:number){
+ const {isAdmin}=useAuth();
+ const parse=useCallback((value:unknown)=>{
+  const result=transactionStartListSchema.parse(value);
+  if(result.deal_id!==dealId.toLowerCase())throw new Error('Dealselectie wijkt af');
+  return result;
+ },[dealId]);
+ return useTransactionResource(isAdmin&&transactionIdSchema.safeParse(dealId).success?'/start?'+new URLSearchParams({deal_id:dealId}).toString():null,parse,refresh);
+}
+export async function postTransactionStart(token:string,payload:TransactionStartRequest){
+ if(!TRANSACTIONS_ENABLED||!token)throw new TransactionRequestError(403);
+ const receipt=transactionStartReceiptSchema.parse(await request('/start',token,undefined,payload));
+ if(receipt.request_id!==payload.request_id)throw new Error('Onbevestigde dossierstart');
  return receipt;
 }
