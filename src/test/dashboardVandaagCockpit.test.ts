@@ -66,7 +66,7 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(page).not.toContain('<VandaagStrip');
     expect(page).not.toContain('<KPICard');
     expect(page).toContain('berekenAanbodvolume(actieveObjecten)');
-    expect(page).toContain('aanbodvolume={aanbodvolume}');
+    expect(page).toContain("aanbodvolume={source.core === 'klaar' ? aanbodvolume : null}");
     expect(page).not.toContain('kpi-hero');
     expect(page.indexOf('<DashboardKengetallen')).toBeLessThan(page.indexOf('<DashboardWerklijst'));
   });
@@ -98,7 +98,7 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
   });
 
   it('achterstallig-kengetal komt uit dezelfde werklijst', () => {
-    expect(page).toContain('achterstallig={werklijst.achterstallig.length}');
+    expect(page).toContain("achterstallig={source.work === 'klaar' ? werklijst.achterstallig.length : null}");
   });
 
   it('de vier kengetallen komen niet nog eens elders op het dashboard terug', () => {
@@ -125,7 +125,7 @@ describe('Dashboard D3 — Aandacht nodig', () => {
   it('plannen legt een plandatum vast (geen harde deadline) en werkt de planning direct bij', () => {
     expect(page).toContain('<OpvolgingPlannenDialog');
     expect(page).not.toContain('defaultDeadline={vandaagKey}');
-    expect(page).toContain("{ id, planDatum, planTijd: null, planningBucket: 'open' }");
+    expect(page).toMatch(/onGepland=\{\(\) => \{\s*setPlanningStatus\('laden'\);\s*setPlanningRevision\(n => n \+ 1\);/);
   });
 
   it('geeft de partij van een bieding door via de bestaande relatienaam', () => {
@@ -179,7 +179,7 @@ describe('Dashboard D4 — verhuisd naar Rapportage', () => {
 
 describe('Dashboard D5 — Lopende transacties', () => {
   it('staat onder Aandacht nodig en rekent op de kandidatenpipeline', () => {
-    expect(page).toContain('<DashboardLopendeTransacties overzicht={lopendeTransacties} />');
+    expect(page).toContain('<DashboardLopendeTransacties overzicht={lopendeTransacties} dealFor={t => findDashboardDeal(t, deals)} />');
     expect(page.indexOf('<DashboardAandacht')).toBeLessThan(page.indexOf('<DashboardLopendeTransacties'));
     expect(page).toContain('bepaalLopendeTransacties({');
     expect(page).toContain('kandidaten: store.pipelineKandidaten');

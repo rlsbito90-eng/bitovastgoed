@@ -1,0 +1,24 @@
+name: Web CRM dashboard release proof
+on:
+  push:
+    branches: [review/web-dashboard-live-20261220]
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund
+      - name: Dashboard, task and AI regression tests
+        run: npx vitest run src/lib/dashboard src/components/dashboard src/lib/tasks src/test/bitoAi src/test/dashboardVandaagCockpit.test.ts
+      - name: Production-format build without deployment
+        env:
+          VITE_BITO_AI_V1: 'true'
+        run: npm run build && node connect-crm-hosting/build-production-review.mjs

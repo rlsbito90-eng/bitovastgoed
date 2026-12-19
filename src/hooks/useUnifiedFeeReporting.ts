@@ -31,7 +31,7 @@ const fromDb = (row: any): UnifiedFeeRow => ({
 
 export function useUnifiedFeeReporting(realizedYear = new Date().getFullYear()) {
   const [rows, setRows] = useState<UnifiedFeeRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
 
   const reload = useCallback(async () => {

@@ -6,6 +6,7 @@ import type { LopendeTransactie, LopendeTransactiesOverzicht } from '@/lib/dashb
 
 interface Props {
   overzicht: LopendeTransactiesOverzicht;
+  dealFor?: (t: LopendeTransactie) => { id: string } | undefined;
 }
 
 const korteDatum = (sleutel: string) => {
@@ -26,7 +27,7 @@ const BOD_STATUS: Record<string, string> = {
   verlopen: 'verlopen',
 };
 
-function Regel({ t }: { t: LopendeTransactie }) {
+function Regel({ t, deal }: { t: LopendeTransactie; deal?: { id: string } }) {
   const actie = t.volgendeActie;
   const opvolging = t.objectOpvolging;
   const datumTekst = (datum: string | null, verlopen: boolean) =>
@@ -38,12 +39,13 @@ function Regel({ t }: { t: LopendeTransactie }) {
           <span className="text-sm font-medium text-foreground break-words group-hover:underline">{t.objectTitel}</span>
           <ChevronRight className="h-3.5 w-3.5 mt-0.5 text-muted-foreground/60 shrink-0" />
         </Link>
-        <span data-testid="transactie-fase" className="shrink-0 rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{t.faseLabel}</span>
+        <span data-testid="transactie-fase" title="Geregistreerde kandidatenfase" className="max-w-[48%] shrink-0 break-words rounded-md bg-accent/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent">{t.faseLabel}</span>
       </div>
       <p className="text-xs text-muted-foreground mt-0.5">
-        {[t.koper, t.gewensteLevering ? `levering ${korteDatum(t.gewensteLevering)}` : null]
+        {[t.koper, t.gewensteLevering ? `gewenste levering ${korteDatum(t.gewensteLevering)}` : null]
           .filter(Boolean).join(' · ') || 'Koper niet gekoppeld'}
       </p>
+      {deal && <Link className="inline-flex items-center gap-1 text-xs text-accent hover:underline mt-1" to={`/deals/${deal.id}`}>Dealdossier <ChevronRight className="h-3 w-3" /></Link>}
       {t.commercielePrioriteit&&t.commercielePrioriteit!=='normaal'&&<p className="text-xs text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[t.commercielePrioriteit]}</p>}
       {t.stilDagen != null && (
         <p data-testid="transactie-stil" className="text-xs font-semibold text-warning mt-0.5">{`Stil sinds ${t.stilDagen} dagen`}</p>
@@ -74,7 +76,7 @@ function Regel({ t }: { t: LopendeTransactie }) {
  * Lopende transacties: maximaal drie trajecten die het verst richting overeenkomst of levering zijn,
  * één per object. Toont voortgang; knelpunten staan in Aandacht nodig.
  */
-export default function DashboardLopendeTransacties({ overzicht }: Props) {
+export default function DashboardLopendeTransacties({ overzicht, dealFor }: Props) {
   const { items, totaal } = overzicht;
   return (
     <section data-testid="dashboard-lopende-transacties" className="section-card overflow-hidden">
@@ -88,6 +90,7 @@ export default function DashboardLopendeTransacties({ overzicht }: Props) {
                 ? `${items.length} van ${totaal} · verst gevorderd eerst`
                 : `${totaal} ${totaal === 1 ? 'traject' : 'trajecten'} · verst gevorderd eerst`}
           </p>
+          <p className="text-xs text-muted-foreground">Fase volgens kandidatenpipeline</p>
         </div>
         <Link to="/pipeline" className="section-link inline-flex items-center gap-1">Pipeline <ChevronRight className="h-3 w-3" /></Link>
       </header>
@@ -95,7 +98,7 @@ export default function DashboardLopendeTransacties({ overzicht }: Props) {
         <p className="px-4 sm:px-5 py-4 text-sm text-muted-foreground">Geen lopende transacties vanaf Bieding / prijsvoorstel.</p>
       ) : (
         <div className="divide-y divide-border/60">
-          {items.map(t => <Regel key={t.objectId} t={t} />)}
+          {items.map(t => <Regel key={t.objectId} t={t} deal={dealFor?.(t)} />)}
         </div>
       )}
     </section>

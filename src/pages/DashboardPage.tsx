@@ -1,3 +1,6 @@
+import { RefreshCw } from 'lucide-react';
+import { dashboardSourceStatus, findDashboardDeal } from '@/lib/dashboard/liveStatus';
+import DashboardSourceNotice from '@/components/dashboard/DashboardSourceNotice';
 import { BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
 import BitoAiProactivePanel from '@/components/bito-ai/BitoAiProactivePanel';
 import {BEZICHTIGINGEN_V1_ENABLED} from '@/lib/bezichtigingen/feature';
@@ -22,7 +25,6 @@ import { useDataStore } from '@/hooks/useDataStore';
 import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
 import {
   getAllMatchesFromData,
-  berekenCommissieStats,
   VOLGENDE_ACTIE_LABELS,
 } from '@/data/mock-data';
 import type { Taak } from '@/data/mock-data';
@@ -30,7 +32,6 @@ import PageHeader from '@/components/PageHeader';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
 import {
   listTaskPlanning,
-  getTaskPlanning,
   taskPlanningMap,
   type TaskPlanningMeta,
 } from '@/lib/tasks/planning';
@@ -50,20 +51,30 @@ import {
 export default function DashboardPage() {
   const store = useDataStore();
   const { objecten, deals, taken } = store;
-  const nu = new Date();
+  const [nu, setNu] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNu(new Date());
+    const interval = window.setInterval(update, 60_000);
+    window.addEventListener('focus', update);
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', update); };
+  }, []);
+  const vandaagKey = localDateKey(nu);
   const unifiedFees = useUnifiedFeeReporting(nu.getFullYear());
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
-  const [planningReady,setPlanningReady]=useState(false);
+  const [planningStatus, setPlanningStatus] = useState<'laden' | 'klaar' | 'fout'>('laden');
+  const [planningRevision, setPlanningRevision] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const planningReady = planningStatus === 'klaar';
   const [nieuweTaakOpen, setNieuweTaakOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setPlanningReady(false);
+    setPlanningStatus('laden');
     void listTaskPlanning()
-      .then(rows => { if (!cancelled) {setPlanningRows(rows);setPlanningReady(true);} })
-      .catch(error => {if(!cancelled)setPlanningReady(false);console.error('Dashboard taakplanning laden mislukt', error);});
+      .then(rows => { if (!cancelled) {setPlanningRows(rows);setPlanningStatus('klaar');} })
+      .catch(() => { if (!cancelled) setPlanningStatus('fout'); });
     return () => { cancelled = true; };
-  }, [taken.length]);
+  }, [taken.length, planningRevision]);
 
   const planningById = useMemo(() => taskPlanningMap(planningRows), [planningRows]);
   const planningFor = (task: Taak) => planningForTask(task, planningById);
@@ -78,13 +89,12 @@ export default function DashboardPage() {
       return effectieveCommercielePrioriteit(kandidaat?.commercielePrioriteit,objectId?objectById.get(objectId)?.commercielePrioriteit:undefined);
     };
     return groupTodayWork(taken, planningFor, nu,(a,b)=>vergelijkCommercielePrioriteit(prioriteit(a),prioriteit(b)));
-  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten]);
+  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten, vandaagKey]);
   const { actions: taakActies, afrondenTaak, setAfrondenTaak } = useTaskRowActions({
     planningFor,
     setPlanningRows,
     returnTo: { path: '/', label: 'Dashboard', source: 'dashboard-werklijst' },
   });
-  const vandaagKey = localDateKey(nu);
   const renderWerklijstTaak = (task: Taak) => {
     const rel = task.relatieId ? store.getRelatieById(task.relatieId) : null;
     const deal = task.dealId ? store.getDealById(task.dealId) : null;
@@ -142,67 +152,84 @@ export default function DashboardPage() {
     actieLabel: type => VOLGENDE_ACTIE_LABELS[type as keyof typeof VOLGENDE_ACTIE_LABELS] ?? null,
   }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, vandaagKey]);
 
-  const commissieStats = useMemo(
-    () => berekenCommissieStats(deals, (oid) => store.getObjectById(oid)?.vraagprijs, nu.getFullYear()),
-    [deals, store, nu],
-  );
-
-  const dashboardPipelineFee = unifiedFees.error
-    ? commissieStats.pipelineBedragTotaal
-    : unifiedFees.stats.pipelineBedrag;
-
-
+  const source = dashboardSourceStatus({
+    coreLoading: store.loading,
+    coreReady: store.aiAttentionSourceReady === true,
+    planning: planningStatus === 'klaar' && taken.some(task => !planningById.has(task.id)) ? 'fout' : planningStatus,
+    bidsLoading: biedingen.loading,
+    bidsError: Boolean(biedingen.error),
+    feeLoading: unifiedFees.loading,
+    feeError: Boolean(unifiedFees.error),
+  });
   const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
-  const objectenZonderFee = unifiedFees.error || unifiedFees.loading
-    ? null
-    : actieveObjecten.filter(object => !((feeByObject.get(object.id) ?? 0) > 0)).length;
+  const objectenZonderFee = source.core === 'klaar' && source.fee === 'klaar'
+    ? actieveObjecten.filter(object => !((feeByObject.get(object.id) ?? 0) > 0)).length
+    : null;
+
+  const vernieuw = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setNu(new Date());
+    setOpvolgingVoor(null);
+    setPlanningStatus('laden');
+    setPlanningRevision(n => n + 1);
+    try {
+      await Promise.allSettled([store.refresh(), biedingen.refresh(), unifiedFees.reload()]);
+    } finally { setRefreshing(false); }
+  };
 
   return (
     <div className="page-shell-wide">
       <PageHeader
         title="Dashboard"
         subtitle={<span className="capitalize">{nu.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
+        actions={<button type="button" onClick={() => void vernieuw()} disabled={refreshing || store.loading || biedingen.loading || unifiedFees.loading || planningStatus === 'laden'}
+          className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Vernieuwen
+        </button>}
       />
 
       <DashboardKengetallen
-        aanbodvolume={aanbodvolume}
-        courtage={dashboardPipelineFee}
+        aanbodvolume={source.core === 'klaar' ? aanbodvolume : null}
+        courtage={source.fee === 'klaar' ? unifiedFees.stats.pipelineBedrag : null}
         objectenZonderFee={objectenZonderFee}
-        actieveObjecten={actieveObjecten.length}
-        achterstallig={werklijst.achterstallig.length}
+        actieveObjecten={source.core === 'klaar' ? actieveObjecten.length : null}
+        achterstallig={source.work === 'klaar' ? werklijst.achterstallig.length : null}
+        coreStatus={source.core}
+        feeStatus={source.fee}
+        workStatus={source.work}
       />
 
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
-        <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak}
-          onNewTask={()=>setNieuweTaakOpen(true)} />
+        {source.work === 'klaar'
+          ? <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak} onNewTask={()=>setNieuweTaakOpen(true)} />
+          : <DashboardSourceNotice title="Mijn werkzaamheden" status={source.work} />}
         <div className="space-y-4 lg:space-y-6 min-w-0">
           <ConnectSellerFollowup/>
-          <DashboardAandacht
-            overzicht={aandacht}
-            status={biedingen.loading ? 'laden' : biedingen.error ? 'fout' : 'klaar'}
-            onPlanOpvolging={setOpvolgingVoor}
-          />
-          {BITO_AI_V1_ENABLED&&<BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={store.aiAttentionSourceReady===true&&!store.loading&&!biedingen.loading&&!biedingen.error&&planningReady}/>}
+          {source.attention === 'klaar'
+            ? <DashboardAandacht overzicht={aandacht} onPlanOpvolging={setOpvolgingVoor} />
+            : <DashboardSourceNotice title="Aandacht nodig" status={source.attention} />}
+          {BITO_AI_V1_ENABLED&&<BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={source.attention === 'klaar' && planningReady}/>}
           {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
-          <DashboardLopendeTransacties overzicht={lopendeTransacties} />
+          {source.attention === 'klaar'
+            ? <DashboardLopendeTransacties overzicht={lopendeTransacties} dealFor={t => findDashboardDeal(t, deals)} />
+            : <DashboardSourceNotice title="Lopende transacties" status={source.attention} />}
         </div>
       </div>
 
       <OpvolgingPlannenDialog
         item={opvolgingVoor}
         onOpenChange={value => { if (!value) setOpvolgingVoor(null); }}
-        onGepland={(id) => {
-          void getTaskPlanning(id).then(planning => setPlanningRows(rows => [
-            ...rows.filter(row => row.id !== id), planning,
-          ])).catch(error=>console.error('Dashboard opgeslagen taakplanning laden mislukt',error));
+        onGepland={() => {
+          setPlanningStatus('laden');
+          setPlanningRevision(n => n + 1);
         }}
       />
       <TaakAfrondenDialog open={!!afrondenTaak} onOpenChange={value => { if (!value) setAfrondenTaak(null); }} taak={afrondenTaak} />
       <TaakFormDialog open={nieuweTaakOpen} onOpenChange={setNieuweTaakOpen}
         onSaved={()=>{
-          setPlanningReady(false);
-          void listTaskPlanning().then(rows=>{setPlanningRows(rows);setPlanningReady(true);})
-            .catch(error=>{setPlanningReady(false);console.error('Dashboard taakplanning vernieuwen mislukt',error);});
+          setPlanningStatus('laden');
+          setPlanningRevision(n => n + 1);
         }} />
     </div>
   );
