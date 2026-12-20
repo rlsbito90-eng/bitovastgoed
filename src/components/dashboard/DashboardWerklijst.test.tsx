@@ -107,14 +107,14 @@ describe('DashboardWerklijst', () => {
 
 describe('DashboardKengetallen', () => {
   const renderK = (props: Partial<React.ComponentProps<typeof DashboardKengetallen>> = {}) =>
-    render(<MemoryRouter><DashboardKengetallen aanbodvolume={{ totaal: 12630000, zonderVraagprijs: 0 }} courtage={51950} objectenZonderFee={0} actieveObjecten={12} achterstallig={0} {...props} /></MemoryRouter>);
+    render(<MemoryRouter><DashboardKengetallen aanbodvolume={{ totaal: 12630000, zonderVraagprijs: 0 }} courtage={51950} objectenZonderFee={0} actieveObjecten={12} gerealiseerdeCourtage={14000} gerealiseerdJaar={2026} {...props} /></MemoryRouter>);
 
   it('toont vier KPI-kaarten in vaste volgorde met hun links', () => {
     renderK();
-    const labels = ['Actief aanbodvolume', 'Verwachte courtage', 'Actieve objecten', 'Achterstallige taken'];
+    const labels = ['Actief aanbodvolume', 'Verwachte courtage', 'Actieve objecten', 'Gerealiseerde courtage'];
     for (const l of labels) expect(screen.getByText(l)).toBeTruthy();
     const links = screen.getAllByRole('link');
-    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/rapportage', '/objecten', '/taken']);
+    expect(links.map(a => a.getAttribute('href'))).toEqual(['/objecten', '/rapportage', '/objecten', '/rapportage']);
     expect(links.map(a => a.querySelector('p')?.textContent)).toEqual(labels);
   });
 
@@ -133,14 +133,20 @@ describe('DashboardKengetallen', () => {
   it('toont "—" zonder courtage en het aantal objecten zonder fee', () => {
     renderK({ courtage: 0, objectenZonderFee: 10 });
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText('10 objecten zonder fee')).toBeTruthy();
+    expect(screen.getByText('10 objecten zonder verwachte fee')).toBeTruthy();
   });
 
-  it('kleurt achterstallig alleen rood boven nul', () => {
-    const { unmount } = renderK({ achterstallig: 0 });
-    expect(screen.getByText('0', { selector: 'p' }).className).not.toContain('text-destructive');
+  it('achterstallige taken blijven in de werklijst met rode waarschuwing alleen boven nul', () => {
+    const { unmount } = renderLijst({ achterstallig: [], doorgeschoven: [], vandaag: [] });
+    expect(screen.queryByText('0 achterstallig')).toBeNull();
     unmount();
-    renderK({ achterstallig: 10 });
-    expect(screen.getByText('10').className).toContain('text-destructive');
+    renderLijst({ achterstallig: taken('A', 10), doorgeschoven: [], vandaag: [] });
+    expect(screen.getByText('10 achterstallig').className).toContain('text-destructive');
+  });
+  it('onbekende gerealiseerde fee blijft onbekend en toont reden', () => {
+    renderK({ gerealiseerdeCourtage: null, gerealiseerdOntbrekend: 2 });
+    const card=screen.getByText('Gerealiseerde courtage').closest('a')!;
+    expect(within(card).getByText('—')).toBeTruthy();
+    expect(within(card).getByText('2 dossiers zonder gerealiseerde fee')).toBeTruthy();
   });
 });
