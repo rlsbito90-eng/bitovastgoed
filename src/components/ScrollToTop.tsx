@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import {useCrmRouteScroll} from "@/hooks/useCrmRouteScroll";
 import { installWorkspaceTabScroll } from "@/lib/workspaceTabScroll";
 
 const SCROLL_RESTORE_PAIRS: Array<[RegExp, RegExp]> = [
@@ -203,7 +204,8 @@ function installeerKadasterScrollIntoViewGuard() {
 
 export default function ScrollToTop() {
   const { pathname, search, hash } = useLocation();
-  const previous = useRef<{ pathname: string; search: string; hash: string } | null>(null);
+  const pagingActive=!!leesPagingState()&&/^\/off-market\/[^/]+$/.test(pathname);
+  useCrmRouteScroll(isOptOut,pagingActive);
 
   useEffect(() => installeerKadasterScrollIntoViewGuard(), []);
   useEffect(() => installWorkspaceTabScroll(), []);
@@ -233,23 +235,8 @@ export default function ScrollToTop() {
   }, []);
 
   useEffect(() => {
-    const prior = previous.current;
-    previous.current = { pathname, search, hash };
-
-    const paging = leesPagingState();
-    if (paging && /^\/off-market\/[^/]+$/.test(pathname)) {
-      herstelKadasterPositie();
-      return;
-    }
-
-    if (prior && prior.pathname === pathname) return;
-    if (isOptOut(prior?.pathname ?? null, pathname)) return;
-    if (hash) return;
-
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    const main = getMain();
-    if (main) main.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [hash, pathname, search]);
+    if(pagingActive)herstelKadasterPositie();
+  },[pathname,search,hash,pagingActive]);
 
   return null;
 }

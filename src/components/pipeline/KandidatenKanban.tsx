@@ -1,3 +1,4 @@
+import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // Kandidaten-pipeline kanban met drag & drop tussen fases.
 // Gebruikt object_pipeline records (object × relatie kandidaatopvolging).
@@ -33,16 +34,16 @@ export default function KandidatenKanban() {
   const { pipelineKandidaten, contactpersonen, getObjectById, getRelatieById, updatePipelineKandidaat } = useDataStore();
   const { propertyTypes, dealTypes } = usePropertyTaxonomie();
 
-  const [zoek, setZoek] = useState('');
-  const [objectFilter, setObjectFilter] = useState('');
-  const [relatieFilter, setRelatieFilter] = useState('');
-  const [interesseFilter, setInteresseFilter] = useState<InteresseNiveau | ''>('');
-  const [actieFilter, setActieFilter] = useState<VolgendeActieType | ''>('');
-  const [actieDeadlineDagen, setActieDeadlineDagen] = useState<string>('');
-  const [openstaandFilter, setOpenstaandFilter] = useState(false);
-  const [propertyTypeFilter, setPropertyTypeFilter] = useState('');
-  const [dealTypeFilter, setDealTypeFilter] = useState('');
-  const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>('');
+  const [zoek,setZoek]=usePipelineViewFilter('candidates','zoek','');
+  const [objectFilter,setObjectFilter]=usePipelineViewFilter('candidates','objectFilter','');
+  const [relatieFilter,setRelatieFilter]=usePipelineViewFilter('candidates','relatieFilter','');
+  const [interesseFilter,setInteresseFilter]=usePipelineViewFilter<InteresseNiveau | ''>('candidates','interesseFilter','');
+  const [actieFilter,setActieFilter]=usePipelineViewFilter<VolgendeActieType | ''>('candidates','actieFilter','');
+  const [actieDeadlineDagen,setActieDeadlineDagen]=usePipelineViewFilter<string>('candidates','actieDeadlineDagen','');
+  const [openstaandFilter,setOpenstaandFilter]=usePipelineViewFilter('candidates','openstaandFilter',false);
+  const [propertyTypeFilter,setPropertyTypeFilter]=usePipelineViewFilter('candidates','propertyTypeFilter','');
+  const [dealTypeFilter,setDealTypeFilter]=usePipelineViewFilter('candidates','dealTypeFilter','');
+  const [prioriteitFilter,setPrioriteitFilter]=usePipelineViewFilter<CommercielePrioriteit | ''>('candidates','prioriteitFilter','');
   const [bewerken, setBewerken] = useState<PipelineKandidaat | null>(null);
 
   const [afwijzen,setAfwijzen]=useState<PipelineKandidaat|null>(null);
@@ -216,7 +217,7 @@ export default function KandidatenKanban() {
           Voeg ze toe vanuit een objectdetail-pagina.
         </div>
       ) : (
-        <div className="overflow-x-auto pb-3">
+        <div data-crm-scroll="candidate-kanban" className="overflow-x-auto pb-3">
           <div className="flex gap-3 min-w-max">
             {PIPELINE_FASES.map(f => {
               const items = perFase.get(f.key) ?? [];

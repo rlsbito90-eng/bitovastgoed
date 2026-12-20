@@ -1,3 +1,4 @@
+import bitoMark from '@/assets/bito-icon.png';
 import { BEZICHTIGINGEN_V1_ENABLED } from '@/lib/bezichtigingen/feature';
 import { BITO_AI_PATH, BITO_AI_V1_ENABLED } from '@/lib/bitoAi/feature';
 import { ReactNode, useEffect, useRef, useState } from "react";
@@ -289,7 +290,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           title={desktopCollapsed ? "Bito Vastgoed" : undefined}
         >
           {desktopCollapsed ? (
-            <img src="/apple-touch-icon-v3.png" alt="Bito Vastgoed" className="h-12 w-12 object-contain" />
+            <img src={bitoMark} alt="Bito Vastgoed" className="h-8 w-8 object-contain" />
           ) : (
             <img src="/logo-bito-vastgoed.png" alt="Bito Vastgoed" className="h-24 w-auto max-w-full object-contain" />
           )}
@@ -349,7 +350,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
             <Link to="/" aria-label="Naar dashboard" className="flex min-h-11 min-w-10 items-center justify-center rounded-md hover:bg-muted/60">
-              <img src="/apple-touch-icon-v3.png" alt="Bito Vastgoed" className="h-8 w-8 object-contain" />
+              <img src={bitoMark} alt="Bito Vastgoed" className="h-7 w-7 object-contain" />
             </Link>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
