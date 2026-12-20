@@ -1,16 +1,17 @@
 import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
-import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // Kandidaten-pipeline kanban met drag & drop tussen fases.
 // Gebruikt object_pipeline records (object × relatie kandidaatopvolging).
 // Bij verplaatsen wordt updatePipelineKandidaat aangeroepen, wat
 // — via useDataStore — automatisch de bovenliggende objectfase vooruit kan zetten
 // (zolang object niet pipelineStageLocked is).
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
+import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import { comparePipelineRows, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { Building2, Calendar } from 'lucide-react';
 import {
   PIPELINE_FASES, INTERESSE_LABELS, VOLGENDE_ACTIE_LABELS,
@@ -44,6 +45,10 @@ export default function KandidatenKanban() {
   const [propertyTypeFilter,setPropertyTypeFilter]=usePipelineViewFilter('candidates','propertyTypeFilter','');
   const [dealTypeFilter,setDealTypeFilter]=usePipelineViewFilter('candidates','dealTypeFilter','');
   const [prioriteitFilter,setPrioriteitFilter]=usePipelineViewFilter<CommercielePrioriteit | ''>('candidates','prioriteitFilter','');
+  const [view,setView]=usePipelineViewFilter<PipelineViewMode>('candidates','view','kanban');
+  const [sort,setSort]=usePipelineViewFilter<PipelineSort>('candidates','sort','priority');
+  const [hideEmpty,setHideEmpty]=usePipelineViewFilter('candidates','hideEmpty',false);
+  const boardRef=useRef<HTMLDivElement>(null);
   const [bewerken, setBewerken] = useState<PipelineKandidaat | null>(null);
 
   const [afwijzen,setAfwijzen]=useState<PipelineKandidaat|null>(null);
@@ -99,15 +104,11 @@ export default function KandidatenKanban() {
       if (arr) arr.push(k);
     });
     const prio=(k:PipelineKandidaat)=>effectieveCommercielePrioriteit(k.commercielePrioriteit,getObjectById(k.objectId)?.commercielePrioriteit);
-    for(const items of map.values()) items.sort((a,b)=>vergelijkCommercielePrioriteit(prio(a),prio(b)));
+    for(const items of map.values()) items.sort((a,b)=>comparePipelineRows(sort,a,b,{
+      priority:prio,created:k=>k.createdAt,action:k=>k.volgendeActie?k.volgendeActieDatum:undefined,amount:k=>k.biedingBedrag,
+    }));
     return map;
-  }, [filtered, optimistischeFase, getObjectById]);
-
-  const resetFilters = () => {
-    setZoek(''); setObjectFilter(''); setRelatieFilter('');
-    setInteresseFilter(''); setActieFilter(''); setActieDeadlineDagen('');
-    setOpenstaandFilter(false); setPropertyTypeFilter(''); setDealTypeFilter(''); setPrioriteitFilter('');
-  };
+  }, [filtered, optimistischeFase, getObjectById, sort]);
 
   const objectOpties = useMemo(() => {
     const ids = Array.from(new Set(pipelineKandidaten.map(k => k.objectId)));
@@ -157,78 +158,45 @@ export default function KandidatenKanban() {
     }
   };
 
+  const phases=PIPELINE_FASES.filter(f=>!hideEmpty||(perFase.get(f.key)?.length??0)>0);
+  const fields: CrmFilterField[] = [
+    { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
+    { id:'object',label:'Object',value:objectFilter,onChange:setObjectFilter,options:filterOptions(objectOpties.map(o=>({value:o.id,label:o.titel})),'Alle objecten') },
+    { id:'relation',label:'Relatie',value:relatieFilter,onChange:setRelatieFilter,options:filterOptions(relatieOpties.map(r=>({value:r.id,label:r.naam})),'Alle relaties') },
+    { id:'interest',label:'Interesseniveau',value:interesseFilter,onChange:v=>setInteresseFilter(v as InteresseNiveau|''),options:filterOptions(Object.entries(INTERESSE_LABELS).map(([value,label])=>({value,label})),'Elk interesseniveau') },
+    { id:'action',label:'Volgende actie',value:actieFilter,onChange:v=>setActieFilter(v as VolgendeActieType|''),options:filterOptions(Object.entries(VOLGENDE_ACTIE_LABELS).map(([value,label])=>({value,label})),'Elke volgende actie') },
+    { id:'deadline',label:'Actiedeadline',value:actieDeadlineDagen,onChange:setActieDeadlineDagen,options:filterOptions([{value:'0',label:'Vandaag of eerder'},...['3','7','14','30'].map(value=>({value,label:`Binnen ${value} dagen`}))],'Geen deadline-filter') },
+    { id:'open',label:'Openstaande acties',value:openstaandFilter?'yes':'',onChange:v=>setOpenstaandFilter(v==='yes'),options:filterOptions([{value:'yes',label:'Alleen met openstaande actie'}],'Alle kandidaten') },
+    { id:'property',label:'Vastgoedtype',value:propertyTypeFilter,onChange:setPropertyTypeFilter,options:filterOptions(propertyTypes.map(p=>({value:p.id,label:p.name})),'Elk type vastgoed') },
+    { id:'deal',label:'Propositie',value:dealTypeFilter,onChange:setDealTypeFilter,options:filterOptions(dealTypes.map(d=>({value:d.id,label:d.name})),'Elke propositie') },
+    { id:'sort',label:'Sorteren binnen fase',value:sort,defaultValue:'priority',onChange:v=>setSort(v as PipelineSort),options:pipelineSortOptions('Bieding: hoog naar laag') },
+    { id:'empty',label:'Lege fasen',value:hideEmpty?'hide':'show',defaultValue:'show',onChange:v=>setHideEmpty(v==='hide'),options:[{value:'show',label:'Alle fasen tonen'},{value:'hide',label:'Lege fasen verbergen'}] },
+  ];
   return (
-    <div className="space-y-4">
-      {/* FILTERS */}
-      <div className="section-card p-4 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          <Input placeholder="Zoek op object, plaats of relatie…" value={zoek} onChange={e => setZoek(e.target.value)} />
-          <select aria-label="Filter commerciële prioriteit" className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
-          <option value="">Alle prioriteiten</option>
-          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
-        </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={objectFilter} onChange={e => setObjectFilter(e.target.value)}>
-            <option value="">Alle objecten</option>
-            {objectOpties.map(o => <option key={o.id} value={o.id}>{o.titel}</option>)}
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={relatieFilter} onChange={e => setRelatieFilter(e.target.value)}>
-            <option value="">Alle relaties</option>
-            {relatieOpties.map(r => <option key={r.id} value={r.id}>{r.naam}</option>)}
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={interesseFilter} onChange={e => setInteresseFilter(e.target.value as InteresseNiveau | '')}>
-            <option value="">Elk interesse-niveau</option>
-            {(Object.keys(INTERESSE_LABELS) as InteresseNiveau[]).map(n => <option key={n} value={n}>{INTERESSE_LABELS[n]}</option>)}
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={actieFilter} onChange={e => setActieFilter(e.target.value as VolgendeActieType | '')}>
-            <option value="">Elke volgende actie</option>
-            {(Object.keys(VOLGENDE_ACTIE_LABELS) as VolgendeActieType[]).map(t => <option key={t} value={t}>{VOLGENDE_ACTIE_LABELS[t]}</option>)}
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={actieDeadlineDagen} onChange={e => setActieDeadlineDagen(e.target.value)}>
-            <option value="">Geen deadline-filter</option>
-            <option value="0">Vandaag of eerder</option>
-            <option value="3">Binnen 3 dagen</option>
-            <option value="7">Binnen 7 dagen</option>
-            <option value="14">Binnen 14 dagen</option>
-            <option value="30">Binnen 30 dagen</option>
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={propertyTypeFilter} onChange={e => setPropertyTypeFilter(e.target.value)}>
-            <option value="">Elk type vastgoed</option>
-            {propertyTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={dealTypeFilter} onChange={e => setDealTypeFilter(e.target.value)}>
-            <option value="">Elke propositie</option>
-            {dealTypes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={openstaandFilter} onChange={e => setOpenstaandFilter(e.target.checked)} />
-            Alleen met openstaande actie
-          </label>
-          <Button variant="ghost" size="sm" onClick={resetFilters} className="h-7 text-xs">Reset filters</Button>
-          <span className="text-muted-foreground">{filtered.length} van {pipelineKandidaten.length} kandidaten</span>
-        </div>
-      </div>
-
+    <div className="space-y-2.5">
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={fields} />
+      <PipelineBoardControls countLabel={filtered.length===pipelineKandidaten.length?`${filtered.length} kandidaten`:`${filtered.length} van ${pipelineKandidaten.length} kandidaten`} view={view} onViewChange={setView} boardRef={boardRef}
+        stages={filtered.length?phases.map(f=>({id:f.key,label:f.label,count:perFase.get(f.key)?.length??0})):[]} />
       {/* KANBAN */}
       {filtered.length === 0 ? (
         <div className="section-card p-12 text-center text-sm text-muted-foreground">
-          Geen kandidaten in de pipeline {zoek || objectFilter || relatieFilter ? 'die aan de filters voldoen' : 'nog'}.
-          Voeg ze toe vanuit een objectdetail-pagina.
+          {pipelineKandidaten.length?'Geen kandidaten die aan je selectie voldoen.':'Nog geen kandidaten in de pipeline.'}
+          {!pipelineKandidaten.length&&" Voeg ze toe vanuit een objectdetail-pagina."}
         </div>
       ) : (
-        <div data-crm-scroll="candidate-kanban" className="overflow-x-auto pb-3">
-          <div className="flex gap-3 min-w-max">
-            {PIPELINE_FASES.map(f => {
+        <div ref={boardRef} data-crm-scroll="candidate-kanban" className={view==='kanban'?'overflow-x-auto pb-3':'min-w-0 pb-3'}>
+          <div className={view==='kanban'?'flex gap-3 min-w-max':'flex min-w-0 flex-col gap-3'}>
+            {phases.map(f => {
               const items = perFase.get(f.key) ?? [];
               const isOver = overFase === f.key;
               return (
                 <div
                   key={f.key}
-                  onDragOver={e => { e.preventDefault(); setOverFase(f.key); }}
+                  data-pipeline-stage={f.key}
+                  onDragOver={e => { if(view==='kanban'){ e.preventDefault(); setOverFase(f.key); } }}
                   onDragLeave={() => setOverFase(prev => prev === f.key ? null : prev)}
-                  onDrop={() => handleDrop(f.key)}
-                  className={`w-72 shrink-0 rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
+                  onDrop={() => {if(view==='kanban')void handleDrop(f.key)}}
+                  className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
                 >
                   <div className="flex items-center justify-between px-1.5 py-1.5 sticky top-0">
                     <PipelineFaseBadge fase={f.key} />
@@ -241,7 +209,7 @@ export default function KandidatenKanban() {
                       return (
                         <div
                           key={k.id}
-                          draggable
+                          draggable={view==='kanban'}
                           onDragStart={() => setDragId(k.id)}
                           onDragEnd={() => { setDragId(null); setOverFase(null); }}
                           onClick={() => setBewerken(k)}
@@ -256,10 +224,10 @@ export default function KandidatenKanban() {
                               onClick={e => e.stopPropagation()}
                               draggable={false}
                               onDragStart={e => e.preventDefault()}
-                              className="text-sm font-medium hover:text-primary truncate flex items-center gap-1 min-w-0"
+                              className="text-sm font-semibold hover:text-primary flex items-start gap-1.5 min-w-0"
                             >
                               <Building2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                              <span className="truncate">{obj?.titel ?? '—'}</span>
+                              <span className="min-w-0 break-words leading-snug">{obj?.titel ?? '—'}</span>
                             </Link>
                           </div>
                           <Link

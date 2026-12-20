@@ -1,14 +1,16 @@
-import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
 import { pipelineStageBucket,UNASSIGNED_STAGE,visiblePipelineObject } from '@/lib/dashboard/pipelineDrilldown';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
+import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import { comparePipelineRows, earliestPipelineDate, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Building2, Users, Calendar, Lock } from 'lucide-react';
 import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
-import { PIPELINE_FASES, type PipelineFase } from '@/data/mock-data';
+import { OBJECT_STATUS_LABELS, PIPELINE_FASES, type PipelineFase } from '@/data/mock-data';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { nl } from 'date-fns/locale';
@@ -39,6 +41,10 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
   const [statusFilter,setStatusFilter]=usePipelineViewFilter('objects:'+stageFilter,'statusFilter','');
   const [prioriteitFilter,setPrioriteitFilter]=usePipelineViewFilter<CommercielePrioriteit | ''>('objects:'+stageFilter,'prioriteitFilter','');
   const [kandidaatFilter,setKandidaatFilter]=usePipelineViewFilter<'' | 'met' | 'zonder'>('objects:'+stageFilter,'kandidaatFilter','');
+  const [view,setView]=usePipelineViewFilter<PipelineViewMode>('objects','view','kanban');
+  const [sort,setSort]=usePipelineViewFilter<PipelineSort>('objects','sort','priority');
+  const [hideEmpty,setHideEmpty]=usePipelineViewFilter('objects','hideEmpty',false);
+  const boardRef=useRef<HTMLDivElement>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<string | null>(null);
 
@@ -62,7 +68,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
       }
       return true;
     });
-  }, [objecten, pipelineKandidaten, zoek, propertyTypeFilter, dealTypeFilter, statusFilter, kandidaatFilter, prioriteitFilter]);
+  }, [objecten, pipelineKandidaten, zoek, propertyTypeFilter, dealTypeFilter, statusFilter, kandidaatFilter, prioriteitFilter, stageFilter, stages]);
 
   const perStage = useMemo(() => {
     const map = new Map<string, typeof filtered>();
@@ -72,9 +78,14 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
       const sid=pipelineStageBucket(o.pipelineStageId, stages.map(s=>s.id));
       map.get(sid)!.push(o);
     });
-    for(const items of map.values()) items.sort((a,b)=>vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit));
+    const nextDates = new Map<string,string|undefined>();
+    for (const o of filtered) nextDates.set(o.id, earliestPipelineDate(pipelineKandidaten.filter(k=>k.objectId===o.id && k.pipelineFase!=='afgevallen' && k.pipelineFase!=='afgerond' && k.volgendeActie).map(k=>k.volgendeActieDatum)));
+    for(const items of map.values()) items.sort((a,b)=>comparePipelineRows(sort,a,b,{
+      priority:o=>o.commercielePrioriteit,created:o=>o.datumToegevoegd,
+      action:o=>nextDates.get(o.id),amount:o=>o.vraagprijs,
+    }));
     return map;
-  }, [filtered, stages]);
+  }, [filtered, stages, pipelineKandidaten, sort]);
 
   const handleDrop = async (stageId: string) => {
     if (!dragId) return;
@@ -97,53 +108,38 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
     );
   }
 
-  const columns=[...stages,{id:UNASSIGNED_STAGE,name:"Niet ingedeeld",color:undefined}].filter(s=>!stageFilter||stageFilter===s.id||(stageFilter===UNASSIGNED_STAGE&&stages.some(x=>x.id===s.id&&x.isLost)));
+  const allColumns=[...stages,{id:UNASSIGNED_STAGE,name:"Niet ingedeeld",color:undefined}].filter(s=>!stageFilter||stageFilter===s.id||(stageFilter===UNASSIGNED_STAGE&&stages.some(x=>x.id===s.id&&x.isLost)));
+  const columns=allColumns.filter(s=>stageFilter||!hideEmpty||(perStage.get(s.id)?.length??0)>0);
+  const fields: CrmFilterField[] = [
+    { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
+    { id:'property',label:'Vastgoedtype',value:propertyTypeFilter,onChange:setPropertyTypeFilter,options:filterOptions(propertyTypes.map(p=>({value:p.id,label:p.name})),'Elk type vastgoed') },
+    { id:'deal',label:'Propositie',value:dealTypeFilter,onChange:setDealTypeFilter,options:filterOptions(dealTypes.map(d=>({value:d.id,label:d.name})),'Elke propositie') },
+    { id:'status',label:'Objectstatus',value:statusFilter,onChange:setStatusFilter,options:filterOptions(Object.entries(OBJECT_STATUS_LABELS).map(([value,label])=>({value,label})),'Elke objectstatus') },
+    { id:'candidate',label:'Kandidaten',value:kandidaatFilter,onChange:v=>setKandidaatFilter(v as ''|'met'|'zonder'),options:filterOptions([{value:'met',label:'Alleen met kandidaten'},{value:'zonder',label:'Alleen zonder kandidaten'}],'Met of zonder kandidaten') },
+    { id:'sort',label:'Sorteren binnen fase',value:sort,defaultValue:'priority',onChange:v=>setSort(v as PipelineSort),options:pipelineSortOptions('Vraagprijs: hoog naar laag') },
+    { id:'empty',label:'Lege fasen',value:hideEmpty?'hide':'show',defaultValue:'show',onChange:v=>setHideEmpty(v==='hide'),options:[{value:'show',label:'Alle fasen tonen'},{value:'hide',label:'Lege fasen verbergen'}] },
+  ];
+  const total=objecten.filter(visiblePipelineObject).length;
   return (
-    <div className="space-y-4">
-      {stageFilter&&<div className="flex items-center justify-between gap-2 text-sm"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"} · {filtered.length} objecten</span><Button variant="outline" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
-      <div className="section-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
-        <Input placeholder="Zoek object…" value={zoek} onChange={e => setZoek(e.target.value)} />
-        <select aria-label="Filter commerciële prioriteit" className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
-          <option value="">Alle prioriteiten</option>
-          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
-        </select>
-        <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={propertyTypeFilter} onChange={e => setPropertyTypeFilter(e.target.value)}>
-          <option value="">Elk type vastgoed</option>
-          {propertyTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={dealTypeFilter} onChange={e => setDealTypeFilter(e.target.value)}>
-          <option value="">Elke propositie</option>
-          {dealTypes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
-        <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-          <option value="">Elke objectstatus</option>
-          <option value="te_beoordelen">Te beoordelen</option>
-          <option value="beschikbaar">Beschikbaar</option>
-          <option value="on_hold">On hold</option>
-          <option value="onder_optie">Onder optie</option>
-          <option value="verkocht">Verkocht</option>
-          <option value="ingetrokken">Ingetrokken</option>
-          <option value="afgevallen">Afgevallen</option>
-        </select>
-        <select className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={kandidaatFilter} onChange={e => setKandidaatFilter(e.target.value as any)}>
-          <option value="">Met of zonder kandidaten</option>
-          <option value="met">Alleen met kandidaten</option>
-          <option value="zonder">Alleen zonder kandidaten</option>
-        </select>
-      </div>
-
-      <div data-crm-scroll="object-kanban" className="overflow-x-auto pb-3">
-        <div className="flex gap-3 min-w-max">
+    <div className="space-y-2.5">
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek object…" fields={fields} />
+      {stageFilter&&<div className="flex items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"}</span><Button variant="ghost" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
+      <PipelineBoardControls countLabel={filtered.length===total?`${total} actieve objecten`:`${filtered.length} van ${total} objecten`} view={view} onViewChange={setView} boardRef={boardRef}
+        stages={columns.map(s=>({id:s.id,label:s.name,count:perStage.get(s.id)?.length??0}))} />
+      {filtered.length===0&&<div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">Geen objecten die aan je selectie voldoen.</div>}
+      <div ref={boardRef} data-crm-scroll="object-kanban" className={view==='kanban'?'overflow-x-auto pb-3':'min-w-0 pb-3'}>
+        <div className={view==='kanban'?'flex gap-3 min-w-max':'flex min-w-0 flex-col gap-3'}>
           {columns.map(s => {
             const items = perStage.get(s.id) ?? [];
             const isOver = overStage === s.id;
             return (
               <div
                 key={s.id}
-                onDragOver={e => { if(s.id!==UNASSIGNED_STAGE&&!stageFilter){e.preventDefault(); setOverStage(s.id);} }}
+                data-pipeline-stage={s.id}
+                onDragOver={e => { if(s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban'){e.preventDefault(); setOverStage(s.id);} }}
                 onDragLeave={() => setOverStage(prev => prev === s.id ? null : prev)}
-                onDrop={()=>{if(s.id!==UNASSIGNED_STAGE&&!stageFilter)void handleDrop(s.id)}}
-                className={`w-72 shrink-0 rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
+                onDrop={()=>{if(s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban')void handleDrop(s.id)}}
+                className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
               >
                 <div className="flex items-center justify-between px-1.5 py-1.5">
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border rounded-full" style={s.color ? { borderColor: s.color, color: s.color } : undefined}>
@@ -165,7 +161,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                     return (
                       <div
                         key={o.id}
-                        draggable={!stageFilter}
+                        draggable={!stageFilter&&view==='kanban'}
                         onDragStart={() => setDragId(o.id)}
                         onDragEnd={() => { setDragId(null); setOverStage(null); }}
                         onClick={() => navigate(`/objecten/${o.id}`)}
@@ -175,15 +171,15 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                         className={`bg-background border border-border rounded-md p-2.5 hover:border-primary/40 hover:shadow-sm transition-all cursor-pointer active:cursor-grabbing ${dragId === o.id ? 'opacity-40' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-2 mb-1.5">
-                          <div className="text-sm font-medium hover:text-primary truncate flex items-center gap-1 min-w-0">
+                          <div className="text-sm font-semibold hover:text-primary flex items-start gap-1.5 min-w-0">
                             <Building2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                            <span className="truncate">{o.titel}</span>
+                            <span className="min-w-0 break-words leading-snug">{o.titel}</span>
                           </div>
                           {o.pipelineStageLocked && <Lock className="h-3 w-3 text-muted-foreground shrink-0" aria-label="Handmatig vastgezet" />}
                         </div>
-                        {o.plaats && <p className="text-[11px] text-muted-foreground mb-1.5 ml-5 truncate">{o.plaats}</p>}
+                        {o.plaats && !o.titel.toLocaleLowerCase('nl').includes(o.plaats.toLocaleLowerCase('nl')) && <p className="text-[11px] text-muted-foreground mb-1.5 ml-5 truncate">{o.plaats}</p>}
                         <div className="flex flex-wrap items-center gap-1 mb-1.5">
-                          {effectieveCommercielePrioriteit(o.commercielePrioriteit)!=="normaal"&&<span className="text-[10px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(o.commercielePrioriteit)]}</span>}
+                          {effectieveCommercielePrioriteit(o.commercielePrioriteit)!=="normaal"&&<span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[effectieveCommercielePrioriteit(o.commercielePrioriteit)]}</span>}
                           {propType && <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{propType.name}</span>}
                           {dt.slice(0, 2).map((n, i) => <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-accent/10 text-accent">{n}</span>)}
                         </div>
