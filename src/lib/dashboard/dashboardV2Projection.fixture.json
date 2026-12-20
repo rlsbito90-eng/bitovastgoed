@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "objects": {
+    "exactCount": 6,
+    "rows": [
+      {
+        "id": "synthetic-parent",
+        "isArchived": false,
+        "pipelineStageId": "offer"
+      },
+      {
+        "id": "synthetic-child",
+        "isArchived": false,
+        "pipelineStageId": "offer"
+      },
+      {
+        "id": "synthetic-bid",
+        "isArchived": false,
+        "pipelineStageId": "bids"
+      },
+      {
+        "id": "synthetic-unknown",
+        "isArchived": false,
+        "pipelineStageId": "old-stage"
+      },
+      {
+        "id": "synthetic-archived",
+        "isArchived": true,
+        "pipelineStageId": "bids"
+      },
+      {
+        "id": "synthetic-deleted",
+        "isArchived": false,
+        "softDeletedAt": "2026-12-19",
+        "pipelineStageId": "offer"
+      }
+    ]
+  },
+  "stages": {
+    "exactCount": 4,
+    "rows": [
+      {
+        "id": "bids",
+        "name": "Biedingen",
+        "sortOrder": 20,
+        "isActive": true
+      },
+      {
+        "id": "offer",
+        "name": "Aanbod",
+        "sortOrder": 10,
+        "isActive": true
+      },
+      {
+        "id": "empty",
+        "name": "Onderhandeling",
+        "sortOrder": 30,
+        "isActive": true
+      },
+      {
+        "id": "old-stage",
+        "name": "Oude fase",
+        "sortOrder": 40,
+        "isActive": false
+      }
+    ]
+  },
+  "expectedPipeline": {
+    "version": 1,
+    "activeObjects": 4,
+    "stages": [
+      {
+        "id": "offer",
+        "label": "Aanbod",
+        "count": 2
+      },
+      {
+        "id": "bids",
+        "label": "Biedingen",
+        "count": 1
+      },
+      {
+        "id": "empty",
+        "label": "Onderhandeling",
+        "count": 0
+      }
+    ],
+    "unassigned": 1
+  },
+  "work": {
+    "exactCount": 2,
+    "rows": [
+      {
+        "id": "task-a",
+        "objectId": "synthetic-bid"
+      },
+      {
+        "id": "task-b",
+        "objectId": "synthetic-unknown"
+      }
+    ]
+  },
+  "signals": {
+    "exactCount": 4,
+    "rows": [
+      {
+        "id": "signal-linked",
+        "objectId": "synthetic-bid",
+        "linkedTaskId": "task-a",
+        "linkVerified": true
+      },
+      {
+        "id": "signal-distinct",
+        "objectId": "synthetic-bid"
+      },
+      {
+        "id": "signal-guessed",
+        "objectId": "synthetic-bid",
+        "linkedTaskId": "task-a"
+      },
+      {
+        "id": "signal-wrong-object",
+        "objectId": "synthetic-bid",
+        "linkedTaskId": "task-b",
+        "linkVerified": true
+      }
+    ]
+  },
+  "expectedOwners": [
+    {
+      "signalId": "signal-linked",
+      "primary": "task",
+      "taskId": "task-a",
+      "verifyLink": false
+    },
+    {
+      "signalId": "signal-distinct",
+      "primary": "signal",
+      "taskId": null,
+      "verifyLink": false
+    },
+    {
+      "signalId": "signal-guessed",
+      "primary": "signal",
+      "taskId": null,
+      "verifyLink": true
+    },
+    {
+      "signalId": "signal-wrong-object",
+      "primary": "signal",
+      "taskId": null,
+      "verifyLink": true
+    }
+  ]
+}

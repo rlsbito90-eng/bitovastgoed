@@ -16,7 +16,7 @@ const renderL = (items: LopendeTransactie[], totaal = items.length) =>
 describe('DashboardLopendeTransacties', () => {
   it('toont object (link naar dossier), fase, koper en volgende actie', () => {
     renderL([t('A', { volgendeActie: { tekst: 'Bellen', datum: null, verlopen: false } })]);
-    expect(screen.getByText('Lopende transacties')).toBeTruthy();
+    expect(screen.getByText('Lopende trajecten')).toBeTruthy();
     expect(screen.getByText('Object A').closest('a')?.getAttribute('href')).toBe('/objecten/A');
     expect(screen.getByTestId('transactie-fase').textContent).toBe('Onderhandeling');
     expect(screen.getByText('Koper BV')).toBeTruthy();
@@ -75,7 +75,7 @@ describe('DashboardLopendeTransacties', () => {
     expect(screen.getByText('3 van 5 · verst gevorderd eerst')).toBeTruthy();
     unmount();
     renderL([]);
-    expect(screen.getByText('Geen lopende transacties vanaf Bieding / prijsvoorstel.')).toBeTruthy();
+    expect(screen.getByText('Geen lopende trajecten vanaf Bieding / prijsvoorstel.')).toBeTruthy();
     expect(screen.queryByTestId('lopende-transactie')).toBeNull();
   });
 

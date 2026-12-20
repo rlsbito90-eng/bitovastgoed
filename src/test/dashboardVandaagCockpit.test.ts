@@ -185,3 +185,13 @@ describe('Dashboard D5 — Lopende transacties', () => {
     expect(page).toContain('kandidaten: store.pipelineKandidaten');
   });
 });
+
+describe('Dashboard V2 phase 1 — balanced layout', () => {
+  it('keeps task and attention adjacent and puts commercial trajectories below external activities', () => {
+    const order=['<DashboardWerklijst','<DashboardAandacht','<ConnectSellerFollowup','<DashboardBezichtigingen','<BitoAiProactivePanel','<DashboardLopendeTransacties'].map(s=>page.indexOf(s));
+    expect(order.every(i=>i>0)).toBe(true);
+    expect([...order].sort((a,b)=>a-b)).toEqual(order);
+    expect(page).toContain('data-testid="dashboard-v2-trajectories"');
+    expect(page).toContain('findDashboardDeal(t, deals)');
+  });
+});

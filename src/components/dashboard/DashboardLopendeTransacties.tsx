@@ -82,7 +82,7 @@ export default function DashboardLopendeTransacties({ overzicht, dealFor }: Prop
     <section data-testid="dashboard-lopende-transacties" className="section-card overflow-hidden">
       <header className="section-header">
         <div className="min-w-0">
-          <h2 className="section-title flex items-center gap-2"><Handshake className="h-4 w-4 text-accent" />Lopende transacties</h2>
+          <h2 className="section-title flex items-center gap-2"><Handshake className="h-4 w-4 text-accent" />Lopende trajecten</h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             {totaal === 0
               ? 'Vanaf Bieding / prijsvoorstel'
@@ -95,7 +95,7 @@ export default function DashboardLopendeTransacties({ overzicht, dealFor }: Prop
         <Link to="/pipeline" className="section-link inline-flex items-center gap-1">Pipeline <ChevronRight className="h-3 w-3" /></Link>
       </header>
       {items.length === 0 ? (
-        <p className="px-4 sm:px-5 py-4 text-sm text-muted-foreground">Geen lopende transacties vanaf Bieding / prijsvoorstel.</p>
+        <p className="px-4 sm:px-5 py-4 text-sm text-muted-foreground">Geen lopende trajecten vanaf Bieding / prijsvoorstel.</p>
       ) : (
         <div className="divide-y divide-border/60">
           {items.map(t => <Regel key={t.objectId} t={t} deal={dealFor?.(t)} />)}

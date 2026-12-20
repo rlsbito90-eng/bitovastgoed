@@ -89,7 +89,7 @@ export default function DashboardPage() {
       return effectieveCommercielePrioriteit(kandidaat?.commercielePrioriteit,objectId?objectById.get(objectId)?.commercielePrioriteit:undefined);
     };
     return groupTodayWork(taken, planningFor, nu,(a,b)=>vergelijkCommercielePrioriteit(prioriteit(a),prioriteit(b)));
-  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten, vandaagKey]);
+  }, [taken, planningRows, objecten, deals, store.pipelineKandidaten, nu]);
   const { actions: taakActies, afrondenTaak, setAfrondenTaak } = useTaskRowActions({
     planningFor,
     setPlanningRows,
@@ -136,7 +136,7 @@ export default function DashboardPage() {
       const rel = store.getRelatieById(id);
       return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
     },
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, vandaagKey]);
+  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, deals, matches, store.zoekprofielen, planningById, nu]);
 
   const lopendeTransacties = useMemo(() => bepaalLopendeTransacties({
     objecten,
@@ -150,7 +150,7 @@ export default function DashboardPage() {
       return rel ? getRelatieNaamCompact(rel, store.contactpersonen) : null;
     },
     actieLabel: type => VOLGENDE_ACTIE_LABELS[type as keyof typeof VOLGENDE_ACTIE_LABELS] ?? null,
-  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, vandaagKey]);
+  }, nu), [store.relaties, store.contactpersonen, objecten, store.pipelineKandidaten, biedingen.items, store.contactMoments, taken, planningById, nu]);
 
   const source = dashboardSourceStatus({
     coreLoading: store.loading,
@@ -200,21 +200,29 @@ export default function DashboardPage() {
         workStatus={source.work}
       />
 
-      <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start">
-        {source.work === 'klaar'
-          ? <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak} onNewTask={()=>setNieuweTaakOpen(true)} />
-          : <DashboardSourceNotice title="Mijn werkzaamheden" status={source.work} />}
-        <div className="space-y-4 lg:space-y-6 min-w-0">
-          <ConnectSellerFollowup/>
+      <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start" data-testid="dashboard-v2-daily-work">
+        <div className="min-w-0">
+          {source.work === 'klaar'
+            ? <DashboardWerklijst groups={werklijst} renderTask={renderWerklijstTaak} onNewTask={()=>setNieuweTaakOpen(true)} />
+            : <DashboardSourceNotice title="Mijn werkzaamheden" status={source.work} />}
+        </div>
+        <div className="min-w-0">
           {source.attention === 'klaar'
             ? <DashboardAandacht overzicht={aandacht} onPlanOpvolging={setOpvolgingVoor} />
             : <DashboardSourceNotice title="Aandacht nodig" status={source.attention} />}
-          {BITO_AI_V1_ENABLED&&<BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={source.attention === 'klaar' && planningReady}/>}
-          {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
-          {source.attention === 'klaar'
-            ? <DashboardLopendeTransacties overzicht={lopendeTransacties} dealFor={t => findDashboardDeal(t, deals)} />
-            : <DashboardSourceNotice title="Lopende transacties" status={source.attention} />}
         </div>
+      </div>
+      <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start" data-testid="dashboard-v2-external-and-ai">
+        <div className="space-y-4 min-w-0">
+          <ConnectSellerFollowup/>
+          {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
+        </div>
+        {BITO_AI_V1_ENABLED&&<div className="min-w-0"><BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={source.attention === 'klaar' && planningReady}/></div>}
+      </div>
+      <div className="min-w-0" data-testid="dashboard-v2-trajectories">
+        {source.attention === 'klaar'
+          ? <DashboardLopendeTransacties overzicht={lopendeTransacties} dealFor={t => findDashboardDeal(t, deals)} />
+          : <DashboardSourceNotice title="Lopende trajecten" status={source.attention} />}
       </div>
 
       <OpvolgingPlannenDialog
