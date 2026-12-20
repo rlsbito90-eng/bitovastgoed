@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest';
+import sharedContract from './fixtures/dashboardV2ActionCenter.fixture.json';
 import {projectActionCenter} from './actionCenter';
 import type {Taak, PipelineKandidaat} from '@/data/mock-data';
 import type {Bieding} from '@/lib/biedingen/types';
@@ -18,3 +19,4 @@ describe('dashboard action center',()=>{
   it('overrides waiting when a linked task has an expired hard deadline',()=>{const r=projectActionCenter({...base,tasks:[{...task,status:'wacht_op_reactie',deadline:'2026-12-19'}]});expect(r[0]).toMatchObject({state:'required',hard:true});});
   it('keeps validity and commercial response distinct',()=>{const r=projectActionCenter({...base,bids:[bid],candidates:[]});expect(r.map(x=>x.id)).toEqual(['validity:b','bid:b']);});
 });
+it('shares the native action contract states and invariants',()=>{expect(sharedContract.version).toBe(1);const rows=sharedContract.rows;expect(new Set(rows.map(r=>r.id)).size).toBe(rows.length);expect(new Set(rows.map(r=>r.state))).toEqual(new Set(['required','waiting','planned','parked']));expect(rows.every(r=>(!r.hard||r.state==='required')&&(!r.inWorklist||!!r.taskId)&&(!r.verifyLink||(!r.taskId&&r.state==='required')))).toBe(true);});

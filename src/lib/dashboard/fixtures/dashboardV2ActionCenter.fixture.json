@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "id": "validity:b",
+      "objectId": "o",
+      "title": "Testobject",
+      "label": "Testsignaal",
+      "detail": "Synthetische gegevens",
+      "state": "required",
+      "hard": true,
+      "taskId": null,
+      "inWorklist": false,
+      "verifyLink": false
+    },
+    {
+      "id": "candidate:c",
+      "objectId": "o",
+      "title": "Testobject",
+      "label": "Testsignaal",
+      "detail": "Synthetische gegevens",
+      "state": "required",
+      "hard": false,
+      "taskId": "t",
+      "inWorklist": true,
+      "verifyLink": false
+    },
+    {
+      "id": "candidate:d",
+      "objectId": "o",
+      "title": "Testobject",
+      "label": "Testsignaal",
+      "detail": "Synthetische gegevens",
+      "state": "waiting",
+      "hard": false,
+      "taskId": "t2",
+      "inWorklist": false,
+      "verifyLink": false
+    },
+    {
+      "id": "candidate:e",
+      "objectId": "o",
+      "title": "Testobject",
+      "label": "Testsignaal",
+      "detail": "Synthetische gegevens",
+      "state": "planned",
+      "hard": false,
+      "taskId": "t3",
+      "inWorklist": false,
+      "verifyLink": false
+    },
+    {
+      "id": "object:o",
+      "objectId": "o",
+      "title": "Testobject",
+      "label": "Testsignaal",
+      "detail": "Synthetische gegevens",
+      "state": "parked",
+      "hard": false,
+      "taskId": null,
+      "inWorklist": false,
+      "verifyLink": false
+    }
+  ]
+}
