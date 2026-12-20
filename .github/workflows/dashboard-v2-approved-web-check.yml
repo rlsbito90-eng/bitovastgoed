@@ -15,9 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test scripts/dashboard/dashboard-v2-projection.test.mjs
+      - run: node --test scripts/dashboard/dashboard-v2-projection.test.mjs scripts/dashboard/dashboard-v2-sources.test.mjs
       - run: npm ci --no-audit --no-fund
-      - run: npx vitest run src/lib/dashboard src/components/dashboard src/lib/tasks src/test/bitoAi src/test/dashboardVandaagCockpit.test.ts
+      - run: npx vitest run src/lib/dashboard src/components/dashboard src/lib/tasks src/test/bitoAi src/test/dashboardVandaagCockpit.test.ts src/test/unifiedFeeReporting.test.ts src/test/unifiedFeeReportingSqlGuard.test.ts
       - name: Static web build only
         run: npm run build
         env:

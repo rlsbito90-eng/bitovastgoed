@@ -22,7 +22,12 @@ import { bepaalAandacht, type AandachtItem } from '@/lib/dashboard/aandacht';
 import { useTaskRowActions } from '@/hooks/useTaskRowActions';
 import { berekenAanbodvolume } from '@/lib/dashboard/aanbodvolume';
 import { useDataStore } from '@/hooks/useDataStore';
-import { useUnifiedFeeReporting } from '@/hooks/useUnifiedFeeReporting';
+import { useDashboardV2Sources } from '@/hooks/useDashboardV2Sources';
+import { parseDashboardObjects, parseDashboardStages, projectDashboardFees } from '@/lib/dashboard/dashboardV2SourceProof';
+import { projectObjectPipeline } from '@/lib/dashboard/dashboardV2Projection';
+import DashboardObjectPipeline from '@/components/dashboard/DashboardObjectPipeline';
+import DashboardFeeMonths from '@/components/dashboard/DashboardFeeMonths';
+import type { DashboardStatus } from '@/lib/dashboard/liveStatus';
 import {
   getAllMatchesFromData,
   VOLGENDE_ACTIE_LABELS,
@@ -59,7 +64,14 @@ export default function DashboardPage() {
     return () => { window.clearInterval(interval); window.removeEventListener('focus', update); };
   }, []);
   const vandaagKey = localDateKey(nu);
-  const unifiedFees = useUnifiedFeeReporting(nu.getFullYear());
+  const dashboardSources = useDashboardV2Sources();
+  const dashboardObjects = useMemo(()=>parseDashboardObjects(dashboardSources.snapshot.objects),[dashboardSources.snapshot.objects]);
+  const dashboardStages = useMemo(()=>parseDashboardStages(dashboardSources.snapshot.definitions,dashboardSources.snapshot.stages),[dashboardSources.snapshot.definitions,dashboardSources.snapshot.stages]);
+  const pipeline = useMemo(()=>projectObjectPipeline(dashboardObjects,dashboardStages),[dashboardObjects,dashboardStages]);
+  const fees = useMemo(()=>projectDashboardFees(dashboardObjects,dashboardSources.snapshot.fees,nu),[dashboardObjects,dashboardSources.snapshot.fees,nu]);
+  const objectStatus:DashboardStatus=dashboardSources.loading?'laden':dashboardObjects?'klaar':'fout';
+  const pipelineStatus:DashboardStatus=dashboardSources.loading?'laden':pipeline?'klaar':'fout';
+  const feeStatus:DashboardStatus=dashboardSources.loading?'laden':fees?'klaar':'fout';
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
   const [planningStatus, setPlanningStatus] = useState<'laden' | 'klaar' | 'fout'>('laden');
   const [planningRevision, setPlanningRevision] = useState(0);
@@ -115,7 +127,7 @@ export default function DashboardPage() {
     );
   };
 
-  const actieveObjecten = useMemo(() => objecten.filter(o => !o.isArchived), [objecten]);
+  const actieveObjecten = useMemo(() => (dashboardObjects?.rows??[]).filter(o => !o.isArchived), [dashboardObjects]);
   const aanbodvolume = useMemo(() => berekenAanbodvolume(actieveObjecten), [actieveObjecten]);
 
   const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
@@ -158,13 +170,9 @@ export default function DashboardPage() {
     planning: planningStatus === 'klaar' && taken.some(task => !planningById.has(task.id)) ? 'fout' : planningStatus,
     bidsLoading: biedingen.loading,
     bidsError: Boolean(biedingen.error),
-    feeLoading: unifiedFees.loading,
-    feeError: Boolean(unifiedFees.error),
+    feeLoading: dashboardSources.loading,
+    feeError: feeStatus === 'fout',
   });
-  const feeByObject = new Map(unifiedFees.rows.map(row => [row.objectId, row.pipelineFee]));
-  const objectenZonderFee = source.core === 'klaar' && source.fee === 'klaar'
-    ? actieveObjecten.filter(object => !((feeByObject.get(object.id) ?? 0) > 0)).length
-    : null;
 
   const vernieuw = async () => {
     if (refreshing) return;
@@ -174,7 +182,7 @@ export default function DashboardPage() {
     setPlanningStatus('laden');
     setPlanningRevision(n => n + 1);
     try {
-      await Promise.allSettled([store.refresh(), biedingen.refresh(), unifiedFees.reload()]);
+      await Promise.allSettled([store.refresh(), biedingen.refresh(), dashboardSources.refresh()]);
     } finally { setRefreshing(false); }
   };
 
@@ -183,21 +191,22 @@ export default function DashboardPage() {
       <PageHeader
         title="Dashboard"
         subtitle={<span className="capitalize">{nu.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
-        actions={<button type="button" onClick={() => void vernieuw()} disabled={refreshing || store.loading || biedingen.loading || unifiedFees.loading || planningStatus === 'laden'}
+        actions={<button type="button" onClick={() => void vernieuw()} disabled={refreshing || store.loading || biedingen.loading || dashboardSources.loading || planningStatus === 'laden'}
           className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">
           <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Vernieuwen
         </button>}
       />
 
       <DashboardKengetallen
-        aanbodvolume={source.core === 'klaar' ? aanbodvolume : null}
-        courtage={source.fee === 'klaar' ? unifiedFees.stats.pipelineBedrag : null}
-        objectenZonderFee={objectenZonderFee}
-        actieveObjecten={source.core === 'klaar' ? actieveObjecten.length : null}
-        achterstallig={source.work === 'klaar' ? werklijst.achterstallig.length : null}
-        coreStatus={source.core}
-        feeStatus={source.fee}
-        workStatus={source.work}
+        aanbodvolume={objectStatus === 'klaar' ? aanbodvolume : null}
+        courtage={feeStatus === 'klaar' && fees ? fees.expectedCents / 100 : null}
+        objectenZonderFee={feeStatus === 'klaar' ? fees?.activeWithoutFee ?? null : null}
+        actieveObjecten={objectStatus === 'klaar' ? actieveObjecten.length : null}
+        gerealiseerdeCourtage={feeStatus === 'klaar' && fees?.realizedCents != null ? fees.realizedCents / 100 : null}
+        gerealiseerdOntbrekend={fees?.realizedMissing ?? 0}
+        gerealiseerdJaar={fees?.year ?? Number(new Intl.DateTimeFormat('nl-NL',{timeZone:'Europe/Amsterdam',year:'numeric'}).format(nu))}
+        coreStatus={objectStatus}
+        feeStatus={feeStatus}
       />
 
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 items-start" data-testid="dashboard-v2-daily-work">
@@ -219,11 +228,14 @@ export default function DashboardPage() {
         </div>
         {BITO_AI_V1_ENABLED&&<div className="min-w-0"><BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={source.attention === 'klaar' && planningReady}/></div>}
       </div>
+      <DashboardObjectPipeline projection={pipeline} status={pipelineStatus}/>
       <div className="min-w-0" data-testid="dashboard-v2-trajectories">
         {source.attention === 'klaar'
           ? <DashboardLopendeTransacties overzicht={lopendeTransacties} dealFor={t => findDashboardDeal(t, deals)} />
           : <DashboardSourceNotice title="Lopende trajecten" status={source.attention} />}
       </div>
+
+      <DashboardFeeMonths projection={fees} status={feeStatus}/>
 
       <OpvolgingPlannenDialog
         item={opvolgingVoor}

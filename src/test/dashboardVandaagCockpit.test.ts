@@ -66,7 +66,7 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(page).not.toContain('<VandaagStrip');
     expect(page).not.toContain('<KPICard');
     expect(page).toContain('berekenAanbodvolume(actieveObjecten)');
-    expect(page).toContain("aanbodvolume={source.core === 'klaar' ? aanbodvolume : null}");
+    expect(page).toContain("aanbodvolume={objectStatus === 'klaar' ? aanbodvolume : null}");
     expect(page).not.toContain('kpi-hero');
     expect(page.indexOf('<DashboardKengetallen')).toBeLessThan(page.indexOf('<DashboardWerklijst'));
   });
@@ -97,8 +97,10 @@ describe('Dashboard D2 — werklijst met dezelfde regels als Taken', () => {
     expect(ids(reversed.doorgeschoven)).toEqual(ids(result.doorgeschoven));
   });
 
-  it('achterstallig-kengetal komt uit dezelfde werklijst', () => {
-    expect(page).toContain("achterstallig={source.work === 'klaar' ? werklijst.achterstallig.length : null}");
+  it('achterstallige taken blijven in de werklijst; gerealiseerde courtage gebruikt de bevestigde fee-projectie', () => {
+    expect(page).toContain('gerealiseerdeCourtage={feeStatus');
+    expect(page).not.toContain('achterstallig={source.work');
+    expect(page).toContain('<DashboardWerklijst groups={werklijst}');
   });
 
   it('de vier kengetallen komen niet nog eens elders op het dashboard terug', () => {

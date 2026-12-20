@@ -1,0 +1,167 @@
+{
+  "now": "2026-03-20T13:00:00Z",
+  "objects": {
+    "data": [
+      {
+        "id": "a",
+        "is_archived": false,
+        "soft_deleted_at": null,
+        "pipeline_stage_id": "offer",
+        "parent_object_id": null,
+        "vraagprijs": "1000000.00"
+      },
+      {
+        "id": "b",
+        "is_archived": false,
+        "soft_deleted_at": null,
+        "pipeline_stage_id": "bid",
+        "parent_object_id": null,
+        "vraagprijs": null
+      },
+      {
+        "id": "c",
+        "is_archived": true,
+        "soft_deleted_at": null,
+        "pipeline_stage_id": "bid",
+        "parent_object_id": null,
+        "vraagprijs": 100000
+      },
+      {
+        "id": "d",
+        "is_archived": true,
+        "soft_deleted_at": null,
+        "pipeline_stage_id": null,
+        "parent_object_id": null,
+        "vraagprijs": 200000
+      }
+    ],
+    "count": 4,
+    "error": null
+  },
+  "definitions": {
+    "data": [
+      {
+        "id": "object-pipe",
+        "entity_type": "object",
+        "is_active": true,
+        "is_default": true
+      },
+      {
+        "id": "candidate-pipe",
+        "entity_type": "candidate",
+        "is_active": true,
+        "is_default": true
+      }
+    ],
+    "count": 2,
+    "error": null
+  },
+  "stages": {
+    "data": [
+      {
+        "id": "bid",
+        "pipeline_id": "object-pipe",
+        "name": "Bieding",
+        "sort_order": 2,
+        "is_active": true,
+        "is_lost": false
+      },
+      {
+        "id": "offer",
+        "pipeline_id": "object-pipe",
+        "name": "Aanbod",
+        "sort_order": 1,
+        "is_active": true,
+        "is_lost": false
+      },
+      {
+        "id": "other",
+        "pipeline_id": "candidate-pipe",
+        "name": "Kandidaten",
+        "sort_order": 1,
+        "is_active": true,
+        "is_lost": false
+      }
+    ],
+    "count": 3,
+    "error": null
+  },
+  "fees": {
+    "data": [
+      {
+        "object_id": "a",
+        "fee_source": "object",
+        "pipeline_fee": "10000.005",
+        "realized_fee": 0,
+        "realized_at": null,
+        "deal_fee_reference": null
+      },
+      {
+        "object_id": "b",
+        "fee_source": "object",
+        "pipeline_fee": 0,
+        "realized_fee": 0,
+        "realized_at": null,
+        "deal_fee_reference": null
+      },
+      {
+        "object_id": "c",
+        "fee_source": "deal",
+        "pipeline_fee": 0,
+        "realized_fee": "5000.10",
+        "realized_at": "2025-12-31T23:30:00Z",
+        "deal_fee_reference": "5000.10"
+      },
+      {
+        "object_id": "d",
+        "fee_source": "deal",
+        "pipeline_fee": 0,
+        "realized_fee": 9000,
+        "realized_at": "2025-12-31T21:30:00Z",
+        "deal_fee_reference": 9000
+      }
+    ],
+    "count": 4,
+    "error": null
+  },
+  "expectedPipeline": {
+    "version": 1,
+    "activeObjects": 2,
+    "stages": [
+      {
+        "id": "offer",
+        "label": "Aanbod",
+        "count": 1
+      },
+      {
+        "id": "bid",
+        "label": "Bieding",
+        "count": 1
+      }
+    ],
+    "unassigned": 0
+  },
+  "expectedFees": {
+    "version": 1,
+    "year": 2026,
+    "throughMonth": 3,
+    "expectedCents": 1000001,
+    "realizedCents": 500010,
+    "monthlyCents": [
+      500010,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "activeWithoutFee": 1,
+    "realizedMissing": 0
+  }
+}

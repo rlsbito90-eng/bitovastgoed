@@ -10,10 +10,10 @@ import type { LopendeTransactie } from '@/lib/dashboard/lopendeTransacties';
 describe('live dashboard panels', () => {
   it('does not present unavailable counts or fees as zeros', () => {
     render(<MemoryRouter><DashboardKengetallen aanbodvolume={null} courtage={null} objectenZonderFee={null}
-      actieveObjecten={null} achterstallig={null} coreStatus="laden" feeStatus="fout" workStatus="laden" /></MemoryRouter>);
+      actieveObjecten={null} gerealiseerdeCourtage={null} gerealiseerdJaar={2026} coreStatus="laden" feeStatus="fout" /></MemoryRouter>);
     expect(screen.getAllByText('—')).toHaveLength(4);
-    expect(screen.getByText('Niet beschikbaar')).toBeTruthy();
-    expect(screen.getAllByText('Laden…')).toHaveLength(3);
+    expect(screen.getAllByText('Niet beschikbaar')).toHaveLength(2);
+    expect(screen.getAllByText('Laden…')).toHaveLength(2);
   });
   it('does not claim no tasks when a source has failed', () => {
     render(<DashboardSourceNotice title="Mijn werkzaamheden" status="fout" />);
