@@ -122,16 +122,16 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
         </Sheet>
         {trailing}
       </div>
-      {active.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Actieve filters">
+      {active.length > 0 && <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible" aria-label="Actieve filters">
         {active.map(field => {
           const label = field.kind==='multi'?field.options.filter(option=>decodeFilterValues(field.value).includes(option.value)).map(option=>option.label).join(', ')||'Geselecteerd':field.kind==='text'?field.value:field.options.find(option => option.value === field.value)?.label ?? 'Geselecteerd';
           return <button type="button" key={field.id} onClick={() => removeField(field)}
             aria-label={`Verwijder filter ${field.label}: ${label}`}
-            className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 text-xs text-foreground hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            className="inline-flex min-h-8 max-w-[85vw] shrink-0 items-center gap-1.5 sm:max-w-full rounded-full border border-primary/30 bg-primary/5 px-2.5 text-xs text-foreground hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="truncate">{label}</span><X aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           </button>;
         })}
-        {active.length > 1 && <button type="button" className="min-h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+        {active.length > 1 && <button type="button" className="min-h-8 shrink-0 whitespace-nowrap px-2 text-xs text-muted-foreground hover:text-foreground"
           onClick={() => active.forEach(removeField)}>Alles wissen</button>}
       </div>}
     </div>

@@ -16,6 +16,7 @@ import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
 import { PropertyTypeBadges, SubtypeBadges, DealtypeBadges } from '@/components/TaxonomieBadges';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
 import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
+import { usePipelineViewFilter as useCrmListViewFilter } from '@/hooks/usePipelineViewFilter';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
 import { smartZoekprofielCompare } from '@/lib/sorting/urgency';
@@ -24,10 +25,10 @@ import type { SortOption } from '@/lib/sorting/types';
 export default function ZoekprofielenPage() {
   const { zoekprofielen, getRelatieById, deleteZoekprofiel, contactpersonen } = useDataStore();
   const { propertyTypes, propertySubtypes, dealTypes, subtypesForType } = usePropertyTaxonomie();
-  const [zoek, setZoek] = useState('');
-  const [typeFilter, setTypeFilter] = useState<string>('');
-  const [subtypeFilter, setSubtypeFilter] = useState<string>('');
-  const [dealtypeFilter, setDealtypeFilter] = useState<string>('');
+  const [zoek, setZoek] = useCrmListViewFilter('search-profiles-list','zoek','');
+  const [typeFilter, setTypeFilter] = useCrmListViewFilter<string>('search-profiles-list','typeFilter','');
+  const [subtypeFilter, setSubtypeFilter] = useCrmListViewFilter<string>('search-profiles-list','subtypeFilter','');
+  const [dealtypeFilter, setDealtypeFilter] = useCrmListViewFilter<string>('search-profiles-list','dealtypeFilter','');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Zoekprofiel | null>(null);
 

@@ -18,6 +18,7 @@ import AcquisitieTargetFormDialog from '@/components/forms/AcquisitieTargetFormD
 import AcquisitieCampagneFormDialog from '@/components/forms/AcquisitieCampagneFormDialog';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
 import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
+import { usePipelineViewFilter as useCrmListViewFilter } from '@/hooks/usePipelineViewFilter';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byString, combine } from '@/lib/sorting/comparators';
 import { smartAcquisitieCompare } from '@/lib/sorting/urgency';
@@ -28,13 +29,13 @@ type Tab = 'targets' | 'campagnes';
 export default function AcquisitiePage() {
   const { targets, campagnes, laden } = useAcquisitie();
   const { getRelatieById, contactpersonen } = useDataStore();
-  const [tab, setTab] = useState<Tab>('targets');
-  const [zoek, setZoek] = useState('');
-  const [statusFilter, setStatusFilter] = useState<AcquisitieStatus | ''>('');
-  const [plaatsFilter, setPlaatsFilter] = useState('');
-  const [campagneFilter, setCampagneFilter] = useState('');
-  const [prioriteitFilter, setPrioriteitFilter] = useState<string>('');
-  const [typeFilter, setTypeFilter] = useState('');
+  const [tab, setTab] = useCrmListViewFilter<Tab>('acquisition-list','tab','targets');
+  const [zoek, setZoek] = useCrmListViewFilter('acquisition-list','zoek','');
+  const [statusFilter, setStatusFilter] = useCrmListViewFilter<AcquisitieStatus | ''>('acquisition-list','statusFilter','');
+  const [plaatsFilter, setPlaatsFilter] = useCrmListViewFilter('acquisition-list','plaatsFilter','');
+  const [campagneFilter, setCampagneFilter] = useCrmListViewFilter('acquisition-list','campagneFilter','');
+  const [prioriteitFilter, setPrioriteitFilter] = useCrmListViewFilter<string>('acquisition-list','prioriteitFilter','');
+  const [typeFilter, setTypeFilter] = useCrmListViewFilter('acquisition-list','typeFilter','');
   const [targetForm, setTargetForm] = useState<{ open: boolean; target: AcquisitieTarget | null }>({ open: false, target: null });
   const [campagneForm, setCampagneForm] = useState<{ open: boolean; campagne: any }>({ open: false, campagne: null });
 
