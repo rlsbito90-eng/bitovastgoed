@@ -79,7 +79,8 @@ describe('Compact pipeline actual boards',()=>{
   fireEvent.change(screen.getByLabelText('Relatie'),{target:{value:'r2'}});
   apply();
   expect(screen.queryByText('Relatie A')).not.toBeInTheDocument();
-  expect(screen.getByText('Relatie B')).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Relatie B'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Verwijder filter Relatie: Relatie B'})).toBeInTheDocument();
   expect(screen.getByText('1 van 2 kandidaten')).toBeInTheDocument();
   expect(fixture.updateCandidate).not.toHaveBeenCalled();
  });
