@@ -1,3 +1,4 @@
+import {CRM_SCROLL_RETURN_STATE} from '@/lib/crmRouteScroll';
 import type { MouseEvent, ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -113,14 +114,14 @@ export default function CrmDetailNavigationBoundary({
     if (action === 'return' && returnContext) {
       event.preventDefault();
       event.stopPropagation();
-      navigate(returnContext.path, { replace: true });
+      navigate(returnContext.path, { replace: true,state:CRM_SCROLL_RETURN_STATE });
       return;
     }
 
     if (action === 'origin' && originPath) {
       event.preventDefault();
       event.stopPropagation();
-      navigate(originPath, { replace: true });
+      navigate(originPath, { replace: true,state:CRM_SCROLL_RETURN_STATE });
       return;
     }
 

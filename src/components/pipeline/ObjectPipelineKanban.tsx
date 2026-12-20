@@ -1,4 +1,6 @@
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, vergelijkCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
+import { pipelineStageBucket,UNASSIGNED_STAGE,visiblePipelineObject } from '@/lib/dashboard/pipelineDrilldown';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -20,7 +22,7 @@ const FASE_ORDER: Record<PipelineFase, number> =
 const FASE_LABEL_MAP: Record<PipelineFase, string> =
   PIPELINE_FASES.reduce((acc, f) => ({ ...acc, [f.key]: f.label }), {} as Record<PipelineFase, string>);
 
-export default function ObjectPipelineKanban() {
+export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stageFilter?:string;onClearStage?:()=>void}={}) {
   const navigate = useNavigate();
   const {
     objecten, pipelineKandidaten, getDefaultObjectPipeline, getStagesVoorPipeline,
@@ -31,19 +33,20 @@ export default function ObjectPipelineKanban() {
   const pipeline = getDefaultObjectPipeline();
   const stages = pipeline ? getStagesVoorPipeline(pipeline.id) : [];
 
-  const [zoek, setZoek] = useState('');
-  const [propertyTypeFilter, setPropertyTypeFilter] = useState('');
-  const [dealTypeFilter, setDealTypeFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [prioriteitFilter,setPrioriteitFilter]=useState<CommercielePrioriteit | ''>('');
-  const [kandidaatFilter, setKandidaatFilter] = useState<'' | 'met' | 'zonder'>('');
+  const [zoek,setZoek]=usePipelineViewFilter('objects:'+stageFilter,'zoek','');
+  const [propertyTypeFilter,setPropertyTypeFilter]=usePipelineViewFilter('objects:'+stageFilter,'propertyTypeFilter','');
+  const [dealTypeFilter,setDealTypeFilter]=usePipelineViewFilter('objects:'+stageFilter,'dealTypeFilter','');
+  const [statusFilter,setStatusFilter]=usePipelineViewFilter('objects:'+stageFilter,'statusFilter','');
+  const [prioriteitFilter,setPrioriteitFilter]=usePipelineViewFilter<CommercielePrioriteit | ''>('objects:'+stageFilter,'prioriteitFilter','');
+  const [kandidaatFilter,setKandidaatFilter]=usePipelineViewFilter<'' | 'met' | 'zonder'>('objects:'+stageFilter,'kandidaatFilter','');
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = zoek.trim().toLowerCase();
     return objecten.filter(o => {
-      if (o.isArchived || o.softDeletedAt) return false;
+      if (!visiblePipelineObject(o)) return false;
+      if(stageFilter && pipelineStageBucket(o.pipelineStageId,stages.filter(s=>!s.isLost).map(s=>s.id))!==stageFilter)return false;
       if (q) {
         const hay = `${o.titel} ${o.plaats} ${o.adres ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -64,10 +67,10 @@ export default function ObjectPipelineKanban() {
   const perStage = useMemo(() => {
     const map = new Map<string, typeof filtered>();
     stages.forEach(s => map.set(s.id, []));
-    const eersteStageId = stages[0]?.id;
+    map.set(UNASSIGNED_STAGE,[]);
     filtered.forEach(o => {
-      const sid = o.pipelineStageId ?? eersteStageId;
-      if (sid && map.has(sid)) map.get(sid)!.push(o);
+      const sid=pipelineStageBucket(o.pipelineStageId, stages.map(s=>s.id));
+      map.get(sid)!.push(o);
     });
     for(const items of map.values()) items.sort((a,b)=>vergelijkCommercielePrioriteit(a.commercielePrioriteit,b.commercielePrioriteit));
     return map;
@@ -94,8 +97,10 @@ export default function ObjectPipelineKanban() {
     );
   }
 
+  const columns=[...stages,{id:UNASSIGNED_STAGE,name:"Niet ingedeeld",color:undefined}].filter(s=>!stageFilter||stageFilter===s.id||(stageFilter===UNASSIGNED_STAGE&&stages.some(x=>x.id===s.id&&x.isLost)));
   return (
     <div className="space-y-4">
+      {stageFilter&&<div className="flex items-center justify-between gap-2 text-sm"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"} · {filtered.length} objecten</span><Button variant="outline" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
       <div className="section-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
         <Input placeholder="Zoek object…" value={zoek} onChange={e => setZoek(e.target.value)} />
         <select aria-label="Filter commerciële prioriteit" className="h-10 px-3 rounded-md border border-input bg-background text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
@@ -127,17 +132,17 @@ export default function ObjectPipelineKanban() {
         </select>
       </div>
 
-      <div className="overflow-x-auto pb-3">
+      <div data-crm-scroll="object-kanban" className="overflow-x-auto pb-3">
         <div className="flex gap-3 min-w-max">
-          {stages.map(s => {
+          {columns.map(s => {
             const items = perStage.get(s.id) ?? [];
             const isOver = overStage === s.id;
             return (
               <div
                 key={s.id}
-                onDragOver={e => { e.preventDefault(); setOverStage(s.id); }}
+                onDragOver={e => { if(s.id!==UNASSIGNED_STAGE&&!stageFilter){e.preventDefault(); setOverStage(s.id);} }}
                 onDragLeave={() => setOverStage(prev => prev === s.id ? null : prev)}
-                onDrop={() => handleDrop(s.id)}
+                onDrop={()=>{if(s.id!==UNASSIGNED_STAGE&&!stageFilter)void handleDrop(s.id)}}
                 className={`w-72 shrink-0 rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
               >
                 <div className="flex items-center justify-between px-1.5 py-1.5">
@@ -150,16 +155,17 @@ export default function ObjectPipelineKanban() {
                 <div className="space-y-2 mt-1 min-h-[40px]">
                   {items.map(o => {
                     const kandidaten = pipelineKandidaten.filter(k => k.objectId === o.id);
-                    const hoogste = kandidaten.reduce<PipelineFase | null>((acc, k) =>
+                    const actieveKandidaten=kandidaten.filter(k=>k.pipelineFase!=='afgevallen');
+                    const hoogste = actieveKandidaten.reduce<PipelineFase | null>((acc, k) =>
                       acc == null || FASE_ORDER[k.pipelineFase] > FASE_ORDER[acc] ? k.pipelineFase : acc, null);
-                    const opensteActies = kandidaten.filter(k => !!k.volgendeActie).length;
+                    const opensteActies = actieveKandidaten.filter(k => k.pipelineFase!=='afgerond'&&!!k.volgendeActie).length;
                     const propType = propertyTypes.find(p => p.id === o.propertyTypeId);
                     const dt = (o.dealTypeIds ?? []).map(id => dealTypes.find(d => d.id === id)?.name).filter(Boolean);
 
                     return (
                       <div
                         key={o.id}
-                        draggable
+                        draggable={!stageFilter}
                         onDragStart={() => setDragId(o.id)}
                         onDragEnd={() => { setDragId(null); setOverStage(null); }}
                         onClick={() => navigate(`/objecten/${o.id}`)}
@@ -182,7 +188,7 @@ export default function ObjectPipelineKanban() {
                           {dt.slice(0, 2).map((n, i) => <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-accent/10 text-accent">{n}</span>)}
                         </div>
                         {o.vraagprijs != null && (
-                          <div className="text-[11px] font-mono-data text-foreground mb-1">{fmtBedrag(o.vraagprijs)}</div>
+                          <div className="text-[11px] font-mono-data text-foreground mb-1">Vraagprijs: {fmtBedrag(o.vraagprijs)}</div>
                         )}
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
