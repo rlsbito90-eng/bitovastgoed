@@ -230,7 +230,7 @@ export default function DashboardPage() {
           <ConnectSellerFollowup/>
           {BEZICHTIGINGEN_V1_ENABLED&&<DashboardBezichtigingen/>}
         </div>
-        {BITO_AI_V1_ENABLED&&<div className="min-w-0"><BitoAiProactivePanel aandacht={aandacht} work={werklijst} ready={source.attention === 'klaar' && planningReady}/></div>}
+        {BITO_AI_V1_ENABLED&&<div className="min-w-0"><BitoAiProactivePanel rows={actionRows} work={werklijst} ready={actionsReady && planningReady}/></div>}
       </div>
       <DashboardObjectPipeline projection={pipeline} status={pipelineStatus}/>
       <div className="min-w-0" data-testid="dashboard-v2-trajectories">
