@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Archive, Database, Filter, MapPin, Pencil, PlayCircle, Plus, Radar, RotateCcw, Search, X } from 'lucide-react';
+import { AlertTriangle, Archive, Database, MapPin, Pencil, PlayCircle, Plus, Radar, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
+import CrmFilterToolbar, { encodeFilterValues, decodeFilterValues } from '@/components/CrmFilterToolbar';
 import { Badge } from '@/components/ui/badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useVastgoedkansen } from '@/hooks/useVastgoedkansen';
@@ -33,8 +33,6 @@ import {
   filterEnSorteerVastgoedkansen,
   leesVastgoedkansLijstWorkspace,
   leesVastgoedkansWerkcontext,
-  legeVastgoedkansFilters,
-  telActieveVastgoedkansFilters,
   type VastgoedkansLijstFilters,
   type VastgoedkansSortering,
   type VastgoedkansWerkbak,
@@ -63,9 +61,6 @@ const SORTERING_LABEL: Record<VastgoedkansSortering, string> = {
 const HERKOMSTEN = Object.keys(HERKOMST_LABEL) as VastgoedkansHerkomst[];
 const EIGENAAR_STATUSSEN = Object.keys(EIGENAAR_LABEL) as EigenaarOnderzoekStatus[];
 const BRIEF_STATUSSEN = Object.keys(BRIEF_LABEL) as BriefStatus[];
-
-const toggleInArray = <T,>(waarden: T[], waarde: T): T[] =>
-  waarden.includes(waarde) ? waarden.filter((item) => item !== waarde) : [...waarden, waarde];
 
 const actieBadgeClass = (urgentie: ReturnType<typeof bepaalVastgoedkansActieContext>['urgentie']): string => {
   if (urgentie === 'verlopen') return 'border-destructive/40 bg-destructive/10 text-destructive';
@@ -144,7 +139,6 @@ export default function VastgoedkansenPage() {
     [list, geselecteerd],
   );
   const alleZichtbaarGeselecteerd = list.length > 0 && list.every((kans) => geselecteerd.has(kans.id));
-  const actieveFilters = telActieveVastgoedkansFilters(filters);
 
   const toggleKans = (id: string) => setGeselecteerd((vorig) => {
     const volgende = new Set(vorig);
@@ -234,10 +228,6 @@ export default function VastgoedkansenPage() {
     }
   };
 
-  const wijzigFilter = <K extends keyof VastgoedkansLijstFilters>(key: K, waarde: VastgoedkansLijstFilters[K][number]) => {
-    setFilters((vorig) => ({ ...vorig, [key]: toggleInArray(vorig[key] as any[], waarde) } as VastgoedkansLijstFilters));
-  };
-
   return <div className="page-shell-wide min-w-0 overflow-x-hidden">
     <PageHeader
       title="Vastgoedkansen"
@@ -266,31 +256,16 @@ export default function VastgoedkansenPage() {
       <button onClick={() => setWerkbak('archief')} className={`shrink-0 rounded-full border px-3 py-1.5 text-xs ${werkbak === 'archief' && !alleenControleNodig ? 'bg-foreground text-background' : 'bg-card text-muted-foreground'}`}><Archive className="mr-1 inline h-3.5 w-3.5" />Archief {archief.length}</button>
     </div>
 
-    <section className="section-card space-y-3 p-3 sm:p-4" data-testid="vastgoedkansen-list-workspace-controls">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="min-w-0 pl-9" value={q} onChange={(event) => setQ(event.target.value)} placeholder="Zoek adres, plaats, type, eigenaar, actie, kansnummer of reden…" />
-        </div>
-        <select className={`${selectClass} min-w-[180px]`} value={sortering} onChange={(event) => setSortering(event.target.value as VastgoedkansSortering)} aria-label="Sorteer vastgoedkansen">
-          {(Object.keys(SORTERING_LABEL) as VastgoedkansSortering[]).map((waarde) => <option key={waarde} value={waarde}>{SORTERING_LABEL[waarde]}</option>)}
-        </select>
-      </div>
-
-      <details className="rounded-md border bg-muted/10 p-3" open={actieveFilters > 0}>
-        <summary className="cursor-pointer text-sm font-medium"><Filter className="mr-1.5 inline h-4 w-4" />Filters{actieveFilters ? ` (${actieveFilters})` : ''}</summary>
-        <div className="mt-3 grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
-          <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Prioriteit</legend><div className="flex flex-wrap gap-2">{[1,2,3,4,5].map((p) => <label key={p} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"><Checkbox checked={filters.prioriteiten.includes(p)} onCheckedChange={() => wijzigFilter('prioriteiten', p)} />P{p}</label>)}</div></fieldset>
-          <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Herkomst</legend><div className="flex flex-wrap gap-2">{HERKOMSTEN.map((waarde) => <label key={waarde} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"><Checkbox checked={filters.herkomsten.includes(waarde)} onCheckedChange={() => wijzigFilter('herkomsten', waarde)} />{HERKOMST_LABEL[waarde]}</label>)}</div></fieldset>
-          <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Eigenaar</legend><div className="flex flex-wrap gap-2">{EIGENAAR_STATUSSEN.map((waarde) => <label key={waarde} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"><Checkbox checked={filters.eigenaar.includes(waarde)} onCheckedChange={() => wijzigFilter('eigenaar', waarde)} />{EIGENAAR_LABEL[waarde]}</label>)}</div></fieldset>
-          <fieldset><legend className="mb-2 text-xs font-medium text-muted-foreground">Brief</legend><div className="flex flex-wrap gap-2">{BRIEF_STATUSSEN.map((waarde) => <label key={waarde} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"><Checkbox checked={filters.brief.includes(waarde)} onCheckedChange={() => wijzigFilter('brief', waarde)} />{BRIEF_LABEL[waarde]}</label>)}</div></fieldset>
-        </div>
-        {actieveFilters > 0 && <Button className="mt-3" size="sm" variant="ghost" onClick={() => setFilters(legeVastgoedkansFilters())}><X className="mr-1.5 h-3.5 w-3.5" />Wis filters</Button>}
-      </details>
-
+    <section className="space-y-2" data-testid="vastgoedkansen-list-workspace-controls">
+      <CrmFilterToolbar search={q} onSearch={setQ} searchLabel="Zoek adres, plaats of kans…" fields={[
+        {id:'priority',label:'Prioriteit',kind:'multi',value:encodeFilterValues(filters.prioriteiten),defaultValue:'[]',options:[1,2,3,4,5].map(p=>({value:String(p),label:`P${p}` })),onChange:v=>setFilters(prev=>({...prev,prioriteiten:decodeFilterValues(v).map(Number).filter(p=>[1,2,3,4,5].includes(p))}))},
+        {id:'origin',label:'Herkomst',kind:'multi',value:encodeFilterValues(filters.herkomsten),defaultValue:'[]',options:HERKOMSTEN.map(value=>({value,label:HERKOMST_LABEL[value]})),onChange:v=>setFilters(prev=>({...prev,herkomsten:HERKOMSTEN.filter(x=>decodeFilterValues(v).includes(x))}))},
+        {id:'owner',label:'Eigenaar',kind:'multi',value:encodeFilterValues(filters.eigenaar),defaultValue:'[]',options:EIGENAAR_STATUSSEN.map(value=>({value,label:EIGENAAR_LABEL[value]})),onChange:v=>setFilters(prev=>({...prev,eigenaar:EIGENAAR_STATUSSEN.filter(x=>decodeFilterValues(v).includes(x))}))},
+        {id:'letter',label:'Brief',kind:'multi',value:encodeFilterValues(filters.brief),defaultValue:'[]',options:BRIEF_STATUSSEN.map(value=>({value,label:BRIEF_LABEL[value]})),onChange:v=>setFilters(prev=>({...prev,brief:BRIEF_STATUSSEN.filter(x=>decodeFilterValues(v).includes(x))}))},
+        {id:'sort',label:'Sorteren',value:sortering,defaultValue:'recent',options:Object.entries(SORTERING_LABEL).map(([value,label])=>({value,label})),onChange:v=>setSortering(v as VastgoedkansSortering)}
+      ]} />
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span><strong className="text-foreground">{list.length}</strong> zichtbaar van {alleenControleNodig ? controleNodigIds.size : basis.length}{alleenControleNodig ? ' · alleen controlepunten' : ''}</span>
-        <span>Weergave wordt automatisch onthouden</span>
       </div>
     </section>
 

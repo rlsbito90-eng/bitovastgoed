@@ -5,8 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
 import { formatCurrency, formatDate } from '@/data/mock-data';
 import { ObjectStatusBadge } from '@/components/StatusBadges';
-import { Input } from '@/components/ui/input';
-import { Search, Plus, ChevronRight, Archive, RotateCcw, Building2, AlertTriangle } from 'lucide-react';
+import { Plus, ChevronRight, Archive, RotateCcw, Building2, AlertTriangle } from 'lucide-react';
 import EmptyState from '@/components/ui/empty-state';
 import { toast } from 'sonner';
 import type { ObjectStatus, ObjectVastgoed } from '@/data/mock-data';
@@ -20,7 +19,7 @@ import { useBiedingen } from '@/hooks/useBiedingen';
 import { supabase } from '@/integrations/supabase/client';
 import type { Bieding } from '@/lib/biedingen/types';
 import { bar, factor, relevantOffer, displayFee, overviewStage, type FeeDisplay } from '@/lib/objecten/commercieelOverzicht';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
 import { smartObjectCompare } from '@/lib/sorting/urgency';
@@ -218,56 +217,14 @@ export default function ObjectenPage() {
         ))}
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
-        <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Zoek op naam, plaats of object-ID..." className="pl-9 h-10" value={zoek} onChange={e => setZoek(e.target.value)} />
-        </div>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
-          <select
-            className="flex-1 sm:flex-none min-w-0 h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={typeFilter}
-            onChange={e => { setTypeFilter(e.target.value); setSubtypeFilter(''); }}
-          >
-            <option value="">Alle typen vastgoed</option>
-            {propertyTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <select
-            className="flex-1 sm:flex-none min-w-0 h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={subtypeFilter}
-            onChange={e => setSubtypeFilter(e.target.value)}
-            disabled={beschikbareSubs.length === 0}
-          >
-            <option value="">Alle subcategorieën</option>
-            {beschikbareSubs.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select
-            className="flex-1 sm:flex-none min-w-0 h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={dealtypeFilter}
-            onChange={e => setDealtypeFilter(e.target.value)}
-          >
-            <option value="">Alle dealtypes</option>
-            {dealTypes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-          <select className="flex-1 sm:flex-none min-w-0 h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={statusFilter} onChange={e => setStatusFilter(e.target.value as ObjectStatus | '')}>
-            <option value="">Alle statussen</option>
-            <option value="te_beoordelen">Te beoordelen</option>
-            <option value="beschikbaar">Beschikbaar</option>
-            <option value="on_hold">On hold</option>
-            <option value="onder_optie">Onder optie</option>
-            <option value="verkocht">Verkocht</option>
-            <option value="ingetrokken">Ingetrokken</option>
-            <option value="afgevallen">Afgevallen</option>
-          </select>
-        </div>
-        <div className="sm:ml-auto">
-          <select aria-label="Filter commerciële prioriteit" className="h-10 max-w-full px-2 rounded-md border border-input bg-card text-sm mr-2" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
-            <option value="">Alle prioriteiten</option>
-            {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
-          </select>
-          <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
-        </div>
-      </div>
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek naam, plaats of object-ID…" fields={[
+        { id:'property',label:'Vastgoedtype',value:typeFilter,onChange:setTypeFilter,resetFields:['subtype'],options:filterOptions(propertyTypes.map(t=>({value:t.id,label:t.name})),'Alle typen vastgoed') },
+        { id:'subtype',label:'Subcategorie',value:subtypeFilter,onChange:setSubtypeFilter,options:filterOptions(beschikbareSubs.map(s=>({value:s.id,label:s.name})),'Alle subcategorieën'),draftOptions:d=>filterOptions((d.property?subtypesForType(d.property):propertySubtypes).map(s=>({value:s.id,label:s.name})),'Alle subcategorieën') },
+        { id:'deal',label:'Propositie',value:dealtypeFilter,onChange:setDealtypeFilter,options:filterOptions(dealTypes.map(d=>({value:d.id,label:d.name})),'Alle dealtypes') },
+        { id:'status',label:'Objectstatus',value:statusFilter,onChange:v=>setStatusFilter(v as ObjectStatus|''),options:filterOptions([{value:'te_beoordelen',label:'Te beoordelen'},{value:'beschikbaar',label:'Beschikbaar'},{value:'on_hold',label:'On hold'},{value:'onder_optie',label:'Onder optie'},{value:'verkocht',label:'Verkocht'},{value:'ingetrokken',label:'Ingetrokken'},{value:'afgevallen',label:'Afgevallen'}],'Alle statussen') },
+        { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
+        { id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:setSortValue,options:sortOptions }
+      ]} />
 
       {(Boolean(feeError) || offersError || percentError) && <p role="status" className="text-xs text-muted-foreground">Feegegevens deels niet beschikbaar; getoonde opgeslagen prognoses zijn niet herberekend.</p>}
       {filtered.length === 0 ? (

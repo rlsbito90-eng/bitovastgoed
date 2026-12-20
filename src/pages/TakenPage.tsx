@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
-import { Input } from '@/components/ui/input';
 import {
-  Search, Plus, CheckCircle2, Clock, ListChecks, SlidersHorizontal, Sunrise, Sun, Moon, Redo2,
+  Plus, CheckCircle2, Clock, ListChecks, Sunrise, Sun, Moon, Redo2,
   CheckSquare, X, CalendarDays, Trash2,
 } from 'lucide-react';
 import EmptyState from '@/components/ui/empty-state';
@@ -25,7 +24,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
 import { smartTaakCompare, getTaakDeadlineMs, getTaakPrioriteitRank } from '@/lib/sorting/urgency';
@@ -97,7 +96,6 @@ export default function TakenPage() {
   const [prioriteitFilter, setPrioriteitFilter] = useState<TaakPrioriteit | ''>(initialView.prioriteitFilter);
   const [typeFilter, setTypeFilter] = useState(initialView.typeFilter);
   const [statusFilter, setStatusFilter] = useState<TaakStatus | ''>(initialView.statusFilter);
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editTaak, setEditTaak] = useState<Taak | null>(null);
   const [afrondenTaak, setAfrondenTaak] = useState<Taak | null>(null);
@@ -416,18 +414,7 @@ export default function TakenPage() {
     );
   };
 
-  const actieveFilters = Number(Boolean(prioriteitFilter)) + Number(Boolean(typeFilter)) + Number(Boolean(statusFilter));
   const datumLabel = now.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-
-  const filters = (
-    <>
-      <select className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={prioriteitFilter} onChange={e => setPrioriteitFilter(e.target.value as TaakPrioriteit | '')}><option value="">Alle prioriteiten</option><option value="urgent">Urgent</option><option value="hoog">Hoog</option><option value="normaal">Normaal</option><option value="laag">Laag</option></select>
-      <select className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="">Alle types</option>{TAAK_TYPES.map(type => <option key={type} value={type}>{type}</option>)}</select>
-      <select className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={statusFilter} onChange={e => setStatusFilter(e.target.value as TaakStatus | '')}><option value="">Alle statussen</option><option value="open">Open</option><option value="wacht_op_reactie">Wachten op reactie</option><option value="in_uitvoering">In uitvoering</option><option value="afgerond">Afgerond</option><option value="geannuleerd">Geannuleerd</option></select>
-      <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
-      {actieveFilters > 0 && <button type="button" className="h-10 px-3 text-sm text-muted-foreground hover:text-foreground" onClick={() => { setPrioriteitFilter(''); setTypeFilter(''); setStatusFilter(''); }}>Wis filters</button>}
-    </>
-  );
 
   return (
     <div data-task-selection-mode={selectionMode ? 'true' : undefined} className={`page-shell sm:pb-8 ${selectionMode ? 'pb-[calc(12rem+env(safe-area-inset-bottom))]' : 'pb-24'}`}>
@@ -447,21 +434,12 @@ export default function TakenPage() {
 
       <QuickTaskCapture defaultTarget={tab === 'ongepland' ? 'open' : 'today'} />
 
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-xl"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input placeholder="Zoek in taken…" className="pl-9 h-10" value={zoek} onChange={e => setZoek(e.target.value)} /></div>
-        <button type="button" onClick={() => setFiltersOpen(true)} className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors ${actieveFilters > 0 ? 'border-foreground/30 text-foreground bg-muted/30' : 'border-input text-muted-foreground hover:text-foreground'}`}><SlidersHorizontal className="h-4 w-4" /><span className="hidden md:inline">Filters</span>{actieveFilters > 0 && <span className="rounded-full bg-foreground text-background px-1.5 text-[10px] tabular-nums">{actieveFilters}</span>}</button>
-        <button type="button" onClick={() => selectionMode ? exitSelection() : setSelectionMode(true)} className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors ${selectionMode ? 'border-accent text-accent bg-accent/5' : 'border-input text-muted-foreground hover:text-foreground'}`}>{selectionMode ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}<span className="hidden md:inline">{selectionMode ? 'Stop' : 'Selecteer'}</span></button>
-        <div className="hidden lg:block"><SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} /></div>
-      </div>
-
-      {filtersOpen && <>
-        <div className="fixed inset-0 z-40 bg-black/25 sm:hidden" onClick={() => setFiltersOpen(false)} />
-        <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-border bg-card p-4 shadow-2xl sm:static sm:z-auto sm:rounded-xl sm:shadow-none sm:p-3">
-          <div className="mb-3 flex items-center justify-between sm:hidden"><p className="font-semibold">Filters & sortering</p><button type="button" onClick={() => setFiltersOpen(false)} className="p-2 text-muted-foreground"><X className="h-5 w-5" /></button></div>
-          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">{filters}</div>
-          <button type="button" onClick={() => setFiltersOpen(false)} className="mt-3 h-11 w-full rounded-md bg-foreground text-sm font-medium text-background sm:hidden">Gereed</button>
-        </div>
-      </>}
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek in taken…" fields={[
+        {id:'priority',label:'Prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as TaakPrioriteit|''),options:filterOptions([{value:'urgent',label:'Urgent'},{value:'hoog',label:'Hoog'},{value:'normaal',label:'Normaal'},{value:'laag',label:'Laag'}],'Alle prioriteiten')},
+        {id:'type',label:'Type taak',value:typeFilter,onChange:setTypeFilter,options:filterOptions(TAAK_TYPES.map(type=>({value:type,label:type})),'Alle types')},
+        {id:'status',label:'Taakstatus',value:statusFilter,onChange:v=>setStatusFilter(v as TaakStatus|''),options:filterOptions([{value:'open',label:'Open'},{value:'wacht_op_reactie',label:'Wachten op reactie'},{value:'in_uitvoering',label:'In uitvoering'},{value:'afgerond',label:'Afgerond'},{value:'geannuleerd',label:'Geannuleerd'}],'Alle statussen')},
+        {id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:setSortValue,options:sortOptions},
+      ]} trailing={<button type="button" aria-label={selectionMode?'Selectiemodus stoppen':'Taken selecteren'} onClick={() => selectionMode ? exitSelection() : setSelectionMode(true)} className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors ${selectionMode ? 'border-accent text-accent bg-accent/5' : 'border-input text-muted-foreground hover:text-foreground'}`}>{selectionMode ? <X className="h-4 w-4" /> : <CheckSquare className="h-4 w-4" />}<span className="hidden md:inline">{selectionMode ? 'Stop' : 'Selecteer'}</span></button>} />
 
       {zichtbaar.length === 0 ? (
         <EmptyState icon={<ListChecks />} title="Niets in deze weergave" description={tab === 'vandaag' ? 'Je hebt geen geplande of achterstallige taken in deze weergave.' : tab === 'ongepland' ? 'Geen taken zonder werkdatum. Je kunt taken vanuit hier plannen.' : 'Wissel van weergave, pas je filters aan of maak een nieuwe taak aan.'} action={<button type="button" onClick={() => { setEditTaak(null); setFormOpen(true); }} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-accent text-accent-foreground rounded-md hover:bg-accent/90 transition-colors shadow-sm"><Plus className="h-4 w-4" /> Nieuwe taak</button>} />

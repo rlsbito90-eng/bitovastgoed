@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import CrmFilterToolbar from './CrmFilterToolbar';
+import CrmFilterToolbar, {encodeFilterValues,decodeFilterValues} from './CrmFilterToolbar';
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
 afterEach(cleanup);
 function Harness(){
@@ -49,5 +49,39 @@ describe('Compact CRM filters',()=>{
   expect(screen.getByTestId('selection')).toHaveTextContent('|hoog|priority');
   fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
   expect(screen.getByTestId('selection')).toHaveTextContent('||priority');
+ });
+});
+
+function TaxonomyHarness(){
+ const [parent,setParent]=useState('a');
+ const [child,setChild]=useState('a1');
+ const [multi,setMulti]=useState('[]');
+ const [text,setText]=useState('');
+ const children=(key:string)=>[{value:'',label:'Alle subtypes'},...(key==='a'?[{value:'a1',label:'A1'}]:[{value:'b1',label:'B1'}])];
+ return <><CrmFilterToolbar search="" onSearch={()=>{}} searchLabel="Zoek" fields={[
+ {id:'parent',label:'Type',value:parent,onChange:setParent,options:[{value:'',label:'Alles'},{value:'a',label:'A'},{value:'b',label:'B'}],resetFields:['child']},
+ {id:'child',label:'Subtype',value:child,onChange:setChild,options:children(parent),draftOptions:d=>children(d.parent)},
+ {id:'multi',label:'Herkomsten',kind:'multi',value:multi,defaultValue:'[]',options:[{value:'one',label:'Eén'},{value:'two',label:'Twee'}],onChange:setMulti},
+ {id:'place',label:'Plaats',kind:'text',value:text,options:[],onChange:setText},
+ ]}/><output data-testid="taxonomy">{parent}|{child}|{decodeFilterValues(multi).join(',')}|{text}</output></>;
+}
+describe('Shared CRM filter field variants',()=>{
+ it('changes type, resets dependent draft, supports multiple options and free text without mutating until apply',()=>{
+  render(<TaxonomyHarness/>);
+  fireEvent.click(screen.getByRole('button',{name:'Filters en sorteren, 2 actief'}));
+  fireEvent.change(screen.getByLabelText('Type'),{target:{value:'b'}});
+  expect(screen.getByLabelText('Subtype')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('Subtype'),{target:{value:'b1'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Eén'}));
+  fireEvent.click(screen.getByRole('checkbox',{name:'Twee'}));
+  fireEvent.change(screen.getByRole('textbox',{name:'Plaats'}),{target:{value:'Tilburg'}});
+  expect(screen.getByTestId('taxonomy')).toHaveTextContent('a|a1||');
+  fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
+  expect(screen.getByTestId('taxonomy')).toHaveTextContent('b|b1|one,two|Tilburg');
+  fireEvent.click(screen.getByRole('button',{name:'Verwijder filter Type: B'}));
+  expect(screen.getByTestId('taxonomy')).toHaveTextContent('||one,two|Tilburg');
+  expect(decodeFilterValues(encodeFilterValues([1,'x']))).toEqual(['1','x']);
+  fireEvent.click(screen.getByRole('button',{name:'Alles wissen'}));
+  expect(screen.getByTestId('taxonomy')).toHaveTextContent('|||');
  });
 });

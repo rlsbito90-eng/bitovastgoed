@@ -5,15 +5,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
 import { formatCurrency, formatDate } from '@/data/mock-data';
 import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
-import { Input } from '@/components/ui/input';
-import { Search, Plus, ChevronRight, Star, Archive, RotateCcw } from 'lucide-react';
+import { Plus, ChevronRight, Star, Archive, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DealFase, Deal } from '@/data/mock-data';
 import DealFormDialog from '@/components/forms/DealFormDialog';
 import PageHeader from '@/components/PageHeader';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
 import GeenActieBadge, { isVerlopen } from '@/components/GeenActieBadge';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
 import { getPreferredBidderStage, getTrajectoryProbability, getTrajectoryStage, isConcreteTransactionPosition } from '@/lib/lifecycle/trajectory';
@@ -144,19 +143,10 @@ export default function DealsPage() {
           </button>
         ))}
       </div>
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Zoek op object of relatie..." className="pl-9 h-10" value={zoek} onChange={e => setZoek(e.target.value)} />
-        </div>
-        <select aria-label="Filter commerciële prioriteit" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={prioriteitFilter} onChange={e=>setPrioriteitFilter(e.target.value as CommercielePrioriteit | '')}>
-          <option value="">Alle prioriteiten</option>
-          {COMMERCIELE_PRIORITEITEN.map(p=><option key={p} value={p}>{COMMERCIELE_PRIORITEIT_LABELS[p]}</option>)}
-        </select>
-        <div className="sm:ml-auto">
-          <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
-        </div>
-      </div>
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={[
+        { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
+        { id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:setSortValue,options:sortOptions }
+      ]} />
 
       {filtered.length === 0 ? (
         <div className="section-card p-12 text-center">

@@ -4,8 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
 import { formatDate } from '@/data/mock-data';
 import { LeadStatusBadge } from '@/components/StatusBadges';
-import { Input } from '@/components/ui/input';
-import { Search, Plus, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Upload, Users } from 'lucide-react';
+import { Plus, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Upload, Users } from 'lucide-react';
 import EmptyState from '@/components/ui/empty-state';
 import type { LeadStatus, Relatie } from '@/data/mock-data';
 import RelatieFormDialog from '@/components/forms/RelatieFormDialog';
@@ -17,7 +16,7 @@ import RelatieNaamDisplay from '@/components/RelatieNaamDisplay';
 import { PropertyTypeBadges, SubtypeBadges, DealtypeBadges } from '@/components/TaxonomieBadges';
 import { saveListContext } from '@/lib/listNavigation';
 import { getLaatsteContactDatum, getVolgendeOpenTaak } from '@/lib/relatieContact';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byString, combine } from '@/lib/sorting/comparators';
 import { smartRelatieCompare, getLeadWarmteRank } from '@/lib/sorting/urgency';
@@ -188,37 +187,11 @@ export default function RelatiesPage() {
       <MatchingImpactPanel objecten={objecten} relaties={relaties} zoekprofielen={zoekprofielen}
         pipelineKandidaten={pipelineKandidaten} contactpersonen={contactpersonen}/>
 
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Zoek op naam, bedrijf of handelsnaam..." className="pl-9 h-10" value={zoek} onChange={e => {setZoek(e.target.value);setPagina(1);}} />
-        </div>
-        <div className="flex gap-2.5">
-          <select className="flex-1 sm:flex-none h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground" value={statusFilter} onChange={e => {setStatusFilter(e.target.value as LeadStatus | '');setPagina(1);}}>
-            <option value="">Alle statussen</option>
-            <option value="koud">Koud</option>
-            <option value="lauw">Lauw</option>
-            <option value="warm">Warm</option>
-            <option value="actief">Actief</option>
-          </select>
-          <select aria-label="Filter partijprofiel"
-            className="flex-1 sm:flex-none h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={profielFilter}
-            onChange={e=>{setProfielFilter(normaalProfielFilter(e.target.value));setPagina(1);}}>
-            <option value="">Alle partijprofielen</option>
-            <option value="zonder_profiel">Nog niet geclassificeerd</option>
-            <optgroup label="Partijprofiel">
-              {PARTIJPROFIELEN.map(p=><option key={p.value} value={`profiel:${p.value}`}>{p.label}</option>)}
-            </optgroup>
-            <optgroup label="Historische hoofdindeling (tijdelijk)">
-              {HISTORISCHE_HOOFDTYPEN.map(t=><option key={t} value={`legacy:${t}`}>Historisch: {t}</option>)}
-            </optgroup>
-          </select>
-        </div>
-        <div className="sm:ml-auto">
-          <SortDropdown options={sortOptions} value={sortValue} onChange={v=>{setSortValue(v);setPagina(1);}} />
-        </div>
-      </div>
+      <CrmFilterToolbar search={zoek} onSearch={v=>{setZoek(v);setPagina(1);}} searchLabel="Zoek naam, bedrijf of handelsnaam…" fields={[
+        { id:'status',label:'Relatiestatus',value:statusFilter,onChange:v=>{setStatusFilter(v as LeadStatus|'');setPagina(1);},options:filterOptions([{value:'koud',label:'Koud'},{value:'lauw',label:'Lauw'},{value:'warm',label:'Warm'},{value:'actief',label:'Actief'}],'Alle statussen') },
+        { id:'profile',label:'Partijprofiel',value:profielFilter,onChange:v=>{setProfielFilter(normaalProfielFilter(v));setPagina(1);},options:filterOptions([{value:'zonder_profiel',label:'Nog niet geclassificeerd'},...PARTIJPROFIELEN.map(p=>({value:`profiel:${p.value}`,label:p.label})),...HISTORISCHE_HOOFDTYPEN.map(t=>({value:`legacy:${t}`,label:`Historisch: ${t}`}))],'Alle partijprofielen') },
+        { id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:v=>{setSortValue(v);setPagina(1);},options:sortOptions }
+      ]} />
 
       <div ref={lijstBegin} className="scroll-mt-24" />
       {filtered.length>0&&paginaNavigatie}

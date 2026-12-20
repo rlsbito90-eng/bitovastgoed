@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { saveListContext } from '@/lib/listNavigation';
 import { Link } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useAcquisitie } from '@/hooks/useAcquisitie';
 import { useDataStore } from '@/hooks/useDataStore';
 import {
@@ -18,7 +17,7 @@ import GeenActieBadge, { isVerlopen as datumVerlopen } from '@/components/GeenAc
 import AcquisitieTargetFormDialog from '@/components/forms/AcquisitieTargetFormDialog';
 import AcquisitieCampagneFormDialog from '@/components/forms/AcquisitieCampagneFormDialog';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byString, combine } from '@/lib/sorting/comparators';
 import { smartAcquisitieCompare } from '@/lib/sorting/urgency';
@@ -89,7 +88,6 @@ export default function AcquisitiePage() {
     return m;
   }, [campagnes, targets]);
 
-  const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
   return (
     <div className="page-shell-wide">
@@ -122,31 +120,14 @@ export default function AcquisitiePage() {
 
       {tab === 'targets' && (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            <div className="relative col-span-2 sm:col-span-3 lg:col-span-2">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" placeholder="Zoek op adres, plaats, notitie…" value={zoek} onChange={e => setZoek(e.target.value)} />
-            </div>
-            <select className={selectCls} value={statusFilter} onChange={e => setStatusFilter(e.target.value as AcquisitieStatus | '')}>
-              <option value="">Alle statussen</option>
-              {ACQUISITIE_STATUS_VOLGORDE.map(s => <option key={s} value={s}>{ACQUISITIE_STATUS_LABEL[s]}</option>)}
-            </select>
-            <Input placeholder="Plaats" value={plaatsFilter} onChange={e => setPlaatsFilter(e.target.value)} />
-            <select className={selectCls} value={campagneFilter} onChange={e => setCampagneFilter(e.target.value)}>
-              <option value="">Alle campagnes</option>
-              {campagnes.map(c => <option key={c.id} value={c.id}>{c.naam}</option>)}
-            </select>
-            <div className="flex gap-2">
-              <select className={`${selectCls} flex-1`} value={prioriteitFilter} onChange={e => setPrioriteitFilter(e.target.value)}>
-                <option value="">Alle prio.</option>
-                {[1,2,3,4,5].map(p => <option key={p} value={p}>P{p}</option>)}
-              </select>
-              <Input className="flex-1" placeholder="Type" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} />
-            </div>
-            <div className="flex justify-end">
-              <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
-            </div>
-          </div>
+          <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek adres, plaats of notitie…" fields={[
+            {id:'status',label:'Status',value:statusFilter,onChange:v=>setStatusFilter(v as AcquisitieStatus|''),options:filterOptions(ACQUISITIE_STATUS_VOLGORDE.map(s=>({value:s,label:ACQUISITIE_STATUS_LABEL[s]})),'Alle statussen')},
+            {id:'place',label:'Plaats',value:plaatsFilter,onChange:setPlaatsFilter,kind:'text',options:[]},
+            {id:'campaign',label:'Campagne',value:campagneFilter,onChange:setCampagneFilter,options:filterOptions(campagnes.map(c=>({value:c.id,label:c.naam})),'Alle campagnes')},
+            {id:'priority',label:'Prioriteit',value:prioriteitFilter,onChange:setPrioriteitFilter,options:filterOptions([1,2,3,4,5].map(p=>({value:String(p),label:`P${p}`})),'Alle prioriteiten')},
+            {id:'type',label:'Type',value:typeFilter,onChange:setTypeFilter,kind:'text',options:[]},
+            {id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:setSortValue,options:sortOptions}
+          ]} />
 
           <section className="section-card overflow-hidden">
             {laden ? (

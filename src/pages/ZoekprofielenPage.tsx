@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
 import { formatCurrency, ASSET_CLASS_LABELS } from '@/data/mock-data';
-import { Input } from '@/components/ui/input';
-import { Search, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import ZoekprofielFormDialog from '@/components/forms/ZoekprofielFormDialog';
 import type { Zoekprofiel } from '@/data/mock-data';
@@ -16,7 +15,7 @@ import PageHeader from '@/components/PageHeader';
 import { usePropertyTaxonomie } from '@/hooks/usePropertyTaxonomie';
 import { PropertyTypeBadges, SubtypeBadges, DealtypeBadges } from '@/components/TaxonomieBadges';
 import { getRelatieNaamCompact } from '@/lib/relatieNaam';
-import SortDropdown from '@/components/SortDropdown';
+import CrmFilterToolbar, { filterOptions } from '@/components/CrmFilterToolbar';
 import { useSortPreference } from '@/hooks/useSortPreference';
 import { byDate, byNumber, byString, combine } from '@/lib/sorting/comparators';
 import { smartZoekprofielCompare } from '@/lib/sorting/urgency';
@@ -88,42 +87,12 @@ export default function ZoekprofielenPage() {
         }
       />
 
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Zoek op profiel of relatie..." className="pl-9 h-10" value={zoek} onChange={e => setZoek(e.target.value)} />
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <select
-            className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={typeFilter}
-            onChange={e => { setTypeFilter(e.target.value); setSubtypeFilter(''); }}
-          >
-            <option value="">Alle typen vastgoed</option>
-            {propertyTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <select
-            className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={subtypeFilter}
-            onChange={e => setSubtypeFilter(e.target.value)}
-            disabled={beschikbareSubs.length === 0}
-          >
-            <option value="">Alle subcategorieën</option>
-            {beschikbareSubs.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select
-            className="h-10 px-3 rounded-md border border-input bg-card text-sm text-foreground"
-            value={dealtypeFilter}
-            onChange={e => setDealtypeFilter(e.target.value)}
-          >
-            <option value="">Alle dealtypes</option>
-            {dealTypes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </div>
-        <div className="sm:ml-auto">
-          <SortDropdown options={sortOptions} value={sortValue} onChange={setSortValue} />
-        </div>
-      </div>
+      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek profiel of relatie…" fields={[
+        { id:'property',label:'Vastgoedtype',value:typeFilter,onChange:setTypeFilter,resetFields:['subtype'],options:filterOptions(propertyTypes.map(t=>({value:t.id,label:t.name})),'Alle typen vastgoed') },
+        { id:'subtype',label:'Subcategorie',value:subtypeFilter,onChange:setSubtypeFilter,options:filterOptions(beschikbareSubs.map(s=>({value:s.id,label:s.name})),'Alle subcategorieën'),draftOptions:d=>filterOptions((d.property?subtypesForType(d.property):propertySubtypes).map(s=>({value:s.id,label:s.name})),'Alle subcategorieën') },
+        { id:'deal',label:'Propositie',value:dealtypeFilter,onChange:setDealtypeFilter,options:filterOptions(dealTypes.map(d=>({value:d.id,label:d.name})),'Alle dealtypes') },
+        { id:'sort',label:'Sorteren',value:sortValue,defaultValue:'slim',onChange:setSortValue,options:sortOptions }
+      ]} />
 
       {filtered.length === 0 && (
         <div className="section-card p-12 text-center">

@@ -1,0 +1,86 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import ObjectPipelineKanban from './ObjectPipelineKanban';
+import KandidatenKanban from './KandidatenKanban';
+const fixture=vi.hoisted(()=>({
+ user:'test-0', data:{
+  objecten:[
+   {id:'a',titel:'Alpha Amsterdam',plaats:'Amsterdam',status:'beschikbaar',pipelineStageId:'lead',datumToegevoegd:'2026-10-10',vraagprijs:200,commercielePrioriteit:'hoog'},
+   {id:'b',titel:'Beta Tilburg',plaats:'Tilburg',status:'onder_optie',pipelineStageId:'lead',datumToegevoegd:'2026-12-10',vraagprijs:300,commercielePrioriteit:'laag'},
+   {id:'c',titel:'Archief',plaats:'Tilburg',status:'verkocht',isArchived:true,pipelineStageId:'lead',datumToegevoegd:'2026-09-10'},
+   {id:'d',titel:'Delta',plaats:'Zwolle',status:'beschikbaar',datumToegevoegd:'2026-12-01'}
+  ],
+  pipelineKandidaten:[
+   {id:'k1',objectId:'a',relatieId:'r1',pipelineFase:'match_gevonden',interesseNiveau:'hoog',createdAt:'2026-10-10',commercielePrioriteit:'hoog'},
+   {id:'k2',objectId:'b',relatieId:'r2',pipelineFase:'match_gevonden',interesseNiveau:'hoog',createdAt:'2026-12-10',volgendeActie:'bellen',volgendeActieDatum:'2026-12-22'}
+  ],
+  contactpersonen:[],
+  stages:[{id:'lead',name:'Lead',color:'#8397a8'},{id:'closing',name:'Closing'}],
+  relations:[{id:'r1',bedrijfsnaam:'Relatie A'},{id:'r2',bedrijfsnaam:'Relatie B'}],
+ },
+ setStage:vi.fn(),updateCandidate:vi.fn()
+}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:fixture.user}})}));
+vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
+vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
+vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>({
+ ...fixture.data,
+ getDefaultObjectPipeline:()=>({id:'pipeline'}),
+ getStagesVoorPipeline:()=>fixture.data.stages,
+ getObjectById:(id:string)=>fixture.data.objecten.find(o=>o.id===id),
+ getRelatieById:(id:string)=>fixture.data.relations.find(r=>r.id===id),
+ setObjectPipelineStage:fixture.setStage,updatePipelineKandidaat:fixture.updateCandidate,
+})}));
+vi.mock('@/lib/relatieNaam',()=>({getRelatieDropdownLabel:(r:{bedrijfsnaam:string})=>r.bedrijfsnaam}));
+vi.mock('@/components/pipeline/PipelineKandidaatDialog',()=>({default:()=>null}));
+vi.mock('@/components/forms/AanbiedingsReactieDialog',()=>({default:()=>null}));
+let sequence=0;
+beforeEach(()=>{fixture.user='test-'+(++sequence);fixture.setStage.mockClear();fixture.updateCandidate.mockClear();});
+afterEach(cleanup);
+const open=()=>fireEvent.click(screen.getByRole('button',{name:'Filters en sorteren'}));
+const apply=()=>fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
+describe('Compact pipeline actual boards',()=>{
+ it('starts with all active objects, respects status filter, preserves view on return and never writes pipeline stages on presentation changes',()=>{
+  const first=render(<MemoryRouter><ObjectPipelineKanban/></MemoryRouter>);
+  expect(screen.getByText('3 actieve objecten')).toBeInTheDocument();
+  expect(screen.queryByText('Archief')).not.toBeInTheDocument();
+  expect(screen.getByText('Alpha Amsterdam')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Objectstatus')).not.toBeInTheDocument();
+  open();
+  fireEvent.change(screen.getByLabelText('Objectstatus'),{target:{value:'onder_optie'}});
+  expect(screen.getByText('Alpha Amsterdam')).toBeInTheDocument();
+  apply();
+  expect(screen.queryByText('Alpha Amsterdam')).not.toBeInTheDocument();
+  expect(screen.getByText('Beta Tilburg')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Lijstweergave'}));
+  first.unmount();
+  render(<MemoryRouter><ObjectPipelineKanban/></MemoryRouter>);
+  expect(screen.getByRole('button',{name:'Lijstweergave'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'Verwijder filter Objectstatus: Onder optie'})).toBeInTheDocument();
+  expect(fixture.setStage).not.toHaveBeenCalled();
+ });
+ it('sorts real object cards within their stage and optionally hides empty stages',()=>{
+  const {container}=render(<MemoryRouter><ObjectPipelineKanban/></MemoryRouter>);
+  open();
+  fireEvent.change(screen.getByLabelText('Sorteren binnen fase'),{target:{value:'newest'}});
+  fireEvent.change(screen.getByLabelText('Lege fasen'),{target:{value:'hide'}});
+  apply();
+  const lead=container.querySelector('[data-pipeline-stage="lead"]')!;
+  expect(within(lead as HTMLElement).getAllByRole('button')[0]).toHaveTextContent('Beta Tilburg');
+  expect(container.querySelector('[data-pipeline-stage="closing"]')).toBeNull();
+  expect(container.querySelector('[data-pipeline-stage="unassigned"]')).not.toBeNull();
+ });
+ it('retains the independent candidate controls and filters by selected relation',()=>{
+  render(<MemoryRouter><KandidatenKanban/></MemoryRouter>);
+  expect(screen.getByText('2 kandidaten')).toBeInTheDocument();
+  expect(screen.getByText('Relatie A')).toBeInTheDocument();
+  open();
+  fireEvent.change(screen.getByLabelText('Relatie'),{target:{value:'r2'}});
+  apply();
+  expect(screen.queryByText('Relatie A')).not.toBeInTheDocument();
+  expect(screen.getByText('Relatie B')).toBeInTheDocument();
+  expect(screen.getByText('1 van 2 kandidaten')).toBeInTheDocument();
+  expect(fixture.updateCandidate).not.toHaveBeenCalled();
+ });
+});

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Search, SlidersHorizontal, X, ChevronDown } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -11,21 +11,32 @@ export interface CrmFilterField {
   value: string;
   defaultValue?: string;
   options: readonly { value: string; label: string }[];
+  /** Optional dependent options, calculated from uncommitted panel selections. */
+  draftOptions?: (draft: Readonly<Record<string, string>>) => readonly { value: string; label: string }[];
+  resetFields?: readonly string[];
+  kind?: 'text' | 'multi';
   onChange: (value: string) => void;
 }
 export function filterOptions(values: readonly { value: string; label: string }[], allLabel: string) {
   return [{ value: '', label: allLabel }, ...values];
+}
+/** String representation for a draft multi-selection, kept out of the domain model. */
+export function encodeFilterValues(values: readonly (string|number)[]) { return JSON.stringify(values.map(String)); }
+export function decodeFilterValues(value: string): string[] {
+  try { const items: unknown=JSON.parse(value); return Array.isArray(items)?items.filter((item):item is string=>typeof item==='string'):[]; }
+  catch { return []; }
 }
 export function isActiveCrmFilter(field: CrmFilterField) {
   return field.value !== (field.defaultValue ?? '');
 }
 
 /** Shared compact search/filter pattern. Changes inside the panel are drafts until applied. */
-export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields }: {
+export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields, trailing }: {
   search: string;
   onSearch: (value: string) => void;
   searchLabel: string;
   fields: readonly CrmFilterField[];
+  trailing?: ReactNode;
 }) {
   const mobile = useIsMobile();
   const id = useId();
@@ -35,6 +46,21 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
   const setPanelOpen = (next: boolean) => {
     if (next) setDraft(Object.fromEntries(fields.map(field => [field.id, field.value])));
     setOpen(next);
+  };
+  const changeDraft = (field: CrmFilterField, value: string) => setDraft(prev => {
+    const next={ ...prev, [field.id]: value };
+    for(const childId of field.resetFields ?? []) {
+      const child=fields.find(candidate=>candidate.id===childId);
+      if(child)next[childId]=child.defaultValue??'';
+    }
+    return next;
+  });
+  const removeField=(field:CrmFilterField)=>{
+    field.onChange(field.defaultValue??'');
+    for(const childId of field.resetFields??[]) {
+      const child=fields.find(candidate=>candidate.id===childId);
+      if(child)child.onChange(child.defaultValue??'');
+    }
   };
   const apply = () => {
     fields.forEach(field => {
@@ -69,15 +95,22 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
               {fields.map(field => (
                 <div key={field.id} className="space-y-1.5">
-                  <label htmlFor={id + field.id} className="block text-sm font-medium">{field.label}</label>
-                  <div className="relative">
+                  {field.kind==='multi'?<span id={id+field.id} className="block text-sm font-medium">{field.label}</span>:<label htmlFor={id + field.id} className="block text-sm font-medium">{field.label}</label>}
+                  {field.kind==='multi'?<div role="group" aria-labelledby={id+field.id} className="flex flex-wrap gap-2">
+                    {field.options.map(option=>{
+                      const values=decodeFilterValues(draft[field.id]??field.value);
+                      return <label key={option.value} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-border px-3 text-sm">
+                        <input type="checkbox" checked={values.includes(option.value)} onChange={()=>changeDraft(field,encodeFilterValues(values.includes(option.value)?values.filter(v=>v!==option.value):[...values,option.value]))} className="h-4 w-4 accent-primary" />{option.label}
+                      </label>;
+                    })}
+                  </div>:field.kind==='text'?<Input id={id+field.id} value={draft[field.id]??field.value} onChange={event=>changeDraft(field,event.target.value)} className="h-11" />:<div className="relative">
                     <select id={id + field.id} value={draft[field.id] ?? field.value}
-                      onChange={event => setDraft(prev => ({ ...prev, [field.id]: event.target.value }))}
+                      onChange={event => changeDraft(field,event.target.value)}
                       className="h-11 w-full appearance-none truncate rounded-md border border-input bg-background px-3 pr-9 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      {(field.draftOptions?.(draft)??field.options).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                     <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  </div>
+                  </div>}
                 </div>
               ))}
             </div>
@@ -87,18 +120,19 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
             </div>
           </SheetContent>
         </Sheet>
+        {trailing}
       </div>
       {active.length > 0 && <div className="flex flex-wrap items-center gap-1.5" aria-label="Actieve filters">
         {active.map(field => {
-          const label = field.options.find(option => option.value === field.value)?.label ?? 'Geselecteerd';
-          return <button type="button" key={field.id} onClick={() => field.onChange(field.defaultValue ?? '')}
+          const label = field.kind==='multi'?field.options.filter(option=>decodeFilterValues(field.value).includes(option.value)).map(option=>option.label).join(', ')||'Geselecteerd':field.kind==='text'?field.value:field.options.find(option => option.value === field.value)?.label ?? 'Geselecteerd';
+          return <button type="button" key={field.id} onClick={() => removeField(field)}
             aria-label={`Verwijder filter ${field.label}: ${label}`}
             className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 text-xs text-foreground hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="truncate">{label}</span><X aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           </button>;
         })}
         {active.length > 1 && <button type="button" className="min-h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => active.forEach(field => field.onChange(field.defaultValue ?? ''))}>Alles wissen</button>}
+          onClick={() => active.forEach(removeField)}>Alles wissen</button>}
       </div>}
     </div>
   );
