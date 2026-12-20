@@ -1,7 +1,7 @@
 name: Dashboard V2 approved design - isolated web checks
 on:
   push:
-    branches: [review/dashboard-v2-web-20261220]
+    branches: [review/dashboard-v2-web-20261220, review/dashboard-v2-web-fixes-release-20261220]
 permissions:
   contents: read
 jobs:
