@@ -1,0 +1,20 @@
+import {describe,it,expect} from 'vitest';
+import {projectActionCenter} from './actionCenter';
+import type {Taak, PipelineKandidaat} from '@/data/mock-data';
+import type {Bieding} from '@/lib/biedingen/types';
+import type {TaskPlanningMeta} from '@/lib/tasks/planning';
+const now=new Date('2026-12-20T12:00:00Z');
+const candidate={id:'c',objectId:'o',relatieId:'r',pipelineFase:'onderhandeling',volgendeActieDatum:'2026-12-19',volgendeActieOmschrijving:'Bel koper'} as PipelineKandidaat;
+const task={id:'t',objectId:'o',relatieId:'r',status:'open',titel:'Bel koper',sourceKind:'object_pipeline',sourceId:'c',sourceSlot:'volgende_actie'} as Taak;
+const bid={id:'b',objectId:'o',relatieId:'r',status:'in_behandeling',bedrag:100000,geldigTot:'2026-12-20',geldigTotTijd:'12:00'} as Bieding;
+const plan={id:'t',planDatum:'2026-12-22',planTijd:null,planningBucket:'open',reminderMode:'none'} as TaskPlanningMeta;
+const base={objects:[{id:'o',titel:'Object',status:'beschikbaar'}],candidates:[candidate],bids:[],tasks:[],planning:new Map<string,TaskPlanningMeta>(),workIds:new Set<string>(),legacy:{items:[],onHold:[]},now,party:()=>null};
+describe('dashboard action center',()=>{
+  it('uses the exact source triple and links daily work without a second action',()=>{const r=projectActionCenter({...base,tasks:[task],workIds:new Set(['t'])});expect(r).toHaveLength(1);expect(r[0]).toMatchObject({state:'required',taskId:'t',inWorklist:true});});
+  it('does not infer an identity from matching object, party and title',()=>{const r=projectActionCenter({...base,tasks:[{...task,sourceId:'other'}],workIds:new Set(['t'])});expect(r[0]).toMatchObject({state:'required',taskId:null});});
+  it('keeps duplicate source links visible for verification',()=>{const r=projectActionCenter({...base,tasks:[task,{...task,id:'t2'}]});expect(r[0]).toMatchObject({state:'required',taskId:null,verifyLink:true});});
+  it('distinguishes planned, waiting and later task states',()=>{const run=(t:Taak,p:TaskPlanningMeta)=>projectActionCenter({...base,tasks:[t],planning:new Map([['t',p]])})[0].state;expect(run(task,plan)).toBe('planned');expect(run({...task,status:'wacht_op_reactie'},plan)).toBe('waiting');expect(run(task,{...plan,planningBucket:'later'})).toBe('parked');});
+  it('does not park a hard expired bid deadline, including an on-hold dossier',()=>{const r=projectActionCenter({...base,objects:[{id:'o',titel:'Object',status:'on_hold'}],bids:[bid]});expect(r.find(x=>x.id==='validity:b')).toMatchObject({state:'required',hard:true});expect(r.find(x=>x.id==='bid:b')).toMatchObject({state:'parked'});});
+  it('overrides waiting when a linked task has an expired hard deadline',()=>{const r=projectActionCenter({...base,tasks:[{...task,status:'wacht_op_reactie',deadline:'2026-12-19'}]});expect(r[0]).toMatchObject({state:'required',hard:true});});
+  it('keeps validity and commercial response distinct',()=>{const r=projectActionCenter({...base,bids:[bid],candidates:[]});expect(r.map(x=>x.id)).toEqual(['validity:b','bid:b']);});
+});

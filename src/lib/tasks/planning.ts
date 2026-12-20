@@ -34,12 +34,13 @@ export interface TaskPlanningMeta {
 
 const db = supabase as any;
 
-export async function listTaskPlanning(): Promise<TaskPlanningMeta[]> {
-  const { data, error } = await db
+export async function listTaskPlanning(requireComplete=false): Promise<TaskPlanningMeta[]> {
+  const { data, error, count } = await db
     .from('taken')
-    .select('id,plan_datum,plan_tijd,planning_bucket,plan_reminder_mode')
+    .select('id,plan_datum,plan_tijd,planning_bucket,plan_reminder_mode',requireComplete?{count:'exact'}:undefined)
     .is('soft_deleted_at', null);
   if (error) throw error;
+  if(requireComplete&&(!Array.isArray(data)||count!==data.length||new Set(data.map((row:any)=>row.id)).size!==data.length))throw new Error('Takenplanning onvolledig');
   return (data ?? []).map((row: any) => ({
     id: row.id,
     planDatum: row.plan_datum ?? null,

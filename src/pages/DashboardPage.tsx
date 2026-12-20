@@ -14,6 +14,8 @@ import DashboardKengetallen from '@/components/dashboard/DashboardKengetallen';
 import DashboardWerklijst from '@/components/dashboard/DashboardWerklijst';
 import ConnectSellerFollowup from '@/components/portal/ConnectSellerFollowup';
 import DashboardAandacht from '@/components/dashboard/DashboardAandacht';
+import DashboardAandachtCentrum from '@/components/dashboard/DashboardAandachtCentrum';
+import {projectActionCenter} from '@/lib/dashboard/actionCenter';
 import OpvolgingPlannenDialog from '@/components/dashboard/OpvolgingPlannenDialog';
 import DashboardLopendeTransacties from '@/components/dashboard/DashboardLopendeTransacties';
 import { bepaalLopendeTransacties } from '@/lib/dashboard/lopendeTransacties';
@@ -82,7 +84,7 @@ export default function DashboardPage() {
   useEffect(() => {
     let cancelled = false;
     setPlanningStatus('laden');
-    void listTaskPlanning()
+    void listTaskPlanning(true)
       .then(rows => { if (!cancelled) {setPlanningRows(rows);setPlanningStatus('klaar');} })
       .catch(() => { if (!cancelled) setPlanningStatus('fout'); });
     return () => { cancelled = true; };
@@ -174,6 +176,8 @@ export default function DashboardPage() {
     feeError: feeStatus === 'fout',
   });
 
+  const actionsReady=source.attention==='klaar'&&store.dashboardActionSourceReady===true&&planningRows.length===taken.length&&taken.every(t=>planningById.has(t.id));
+  const actionRows=actionsReady?projectActionCenter({objects:objecten,candidates:store.pipelineKandidaten,bids:biedingen.items,tasks:taken,planning:planningById,workIds:new Set([...werklijst.achterstallig,...werklijst.doorgeschoven,...werklijst.vandaag].map(t=>t.id)),legacy:aandacht,now:nu,party:id=>{const rel=store.getRelatieById(id);return rel?getRelatieNaamCompact(rel,store.contactpersonen):null;}}):[];
   const vernieuw = async () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -217,7 +221,7 @@ export default function DashboardPage() {
         </div>
         <div className="min-w-0">
           {source.attention === 'klaar'
-            ? <DashboardAandacht overzicht={aandacht} onPlanOpvolging={setOpvolgingVoor} />
+            ? actionsReady ? <DashboardAandachtCentrum rows={actionRows} legacy={[...aandacht.items,...aandacht.onHold]} onPlan={setOpvolgingVoor} /> : <><DashboardSourceNotice title="Commercieel actiecentrum" status="fout" /><DashboardAandacht overzicht={aandacht} /></>
             : <DashboardSourceNotice title="Aandacht nodig" status={source.attention} />}
         </div>
       </div>

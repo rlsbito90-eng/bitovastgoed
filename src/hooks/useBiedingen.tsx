@@ -33,12 +33,13 @@ export function useBiedingen(scope: Scope) {
   const fetch = useCallback(async () => {
     setLoading(true);
     try {
-      let q: any = supabase.from('biedingen' as any).select('*').order('bieddatum', { ascending: false }).order('created_at', { ascending: false });
+      let q: any = supabase.from('biedingen' as any).select('*', 'all' in scope ? {count:'exact'} : undefined).order('bieddatum', { ascending: false }).order('created_at', { ascending: false });
       if ('objectId' in scope) q = q.eq('object_id', scope.objectId);
       else if ('dealId' in scope) q = q.eq('deal_id', scope.dealId);
       else if ('relatieId' in scope) q = q.eq('relatie_id', scope.relatieId);
-      const { data, error } = await q;
+      const { data, error, count } = await q;
       if (error) throw error;
+      if ('all' in scope && (!Array.isArray(data)||count!==data.length||new Set(data.map((row:any)=>row.id)).size!==data.length)) throw new Error('Biedingenbron onvolledig');
       setItems(((data ?? []) as any[]).map(biedingFromDb));
       setError(null);
     } catch (e: any) {

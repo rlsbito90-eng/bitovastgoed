@@ -970,6 +970,7 @@ interface DataStore {
   jaarDoelen: JaarDoel[];
   loading: boolean;
   aiAttentionSourceReady?: boolean;
+  dashboardActionSourceReady?: boolean;
   refresh: () => Promise<void>;
 
   // Relaties
@@ -1125,12 +1126,14 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [aiAttentionSourceReady,setAiAttentionSourceReady]=useState(false);
   const aiAttentionSequence=useRef(0);
+  const [actionProof,setActionProof]=useState<string[][] | null>(null);
 
 
   const refresh = useCallback(async () => {
     if (!heeftToegang) return;
     const sequence=++aiAttentionSequence.current;
     setAiAttentionSourceReady(false);
+    setActionProof(null);
     setLoading(true);
     try {
       const [
@@ -1138,26 +1141,26 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
         dealRes, taakRes, zpRes, doRes, dkRes, jdRes, refRes, drefRes, objRefRes, pipeRes,
         pipeDefRes, pipeStageRes, cmRes,
       ] = await Promise.all([
-        supabase.from('relaties').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
-        supabase.from('relatie_contactpersonen' as any).select('*').order('is_primair', { ascending: false }),
-        supabase.from('objecten').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('relaties').select('*',{count:'exact'}).is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('relatie_contactpersonen' as any).select('*',{count:'exact'}).order('is_primair', { ascending: false }),
+        supabase.from('objecten').select('*',{count:'exact'}).is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('object_huurders' as any).select('*'),
         supabase.from('object_documenten' as any).select('*').order('created_at', { ascending: false }),
         supabase.from('object_fotos' as any).select('*').order('volgorde', { ascending: true }),
         supabase.from('object_huur_metrics' as any).select('*'),
-        supabase.from('deals').select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
-        supabase.from('taken').select('*').is('soft_deleted_at', null).order('deadline', { ascending: true, nullsFirst: false }),
-        supabase.from('zoekprofielen').select('*').order('created_at', { ascending: false }),
+        supabase.from('deals').select('*',{count:'exact'}).is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('taken').select('*',{count:'exact'}).is('soft_deleted_at', null).order('deadline', { ascending: true, nullsFirst: false }),
+        supabase.from('zoekprofielen').select('*',{count:'exact'}).order('created_at', { ascending: false }),
         supabase.from('deal_objecten' as any).select('*'),
         supabase.from('deal_kandidaten' as any).select('*'),
         supabase.from('jaar_doelen' as any).select('*').order('jaar', { ascending: false }),
         supabase.from('referentie_objecten' as any).select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('deal_referenties' as any).select('*'),
         supabase.from('object_referenties' as any).select('*'),
-        supabase.from('object_pipeline' as any).select('*').is('soft_deleted_at', null).order('created_at', { ascending: false }),
+        supabase.from('object_pipeline' as any).select('*',{count:'exact'}).is('soft_deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('pipelines' as any).select('*').eq('is_active', true).order('created_at', { ascending: true }),
         supabase.from('pipeline_stages' as any).select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-        supabase.from('contact_moments' as any).select('*').order('moment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+        supabase.from('contact_moments' as any).select('*',{count:'exact'}).order('moment_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
       ]);
 
       if(aiAttentionSequence.current!==sequence)return;
@@ -1188,6 +1191,9 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
       if (pipeDefRes.data) setPipelines((pipeDefRes.data as any[]).map(pipelineDefFromDb));
       if (pipeStageRes.data) setPipelineStages((pipeStageRes.data as any[]).map(pipelineStageFromDb));
       if (cmRes.data) setContactMoments((cmRes.data as any[]).map(contactMomentFromDb));
+      const proofs=[relRes,cpRes,objRes,dealRes,taakRes,zpRes,pipeRes,cmRes];
+      const ids=proofs.map(r=>Array.isArray(r.data)?r.data.map((x:any)=>x.id as string):[]);
+      if(proofs.every((r,i)=>!r.error&&r.count===ids[i].length&&Array.isArray(r.data)&&ids[i].every(id=>typeof id==='string'&&id.length>0)&&new Set(ids[i]).size===ids[i].length))setActionProof(ids);
       setAiAttentionSourceReady([relRes,cpRes,objRes,dealRes,taakRes,zpRes,pipeRes,cmRes].every(res=>!res.error&&Array.isArray(res.data)));
     } finally {
       if(aiAttentionSequence.current===sequence)setLoading(false);
@@ -1946,7 +1952,7 @@ export function DataStoreProvider({ children }: { children: React.ReactNode }) {
 
   const store: DataStore = {
     relaties, contactpersonen, objecten, huurders, documenten, fotos, huurMetrics,
-    deals, taken, zoekprofielen, dealObjecten, dealKandidaten, jaarDoelen, loading, aiAttentionSourceReady:heeftToegang&&aiAttentionSourceReady, refresh,
+    deals, taken, zoekprofielen, dealObjecten, dealKandidaten, jaarDoelen, loading, aiAttentionSourceReady:heeftToegang&&aiAttentionSourceReady, dashboardActionSourceReady:heeftToegang&&aiAttentionSourceReady&&!!actionProof&&[relaties,contactpersonen,objecten,deals,taken,zoekprofielen,pipelineKandidaten,contactMoments].every((rows,i)=>rows.length===actionProof[i].length&&new Set(rows.map(r=>r.id)).size===rows.length&&rows.every(r=>actionProof[i].includes(r.id))), refresh,
 
     contactMoments, addContactMoment, updateContactMoment, deleteContactMoment, getContactMomentsFor,
 
