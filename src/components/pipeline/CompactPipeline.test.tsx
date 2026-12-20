@@ -12,8 +12,8 @@ const fixture=vi.hoisted(()=>({
    {id:'d',titel:'Delta',plaats:'Zwolle',status:'beschikbaar',datumToegevoegd:'2026-12-01'}
   ],
   pipelineKandidaten:[
-   {id:'k1',objectId:'a',relatieId:'r1',pipelineFase:'match_gevonden',interesseNiveau:'hoog',createdAt:'2026-10-10',commercielePrioriteit:'hoog'},
-   {id:'k2',objectId:'b',relatieId:'r2',pipelineFase:'match_gevonden',interesseNiveau:'hoog',createdAt:'2026-12-10',volgendeActie:'bellen',volgendeActieDatum:'2026-12-22'}
+   {id:'k1',objectId:'a',relatieId:'r1',pipelineFase:'match_gevonden',interesseNiveau:'warm',createdAt:'2026-10-10',commercielePrioriteit:'hoog'},
+   {id:'k2',objectId:'b',relatieId:'r2',pipelineFase:'match_gevonden',interesseNiveau:'warm',createdAt:'2026-12-10',volgendeActie:'bellen',volgendeActieDatum:'2026-12-22'}
   ],
   contactpersonen:[],
   stages:[{id:'lead',name:'Lead',color:'#8397a8'},{id:'closing',name:'Closing'}],
