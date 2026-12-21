@@ -5,7 +5,7 @@ import ObjectPipelineKanban from './ObjectPipelineKanban';
 import KandidatenKanban from './KandidatenKanban';
 import PipelinePage from '@/pages/PipelinePage';
 const fixture=vi.hoisted(()=>({
- user:'test-0', data:{
+ user:'test-0', mobile:false, data:{
   objecten:[
    {id:'a',titel:'Alpha Amsterdam',plaats:'Amsterdam',status:'beschikbaar',pipelineStageId:'lead',datumToegevoegd:'2026-10-10',vraagprijs:200,commercielePrioriteit:'hoog'},
    {id:'b',titel:'Beta Tilburg',plaats:'Tilburg',status:'onder_optie',pipelineStageId:'lead',datumToegevoegd:'2026-12-10',vraagprijs:300,commercielePrioriteit:'laag'},
@@ -25,7 +25,7 @@ const fixture=vi.hoisted(()=>({
 vi.mock('@/hooks/useBiedingen',()=>({useBiedingen:()=>({items:[],loading:false,error:null,refresh:vi.fn()})}));
 vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[{objectId:'a',feeSource:'object',pipelineFee:22,objectForecastFeeReference:22}],loading:false,error:null})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:fixture.user}})}));
-vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
+vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>fixture.mobile}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
 vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>({
  ...fixture.data,
@@ -40,7 +40,7 @@ vi.mock('@/lib/relatieNaam',()=>({getRelatieDropdownLabel:(r:{bedrijfsnaam:strin
 vi.mock('@/components/pipeline/PipelineKandidaatDialog',()=>({default:()=>null}));
 vi.mock('@/components/forms/AanbiedingsReactieDialog',()=>({default:()=>null}));
 let sequence=0;
-beforeEach(()=>{fixture.user='test-'+(++sequence);fixture.setStage.mockClear();fixture.updateCandidate.mockClear();});
+beforeEach(()=>{fixture.user='test-'+(++sequence);fixture.mobile=false;fixture.setStage.mockClear();fixture.updateCandidate.mockClear();});
 afterEach(cleanup);
 const open=()=>fireEvent.click(screen.getByRole('button',{name:'Filters en sorteren'}));
 const apply=()=>fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
@@ -90,6 +90,22 @@ describe('Compact pipeline actual boards',()=>{
  });
 });
 
+
+describe('Phone classic board filters',()=>{
+ it.each([['object',ObjectPipelineKanban,'Objectpipeline scrollgebied'],['candidate',KandidatenKanban,'Kandidatenpipeline scrollgebied']] as const)('keeps %s view switching in the sheet, without a separate toolbar',(_kind,Board,label)=>{
+  fixture.mobile=true;
+  render(<MemoryRouter><Board/></MemoryRouter>);
+  expect(screen.queryByLabelText('Ga naar fase')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Lijstweergave'})).not.toBeInTheDocument();
+  open();
+  fireEvent.change(screen.getByLabelText('Weergave'),{target:{value:'list'}});
+  apply();
+  expect(screen.getByRole('region',{name:label})).toHaveAttribute('data-pipeline-list','true');
+  fireEvent.click(screen.getByRole('button',{name:/Verwijder filter Weergave/}));
+  expect(screen.getByRole('region',{name:label})).not.toHaveAttribute('data-pipeline-list');
+  expect(fixture.setStage).not.toHaveBeenCalled();expect(fixture.updateCandidate).not.toHaveBeenCalled();
+ });
+});
 
 describe('Pipeline scroll layout',()=>{
  it('exposes the actual scroll viewport immediately, preserves it across list / kanban and scopes controls to the active tab',()=>{

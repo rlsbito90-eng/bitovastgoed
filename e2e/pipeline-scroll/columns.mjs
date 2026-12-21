@@ -87,6 +87,31 @@ try {
     await page.close();
     console.log('PASS',engine,colorScheme,'desktop lanes and controls; phone phase snap, full width and height, filters and fee hierarchy');
    }
+   if(engine==='Chromium'){
+    const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    await touch.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    await touch.goto('http://127.0.0.1:4178/e2e/pipeline-scroll/index.html?columns=1');
+    await touch.getByRole('combobox',{name:'Ga naar fase'}).waitFor({state:'detached'});
+    const touchBoard=touch.getByRole('region',{name:'Testpipeline scrollgebied'});
+    await touchBoard.waitFor({state:'visible'});
+    await touch.locator('[data-fixture-main]').evaluate(e=>e.scrollTop=e.scrollHeight);
+    const client=await touch.context().newCDPSession(touch);
+    const swipe=async(from,to,stage)=>{
+      const b=await touchBoard.boundingBox(),card=await touch.locator('[data-pipeline-stage="'+stage+'"] .pipeline-deal-card').first().boundingBox();assert(b&&card);
+      const y=card.y+Math.min(card.height/2,40);
+      const x0=b.x+b.width*from,x1=b.x+b.width*to;
+      await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y,id:0}]});
+      for(let i=1;i<=8;i++){
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*i/8,y,id:0}]});
+        await touch.waitForTimeout(22);
+      }
+      await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    const position=async id=>touch.waitForFunction(id=>{const e=document.querySelector('[data-pipeline-viewport]');const r=e.querySelector('[data-pipeline-stage="'+id+'"]').getBoundingClientRect(),b=e.getBoundingClientRect();return Math.abs(r.left-b.left)<2&&Math.abs(r.right-b.right)<2;},id);
+    await position('0');await swipe(.88,.12,'0');await position('1');await swipe(.12,.88,'1');await position('0');
+    await touch.close();
+    console.log('PASS Chromium touch: swiping on cards aligns exactly one next/previous phase');
+   }
   }finally{await browser.close();}
  }
 }finally{await server.close();}
