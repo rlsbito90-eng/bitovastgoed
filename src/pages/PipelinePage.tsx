@@ -7,6 +7,8 @@ import { Building2, Users } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { visiblePipelineObject } from '@/lib/dashboard/pipelineDrilldown';
 import { useAuth } from '@/hooks/useAuth';
+import { Button } from '@/components/ui/button';
+import PipelineV2Preview from '@/components/pipeline/PipelineV2Preview';
 
 export default function PipelinePage() {
   const { objecten, pipelineKandidaten } = useDataStore();
@@ -14,7 +16,9 @@ export default function PipelinePage() {
   const {user}=useAuth();
   const tab=params.get('tab')==='kandidaten'?'kandidaten':'objecten';
   const stage=params.get('stage')??'';
-  const setTab=(v:string)=>setParams(v==='kandidaten'?{tab:v}:{},{replace:true});
+  const preview=params.get('v2')==='1'&&!stage;
+  const setTab=(v:string)=>{const next=new URLSearchParams();if(v==='kandidaten')next.set('tab',v);if(preview)next.set('v2','1');setParams(next,{replace:true});};
+  const togglePreview=()=>{const next=new URLSearchParams(params);if(preview)next.delete('v2');else next.set('v2','1');setParams(next,{replace:true});};
 
   const aantalObjectenInPipeline = objecten.filter(visiblePipelineObject).length;
 
@@ -27,26 +31,27 @@ export default function PipelinePage() {
           <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
             <Building2 className="h-4 w-4 shrink-0" />
             <span className="truncate">Objecten</span>
-            <span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
+            {!preview&&<span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
               {aantalObjectenInPipeline}
-            </span>
+            </span>}
           </TabsTrigger>
           <TabsTrigger value="kandidaten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
             <Users className="h-4 w-4 shrink-0" />
             <span className="truncate">Kandidaten</span>
-            <span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
+            {!preview&&<span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
               {pipelineKandidaten.length}
-            </span>
+            </span>}
           </TabsTrigger>
           </TabsList>
+          {!stage&&<Button size="sm" variant="outline" aria-pressed={preview} onClick={togglePreview}>{preview?'Klassieke pipeline':'V2-proefweergave'}</Button>}
         </div>
 
         <TabsContent value="objecten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='objecten'?'flex flex-col':'hidden'}`}>
-          <ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({},{replace:true})} />
+          {preview?<PipelineV2Preview key={(user?.id??'')+':object-v2'} kind="object"/>:<ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({},{replace:true})} />}
         </TabsContent>
 
         <TabsContent value="kandidaten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='kandidaten'?'flex flex-col':'hidden'}`}>
-          <KandidatenKanban key={user?.id??''} />
+          {preview?<PipelineV2Preview key={(user?.id??'')+':candidate-v2'} kind="candidate"/>:<KandidatenKanban key={user?.id??''} />}
         </TabsContent>
       </Tabs>
     </div>

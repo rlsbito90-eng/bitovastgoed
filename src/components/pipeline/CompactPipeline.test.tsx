@@ -22,6 +22,7 @@ const fixture=vi.hoisted(()=>({
  },
  setStage:vi.fn(),updateCandidate:vi.fn()
 }));
+vi.mock('@/hooks/useBiedingen',()=>({useBiedingen:()=>({items:[],loading:false,error:null,refresh:vi.fn()})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:fixture.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
