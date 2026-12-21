@@ -6,15 +6,17 @@ import './pipeline-board.css';
 /** One bounded, two-axis native viewport. Radix rails stay visible when
  * overflow exists, including macOS with automatically hidden OS scrollbars.
  * The actual viewport remains the route-memory and phase-jump target. */
-export default function PipelineBoardViewport({ boardRef, scrollId, label, view, children }: {
+export default function PipelineBoardViewport({ boardRef, scrollId, label, view, children, columnScroll=false }: {
   boardRef: RefObject<HTMLDivElement>;
   scrollId: string;
   label: string;
   view: PipelineViewMode;
   children: ReactNode;
+  columnScroll?: boolean;
 }) {
+  const independent=columnScroll&&view==='kanban';
   return (
-    <ScrollArea.Root type="auto" className="pipeline-scroll-area relative min-h-[10rem] min-w-0 flex-1 overflow-hidden" data-pipeline-board={view}>
+    <ScrollArea.Root type="auto" className="pipeline-scroll-area relative min-h-[10rem] min-w-0 flex-1 overflow-hidden" data-pipeline-board={view} data-pipeline-column-mode={independent||undefined}>
       <ScrollArea.Viewport
         ref={boardRef}
         data-crm-scroll={scrollId}
@@ -27,9 +29,9 @@ export default function PipelineBoardViewport({ boardRef, scrollId, label, view,
       >
         {children}
       </ScrollArea.Viewport>
-      <ScrollArea.Scrollbar orientation="vertical" className="pipeline-scroll-rail pipeline-scroll-rail-y" data-pipeline-scrollbar="vertical">
+      {!independent&&<ScrollArea.Scrollbar orientation="vertical" className="pipeline-scroll-rail pipeline-scroll-rail-y" data-pipeline-scrollbar="vertical">
         <ScrollArea.Thumb className="pipeline-scroll-thumb" />
-      </ScrollArea.Scrollbar>
+      </ScrollArea.Scrollbar>}
       {view === 'kanban' && (
         <ScrollArea.Scrollbar orientation="horizontal" className="pipeline-scroll-rail pipeline-scroll-rail-x" data-pipeline-scrollbar="horizontal">
           <ScrollArea.Thumb className="pipeline-scroll-thumb" />

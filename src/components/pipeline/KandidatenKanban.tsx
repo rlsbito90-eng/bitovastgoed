@@ -10,6 +10,7 @@ import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
 import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
 import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
+import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import { comparePipelineRows, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -184,8 +185,8 @@ export default function KandidatenKanban() {
           {!pipelineKandidaten.length&&" Voeg ze toe vanuit een objectdetail-pagina."}
         </div>
       ) : (
-        <PipelineBoardViewport boardRef={boardRef} scrollId="candidate-kanban" label="Kandidatenpipeline scrollgebied" view={view}>
-          <div className={view==='kanban'?'flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
+        <PipelineBoardViewport boardRef={boardRef} scrollId="candidate-kanban" label="Kandidatenpipeline scrollgebied" view={view} columnScroll>
+          <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
             {phases.map(f => {
               const items = perFase.get(f.key) ?? [];
               const isOver = overFase === f.key;
@@ -202,7 +203,7 @@ export default function KandidatenKanban() {
                     <PipelineFaseBadge fase={f.key} />
                     <span className="text-xs font-mono-data text-muted-foreground">{items.length}</span>
                   </div>
-                  <div className="space-y-2 mt-1 min-h-[40px]">
+                  <PipelineLaneScroll view={view} scrollId={`candidate-lane-${f.key}`} label={`${f.label} kaarten`}>
                     {items.map(k => {
                       const obj = getObjectById(k.objectId);
                       const rel = getRelatieById(k.relatieId);
@@ -264,7 +265,7 @@ export default function KandidatenKanban() {
                     {items.length === 0 && (
                       <div className="text-center text-[11px] text-muted-foreground py-3">Geen kandidaten</div>
                     )}
-                  </div>
+                  </PipelineLaneScroll>
                 </div>
               );
             })}

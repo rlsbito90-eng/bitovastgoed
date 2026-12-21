@@ -48,3 +48,39 @@
 }
 
 [data-pipeline-workspace] [data-crm-filter-toolbar] [aria-label="Actieve filters"] { scroll-snap-type: none; }
+
+/* Kanban board moves horizontally; each bounded lane has a dedicated vertical viewport.
+   Keep the phase header and the bottom horizontal rail outside each lane's scrolling content. */
+[data-pipeline-column-mode] > .pipeline-scroll-viewport {
+  width: 100%;
+  height: calc(100% - var(--pipeline-rail-size));
+  overflow-y: hidden !important;
+  overscroll-behavior: contain;
+}
+[data-pipeline-column-mode] > .pipeline-scroll-viewport > div {
+  display:block !important;
+  height:100%;
+  width:max-content;
+  min-width:100%;
+}
+[data-pipeline-column-mode] .pipeline-lanes {
+  height:100%;
+  align-items:stretch;
+  box-sizing:border-box;
+}
+[data-pipeline-column-mode] .pipeline-lanes > [data-pipeline-stage] {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  height:100%;
+  overflow:hidden;
+}
+[data-pipeline-column-mode] .pipeline-lanes > [data-pipeline-stage] > :first-child { flex-shrink:0; }
+.pipeline-lane-viewport {
+  width:calc(100% - var(--pipeline-rail-size));
+  height:100%;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.pipeline-lane-viewport > div { display:block !important;min-width:0 !important; }
+.pipeline-lane-rail { z-index:11; }

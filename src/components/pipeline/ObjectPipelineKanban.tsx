@@ -5,6 +5,7 @@ import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
 import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
 import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
+import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import { comparePipelineRows, earliestPipelineDate, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -127,8 +128,8 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
         stages={columns.map(s=>({id:s.id,label:s.name,count:perStage.get(s.id)?.length??0}))} />} />
       {stageFilter&&<div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"}</span><Button variant="ghost" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
       {filtered.length===0&&<div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">Geen objecten die aan je selectie voldoen.</div>}
-      <PipelineBoardViewport boardRef={boardRef} scrollId="object-kanban" label="Objectpipeline scrollgebied" view={view}>
-        <div className={view==='kanban'?'flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
+      <PipelineBoardViewport boardRef={boardRef} scrollId="object-kanban" label="Objectpipeline scrollgebied" view={view} columnScroll>
+        <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
           {columns.map(s => {
             const items = perStage.get(s.id) ?? [];
             const isOver = overStage === s.id;
@@ -148,7 +149,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                   </span>
                   <span className="text-xs font-mono-data text-muted-foreground">{items.length}</span>
                 </div>
-                <div className="space-y-2 mt-1 min-h-[40px]">
+                <PipelineLaneScroll view={view} scrollId={`object-lane-${s.id}`} label={`${s.name} kaarten`}>
                   {items.map(o => {
                     const kandidaten = pipelineKandidaten.filter(k => k.objectId === o.id);
                     const actieveKandidaten=kandidaten.filter(k=>k.pipelineFase!=='afgevallen');
@@ -206,7 +207,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                   {items.length === 0 && (
                     <div className="text-center text-[11px] text-muted-foreground py-3">Geen objecten</div>
                   )}
-                </div>
+                </PipelineLaneScroll>
               </div>
             );
           })}
