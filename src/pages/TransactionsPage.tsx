@@ -4,6 +4,7 @@ import { Link,useParams,useSearchParams } from 'react-router-dom';
 import { ArrowLeft,RefreshCw,AlertCircle } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { useAuth } from '@/hooks/useAuth';
+import TransactionFollowupPreview from '@/components/transacties/TransactionFollowupPreview';
 import TransactionStartPage from '@/components/transacties/TransactionStartPage';
 import TransactionActionPanel,{type OperatorSelection} from '@/components/transacties/TransactionActionPanel';
 import { useTransactionList,useTransactionSnapshot } from '@/lib/transacties/api';
@@ -61,6 +62,7 @@ function Dossier({id}:{id:string}){
  {selection&&d.capabilities.can_write&&<TransactionActionPanel key={selection.action+selection.subjectId+s.revision} transactionId={id} revision={s.revision} selection={selection} onClose={()=>setSelection(null)} onReload={refreshDossier}/>}
  <nav aria-label="Transactiedossier" className="flex gap-1 overflow-x-auto border-b border-border">{tabs.map(t=><button type="button" key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)} className={'shrink-0 px-3 py-3 text-sm border-b-2 '+(tab===t?'border-primary text-foreground font-medium':'border-transparent text-muted-foreground hover:text-foreground')}>{t}</button>)}</nav>
  {tab==='Overzicht'&&<>
+ <TransactionFollowupPreview snapshot={d}/>
  <Section title="Voortgang"><div className="flex flex-wrap gap-2">{phaseOrder.map((p,i)=><span key={p} className={'rounded-md border px-2 py-1 text-xs '+(p===s.phase?'border-primary text-foreground font-medium':i<phaseOrder.indexOf(s.phase)?'text-muted-foreground bg-muted/40':'text-muted-foreground')}>{phaseLabels[p]}</span>)}</div><Grid><Field label="Koopsom" value={money(d.transaction.purchase_price)}/><Field label="Onroerend" value={money(d.transaction.real_estate_price)}/><Field label="Roerend" value={money(d.transaction.movable_price)}/><Field label="Levering uiterlijk" value={dateLabel(s.contractual_delivery_date)}/><Field label="Notarieel geleverd" value={dateLabel(s.delivered_at)}/><Field label="Financieel afgerond" value={dateLabel(s.financial_closed_at)}/></Grid></Section>
  <Section title="Partijen"><Rows rows={d.parties}>{p=><><Grid><Field label={roleLabels[String(p.role)]??'Partij'} value={textLabel(p.legal_name)}/><Field label="Hoedanigheid" value={p.capacity==='legal_entity'?'Rechtspersoon':p.capacity==='natural_person'?'Natuurlijk persoon':'Onbekend'}/><Field label="Identiteit gecontroleerd" value={dateLabel(p.identity_verified_at)}/></Grid>{!p.identity_verified_at&&action({action:'verify_party',subjectId:String(p.id),label:textLabel(p.legal_name)},'Identiteit bevestigd')}</>}</Rows></Section>
  <Section title="Opvolging"><Rows rows={d.followups}>{f=><Grid><Field label="Actie" value={textLabel(f.label)}/><Field label="Deadline" value={dateLabel(f.due_date)}/><Field label="Status" value={statusLabel(f.state)}/></Grid>}</Rows></Section>
