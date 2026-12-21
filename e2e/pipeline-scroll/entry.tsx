@@ -14,7 +14,7 @@ import '@/mobile-foundation.css';
 import '@/pwa-gesture-guards.css';
 document.documentElement.classList.toggle('dark',window.matchMedia('(prefers-color-scheme: dark)').matches);
 const columns=new URLSearchParams(location.search).get('columns')==='1';
-const stages=Array.from({length:8},(_,i)=>({id:String(i),label:'Testfase '+(i+1),count:i===2||columns&&i===1?24:2}));
+const stages=Array.from({length:8},(_,i)=>({id:String(i),label:columns?(i+1)+'. Testfase '+(i+1):'Testfase '+(i+1),count:i===2||columns&&i===1?24:2}));
 function Harness(){
  const boardRef=useRef<HTMLDivElement>(null);
  const mobile=useIsMobile();

@@ -14,6 +14,11 @@ describe('Pipeline V2 contract',()=>{
     expect(lanesForScope('candidate','history').map(l=>l.id)).toEqual(['won','lost','archived']);
     expect(lanesForScope('object','hold')).toEqual([{id:'hold',label:'On hold'}]);
   });
+  it('numbers fixed active steps in both pipelines without numbering exception lanes',()=>{
+    expect(lanesForScope('object','active').map(l=>l.label)).toEqual(OBJECT_LANES.map((l,i)=>`${i+1}. ${l.label}`));
+    expect(lanesForScope('candidate','active').map(l=>l.label)).toEqual(CANDIDATE_LANES.map((l,i)=>`${i+1}. ${l.label}`));
+    expect(lanesForScope('candidate','history').map(l=>l.label)).toEqual(['Afgerond','Afgevallen','Gearchiveerd']);
+  });
   const expectedObject:Record<string,string>={lead:'intake',gekwalificeerd:'intake',in_voorbereiding:'intake',in_verkoop:'matching',kandidaten_benaderd:'matching',nda_dataroom:'information',bezichtigingen:'indication_viewing',biedingen_ontvangen:'bidding',onderhandeling:'bidding',preferred_bidder:'intent_dd',loi:'intent_dd',due_diligence:'intent_dd',koopovereenkomst:'agreement',closing:'notary',afgerond:'won',afgevallen:'lost'};
   it.each(Object.entries(expectedObject))('maps object %s to %s without rewriting legacy', (slug,lane)=>{
     expect(projectObject(parent,stage(slug),ev(offer({bodKarakter:'formeel',offerType:'openingsbod'})))).toEqual({lane,legacy:slug});

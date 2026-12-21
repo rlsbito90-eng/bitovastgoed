@@ -39,7 +39,7 @@ describe('V2 read-only review on actual board components',()=>{
  it('shows eight grouped active object columns; history / hold / review remain searchable',()=>{
   const {container}=render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
   expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
-  expect(within(screen.getByRole('region',{name:'Indicatie & bezichtiging'})).getByText('Object A')).toBeInTheDocument();
+  expect(within(screen.getByRole('region',{name:'4. Indicatie & bezichtiging'})).getByText('Object A')).toBeInTheDocument();
   const card=screen.getByText('Object A').closest('article')!;
   expect(within(card).getByLabelText('Potentiële courtage object')).toHaveTextContent(/€\s*20/);
   expect(screen.queryByText('Object C archief')).not.toBeInTheDocument();
@@ -56,13 +56,25 @@ describe('V2 read-only review on actual board components',()=>{
   expect(screen.queryByText('Object X onbekend')).not.toBeInTheDocument();
   expect(f.setStage).not.toHaveBeenCalled();
  });
+ it('keeps canonical step numbers when empty phases are hidden',()=>{
+  const {container}=render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+  expect(screen.getByRole('heading',{name:'1. Intake & voorbereiding'})).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'8. Notarieel traject'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Filters en sorteren'}));
+  fireEvent.change(screen.getByLabelText('Lege fasen'),{target:{value:'hide'}});
+  fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
+  expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(2);
+  expect(screen.getByRole('heading',{name:'1. Intake & voorbereiding'})).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'4. Indicatie & bezichtiging'})).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:'2. Matching & benadering'})).not.toBeInTheDocument();
+ });
  it('only places the exact linked indicative buyer into phase four; does not move on dragging or switching views',()=>{
   const {container}=render(<MemoryRouter><PipelineV2Preview kind="candidate"/></MemoryRouter>);
   expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
-  const card=within(screen.getByRole('region',{name:'Indicatief bod'})).getByText('Koper A').closest('article')!;
+  const card=within(screen.getByRole('region',{name:'4. Indicatief bod'})).getByText('Koper A').closest('article')!;
   expect(card).toHaveAttribute('draggable','false');
   expect(within(card).queryByLabelText('Potentiële courtage object')).not.toBeInTheDocument();
-  fireEvent.dragStart(card);fireEvent.drop(screen.getByRole('region',{name:'Transactie'}));
+  fireEvent.dragStart(card);fireEvent.drop(screen.getByRole('region',{name:'8. Transactie'}));
   expect(card).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Lijstweergave'}));
   expect(screen.getByRole('region',{name:'V2-kandidatenpipeline'})).toHaveAttribute('data-pipeline-list','true');
@@ -115,14 +127,14 @@ describe('Read-only financial controls',()=>{
  it('shows compact amounts by object and approved weighting',()=>{
    render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
    expect(screen.getByLabelText('Financiële pipelineprognose')).toHaveTextContent('Potentiële courtage');
-   expect(within(screen.getByRole('region',{name:'Indicatie & bezichtiging'})).getByLabelText('Financiën fase')).toHaveTextContent('30%');
+   expect(within(screen.getByRole('region',{name:'4. Indicatie & bezichtiging'})).getByLabelText('Financiën fase')).toHaveTextContent('30%');
    expect(screen.queryByText(/Bekend minimum/)).not.toBeInTheDocument();
    expect(screen.queryByText(/Actieve selectie · courtage/)).not.toBeInTheDocument();
    fireEvent.click(screen.getByRole('button',{name:'Toelichting financiële prognose'}));
    expect(screen.getByText(/De bedragen gelden voor de actieve selectie/)).toBeInTheDocument();
    fireEvent.click(screen.getByRole('button',{name:'Toelichting financiële prognose'}));
    fireEvent.click(screen.getByRole('button',{name:'Pipelineweging'}));
-   expect(screen.getByLabelText('Notarieel traject percentage')).toHaveValue(95);
+   expect(screen.getByLabelText('8. Notarieel traject percentage')).toHaveValue(95);
  });
  it('does not expose a phase writer even when fixture requests one',()=>{
    f.write=true;

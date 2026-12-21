@@ -21,14 +21,14 @@ try {
     await page.getByText('Dealwaarde ontbreekt: 3').waitFor({state:'hidden'});
     const vp=page.getByRole('region',{name:'Testpipeline scrollgebied'});
     const x=page.locator('[data-pipeline-scrollbar="horizontal"]');
-    const first=page.getByRole('region',{name:'Testfase 2 kaarten'});
-    const second=page.getByRole('region',{name:'Testfase 3 kaarten'});
+    const first=page.getByRole('region',{name:'2. Testfase 2 kaarten'});
+    const second=page.getByRole('region',{name:'3. Testfase 3 kaarten'});
     const rail=page.locator('[data-pipeline-stage="1"] [data-pipeline-lane-scrollbar]');
     await x.waitFor({state:'visible'});await rail.waitFor({state:'visible'});
     assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100),'lane must overflow independently');
     assert(await vp.evaluate(e=>e.scrollHeight<=e.clientHeight+2),'outer board must not vertically overflow');
     assert(await page.locator('[data-pipeline-stage="1"] [aria-label="Potentiële courtage object"]').first().innerText().then(s=>s.includes('8.000')),'fee card visible');
-    const head=page.getByRole('heading',{name:'Testfase 2',exact:true});const before=await head.boundingBox();
+    const head=page.getByRole('heading',{name:'2. Testfase 2',exact:true});const before=await head.boundingBox();
     await first.hover();await page.mouse.wheel(0,480);
     await page.waitForFunction(()=>document.querySelector('[data-crm-scroll="fixture-lane-1"]').scrollTop>100);
     assert(await second.evaluate(e=>e.scrollTop)===0,'sibling lane scrolled');
