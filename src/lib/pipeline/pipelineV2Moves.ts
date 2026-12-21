@@ -7,7 +7,8 @@ export function moveOptions(kind:'object'|'candidate',current:Projection,target:
  const options=kind==='object'?objectOptions:candidateOptions;
  if(!Object.prototype.hasOwnProperty.call(options,current.lane)||!Object.prototype.hasOwnProperty.call(options,target))return [];
  // A mapped display lane alone does not establish a safe source status.
- if(!current.legacy||!(options[current.lane]??[]).includes(current.legacy))return [];
+ const indicativeObject=kind==='object'&&current.lane==='indication_viewing'&&current.legacy==='biedingen_ontvangen';
+ if(!current.legacy||(!(options[current.lane]??[]).includes(current.legacy)&&!indicativeObject))return [];
  // A formal-bid lane cannot be reached by an ambiguous received-indication step;
  // the server separately checks evidence for actual negotiation.
  return (options[target]??[]).filter(s=>s!==current.legacy&&!(kind==='object'&&target==='bidding'&&s==='biedingen_ontvangen'));
