@@ -41,6 +41,8 @@ export const biedingFromDb = (r: any): Bieding => ({
   aangemaaktDoor: r.aangemaakt_door ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  archivePreviousStatus: r.archive_previous_status ?? null,
+  archiveClosedAt: r.archive_closed_at ?? null,
 });
 
 export const biedingToDb = (b: Partial<Bieding>) => {

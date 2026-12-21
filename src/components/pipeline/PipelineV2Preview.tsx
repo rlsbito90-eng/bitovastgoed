@@ -12,6 +12,7 @@ import { projectObject, projectCandidate, scopeForLane, lanesForScope, type Proj
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
 import PipelineBoardControls, { type PipelineViewMode } from './PipelineBoardControls';
 import PipelineBoardViewport from './PipelineBoardViewport';
+import PipelineLaneScroll from './PipelineLaneScroll';
 import { Button } from '@/components/ui/button';
 import { Lock, Building2 } from 'lucide-react';
 import { archiveOfferPreview } from '@/lib/pipeline/archiveOfferPreview';
@@ -110,13 +111,13 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
     {aiAttentionSourceReady===false&&!storeLoading&&<p role="status" className="text-xs text-muted-foreground">CRM-bronnen zijn niet volledig geverifieerd; tellingen zijn voorlopig.</p>}
     <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel={kind==='object'?'Zoek object…':'Zoek object of relatie…'} fields={fields} trailing={<PipelineBoardControls countLabel={`${filtered.length} van ${counts[scope]} ${kind==='object'?'objecten':'kandidaten'}`} view={view} onViewChange={setView} boardRef={boardRef} stages={lanes.map(l=>({id:l.id,label:l.label,count:buckets.get(l.id)?.length??0}))}/>}/>
     {filtered.length===0&&<p className="text-xs text-muted-foreground">Geen dossiers in deze selectie.</p>}
-    <PipelineBoardViewport boardRef={boardRef} scrollId={'v2-'+kind+'-kanban'} label={kind==='object'?'V2-objectpipeline':'V2-kandidatenpipeline'} view={view}>
-      <div className={view==='kanban'?'flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
+    <PipelineBoardViewport boardRef={boardRef} scrollId={'v2-'+kind+'-kanban'} label={kind==='object'?'V2-objectpipeline':'V2-kandidatenpipeline'} view={view} columnScroll>
+      <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
         {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} className={`${view==='kanban'?'w-64 shrink-0':'w-full min-w-0'} rounded-lg bg-muted/30 p-2`}>
           <header className="sticky top-0 z-10 flex items-center justify-between gap-1 rounded-md bg-card px-2 py-1.5">
             <h2 className="text-xs font-medium">{lane.label}</h2><span className="font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span>
           </header>
-          <div className="mt-1 space-y-2 min-h-[40px]">
+          <PipelineLaneScroll view={view} scrollId={`v2-${kind}-lane-${lane.id}`} label={`${lane.label} kaarten`}>
             {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={false} className="rounded-md border border-border bg-background p-2.5">
               <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="h-3.5 w-3.5 shrink-0"/><span className="min-w-0 break-words">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
               {row.subtitle&&(row.relationId?<Link to={`/relaties/${row.relationId}`} draggable={false} className="text-xs text-muted-foreground hover:text-primary">{row.subtitle}</Link>:<p className="text-xs text-muted-foreground">{row.subtitle}</p>)}
@@ -128,7 +129,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
               {row.archiveSummary&&<div className="mt-1 border-t border-border pt-1 text-[11px] text-muted-foreground"><p>{row.archiveSummary.text}</p>{row.archiveSummary.proposedClosures!=null&&row.archiveSummary.proposedClosures>0&&<p>{row.archiveSummary.proposedClosures} open bieding(en) ter afsluitcontrole</p>}</div>}
             </article>)}
             {!buckets.get(lane.id)?.length&&<p className="py-3 text-center text-[11px] text-muted-foreground">Geen dossiers</p>}
-          </div>
+          </PipelineLaneScroll>
         </section>)}
       </div>
     </PipelineBoardViewport>

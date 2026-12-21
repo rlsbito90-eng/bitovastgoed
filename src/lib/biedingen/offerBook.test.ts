@@ -113,3 +113,16 @@ describe('biedboekpresentatie nieuwste eerst', () => {
     expect(biedboekMomentenNieuwsteEerst(traject.momenten).map(x=>x.moment.bieding.id)).toEqual(['a','z']);
   });
 });
+
+
+describe('neutrale archiefafsluiting', () => {
+  it('bewaart de laatst uitgebrachte kopersbieding en telt een concept niet als laatste bod', () => {
+    const [traject] = bouwBiedboek([
+      bod({ status:'afgesloten_archief', archivePreviousStatus:'ontvangen', archiveClosedAt:'2026-11-06T12:00:00Z' }),
+      bod({ id:'b2', status:'afgesloten_archief', archivePreviousStatus:'concept', archiveClosedAt:'2026-11-06T12:00:00Z', bieddatum:'2026-11-05', createdAt:'2026-11-05T10:00:00Z' }),
+    ]);
+    expect(traject.isOpen).toBe(false);
+    expect(traject.fase).toBe('afgesloten_archief');
+    expect(traject.laatsteKopersbod?.id).toBe('b1');
+  });
+});

@@ -8,7 +8,8 @@ export type BiedboekFase =
   | 'geaccepteerd'
   | 'afgewezen'
   | 'ingetrokken'
-  | 'verlopen';
+  | 'verlopen'
+  | 'afgesloten_archief';
 
 export interface BiedboekTraject {
   key: string;
@@ -29,7 +30,7 @@ export interface BiedboekTraject {
 export interface BiedboekMoment {
   key: string;
   bieding: Bieding;
-  soort: 'bod' | 'afwijzing' | 'acceptatie' | 'intrekking' | 'verloop';
+  soort: 'bod' | 'afwijzing' | 'acceptatie' | 'intrekking' | 'verloop' | 'archiefafsluiting';
   /** Datum van de gebeurtenis, of null als historische bron die niet bevat. */
   datum: string | null;
   label: string;
@@ -63,6 +64,7 @@ export const BIEDBOEK_FASE_LABELS: Record<BiedboekFase, string> = {
   afgewezen: 'Afgewezen',
   ingetrokken: 'Ingetrokken',
   verlopen: 'Verlopen',
+  afgesloten_archief: 'Afgesloten — archief',
 };
 
 /** Een statuswijziging is een afzonderlijke gebeurtenis, geen nieuw prijsvoorstel. */
@@ -77,12 +79,13 @@ export function bouwBiedboekMomenten(rondes: Bieding[]): BiedboekMoment[] {
     momenten.push({
       key: bieding.id + ':bod',
       bieding, soort: 'bod', datum: bieding.bieddatum,
-      label: biedRondeLabel(bieding), sorteertijd: bodtijd,
+      label: bieding.status==='afgesloten_archief'&&bieding.archivePreviousStatus==='concept'?'Concept geregistreerd (niet uitgebracht)':biedRondeLabel(bieding), sorteertijd: bodtijd,
     });
 
     const status = effectieveStatus(bieding);
     const isKoper = bieding.richting === 'van_koper';
     const gebeurtenis =
+      status === 'afgesloten_archief' ? { soort: 'archiefafsluiting' as const, datum: bieding.archiveClosedAt, label: 'Administratief afgesloten bij archivering object' } :
       status === 'afgewezen' ? { soort: 'afwijzing' as const, datum: bieding.rejectedAt,
         label: isKoper ? 'Kopersbod afgewezen door verkoper' : 'Verkopersvoorstel afgewezen' } :
       status === 'geaccepteerd' ? { soort: 'acceptatie' as const, datum: bieding.acceptedAt,
@@ -127,10 +130,12 @@ export function bouwBiedboek(items: Bieding[]): BiedboekTraject[] {
 
   return [...groepen.entries()].map(([key, ongeordend]) => {
     const rondes = [...ongeordend].sort(vergelijkBiedRondes);
-    const laatste = rondes[rondes.length - 1];
-    const laatsteKopersbod = [...rondes].reverse().find(b => b.richting === 'van_koper' && b.bedrag != null) ?? null;
+    const lastClosure=Math.max(0,...rondes.filter(b=>b.status==='afgesloten_archief').map(b=>datumWaarde(b.archiveClosedAt)));
+    const newOpen=lastClosure>0?rondes.filter(b=>['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd'].includes(effectieveStatus(b))&&datumWaarde(b.createdAt)>lastClosure):[];
+    const laatste = newOpen.length?newOpen[newOpen.length-1]:rondes[rondes.length - 1];
+    const laatsteKopersbod = [...rondes].reverse().find(b => b.richting === 'van_koper' && b.bedrag != null && b.status!=='concept' && (b.status!=='afgesloten_archief'||(!!b.archivePreviousStatus&&b.archivePreviousStatus!=='concept'))) ?? null;
     const laatsteVerkopersvoorstel = [...rondes].reverse().find(b =>
-      (b.richting === 'van_verkoper' || b.richting === 'namens_verkoper') && b.bedrag != null,
+      (b.richting === 'van_verkoper' || b.richting === 'namens_verkoper') && b.bedrag != null && b.status!=='concept' && (b.status!=='afgesloten_archief'||(!!b.archivePreviousStatus&&b.archivePreviousStatus!=='concept')),
     ) ?? null;
     const momenten = bouwBiedboekMomenten(rondes);
     const laatsteMoment = momenten[momenten.length - 1];
@@ -138,9 +143,10 @@ export function bouwBiedboek(items: Bieding[]): BiedboekTraject[] {
     const status = effectieveStatus(laatste);
     let fase: BiedboekFase;
     if (geaccepteerd) fase = 'geaccepteerd';
-    else if (laatsteMoment.soort === 'afwijzing') fase = 'afgewezen';
-    else if (laatsteMoment.soort === 'intrekking') fase = 'ingetrokken';
-    else if (laatsteMoment.soort === 'verloop') fase = 'verlopen';
+    else if (!newOpen.length && (status==='afgesloten_archief'||laatsteMoment.soort==='archiefafsluiting')) fase='afgesloten_archief';
+    else if (!newOpen.length && laatsteMoment.soort === 'afwijzing') fase = 'afgewezen';
+    else if (!newOpen.length && laatsteMoment.soort === 'intrekking') fase = 'ingetrokken';
+    else if (!newOpen.length && laatsteMoment.soort === 'verloop') fase = 'verlopen';
     else if (status === 'concept') fase = 'concept';
     else if (status === 'aangepast_bod_gevraagd') fase = 'wacht_op_koper';
     else if (laatste.richting === 'van_verkoper' || laatste.richting === 'namens_verkoper') fase = 'wacht_op_koper';

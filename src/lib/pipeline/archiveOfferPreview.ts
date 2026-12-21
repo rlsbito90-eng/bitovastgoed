@@ -2,7 +2,7 @@ import type { Bieding, BiedingStatus } from '@/lib/biedingen/types';
 import { ACTIEVE_BIEDING_STATUSSEN } from '@/lib/biedingen/status';
 
 /** Read-only archive proposal. A later atomic server command must re-check the live object and offers. */
-type HistoryRecord = Pick<Bieding,'id'|'objectId'|'relatieId'|'bedrag'|'status'|'richting'|'bodKarakter'|'offerType'|'bieddatum'|'createdAt'|'voorwaarden'>;
+type HistoryRecord = Pick<Bieding,'id'|'objectId'|'relatieId'|'bedrag'|'status'|'richting'|'bodKarakter'|'offerType'|'bieddatum'|'createdAt'|'voorwaarden'|'archivePreviousStatus'>;
 type Ordering = 'bid-date'|'registration'|'unknown'|'none';
 type Last = { bid:HistoryRecord|null; order:Ordering };
 const day=(value:string)=>{
@@ -28,8 +28,8 @@ function latest(records:readonly HistoryRecord[]):Last {
 export function archiveOfferPreview(objectId:string,complete:boolean,offers:readonly HistoryRecord[]) {
   if(!complete)return {complete:false as const,close:[],lastBuyer:{bid:null,order:'unknown'} as Last,lastExternal:{bid:null,order:'unknown'} as Last};
   const rows=offers.filter(b=>b.objectId===objectId);
-  const external=rows.filter(b=>b.status!=='concept'&&b.richting!=='intern');
-  // No patch, no new status yet, no change to terminal records. Preserve original status and exact IDs.
+  const external=rows.filter(b=>b.richting!=='intern'&&b.status!=='concept'&&(b.status!=='afgesloten_archief'||(b.archivePreviousStatus!=null&&b.archivePreviousStatus!=='concept')));
+  // Preview only. Persisted closure is performed by the separate reviewed server transaction.
   const close=rows.filter(b=>ACTIEVE_BIEDING_STATUSSEN.includes(b.status))
     .map(b=>({id:b.id,objectId:b.objectId,relatieId:b.relatieId,originalStatus:b.status as BiedingStatus,proposedStatus:'afgesloten_archief' as const}));
   return {complete:true as const,close,lastBuyer:latest(external.filter(b=>b.richting==='van_koper')),lastExternal:latest(external)};

@@ -34,6 +34,7 @@ const statusTone: Record<BiedingStatus, Tone> = {
   afgewezen: 'crimson',
   ingetrokken: 'neutral',
   verlopen: 'neutral',
+  afgesloten_archief: 'neutral',
 };
 
 export function OfferStatusBadge({ bieding }: { bieding: Bieding }) {

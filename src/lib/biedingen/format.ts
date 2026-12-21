@@ -69,7 +69,7 @@ export function dagenTotVerval(b: Pick<Bieding, 'geldigTot'>): number | null {
 
 export function isVerlopen(b: Pick<Bieding, 'geldigTot' | 'geldigTotTijd' | 'status'>, now = new Date()) {
   if (!b.geldigTot) return false;
-  if (b.status === 'geaccepteerd' || b.status === 'afgewezen' || b.status === 'ingetrokken') return false;
+  if (b.status === 'geaccepteerd' || b.status === 'afgewezen' || b.status === 'ingetrokken' || b.status === 'afgesloten_archief') return false;
   if (b.geldigTotTijd) {
     const exact = bidDeadlineInstant(b.geldigTot,b.geldigTotTijd.slice(0,8));
     return exact !== null && exact <= now.getTime();

@@ -230,7 +230,7 @@ export default function OfferFormDialog({
   const metric = (v: number | null, suffix: string) => v == null ? '—' : v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + suffix;
   const area = getBerekenM2Bron(selectedObject, selectedObject?.type);
   const marketValue = positive(selectedObject?.marktwaardeIndicatie);
-  const recent = items.filter(b => b.objectId === form.objectId && b.relatieId === form.relatieId && b.id !== bieding?.id && !['concept','afgewezen','ingetrokken','verlopen'].includes(b.status));
+  const recent = items.filter(b => b.objectId === form.objectId && b.relatieId === form.relatieId && b.id !== bieding?.id && !['concept','afgewezen','ingetrokken','verlopen','afgesloten_archief'].includes(b.status));
   const latestBuyer = recent.find(b => b.richting === 'van_koper' && b.bedrag != null);
   const latestSeller = recent.find(b => ['van_verkoper','namens_verkoper'].includes(b.richting) && b.bedrag != null);
   const comparisonRows = [
@@ -273,7 +273,7 @@ export default function OfferFormDialog({
         geldigTot: form.geldigTot || null,
         geldigTotTijd: form.geldigTot ? form.geldigTotTijd || null : null,
         // Definitieve beslissingen lopen uitsluitend via de aparte accepteren/afwijzen-acties.
-        ...(!isEdit || !['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen'].includes(bieding?.status ?? '')
+        ...(!isEdit || !['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief'].includes(bieding?.status ?? '')
           ? { status: form.status } : {}),
         offerType: form.offerType,
         bodKarakter: form.bodKarakter || null,
@@ -449,7 +449,7 @@ export default function OfferFormDialog({
             <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0 space-y-1.5">
               <Label>Status</Label>
-              {isEdit && bieding && ['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen'].includes(bieding.status) ? (
+              {isEdit && bieding && ['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief'].includes(bieding.status) ? (
                 <div className="rounded-md border px-3 py-2 text-sm bg-muted/30">{BIEDING_STATUS_LABELS[bieding.status]}</div>
               ) : counterTo ? (
                 <div className="rounded-md border px-3 py-2 text-sm bg-muted/30">{BIEDING_STATUS_LABELS[form.status]}</div>
@@ -458,7 +458,7 @@ export default function OfferFormDialog({
                   <SelectTrigger className="min-w-0 max-w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(BIEDING_STATUS_LABELS)
-                      .filter(([k]) => !['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen'].includes(k))
+                      .filter(([k]) => !['geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief'].includes(k))
                       .map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                   </SelectContent>
                 </Select>

@@ -50,6 +50,8 @@ export function actueleBiedpositie(
         vervolgstap: 'Nieuwe geldigheid of nieuw voorstel bij partijen navragen',
         toelichting: 'Het verlopen voorstel is niet meer als actief bod weergegeven.',
       };
+    case 'afgesloten_archief':
+      return {titel:'Administratief afgesloten',vervolgstap:'Geen openstaande bieding',toelichting:'Object gearchiveerd; eerdere biedingsgegevens blijven bewaard. Dit is geen afwijzing of intrekking.'};
     case 'concept':
       return {
         titel: 'Concept geregistreerd',

@@ -2,7 +2,7 @@ import { PIPELINE_FASES, type PipelineFase } from '@/data/mock-data';
 import type { Bieding, BiedingRichting, BiedingStatus } from './types';
 
 const PHASE_ORDER = new Map(PIPELINE_FASES.map((fase, index) => [fase.key, index]));
-const NO_PROGRESS = new Set<BiedingStatus>(['concept', 'afgewezen', 'ingetrokken', 'verlopen']);
+const NO_PROGRESS = new Set<BiedingStatus>(['concept', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief']);
 
 export function getOfferProgressTarget(
   bieding: Pick<Bieding, 'status' | 'offerType' | 'richting' | 'counterOfferToId'>,
@@ -54,7 +54,7 @@ export interface NegotiationPosition {
 }
 
 const positionTimestamp = (b: Bieding) => new Date(b.createdAt || b.bieddatum).getTime();
-const isPositionRecord = (b: Bieding) => !['concept', 'afgewezen', 'ingetrokken', 'verlopen'].includes(b.status);
+const isPositionRecord = (b: Bieding) => !['concept', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief'].includes(b.status);
 
 export function getNegotiationPositions(items: Bieding[]): NegotiationPosition[] {
   const byRelatie = new Map<string, Bieding[]>();

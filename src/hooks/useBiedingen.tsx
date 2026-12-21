@@ -201,6 +201,9 @@ export function useBiedingen(scope: Scope) {
       throw new Error('Alleen een kopersbod kan als aankoopbod worden geaccepteerd. Registreer een akkoord op het verkopersvoorstel als nieuw kopersbod.');
     }
 
+    if (bieding.status !== 'geaccepteerd' && (!['ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd'].includes(bieding.status) || bieding.bodKarakter !== 'formeel' || bieding.offerType === 'indicatief')) {
+      throw new Error('Accepteer alleen een uitgebracht, expliciet formeel kopersbod.');
+    }
     const { data, error } = await (supabase as any).rpc('accept_bieding_en_start_deal', {
       p_bieding_id: id,
       p_wijs_andere_af: opts.wijsAndereAf,

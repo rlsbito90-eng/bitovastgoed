@@ -9,7 +9,8 @@ export type BiedingStatus =
   | 'geaccepteerd'
   | 'afgewezen'
   | 'ingetrokken'
-  | 'verlopen';
+  | 'verlopen'
+  | 'afgesloten_archief';
 
 export type BodKarakter = 'indicatief' | 'formeel';
 
@@ -119,6 +120,9 @@ export interface Bieding {
   aangemaaktDoor?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Original status before neutral archival closure; historical draft is not an actual bid. */
+  archivePreviousStatus?: BiedingStatus | null;
+  archiveClosedAt?: string | null;
 }
 
 export const BIEDING_STATUS_LABELS: Record<BiedingStatus, string> = {
@@ -131,6 +135,7 @@ export const BIEDING_STATUS_LABELS: Record<BiedingStatus, string> = {
   afgewezen: 'Afgewezen',
   ingetrokken: 'Ingetrokken',
   verlopen: 'Verlopen',
+  afgesloten_archief: 'Afgesloten — archief',
 };
 
 export const BOD_KARAKTER_LABELS: Record<BodKarakter, string> = {
@@ -180,7 +185,7 @@ export const OPEN_STATUSES: BiedingStatus[] = [
 ];
 
 export const CLOSED_STATUSES: BiedingStatus[] = [
-  'geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen',
+  'geaccepteerd', 'afgewezen', 'ingetrokken', 'verlopen', 'afgesloten_archief',
 ];
 
 export function isOpenStatus(s: BiedingStatus) {

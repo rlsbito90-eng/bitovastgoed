@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit} from '@playwright/test';
+import {createServer} from 'vite';
+const server=await createServer({server:{host:'127.0.0.1',port:4178,strictPort:true},mode:'test'});
+await server.listen();
+try {
+ for(const [engine,browserType] of [['Chromium',chromium],['WebKit',webkit]]){
+  const browser=await browserType.launch({headless:true});
+  try {
+   for(const colorScheme of ['light','dark']){
+    const page=await browser.newPage({viewport:{width:1280,height:720},colorScheme});
+    await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    await page.goto('http://127.0.0.1:4178/e2e/pipeline-scroll/index.html?columns=1');
+    const vp=page.getByRole('region',{name:'Testpipeline scrollgebied'});
+    const x=page.locator('[data-pipeline-scrollbar="horizontal"]');
+    const first=page.getByRole('region',{name:'Testfase 2 kaarten'});
+    const second=page.getByRole('region',{name:'Testfase 3 kaarten'});
+    const rail=page.locator('[data-pipeline-stage="1"] [data-pipeline-lane-scrollbar]');
+    await x.waitFor({state:'visible'});await rail.waitFor({state:'visible'});
+    assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100),'lane must overflow independently');
+    assert(await vp.evaluate(e=>e.scrollHeight<=e.clientHeight+2),'outer board must not vertically overflow');
+    const head=page.getByRole('heading',{name:'Testfase 2',exact:true});const before=await head.boundingBox();
+    await first.hover();await page.mouse.wheel(0,480);
+    await page.waitForFunction(()=>document.querySelector('[data-crm-scroll="fixture-lane-1"]').scrollTop>100);
+    assert(await second.evaluate(e=>e.scrollTop)===0,'sibling lane scrolled');
+    assert(await vp.evaluate(e=>e.scrollTop)===0,'outer viewport scrolled');
+    const after=await head.boundingBox();assert(before&&after&&Math.abs(before.y-after.y)<2,'heading moved');
+    // Drag a lane thumb without affecting the sibling or losing the horizontal rail.
+    const tb=await rail.locator('.pipeline-scroll-thumb').boundingBox();assert(tb);
+    await page.mouse.move(tb.x+tb.width/2,tb.y+tb.height/2);await page.mouse.down();
+    await page.mouse.move(tb.x+tb.width/2,tb.y+tb.height/2+80,{steps:10});await page.mouse.up();
+    assert(await first.evaluate(e=>e.scrollTop)>480);
+    assert(await second.evaluate(e=>e.scrollTop)===0);
+    const xb=await x.boundingBox();assert(xb&&xb.y+xb.height<=720);
+    await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('7');
+    await page.waitForFunction(()=>{const e=document.querySelector('[data-pipeline-viewport]');return e.scrollLeft>=e.scrollWidth-e.clientWidth-4;});
+    await page.getByRole('button',{name:'Lijstweergave'}).click();await x.waitFor({state:'detached'});
+    assert(await page.locator('[data-pipeline-lane-viewport]').count()===0);
+    await vp.evaluate(e=>e.scrollTop=0);await vp.hover();await page.mouse.wheel(0,420);
+    await page.waitForFunction(()=>document.querySelector('[data-pipeline-viewport]').scrollTop>100);
+    await page.getByRole('button',{name:'Kanbanweergave'}).click();await x.waitFor({state:'visible'});
+    await vp.evaluate(e=>{e.scrollTop=0;e.scrollLeft=0;});
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('1');
+    await page.waitForFunction(()=>{const e=document.querySelector('[data-crm-scroll="fixture-lane-1"]');const r=e?.getBoundingClientRect();return r&&r.left>=-2&&r.right<=390;});
+    const mobile=await x.boundingBox();assert(mobile&&mobile.y+mobile.height<=844&&mobile.x+mobile.width<=390);
+    assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100));
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    await page.close();
+    console.log('PASS',engine,colorScheme,'independent lanes, fixed headings, rails, phase jump, list and mobile width');
+   }
+  }finally{await browser.close();}
+ }
+}finally{await server.close();}

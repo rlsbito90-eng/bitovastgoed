@@ -54,6 +54,7 @@ const faseKleur: Record<BiedboekFase, string> = {
   afgewezen: 'bg-destructive/10 text-destructive',
   ingetrokken: 'bg-muted text-muted-foreground',
   verlopen: 'bg-muted text-muted-foreground',
+  afgesloten_archief: 'bg-muted text-muted-foreground',
 };
 
 export default function BiedingenSection({
@@ -79,6 +80,7 @@ export default function BiedingenSection({
     setAuditVersie(v => v + 1);
   };
 
+  const isArchivedObject = (id: string) => { const object = getObjectById(id); return Boolean(object?.isArchived || object?.archivedAt); };
   const showObject = toonObject ?? !('objectId' in scope);
   const showRelatie = toonRelatie ?? !('relatieId' in scope);
   const aantalOpen = trajecten.filter(t => t.isOpen).length;
@@ -178,7 +180,7 @@ export default function BiedingenSection({
           <Button variant="outline" size="sm" onClick={() => setAuditOpen(v => !v)} aria-expanded={auditOpen}>
             <Clock3 className="h-4 w-4 mr-1" />{auditOpen ? 'Verberg logboek' : 'Wijzigingslogboek'}
           </Button>
-          <Button size="sm" onClick={() => handleNew()}>
+          <Button size="sm" disabled={'objectId' in scope && isArchivedObject(scope.objectId)} onClick={() => handleNew()}>
             <Plus className="h-4 w-4 mr-1" />Nieuw bod
           </Button>
         </div>
@@ -278,7 +280,7 @@ export default function BiedingenSection({
                           <RefreshCw className="h-4 w-4 mr-1" />Aangepast bod gevraagd
                         </Button>
                       )}
-                      {isKopersbod && laatste.bedrag != null && laatste.bedrag > 0 && (
+                      {isKopersbod && laatste.bodKarakter==='formeel' && laatste.offerType!=='indicatief' && laatste.bedrag != null && laatste.bedrag > 0 && (
                         <Button variant="outline" size="sm" onClick={() => setAcceptTarget(laatste)}>
                           <Check className="h-4 w-4 mr-1" />Accepteren
                         </Button>
@@ -293,7 +295,7 @@ export default function BiedingenSection({
                       <CalendarPlus2 className="h-4 w-4 mr-1" />Opvolging plannen
                     </Button>
                   )}
-                  {!traject.isOpen && (
+                  {!traject.isOpen && !isArchivedObject(traject.objectId) && (
                     <Button variant="ghost" size="sm" onClick={() => handleNew({ objectId: traject.objectId, relatieId: traject.relatieId })}>
                       <Plus className="h-4 w-4 mr-1" />Nieuw bod in traject
                     </Button>
@@ -327,7 +329,7 @@ export default function BiedingenSection({
                             {!beslissing && (
                               <div className="flex items-start gap-1 shrink-0">
                                 <div className="text-base font-semibold tabular-nums">{fmtEur(bieding.bedrag)}</div>
-                                <DropdownMenu>
+                                {bieding.status !== 'afgesloten_archief' && <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Acties voor deze biedingsstap">
                                       <MoreHorizontal className="h-4 w-4" />
@@ -358,7 +360,7 @@ export default function BiedingenSection({
                                       </AlertDialogContent>
                                     </AlertDialog>
                                   </DropdownMenuContent>
-                                </DropdownMenu>
+                                </DropdownMenu>}
                               </div>
                             )}
                           </div>
