@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.108.2';
 import webpush from 'npm:web-push@3.6.7';
 import { bidDeadlineDeliveryDecision } from './bid-deadline-policy.ts';
+import { acquireCurrentDelivery, isGuardedTaskEvent, taskDeliveryDecision } from './task-delivery-policy.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -320,11 +321,14 @@ Deno.serve(async (req: Request) => {
 
     for (const delivery of pending ?? []) {
       const d = delivery as any;
-      const event: any = eventMap.get(d.notification_event_id);
-      const subscription: any = subMap.get(d.subscription_id);
+      let event: any = eventMap.get(d.notification_event_id);
+      let subscription: any = subMap.get(d.subscription_id);
 
       if (['connect_seller_reply_due','connect_seller_intake_due'].includes(event?.event_type)) { continue; }
-      if (!event || !subscription || event.resolved_at || event.dismissed_at || subscription.revoked_at || subscription.push_enabled === false) {
+      const bidGuard = event?.event_type === 'bid_expiry' && event?.source_type === 'taak';
+      const taskGuard = isGuardedTaskEvent(event);
+      const requiresFinalCheck = bidGuard || taskGuard;
+      if (!event || (!requiresFinalCheck && (!subscription || event.resolved_at || event.dismissed_at || subscription.revoked_at || subscription.push_enabled === false))) {
         await supabase
           .from('notification_deliveries')
           .update({ failed_at: new Date().toISOString(), failure_code: 'inactive_source_or_subscription', updated_at: new Date().toISOString() })
@@ -338,8 +342,8 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const pref = prefMap.get(event.user_id);
-      if (pref?.push_enabled === false) {
+      let pref = prefMap.get(event.user_id);
+      if (!requiresFinalCheck && pref?.push_enabled === false) {
         await supabase
           .from('notification_deliveries')
           .update({ failed_at: new Date().toISOString(), failure_code: 'push_disabled', updated_at: new Date().toISOString() })
@@ -348,15 +352,91 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      if (inQuietHours(pref)) {
+      if (!requiresFinalCheck && inQuietHours(pref)) {
         deferred++;
         continue;
+      }
+
+      let presentationTask: any = taskMap.get(event.source_id);
+      // The central queue is shared. Claim and check the current source, not a
+      // batch snapshot; rescheduling can supersede an in-flight lease.
+      let ttl = event.priority === 'kritiek' ? 86400 : 21600;
+      let leaseUntil: string | null = null;
+      const updateDelivery = (fields: Record<string, unknown>) => {
+        let q = supabase.from('notification_deliveries').update(fields).eq('id', d.id);
+        if (leaseUntil) q = q.eq('available_at', leaseUntil).is('sent_at', null).is('failed_at', null);
+        return q;
+      };
+      if (requiresFinalCheck) {
+        const original = event;
+        const claimUntil = new Date(Date.now() + 120000).toISOString();
+        try {
+          const checked = await acquireCurrentDelivery(
+            async () => {
+              const {data,error} = await supabase.from('notification_deliveries')
+                .update({available_at:claimUntil,updated_at:new Date().toISOString()})
+                .eq('id',d.id).eq('available_at',d.available_at)
+                .eq('notification_event_id',original.id).eq('subscription_id',d.subscription_id)
+                .is('sent_at',null).is('failed_at',null).select('id').maybeSingle();
+              if(error)throw error;
+              if(data)leaseUntil=claimUntil;
+              return !!data;
+            },
+            async () => {
+              const [pe,ev,su,ta] = await Promise.all([
+                supabase.from('notification_preferences')
+                  .select('push_enabled,bid_expiry_enabled,quiet_hours_enabled,quiet_hours_start,quiet_hours_end,timezone')
+                  .eq('user_id',original.user_id).maybeSingle(),
+                supabase.from('notification_events')
+                  .select('id,user_id,event_type,source_type,source_id,title,body,href,occurrence_key,scheduled_at,resolved_at,dismissed_at,priority,metadata')
+                  .eq('id',original.id).eq('user_id',original.user_id).maybeSingle(),
+                supabase.from('push_subscriptions')
+                  .select('id,user_id,endpoint,p256dh,auth_key,revoked_at,push_enabled')
+                  .eq('id',d.subscription_id).eq('user_id',original.user_id).maybeSingle(),
+                taskGuard ? supabase.from('taken')
+                  .select('id,titel,type_taak,status,owner_user_id,soft_deleted_at,deadline,deadline_tijd,prioriteit,reminder_version,reminder_policy,plan_datum,plan_tijd,plan_reminder_mode,relatie_id,object_id,off_market_signaal_id')
+                  .eq('id',original.source_id).eq('owner_user_id',original.user_id).maybeSingle()
+                  : Promise.resolve({data:null,error:null}),
+              ]);
+              for(const result of [pe,ev,su,ta])if(result.error)throw result.error;
+              return {preference:pe.data,event:ev.data,subscription:su.data,task:ta.data};
+            },
+            async () => {
+              const {data,error}=await supabase.from('notification_deliveries').select('id')
+                .eq('id',d.id).eq('available_at',claimUntil).eq('notification_event_id',original.id)
+                .eq('subscription_id',d.subscription_id).is('sent_at',null).is('failed_at',null).maybeSingle();
+              if(error)throw error;
+              return !!data;
+            },
+          );
+          if(!checked.held)continue;
+          const current:any=checked.current;
+          const subscriptionValid=current.subscription && current.subscription.user_id===original.user_id &&
+            !current.subscription.revoked_at && current.subscription.push_enabled!==false;
+          const sameIdentity=current.event && current.event.source_id===original.source_id &&
+            current.event.occurrence_key===original.occurrence_key && current.event.event_type===original.event_type;
+          const decision=(!subscriptionValid||!sameIdentity)
+            ? {action:'cancel' as const,reason:'inactive_source_or_subscription'}
+            : bidGuard ? bidDeadlineDeliveryDecision(current.event,current.preference,Date.now())
+            : taskDeliveryDecision(original,current.event,current.task,current.subscription,current.preference,Date.now());
+          if(decision.action==='cancel'){
+            await updateDelivery({failed_at:new Date().toISOString(),failure_code:decision.reason,updated_at:new Date().toISOString()});
+            permanentlyFailed++;
+            continue;
+          }
+          if(decision.action!=='send'||inQuietHours(current.preference)){deferred++;continue;}
+          ttl=decision.ttl;
+          event=current.event;
+          subscription=current.subscription;
+          pref=current.preference;
+          if(taskGuard)presentationTask=current.task;
+        } catch {deferred++;continue;}
       }
 
       let pushTitle = event.title;
       let pushBody = event.body || '';
       if (event.source_type === 'taak') {
-        const task: any = taskMap.get(event.source_id);
+        const task: any = presentationTask;
         if (task) {
           const presentatie = taakPushPresentatie(
             event,
@@ -372,49 +452,6 @@ Deno.serve(async (req: Request) => {
           pushTitle = presentatie.title;
           pushBody = presentatie.body;
         }
-      }
-
-      // Deadline events are prepared in advance. Re-read delivery, preference
-      // and event immediately before the irreversible external send. Do not
-      // treat a stale in-memory event snapshot as authorization to send.
-      let ttl = event.priority === 'kritiek' ? 86400 : 21600;
-      let leaseUntil: string | null = null;
-      const updateDelivery = (fields: Record<string, unknown>) => {
-        let q = supabase.from('notification_deliveries').update(fields).eq('id', d.id);
-        if (leaseUntil) q = q.eq('available_at', leaseUntil).is('sent_at', null).is('failed_at', null);
-        return q;
-      };
-      if (event.event_type === 'bid_expiry' && event.source_type === 'taak') {
-        // Conditional update serializes competing workers for this delivery.
-        // A crash leaves a bounded lease; the existing retry queue can recover.
-        const claimUntil = new Date(Date.now() + 120000).toISOString();
-        const { data: claim, error: claimError } = await supabase
-          .from('notification_deliveries')
-          .update({ available_at: claimUntil, updated_at: new Date().toISOString() })
-          .eq('id', d.id).eq('available_at', d.available_at)
-          .is('sent_at', null).is('failed_at', null).select('id').maybeSingle();
-        if (claimError) { deferred++; continue; }
-        if (!claim) continue;
-        leaseUntil = claimUntil;
-        const { data: currentPreference, error: preferenceReadError } = await supabase
-          .from('notification_preferences')
-          .select('push_enabled, bid_expiry_enabled, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone')
-          .eq('user_id', event.user_id).maybeSingle();
-        if (preferenceReadError) { deferred++; continue; }
-        const { data: currentEvent, error: eventReadError } = await supabase
-          .from('notification_events')
-          .select('id,user_id,event_type,source_type,source_id,scheduled_at,resolved_at,dismissed_at,priority,metadata')
-          .eq('id', event.id).eq('user_id', event.user_id).maybeSingle();
-        if (eventReadError) { deferred++; continue; }
-        const decision = bidDeadlineDeliveryDecision(currentEvent, currentPreference, Date.now());
-        if (decision.action === 'cancel') {
-          await updateDelivery({ failed_at: new Date().toISOString(), failure_code: decision.reason, updated_at: new Date().toISOString() });
-          permanentlyFailed++;
-          continue;
-        }
-        if (decision.action === 'defer' || inQuietHours(currentPreference)) { deferred++; continue; }
-        if (decision.action !== 'send') { deferred++; continue; }
-        ttl = decision.ttl;
       }
 
       const payload = JSON.stringify({
