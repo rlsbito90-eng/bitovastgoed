@@ -27,6 +27,8 @@ export function taskDeliveryDecision(expected:any,event:any,task:any,subscriptio
   if(!subscription||subscription.user_id!==event.user_id||subscription.revoked_at||subscription.push_enabled===false)
     return cancel('inactive_source_or_subscription');
   if(preference?.push_enabled===false)return cancel('push_disabled');
+  const preferenceKey=event.event_type==='task_overdue'?'task_overdue_enabled':event.event_type==='high_priority_task'?'high_priority_task_enabled':'task_due_enabled';
+  if(preference?.[preferenceKey]===false)return cancel('task_notification_disabled');
   if(!task||task.id!==event.source_id||task.owner_user_id!==event.user_id||task.soft_deleted_at||
     !['open','in_uitvoering','wacht_op_reactie'].includes(task.status))
     return cancel('inactive_task');

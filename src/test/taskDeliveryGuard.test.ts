@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
+import ts from 'typescript';
 import { acquireCurrentDelivery, isGuardedTaskEvent, taskDeliveryDecision as decide } from '../../supabase/functions/notification-push-send/task-delivery-policy';
 const now=Date.parse('2026-12-21T11:00:00Z');
 const pref={push_enabled:true,timezone:'Europe/Amsterdam'};
@@ -25,6 +26,7 @@ describe('Final task notification delivery policy',()=>{
    expect(pick({}, {},pref,{...sub,user_id:'other'}).action).toBe('cancel');
    expect(pick({}, {},pref,{...sub,revoked_at:'2026-12-21'}).action).toBe('cancel');
    expect(pick({}, {},{...pref,push_enabled:false}).action).toBe('cancel');
+   expect(pick({}, {},{...pref,task_due_enabled:false})).toMatchObject({action:'cancel',reason:'task_notification_disabled'});
  });
  it('rejects obsolete version, deadline/time, and removed schedule',()=>{
    expect(pick({}, {reminder_version:3})).toMatchObject({action:'cancel',reason:'obsolete_task_version'});
@@ -78,6 +80,8 @@ describe('Queue claim simulation',()=>{
  });
  it('guards the original shared sender with CAS and fresh database rows',()=>{
    const code=fs.readFileSync('supabase/functions/notification-push-send/index.ts','utf8');
+   const syntax=ts.transpileModule(code,{compilerOptions:{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext},reportDiagnostics:true});
+   expect(syntax.diagnostics?.filter(d=>d.category===ts.DiagnosticCategory.Error)).toEqual([]);
    expect(code).toContain('.eq(\'id\',d.id).eq(\'available_at\',d.available_at)');
    expect(code).toContain('.eq(\'id\',d.id).eq(\'available_at\',claimUntil)');
    expect(code).toContain('taskDeliveryDecision(original,current.event,current.task,current.subscription,current.preference,Date.now())');

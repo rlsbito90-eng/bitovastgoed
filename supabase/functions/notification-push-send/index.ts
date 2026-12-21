@@ -385,7 +385,7 @@ Deno.serve(async (req: Request) => {
             async () => {
               const [pe,ev,su,ta] = await Promise.all([
                 supabase.from('notification_preferences')
-                  .select('push_enabled,bid_expiry_enabled,quiet_hours_enabled,quiet_hours_start,quiet_hours_end,timezone')
+                  .select('push_enabled,bid_expiry_enabled,task_due_enabled,task_overdue_enabled,high_priority_task_enabled,quiet_hours_enabled,quiet_hours_start,quiet_hours_end,timezone')
                   .eq('user_id',original.user_id).maybeSingle(),
                 supabase.from('notification_events')
                   .select('id,user_id,event_type,source_type,source_id,title,body,href,occurrence_key,scheduled_at,resolved_at,dismissed_at,priority,metadata')
