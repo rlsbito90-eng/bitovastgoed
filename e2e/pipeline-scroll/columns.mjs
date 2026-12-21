@@ -27,6 +27,7 @@ try {
     await x.waitFor({state:'visible'});await rail.waitFor({state:'visible'});
     assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100),'lane must overflow independently');
     assert(await vp.evaluate(e=>e.scrollHeight<=e.clientHeight+2),'outer board must not vertically overflow');
+    assert(await page.locator('[data-pipeline-stage="1"] [aria-label="Potentiële courtage object"]').first().innerText().then(s=>s.includes('8.000')),'fee card visible');
     const head=page.getByRole('heading',{name:'Testfase 2',exact:true});const before=await head.boundingBox();
     await first.hover();await page.mouse.wheel(0,480);
     await page.waitForFunction(()=>document.querySelector('[data-crm-scroll="fixture-lane-1"]').scrollTop>100);

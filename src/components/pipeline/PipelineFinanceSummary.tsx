@@ -11,19 +11,19 @@ export function formatPipelineAmount(value:number,missing:number,ready:boolean){
  return (missing?'≥ ':'')+euro(value);
 }
 export function PipelineLaneFinance({amount,weight,ready}:{amount:PipelineAmount;weight?:number;ready:boolean}){
- return <div className="grid grid-cols-2 gap-2 border-t border-border/50 pt-2 tabular-nums" aria-label="Financiën fase">
+ return <div className="grid grid-cols-2 gap-2 px-2 py-2 tabular-nums" aria-label="Financiën fase">
    <div className="min-w-0"><span className="block text-[10px] text-muted-foreground">Dealwaarde</span><strong className="block break-words text-[11px] font-medium text-foreground" title="Totale bekende dealwaarde">{formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}</strong></div>
    <div className="min-w-0 text-right"><span className="block text-[10px] text-muted-foreground">Gewogen{weight==null?'':` · ${weight}%`}</span><strong className="block break-words text-[11px] font-medium text-foreground" title="Gewogen potentiële courtage, exclusief btw">{formatPipelineAmount(amount.weightedFee,amount.missingFee,ready)}</strong></div>
  </div>;
 }
 function Metric({label,value,accent=false}:{label:string;value:string;accent?:boolean}){
- return <div className="min-w-0"><div className="text-[10px] font-medium leading-tight text-muted-foreground sm:text-xs">{label}</div><div className={`mt-0.5 break-words text-sm font-semibold tabular-nums tracking-tight sm:text-base ${accent?'text-primary':'text-foreground'}`}>{value}</div></div>;
+ return <div className="min-w-0"><div className="text-[10px] font-medium leading-tight text-muted-foreground sm:text-xs">{label}</div><div className={`mt-0.5 break-words text-sm font-semibold tabular-nums tracking-tight sm:text-base ${accent?'pipeline-finance-accent':'text-foreground'}`}>{value}</div></div>;
 }
 export default function PipelineFinanceSummary({amount,ready}:{amount:PipelineAmount;ready:boolean}){
  const [open,setOpen]=useState(false);
  const incomplete=!ready||amount.missingValue>0||amount.missingFee>0||amount.reviewCount>0;
  return <>
-  <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/65 bg-card/60 px-3 py-2 sm:flex-nowrap" aria-label="Financiële pipelineprognose">
+  <div className="pipeline-finance-summary flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/65 bg-card/60 px-3 py-2 sm:flex-nowrap" aria-label="Financiële pipelineprognose">
    <div className="grid min-w-0 flex-1 grid-cols-3 gap-3 sm:gap-6">
     <Metric label="Dealwaarde" value={formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}/>
     <Metric label="Potentiële courtage" value={formatPipelineAmount(amount.potentialFee,amount.missingFee,ready)}/>

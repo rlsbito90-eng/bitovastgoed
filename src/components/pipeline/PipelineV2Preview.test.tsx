@@ -39,6 +39,8 @@ describe('V2 read-only review on actual board components',()=>{
   const {container}=render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
   expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
   expect(within(screen.getByRole('region',{name:'Indicatie & bezichtiging'})).getByText('Object A')).toBeInTheDocument();
+  const card=screen.getByText('Object A').closest('article')!;
+  expect(within(card).getByLabelText('Potentiële courtage object')).toHaveTextContent(/€\s*20/);
   expect(screen.queryByText('Object C archief')).not.toBeInTheDocument();
   choose('history');
   expect(screen.getByText('Object C archief')).toBeInTheDocument();
@@ -58,6 +60,7 @@ describe('V2 read-only review on actual board components',()=>{
   expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
   const card=within(screen.getByRole('region',{name:'Indicatief bod'})).getByText('Koper A').closest('article')!;
   expect(card).toHaveAttribute('draggable','false');
+  expect(within(card).queryByLabelText('Potentiële courtage object')).not.toBeInTheDocument();
   fireEvent.dragStart(card);fireEvent.drop(screen.getByRole('region',{name:'Transactie'}));
   expect(card).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Lijstweergave'}));

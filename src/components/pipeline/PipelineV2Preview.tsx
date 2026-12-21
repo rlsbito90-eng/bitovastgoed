@@ -17,8 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Lock, Building2 } from 'lucide-react';
 import { archiveOfferPreview } from '@/lib/pipeline/archiveOfferPreview';
 import {usePipelineFeeReporting} from '@/hooks/usePipelineFeeReporting';
+import PipelineObjectFee from './PipelineObjectFee';
 import PipelineFinanceSummary,{PipelineLaneFinance} from './PipelineFinanceSummary';
-import {projectPipelineFinance,DEFAULT_PIPELINE_WEIGHTS,type ObjectLaneId} from '@/lib/pipeline/pipelineV2Finance';
+import {projectPipelineFinance,projectObjectFees,DEFAULT_PIPELINE_WEIGHTS,type ObjectLaneId} from '@/lib/pipeline/pipelineV2Finance';
 
 type Row = {
   id:string; objectId:string; relationId?:string; title:string; subtitle?:string; search:string;
@@ -96,6 +97,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
   }))]));
   const lanes=lanesForScope(kind,scope).filter(lane=>!hideEmpty||(buckets.get(lane.id)?.length??0)>0);
   const finance=projectPipelineFinance({selection:kind==='object'&&scope==='active'?filtered:[],objects:objecten,deals,links:dealObjecten,offers:bids.items,fees:fees.rows,weights:{...DEFAULT_PIPELINE_WEIGHTS},complete:!storeLoading&&aiAttentionSourceReady===true&&dataReady&&!fees.loading&&!fees.error});
+  const objectFees=projectObjectFees({objects:objecten,deals,links:dealObjecten,fees:fees.rows,complete:!storeLoading&&aiAttentionSourceReady===true&&!fees.loading&&!fees.error});
   const fields:CrmFilterField[]=[
     {id:'priority',label:'Commerciële prioriteit',value:priority,onChange:v=>setPriority(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten')},
     {id:'property',label:'Vastgoedtype',value:propertyType,onChange:setPropertyType,options:filterOptions(propertyTypes.map(p=>({value:p.id,label:p.name})),'Elk type vastgoed')},
@@ -116,17 +118,18 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
     <PipelineBoardViewport boardRef={boardRef} scrollId={'v2-'+kind+'-kanban'} label={kind==='object'?'V2-objectpipeline':'V2-kandidatenpipeline'} view={view} columnScroll>
       <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
         {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} className={`${view==='kanban'?'w-[17rem] shrink-0':'w-full min-w-0'} pipeline-lane-panel rounded-lg p-2`}>
-          <header className="pipeline-lane-heading sticky top-0 z-10 space-y-2 rounded-md px-2 py-2"><div className="flex items-center justify-between gap-1">
-            <h2 className="text-xs font-semibold leading-tight">{lane.label}</h2><span className="pipeline-lane-count font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span></div>
+          <header className="pipeline-lane-heading sticky top-0 z-10 overflow-hidden rounded-md"><div className="pipeline-lane-title flex min-h-9 items-center justify-between gap-1 px-2 py-1.5">
+            <h2 className="text-xs font-semibold leading-tight">{lane.label}</h2><span className="pipeline-lane-count font-mono-data text-xs">{buckets.get(lane.id)?.length??0}</span></div>
             {kind==='object'&&scope==='active'&&<PipelineLaneFinance amount={finance.lanes[lane.id as ObjectLaneId]} ready={finance.ready} weight={DEFAULT_PIPELINE_WEIGHTS[lane.id as ObjectLaneId]}/>}
           </header>
           <PipelineLaneScroll view={view} scrollId={`v2-${kind}-lane-${lane.id}`} label={`${lane.label} kaarten`}>
             {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={false} className="pipeline-deal-card rounded-md border border-border/70 bg-background p-2.5">
-              <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground"/><span className="min-w-0 break-words leading-snug">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
+              <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="pipeline-building-icon h-3.5 w-3.5 shrink-0"/><span className="min-w-0 break-words leading-snug">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
               {row.subtitle&&(row.relationId||!row.title.toLocaleLowerCase('nl').includes(row.subtitle.toLocaleLowerCase('nl')))&&(row.relationId?<Link to={`/relaties/${row.relationId}`} draggable={false} className="text-xs text-muted-foreground hover:text-primary">{row.subtitle}</Link>:<p className="text-xs text-muted-foreground">{row.subtitle}</p>)}
               <p className="mt-1.5 text-[10px] text-muted-foreground" title={row.projection.legacy??undefined}>{row.legacyLabel}</p>
-              {row.priority!=='normaal'&&<p className="mt-0.5 text-[10px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[row.priority]}</p>}
+              {row.priority!=='normaal'&&<p className="mt-0.5 inline-flex rounded px-1.5 py-0.5 text-[10px] pipeline-priority">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[row.priority]}</p>}
               {row.amount!=null&&<div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-1 border-t border-border/50 pt-1.5"><span className="text-[10px] text-muted-foreground">{kind==='object'?'Vraagprijs':'Geregistreerd bod'}</span><strong className="text-xs font-mono-data font-semibold">{euro(row.amount)}</strong></div>}
+              {kind==='object'&&scope!=='history'&&<div className="mt-1"><PipelineObjectFee amount={objectFees.get(row.objectId)?.potential}/></div>}
               {row.action&&<p className="mt-1 text-[11px] text-muted-foreground">{row.action}{row.date?' · '+row.date.slice(0,10):''}</p>}
               {row.projection.reason&&<p className="mt-1 text-[11px] text-warning">{row.projection.reason}</p>}
               {row.archiveSummary&&<div className="mt-1 border-t border-border pt-1 text-[11px] text-muted-foreground"><p>{row.archiveSummary.text}</p>{row.archiveSummary.proposedClosures!=null&&row.archiveSummary.proposedClosures>0&&<p>{row.archiveSummary.proposedClosures} open bieding(en) ter afsluitcontrole</p>}</div>}

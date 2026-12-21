@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import ObjectPipelineKanban from './ObjectPipelineKanban';
@@ -23,7 +23,7 @@ const fixture=vi.hoisted(()=>({
  setStage:vi.fn(),updateCandidate:vi.fn()
 }));
 vi.mock('@/hooks/useBiedingen',()=>({useBiedingen:()=>({items:[],loading:false,error:null,refresh:vi.fn()})}));
-vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[],loading:false,error:null})}));
+vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[{objectId:'a',feeSource:'object',pipelineFee:22,objectForecastFeeReference:22}],loading:false,error:null})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:fixture.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
@@ -124,5 +124,35 @@ describe('Default grouped overview and temporary edit mode',()=>{
  fireEvent.click(screen.getByRole('button',{name:'Terug naar overzicht'}));
  expect(screen.getByRole('region',{name:'V2-kandidatenpipeline'})).toBeInTheDocument();
  expect(fixture.setStage).not.toHaveBeenCalled();expect(fixture.updateCandidate).not.toHaveBeenCalled();
+ });
+});
+
+function dragData(){
+ const values=new Map<string,string>();
+ return {setData:(k:string,v:string)=>values.set(k,v),getData:(k:string)=>values.get(k)??'',effectAllowed:'none',dropEffect:'none'};
+}
+describe('Legacy editing board transfer and per-card fee',()=>{
+ it('renders the same verified fee; an internal drag sends the exact object stage to the existing action once',async()=>{
+  const {container}=render(<MemoryRouter><ObjectPipelineKanban/></MemoryRouter>);
+  const card=screen.getByText('Alpha Amsterdam').closest('[draggable]')!;
+  expect(within(card as HTMLElement).getByLabelText('Potentiële courtage object')).toHaveTextContent(/€\s*22/);
+  const target=container.querySelector('[data-pipeline-stage="closing"]')!;
+  const transfer=dragData();
+  fireEvent.dragStart(card,{dataTransfer:transfer});
+  expect(transfer.getData('text/plain')).toBe('a');
+  fireEvent.dragOver(target,{dataTransfer:transfer});fireEvent.drop(target,{dataTransfer:transfer});
+  await waitFor(()=>expect(fixture.setStage).toHaveBeenCalledWith('a','closing',{manual:true}));
+  expect(fixture.setStage).toHaveBeenCalledOnce();
+ });
+ it('ignores a mismatched payload, and supports a candidate drag using the existing action',async()=>{
+  const {container}=render(<MemoryRouter><KandidatenKanban/></MemoryRouter>);
+  const card=screen.getByRole('link',{name:'Relatie A'}).closest('[draggable=true]')!;
+  const target=container.querySelector('[data-pipeline-stage="teaser_verstuurd"]')!;
+  const transfer=dragData();fireEvent.dragStart(card,{dataTransfer:transfer});
+  const external=dragData();external.setData('text/plain','wrong');
+  fireEvent.drop(target,{dataTransfer:external});expect(fixture.updateCandidate).not.toHaveBeenCalled();
+  fireEvent.dragOver(target,{dataTransfer:transfer});fireEvent.drop(target,{dataTransfer:transfer});
+  await waitFor(()=>expect(fixture.updateCandidate).toHaveBeenCalledWith('k1',{pipelineFase:'teaser_verstuurd'}));
+  expect(fixture.updateCandidate).toHaveBeenCalledOnce();
  });
 });

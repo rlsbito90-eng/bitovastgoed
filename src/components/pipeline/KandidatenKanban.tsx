@@ -194,14 +194,14 @@ export default function KandidatenKanban() {
                 <div
                   key={f.key}
                   data-pipeline-stage={f.key} data-drop-active={isOver||undefined}
-                  onDragOver={e => { if(view==='kanban'){ e.preventDefault(); setOverFase(f.key); } }}
+                  onDragOver={e => { if(dragId&&view==='kanban'){e.preventDefault();e.dataTransfer.dropEffect='move';setOverFase(f.key);} }}
                   onDragLeave={() => setOverFase(prev => prev === f.key ? null : prev)}
-                  onDrop={() => {if(view==='kanban')void handleDrop(f.key)}}
+                  onDrop={e=>{if(dragId&&e.dataTransfer.getData('text/plain')===dragId&&view==='kanban'){e.preventDefault();void handleDrop(f.key);}}}
                   className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} pipeline-lane-panel rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : ''}`}
                 >
-                  <div className="pipeline-lane-heading sticky top-0 z-10 flex items-center justify-between rounded-md px-2 py-2">
+                  <div className="pipeline-lane-heading pipeline-lane-title pipeline-classic-heading sticky top-0 z-10 flex min-h-9 items-center justify-between rounded-md px-2 py-2">
                     <PipelineFaseBadge fase={f.key} />
-                    <span className="pipeline-lane-count text-xs font-mono-data text-muted-foreground">{items.length}</span>
+                    <span className="pipeline-lane-count text-xs font-mono-data">{items.length}</span>
                   </div>
                   <PipelineLaneScroll view={view} scrollId={`candidate-lane-${f.key}`} label={`${f.label} kaarten`}>
                     {items.map(k => {
@@ -211,7 +211,7 @@ export default function KandidatenKanban() {
                         <div
                           key={k.id}
                           draggable={view==='kanban'}
-                          onDragStart={() => setDragId(k.id)}
+                          onDragStart={e => {e.dataTransfer.setData('text/plain',k.id);e.dataTransfer.effectAllowed='move';setDragId(k.id);}}
                           onDragEnd={() => { setDragId(null); setOverFase(null); }}
                           onClick={() => setBewerken(k)}
                           role="button"
@@ -227,7 +227,7 @@ export default function KandidatenKanban() {
                               onDragStart={e => e.preventDefault()}
                               className="text-sm font-semibold hover:text-primary flex items-start gap-1.5 min-w-0"
                             >
-                              <Building2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                              <Building2 className="pipeline-building-icon h-3.5 w-3.5 shrink-0" />
                               <span className="min-w-0 break-words leading-snug">{obj?.titel ?? '—'}</span>
                             </Link>
                           </div>

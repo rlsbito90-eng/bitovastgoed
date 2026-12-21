@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {projectPipelineFinance,DEFAULT_PIPELINE_WEIGHTS,validPipelineWeights} from './pipelineV2Finance';
+import {projectPipelineFinance,projectObjectFees,DEFAULT_PIPELINE_WEIGHTS,validPipelineWeights} from './pipelineV2Finance';
 const a={id:'a',vraagprijs:1000000},b={id:'b',vraagprijs:500000};
 const fee=(id:string,v:number)=>({objectId:id,feeSource:'object' as const,pipelineFee:v,realizedFee:0,objectForecastFeeReference:v});
 const base={selection:[{id:'a',objectId:'a',projection:{lane:'intake'}},{id:'a2',objectId:'a',projection:{lane:'intake'}},{id:'b',objectId:'b',projection:{lane:'bidding'}},{id:'h',objectId:'h',projection:{lane:'hold'}}],
@@ -30,5 +30,22 @@ describe('Pipeline V2 object finance',()=>{
   expect(validPipelineWeights({...DEFAULT_PIPELINE_WEIGHTS,notary:100})).toBe(false);
   expect(validPipelineWeights({...DEFAULT_PIPELINE_WEIGHTS,matching:2})).toBe(false);
   expect(validPipelineWeights({...DEFAULT_PIPELINE_WEIGHTS,extra:99})).toBe(false);
+ });
+});
+
+describe('Individual fee cards',()=>{
+ it('uses the exact same gross potential (excluding VAT) as the pipeline calculation, not weighted amounts',()=>{
+  const fees=projectObjectFees(base);
+  expect(fees.get('a')?.potential).toBe(20000);
+  expect(fees.get('b')?.potential).toBe(10000);
+  expect(projectPipelineFinance(base).total.potentialFee).toBe((fees.get('a')?.potential??0)+(fees.get('b')?.potential??0));
+ });
+ it('does not display invented or doubled fees for missing/ambiguous sources or realized transactions',()=>{
+  expect(projectObjectFees({...base,complete:false}).size).toBe(0);
+  expect(projectObjectFees({...base,fees:[fee('a',10000),fee('a',20000)]}).get('a')?.potential).toBeNull();
+  expect(projectObjectFees({...base,fees:[{...fee('a',10000),realizedAt:'2026-12-01'}]}).get('a')?.potential).toBeNull();
+  expect(projectObjectFees({...base,objects:[a,{...b,parentObjectId:'a'}]}).get('a')?.potential).toBeNull();
+  expect(projectObjectFees({...base,fees:[{...fee('a',10000),objectForecastFeeReference:999}]}).get('a')?.potential).toBeNull();
+  expect(projectObjectFees({...base,fees:[{...fee('a',10000),feeSource:'deal',dealFeeReference:10000}]}).get('a')?.potential).toBe(10000);
  });
 });

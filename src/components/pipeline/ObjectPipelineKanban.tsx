@@ -8,6 +8,9 @@ import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
 import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import { comparePipelineRows, earliestPipelineDate, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { useNavigate } from 'react-router-dom';
+import {usePipelineFeeReporting} from '@/hooks/usePipelineFeeReporting';
+import {projectObjectFees} from '@/lib/pipeline/pipelineV2Finance';
+import PipelineObjectFee from './PipelineObjectFee';
 import { useDataStore } from '@/hooks/useDataStore';
 import { Button } from '@/components/ui/button';
 import { Building2, Users, Calendar, Lock } from 'lucide-react';
@@ -30,8 +33,10 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
   const navigate = useNavigate();
   const {
     objecten, pipelineKandidaten, getDefaultObjectPipeline, getStagesVoorPipeline,
-    setObjectPipelineStage,
+    setObjectPipelineStage, deals=[],dealObjecten=[],loading,aiAttentionSourceReady,
   } = useDataStore();
+  const fees=usePipelineFeeReporting();
+  const objectFees=projectObjectFees({objects:objecten,deals,links:dealObjecten,fees:fees.rows,complete:!loading&&aiAttentionSourceReady===true&&!fees.loading&&!fees.error});
   const { propertyTypes, dealTypes } = usePropertyTaxonomie();
 
   const pipeline = getDefaultObjectPipeline();
@@ -137,17 +142,17 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
               <div
                 key={s.id}
                 data-pipeline-stage={s.id} data-drop-active={isOver||undefined}
-                onDragOver={e => { if(s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban'){e.preventDefault(); setOverStage(s.id);} }}
+                onDragOver={e => { if(dragId&&s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban'){e.preventDefault();e.dataTransfer.dropEffect='move';setOverStage(s.id);} }}
                 onDragLeave={() => setOverStage(prev => prev === s.id ? null : prev)}
-                onDrop={()=>{if(s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban')void handleDrop(s.id)}}
+                onDrop={e=>{if(dragId&&e.dataTransfer.getData('text/plain')===dragId&&s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban'){e.preventDefault();void handleDrop(s.id);}}}
                 className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} pipeline-lane-panel rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : ''}`}
               >
-                <div className="pipeline-lane-heading sticky top-0 z-10 flex items-center justify-between rounded-md px-2 py-2">
+                <div className="pipeline-lane-heading pipeline-lane-title pipeline-classic-heading sticky top-0 z-10 flex min-h-9 items-center justify-between rounded-md px-2 py-2">
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border rounded-full" style={s.color ? { borderColor: s.color, color: s.color } : undefined}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color ?? 'currentColor' }} />
                     {s.name}
                   </span>
-                  <span className="pipeline-lane-count text-xs font-mono-data text-muted-foreground">{items.length}</span>
+                  <span className="pipeline-lane-count text-xs font-mono-data">{items.length}</span>
                 </div>
                 <PipelineLaneScroll view={view} scrollId={`object-lane-${s.id}`} label={`${s.name} kaarten`}>
                   {items.map(o => {
@@ -163,7 +168,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                       <div
                         key={o.id}
                         draggable={!stageFilter&&view==='kanban'}
-                        onDragStart={() => setDragId(o.id)}
+                        onDragStart={e => { e.dataTransfer.setData('text/plain',o.id); e.dataTransfer.effectAllowed='move'; setDragId(o.id); }}
                         onDragEnd={() => { setDragId(null); setOverStage(null); }}
                         onClick={() => navigate(`/objecten/${o.id}`)}
                         role="button"
@@ -173,7 +178,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                       >
                         <div className="flex items-start justify-between gap-2 mb-1.5">
                           <div className="text-sm font-semibold hover:text-primary flex items-start gap-1.5 min-w-0">
-                            <Building2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                            <Building2 className="pipeline-building-icon h-3.5 w-3.5 shrink-0" />
                             <span className="min-w-0 break-words leading-snug">{o.titel}</span>
                           </div>
                           {o.pipelineStageLocked && <Lock className="h-3 w-3 text-muted-foreground shrink-0" aria-label="Handmatig vastgezet" />}
@@ -187,6 +192,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                         {o.vraagprijs != null && (
                           <div className="text-[11px] font-mono-data text-foreground mb-1">Vraagprijs: {fmtBedrag(o.vraagprijs)}</div>
                         )}
+                        <div className="mb-1"><PipelineObjectFee amount={objectFees.get(o.id)?.potential}/></div>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <Users className="h-3 w-3" /> {kandidaten.length}

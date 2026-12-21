@@ -1,0 +1,22 @@
+name: Pipeline V2 Bito cards, fee and legacy drag regression
+on:
+  push:
+    branches: [review/crm-pipeline-v2-bito-cards-20261221]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run src/lib/pipeline/pipelineV2Finance.test.ts src/test/taskReminderScheduling.test.ts src/test/timedTaskNotificationScheduling.test.ts src/test/unifiedFeeReporting.test.ts src/lib/biedingen/offerBook.test.ts src/lib/pipeline/commercialPipelineV2.test.ts src/lib/pipeline/archiveOfferPreview.test.ts src/components/pipeline/PipelineV2Preview.test.tsx src/components/pipeline/CompactPipeline.test.tsx src/components/pipeline/PipelineBoardControls.test.tsx src/components/CrmFilterToolbar.test.tsx src/lib/dashboard/pipelineDrilldown.test.ts src/lib/dashboard/pipelineSort.test.ts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node e2e/pipeline-scroll/columns.mjs
