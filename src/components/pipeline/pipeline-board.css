@@ -163,3 +163,69 @@
 }
 
 @media (max-width:767px) { [data-pipeline-workspace] .pipeline-v2-board-controls.pipeline-filtered-count .pipeline-board-count { display:block; } }
+
+/* Price is the principal financial fact on a card; fee is intentionally secondary. */
+.pipeline-card-price { font-size:.9375rem; font-weight:650; }
+.pipeline-object-fee strong { font-size:.75rem; font-weight:500; }
+
+@media (max-width:767px) {
+  /* Phone: one full-width page per phase, not partially visible desktop columns.
+     The top controls can scroll away; the board then occupies the available screen.
+     Keep clearance *inside* the scrollable cards instead of below the entire board. */
+  [data-pipeline-workspace] {
+    --pipeline-mobile-dock-clearance:calc(4.5rem + env(safe-area-inset-bottom));
+    --pipeline-mobile-board-height:max(29rem,calc(100dvh - var(--mobile-header-height,3.5rem) - env(safe-area-inset-top) - .5rem));
+    padding:.5rem .5rem 0;
+  }
+  main[data-floating-task-dock="true"] [data-pipeline-workspace] {
+    --pipeline-mobile-dock-clearance:calc(7.5rem + env(safe-area-inset-bottom));
+  }
+  [data-pipeline-workspace] [data-pipeline-heading] { gap:.375rem; }
+  [data-pipeline-workspace] [data-pipeline-heading] h1 { font-size:1.45rem; }
+  [data-pipeline-workspace] .pipeline-edit-toggle { height:2.25rem; }
+  [data-pipeline-workspace] [data-pipeline-column-mode],
+  [data-pipeline-workspace] [data-pipeline-board="list"] {
+    height:var(--pipeline-mobile-board-height);
+    min-height:var(--pipeline-mobile-board-height);
+    flex:0 0 auto;
+  }
+  [data-pipeline-workspace] [data-pipeline-column-mode] { container-type:inline-size; }
+  [data-pipeline-workspace] [data-pipeline-column-mode] > .pipeline-scroll-viewport {
+    scroll-snap-type:x mandatory;
+    overscroll-behavior-x:contain;
+    overscroll-behavior-y:auto;
+  }
+  [data-pipeline-workspace] [data-pipeline-column-mode] .pipeline-lanes {
+    gap:0 !important;
+    padding:0;
+  }
+  [data-pipeline-workspace] [data-pipeline-column-mode] .pipeline-lanes > [data-pipeline-stage] {
+    /* cqw follows the actual board width even with safe areas or changed app padding. */
+    width:calc(100vw - 1rem) !important;
+    width:100cqw !important;
+    max-width:none;
+    scroll-snap-align:start;
+    scroll-snap-stop:always;
+    padding:0 .25rem !important;
+    border:0;
+    background:transparent !important;
+    border-radius:0;
+  }
+  [data-pipeline-workspace] [data-pipeline-column-mode] .pipeline-lane-viewport {
+    overscroll-behavior-y:auto;
+  }
+  [data-pipeline-workspace] .pipeline-lane-content,
+  [data-pipeline-workspace] [data-pipeline-list] > div {
+    padding-bottom:var(--pipeline-mobile-dock-clearance);
+  }
+  [data-pipeline-workspace] .pipeline-scroll-area { --pipeline-rail-size:7px; }
+  [data-pipeline-workspace] .pipeline-scroll-thumb { background:hsl(var(--muted-foreground) / .48); }
+  [data-pipeline-workspace] .pipeline-board-actions { display:none; }
+  [data-pipeline-workspace] .pipeline-finance-summary { gap:.375rem .75rem; padding:.5rem .625rem; }
+  [data-pipeline-workspace] .pipeline-lane-title { padding:.5rem .625rem; }
+  [data-pipeline-workspace] .pipeline-lane-finance { padding:.5rem .625rem; }
+  [data-pipeline-workspace] .pipeline-card-price { font-size:1.0625rem; }
+  [data-pipeline-workspace] .pipeline-object-fee { padding:.3rem .5rem; background:hsl(var(--accent) / .065); }
+  [data-pipeline-workspace] .pipeline-object-fee strong { font-size:.8125rem; font-weight:500; }
+}
+

@@ -1,8 +1,14 @@
 import { Columns3, List, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { RefObject } from 'react';
+import type { CrmFilterField } from '@/components/CrmFilterToolbar';
 
 export type PipelineViewMode = 'kanban' | 'list';
+
+/** On phones the view choice lives in the filter sheet, not a separate toolbar row. */
+export function pipelineViewField(view:PipelineViewMode,onViewChange:(mode:PipelineViewMode)=>void):CrmFilterField {
+  return {id:'pipeline-view',label:'Weergave',value:view,defaultValue:'kanban',options:[{value:'kanban',label:'Per fase swipen'},{value:'list',label:'Lijstweergave'}],onChange:v=>onViewChange(v==='list'?'list':'kanban')};
+}
 
 export default function PipelineBoardControls({ countLabel, view, onViewChange, stages, boardRef }: {
   countLabel: string;

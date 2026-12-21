@@ -1,9 +1,10 @@
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
+import {useIsMobile} from '@/hooks/use-mobile';
 import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
 import { pipelineStageBucket,UNASSIGNED_STAGE,visiblePipelineObject } from '@/lib/dashboard/pipelineDrilldown';
 import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
-import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import PipelineBoardControls, { pipelineViewField, type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
 import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
 import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import { comparePipelineRows, earliestPipelineDate, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
@@ -30,6 +31,7 @@ const FASE_LABEL_MAP: Record<PipelineFase, string> =
   PIPELINE_FASES.reduce((acc, f) => ({ ...acc, [f.key]: f.label }), {} as Record<PipelineFase, string>);
 
 export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stageFilter?:string;onClearStage?:()=>void}={}) {
+  const mobile=useIsMobile();
   const navigate = useNavigate();
   const {
     objecten, pipelineKandidaten, getDefaultObjectPipeline, getStagesVoorPipeline,
@@ -118,6 +120,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
   const allColumns=[...stages,{id:UNASSIGNED_STAGE,name:"Niet ingedeeld",color:undefined}].filter(s=>!stageFilter||stageFilter===s.id||(stageFilter===UNASSIGNED_STAGE&&stages.some(x=>x.id===s.id&&x.isLost)));
   const columns=allColumns.filter(s=>stageFilter||!hideEmpty||(perStage.get(s.id)?.length??0)>0);
   const fields: CrmFilterField[] = [
+    ...(mobile?[pipelineViewField(view,setView)]:[]),
     { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
     { id:'property',label:'Vastgoedtype',value:propertyTypeFilter,onChange:setPropertyTypeFilter,options:filterOptions(propertyTypes.map(p=>({value:p.id,label:p.name})),'Elk type vastgoed') },
     { id:'deal',label:'Propositie',value:dealTypeFilter,onChange:setDealTypeFilter,options:filterOptions(dealTypes.map(d=>({value:d.id,label:d.name})),'Elke propositie') },
@@ -129,7 +132,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
   const total=objecten.filter(visiblePipelineObject).length;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object…" fields={fields} trailing={<PipelineBoardControls countLabel={filtered.length===total?`${total} actieve objecten`:`${filtered.length} van ${total} objecten`} view={view} onViewChange={setView} boardRef={boardRef}
+      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object…" fields={fields} trailing={mobile?undefined:<PipelineBoardControls countLabel={filtered.length===total?`${total} actieve objecten`:`${filtered.length} van ${total} objecten`} view={view} onViewChange={setView} boardRef={boardRef}
         stages={columns.map(s=>({id:s.id,label:s.name,count:perStage.get(s.id)?.length??0}))} />} />
       {stageFilter&&<div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"}</span><Button variant="ghost" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
       {filtered.length===0&&<div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">Geen objecten die aan je selectie voldoen.</div>}
@@ -190,7 +193,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                           {dt.slice(0, 2).map((n, i) => <span key={i} className="text-[10px] px-1.5 py-0.5 rounded bg-accent/10 text-accent">{n}</span>)}
                         </div>
                         {o.vraagprijs != null && (
-                          <div className="text-[11px] font-mono-data text-foreground mb-1">Vraagprijs: {fmtBedrag(o.vraagprijs)}</div>
+                          <div className="flex flex-wrap items-baseline justify-between gap-1 mb-1"><span className="text-xs text-muted-foreground">Vraagprijs</span><strong className="pipeline-money pipeline-card-price text-sm font-semibold">{fmtBedrag(o.vraagprijs)}</strong></div>
                         )}
                         <div className="mb-1"><PipelineObjectFee amount={objectFees.get(o.id)?.potential}/></div>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">

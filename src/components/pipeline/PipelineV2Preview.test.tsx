@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import PipelineV2Preview from './PipelineV2Preview';
 import {formatPipelineAmount} from './PipelineFinanceSummary';
 const f=vi.hoisted(()=>({
- user:'v2-test-0',error:null as string|null,loading:false,
+ user:'v2-test-0',mobile:false,error:null as string|null,loading:false,
  setStage:vi.fn(),updateCandidate:vi.fn(),refresh:vi.fn(),write:false,transition:vi.fn(),
  objecten:[
  {id:'a',pipelineRevision:1,pipelineId:'p1',titel:'Object A',plaats:'Amsterdam',status:'beschikbaar',pipelineStageId:'s-bid',vraagprijs:100},
@@ -25,14 +25,14 @@ const f=vi.hoisted(()=>({
  bids:[{id:'offer',objectId:'a',objectPipelineId:'k1',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief'},{id:'archived-offer',objectId:'c',objectPipelineId:'k3',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief',bedrag:100,bieddatum:'2026-01-02',createdAt:'2026-01-02T10:00:00Z'}]
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.user}})}));
-vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>false}));
+vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>f.mobile}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
 vi.mock('@/hooks/useBiedingen',()=>({useBiedingen:()=>({items:f.bids,loading:f.loading,error:f.error,refresh:f.refresh})}));
 vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>({...f,contactpersonen:[],loading:false,aiAttentionSourceReady:true,getRelatieById:(id:string)=>({id,bedrijfsnaam:id==='r1'?'Koper A':'Koper B'}),setObjectPipelineStage:f.setStage,updatePipelineKandidaat:f.updateCandidate})}));
 vi.mock('@/lib/relatieNaam',()=>({getRelatieDropdownLabel:(r:{bedrijfsnaam:string})=>r.bedrijfsnaam}));
 vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[{objectId:'a',feeSource:'object',pipelineFee:20,objectForecastFeeReference:20},{objectId:'b',feeSource:'object',pipelineFee:10,objectForecastFeeReference:10}],loading:false,error:null,reload:vi.fn()})}));
 let sequence=0;
-beforeEach(()=>{f.user='v2-test-'+(++sequence);f.error=null;f.loading=false;f.write=false;f.transition.mockReset();f.setStage.mockClear();f.updateCandidate.mockClear();f.refresh.mockClear();});
+beforeEach(()=>{f.user='v2-test-'+(++sequence);f.mobile=false;f.error=null;f.loading=false;f.write=false;f.transition.mockReset();f.setStage.mockClear();f.updateCandidate.mockClear();f.refresh.mockClear();});
 afterEach(cleanup);
 const choose=(value:string)=>fireEvent.change(screen.getByLabelText('Commerciële werkbak'),{target:{value}});
 describe('V2 read-only review on actual board components',()=>{
@@ -82,6 +82,24 @@ describe('V2 read-only review on actual board components',()=>{
   expect(screen.getByText('Koper A')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Opnieuw laden'}));
   expect(f.refresh).toHaveBeenCalledOnce();
+ });
+});
+
+describe('Phone phase paging controls',()=>{
+ it('moves the view and workbak into the filter sheet and keeps history accessible',()=>{
+   f.mobile=true;
+   render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+   expect(screen.queryByLabelText('Ga naar fase')).not.toBeInTheDocument();
+   expect(screen.queryByRole('button',{name:'Lijstweergave'})).not.toBeInTheDocument();
+   expect(screen.queryByLabelText('Commerciële werkbak')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Filters en sorteren'}));
+   fireEvent.change(screen.getByLabelText('Commerciële werkbak'),{target:{value:'history'}});
+   fireEvent.change(screen.getByLabelText('Weergave'),{target:{value:'list'}});
+   expect(screen.queryByText('Object C archief')).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Toepassen'}));
+   expect(screen.getByText('Object C archief')).toBeInTheDocument();
+   expect(screen.getByRole('region',{name:'V2-objectpipeline'})).toHaveAttribute('data-pipeline-list','true');
+   expect(f.setStage).not.toHaveBeenCalled();
  });
 });
 
