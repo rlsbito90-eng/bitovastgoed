@@ -2,7 +2,8 @@
 import { createRoot } from 'react-dom/client';
 import { useRef, useState } from 'react';
 import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
-import PipelineFinanceSummary from '@/components/pipeline/PipelineFinanceSummary';
+import PipelineFinanceSummary,{PipelineLaneFinance} from '@/components/pipeline/PipelineFinanceSummary';
+import {Lock} from 'lucide-react';
 import PipelineObjectFee from '@/components/pipeline/PipelineObjectFee';
 import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
@@ -17,18 +18,19 @@ function Harness(){
  const boardRef=useRef<HTMLDivElement>(null);
  const [view,setView]=useState<PipelineViewMode>('kanban');
  const [search,setSearch]=useState('');
- return <main data-mobile-kanban style={{height:'100dvh',display:'flex',flexDirection:'column',padding:'12px',gap:'8px',minHeight:0}}>
+ const controls=<PipelineBoardControls countLabel="38 objecten" view={view} onViewChange={setView} stages={stages} boardRef={boardRef}/>;
+ return <main data-fixture-main style={{height:"100dvh",overflowY:"auto",overflowX:"hidden",display:"flex",flexDirection:"column"}}><div data-mobile-kanban data-pipeline-workspace={columns||undefined} style={{display:"flex",flexDirection:"column",padding:"12px",gap:"8px",minHeight:0, minWidth:0}} className="flex-1">
   <header data-testid="fixture-heading" style={{height:'36px',flexShrink:0}}>Pipeline</header>
-  <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel="Zoek object…" fields={[]} trailing={<PipelineBoardControls countLabel="38 objecten" view={view} onViewChange={setView} stages={stages} boardRef={boardRef}/>}/>
+  <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel="Zoek object…" fields={[]} trailing={columns?<div className="pipeline-v2-controls flex min-w-0 flex-wrap items-center gap-2"><div className="pipeline-scope-control flex min-w-0 items-center gap-1.5"><select aria-label="Commerciële werkbak" className="h-9 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-xs"><option>Actief (38)</option></select><Lock className="h-3.5 w-3.5 shrink-0"/></div><div className="pipeline-v2-board-controls min-w-0 flex-1">{controls}</div></div>:controls}/>
   {columns&&<PipelineFinanceSummary ready amount={{dealValue:12345678,potentialFee:150000,weightedFee:75000,count:38,missingValue:3,missingFee:2,reviewCount:1}}/>}
   <PipelineBoardViewport boardRef={boardRef} scrollId="fixture-pipeline" label="Testpipeline scrollgebied" view={view} columnScroll={columns}>
    <div className={columns&&view==='kanban'?'pipeline-lanes':undefined} style={{display:'flex',flexDirection:view==='kanban'?'row':'column',gap:'12px',minWidth:view==='kanban'?'max-content':0}}>
     {stages.map(stage=><section key={stage.id} className="pipeline-lane-panel" data-pipeline-stage={stage.id} style={{width:view==='kanban'?288:'100%',flexShrink:0,padding:8,background:'hsl(var(--card))'}}>
-     <h2 className="pipeline-lane-title rounded-sm px-2 py-1">{stage.label}</h2>
+     <header className="pipeline-lane-heading rounded-md overflow-hidden"><div className="pipeline-lane-title flex items-center justify-between gap-1 px-2 py-1.5"><h2 className="pipeline-phase-label">{stage.label}</h2><span className="pipeline-lane-count">{stage.count}</span></div>{columns&&<PipelineLaneFinance ready amount={{dealValue:12345678,weightedFee:75000,potentialFee:150000,count:38,missingValue:3,missingFee:2,reviewCount:1}} weight={30}/>}</header>
      {columns?<PipelineLaneScroll view={view} scrollId={`fixture-lane-${stage.id}`} label={`${stage.label} kaarten`}>{Array.from({length:stage.count},(_,i)=><article key={i} style={{height:92,border:'1px solid hsl(var(--border))',marginBottom:8,padding:8}}>Testobject {stage.id}-{i}<PipelineObjectFee amount={i===0?8000:undefined}/></article>)}</PipelineLaneScroll>:Array.from({length:stage.count},(_,i)=><article key={i} style={{height:92,border:'1px solid hsl(var(--border))',marginBottom:8,padding:8}}>Testobject {stage.id}-{i}</article>)}
     </section>)}
    </div>
   </PipelineBoardViewport>
- </main>;
+ </div></main>;
 }
 createRoot(document.getElementById('root')!).render(<Harness/>);

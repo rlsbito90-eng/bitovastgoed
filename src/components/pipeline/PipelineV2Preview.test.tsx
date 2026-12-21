@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render,screen,within,waitFor } from '@testing-libra
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import PipelineV2Preview from './PipelineV2Preview';
+import {formatPipelineAmount} from './PipelineFinanceSummary';
 const f=vi.hoisted(()=>({
  user:'v2-test-0',error:null as string|null,loading:false,
  setStage:vi.fn(),updateCandidate:vi.fn(),refresh:vi.fn(),write:false,transition:vi.fn(),
@@ -85,6 +86,14 @@ describe('V2 read-only review on actual board components',()=>{
 });
 
 describe('Read-only financial controls',()=>{
+ it('renders known totals without mathematical prefixes and distinguishes unknown from known zero',()=>{
+   expect(formatPipelineAmount(7269000,3,true,12)).toMatch(/€\s*7\.269\.000/);
+   expect(formatPipelineAmount(7269000,3,true,12)).not.toContain('≥');
+   expect(formatPipelineAmount(0,2,true,2)).toBe('—');
+   expect(formatPipelineAmount(0,0,false,0)).toBe('—');
+   expect(formatPipelineAmount(0,0,true,0)).toMatch(/€\s*0/);
+   expect(formatPipelineAmount(0,1,true,2)).toMatch(/€\s*0/);
+ });
  it('shows compact amounts by object and approved weighting',()=>{
    render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
    expect(screen.getByLabelText('Financiële pipelineprognose')).toHaveTextContent('Potentiële courtage');

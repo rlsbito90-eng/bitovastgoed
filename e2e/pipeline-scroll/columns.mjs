@@ -49,14 +49,23 @@ try {
     await page.waitForFunction(()=>document.querySelector('[data-pipeline-viewport]').scrollTop>100);
     await page.getByRole('button',{name:'Kanbanweergave'}).click();await x.waitFor({state:'visible'});
     await vp.evaluate(e=>{e.scrollTop=0;e.scrollLeft=0;});
-    await page.setViewportSize({width:390,height:844});
-    await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('1');
-    await page.waitForFunction(()=>{const e=document.querySelector('[data-crm-scroll="fixture-lane-1"]');const r=e?.getBoundingClientRect();return r&&r.left>=-2&&r.right<=390;});
-    const financialBox=await finance.boundingBox();assert(financialBox&&financialBox.x>=0&&financialBox.x+financialBox.width<=390);
-    assert(await finance.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'financial card overflows on mobile');
-    const mobile=await x.boundingBox();assert(mobile&&mobile.y+mobile.height<=844&&mobile.x+mobile.width<=390);
-    assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100));
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    for(const width of [320,390,430]){
+      await page.setViewportSize({width,height:844});
+      await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('1');
+      await page.waitForFunction(()=>{const e=document.querySelector('[data-crm-scroll="fixture-lane-1"]');const r=e?.getBoundingClientRect();return r&&r.left>=-2&&r.right<=window.innerWidth;});
+      const financialBox=await finance.boundingBox();assert(financialBox&&financialBox.x>=0&&financialBox.x+financialBox.width<=width);
+      assert(await finance.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'financial card overflows on mobile');
+      assert(await finance.locator('.pipeline-money').evaluateAll(nodes=>nodes.every(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1 && r.getBoundingClientRect().right<=e.getBoundingClientRect().right+1;})),'currency is split or clipped');
+      assert(!(await finance.innerText()).includes('≥'));
+      const jump=await page.getByRole('combobox',{name:'Ga naar fase'}).boundingBox();
+      const buttons=await page.getByRole('group',{name:'Pipelineweergave'}).boundingBox();
+      assert(jump&&buttons&&jump.x+jump.width<=buttons.x+1,'jump overlaps view selector');
+      assert(await first.evaluate(e=>e.clientHeight>=300&&e.scrollHeight>e.clientHeight+100),'phone card viewport is too short');
+      assert(await first.evaluate(e=>e.clientWidth>=window.innerWidth-100),'phone lane is too narrow');
+      await x.scrollIntoViewIfNeeded();
+      const mobile=await x.boundingBox();assert(mobile&&mobile.y+mobile.height<=845&&mobile.x+mobile.width<=width);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    }
     await page.close();
     console.log('PASS',engine,colorScheme,'independent lanes, fixed headings, rails, phase jump, list and mobile width');
    }
