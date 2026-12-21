@@ -478,7 +478,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {/* Mobiele zwevende acties mogen nooit de laatste paginering, knoppen
               of invoervelden onbereikbaar maken. Dit is scrollbare eindruimte,
               geen transparante laag boven de pagina. Taken heeft al eigen ruimte. */}
-          {!hasInlineQuickTaskBar(location.pathname) && (
+          {!isPipelinePage && !hasInlineQuickTaskBar(location.pathname) && (
             <div data-testid="crm-floating-controls-clearance" aria-hidden="true"
               className={`pointer-events-none shrink-0 sm:hidden ${hasFloatingDock
                 ? "h-[calc(7.5rem+env(safe-area-inset-bottom))]"

@@ -1,3 +1,4 @@
+import {useIsMobile} from '@/hooks/use-mobile';
 import { usePipelineViewFilter } from '@/hooks/usePipelineViewFilter';
 import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveCommercielePrioriteit, type CommercielePrioriteit } from '@/lib/commercielePrioriteit';
 // Kandidaten-pipeline kanban met drag & drop tussen fases.
@@ -8,7 +9,7 @@ import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveComm
 
 import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
-import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import PipelineBoardControls, { pipelineViewField, type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
 import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
 import PipelineLaneScroll from '@/components/pipeline/PipelineLaneScroll';
 import { comparePipelineRows, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
@@ -34,6 +35,7 @@ const fmtBedrag = (n?: number) =>
 const fmtDatum = (d?: string) => d ? format(new Date(d), 'd MMM', { locale: nl }) : '';
 
 export default function KandidatenKanban() {
+  const mobile=useIsMobile();
   const { pipelineKandidaten, contactpersonen, getObjectById, getRelatieById, updatePipelineKandidaat } = useDataStore();
   const { propertyTypes, dealTypes } = usePropertyTaxonomie();
 
@@ -162,6 +164,7 @@ export default function KandidatenKanban() {
 
   const phases=PIPELINE_FASES.filter(f=>!hideEmpty||(perFase.get(f.key)?.length??0)>0);
   const fields: CrmFilterField[] = [
+    ...(mobile?[pipelineViewField(view,setView)]:[]),
     { id:'priority',label:'Commerciële prioriteit',value:prioriteitFilter,onChange:v=>setPrioriteitFilter(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten') },
     { id:'object',label:'Object',value:objectFilter,onChange:setObjectFilter,options:filterOptions(objectOpties.map(o=>({value:o.id,label:o.titel})),'Alle objecten') },
     { id:'relation',label:'Relatie',value:relatieFilter,onChange:setRelatieFilter,options:filterOptions(relatieOpties.map(r=>({value:r.id,label:r.naam})),'Alle relaties') },
@@ -176,7 +179,7 @@ export default function KandidatenKanban() {
   ];
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={fields} trailing={<PipelineBoardControls countLabel={filtered.length===pipelineKandidaten.length?`${filtered.length} kandidaten`:`${filtered.length} van ${pipelineKandidaten.length} kandidaten`} view={view} onViewChange={setView} boardRef={boardRef}
+      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={fields} trailing={mobile?undefined:<PipelineBoardControls countLabel={filtered.length===pipelineKandidaten.length?`${filtered.length} kandidaten`:`${filtered.length} van ${pipelineKandidaten.length} kandidaten`} view={view} onViewChange={setView} boardRef={boardRef}
         stages={filtered.length?phases.map(f=>({id:f.key,label:f.label,count:perFase.get(f.key)?.length??0})):[]} />} />
       {/* KANBAN */}
       {filtered.length === 0 ? (

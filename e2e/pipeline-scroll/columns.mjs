@@ -51,23 +51,66 @@ try {
     await vp.evaluate(e=>{e.scrollTop=0;e.scrollLeft=0;});
     for(const width of [320,390,430]){
       await page.setViewportSize({width,height:844});
-      await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('1');
-      await page.waitForFunction(()=>{const e=document.querySelector('[data-crm-scroll="fixture-lane-1"]');const r=e?.getBoundingClientRect();return r&&r.left>=-2&&r.right<=window.innerWidth;});
+      await page.getByRole('combobox',{name:'Ga naar fase'}).waitFor({state:'detached'});
+      await page.getByRole('button',{name:'Lijstweergave'}).waitFor({state:'detached'});
+      const bounds=()=>vp.evaluate(e=>({width:e.clientWidth,left:e.scrollLeft,phaseWidth:e.querySelector('[data-pipeline-stage]').getBoundingClientRect().width,snap:getComputedStyle(e).scrollSnapType,stop:getComputedStyle(e.querySelector('[data-pipeline-stage]')).scrollSnapStop}));
+      const geom=await bounds();assert(Math.abs(geom.phaseWidth-geom.width)<1,'phase not full viewport width');assert(geom.snap.includes('mandatory')&&geom.stop==='always','missing phase snap');
+      const aligned=async id=>page.waitForFunction(id=>{const e=document.querySelector('[data-pipeline-viewport]');const r=e.querySelector('[data-pipeline-stage="'+id+'"]').getBoundingClientRect(),b=e.getBoundingClientRect();return Math.abs(r.left-b.left)<2&&Math.abs(r.right-b.right)<2;},id);
+      await vp.evaluate(e=>e.scrollTo({left:0,behavior:'instant'}));await aligned('0');
+      await page.locator('[data-pipeline-stage="0"] .pipeline-lane-title').hover();
+      await page.mouse.wheel(Math.round(geom.width*.85),0);await aligned('1');
+      await page.locator('[data-pipeline-stage="1"] .pipeline-lane-title').hover();
+      await page.mouse.wheel(-Math.round(geom.width*.85),0);await aligned('0');
+      await page.locator('[data-pipeline-stage="0"] .pipeline-lane-title').hover();
+      await page.mouse.wheel(Math.round(geom.width*.85),0);await aligned('1');
       const financialBox=await finance.boundingBox();assert(financialBox&&financialBox.x>=0&&financialBox.x+financialBox.width<=width);
       assert(await finance.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'financial card overflows on mobile');
       assert(await finance.locator('.pipeline-money').evaluateAll(nodes=>nodes.every(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1 && r.getBoundingClientRect().right<=e.getBoundingClientRect().right+1;})),'currency is split or clipped');
       assert(!(await finance.innerText()).includes('≥'));
-      const jump=await page.getByRole('combobox',{name:'Ga naar fase'}).boundingBox();
-      const buttons=await page.getByRole('group',{name:'Pipelineweergave'}).boundingBox();
-      assert(jump&&buttons&&jump.x+jump.width<=buttons.x+1,'jump overlaps view selector');
-      assert(await first.evaluate(e=>e.clientHeight>=300&&e.scrollHeight>e.clientHeight+100),'phone card viewport is too short');
-      assert(await first.evaluate(e=>e.clientWidth>=window.innerWidth-100),'phone lane is too narrow');
-      await x.scrollIntoViewIfNeeded();
+      assert(await first.evaluate(e=>e.clientHeight>=550&&e.scrollHeight>e.clientHeight+100),'phone card viewport is too short');
+      assert(await first.evaluate(e=>e.clientWidth>=window.innerWidth-45),'phone lane is too narrow');
+      assert(await first.evaluate(e=>{const p=e.querySelector('.pipeline-card-price'),f=e.querySelector('.pipeline-object-fee strong');return parseFloat(getComputedStyle(p).fontSize)>parseFloat(getComputedStyle(f).fontSize);}));
+      // Moving the heading above the fold reveals the usable full-height board;
+      // the final object remains scrollable above the quick-task overlay.
+      await page.locator('[data-fixture-main]').evaluate(e=>e.scrollTop=e.scrollHeight);
+      const bx=await vp.boundingBox();assert(bx&&bx.y>=54&&bx.y+bx.height<=845,'board does not fit once top controls scroll away');
+      assert(await first.evaluate(e=>parseFloat(getComputedStyle(e.querySelector('.pipeline-lane-content')).paddingBottom)>=120),'quick task dock clearance missing');
       const mobile=await x.boundingBox();assert(mobile&&mobile.y+mobile.height<=845&&mobile.x+mobile.width<=width);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+      await page.getByRole('button',{name:'Filters en sorteren'}).click();
+      await page.getByLabel('Weergave',{exact:true}).selectOption('list');
+      await page.getByRole('button',{name:'Toepassen'}).click();
+      await page.locator('[data-pipeline-list]').waitFor({state:'visible'});
+      await page.getByRole('button',{name:/Verwijder filter Weergave/}).click();
+      await page.locator('[data-pipeline-column-mode]').waitFor({state:'visible'});
     }
     await page.close();
-    console.log('PASS',engine,colorScheme,'independent lanes, fixed headings, rails, phase jump, list and mobile width');
+    console.log('PASS',engine,colorScheme,'desktop lanes and controls; phone phase snap, full width and height, filters and fee hierarchy');
+   }
+   if(engine==='Chromium'){
+    const touch=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    await touch.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    await touch.goto('http://127.0.0.1:4178/e2e/pipeline-scroll/index.html?columns=1');
+    await touch.getByRole('combobox',{name:'Ga naar fase'}).waitFor({state:'detached'});
+    const touchBoard=touch.getByRole('region',{name:'Testpipeline scrollgebied'});
+    await touchBoard.waitFor({state:'visible'});
+    await touch.locator('[data-fixture-main]').evaluate(e=>e.scrollTop=e.scrollHeight);
+    const client=await touch.context().newCDPSession(touch);
+    const swipe=async(from,to,stage)=>{
+      const b=await touchBoard.boundingBox(),card=await touch.locator('[data-pipeline-stage="'+stage+'"] .pipeline-deal-card').first().boundingBox();assert(b&&card);
+      const y=card.y+Math.min(card.height/2,40);
+      const x0=b.x+b.width*from,x1=b.x+b.width*to;
+      await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y,id:0}]});
+      for(let i=1;i<=8;i++){
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*i/8,y,id:0}]});
+        await touch.waitForTimeout(22);
+      }
+      await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    const position=async id=>touch.waitForFunction(id=>{const e=document.querySelector('[data-pipeline-viewport]');const r=e.querySelector('[data-pipeline-stage="'+id+'"]').getBoundingClientRect(),b=e.getBoundingClientRect();return Math.abs(r.left-b.left)<2&&Math.abs(r.right-b.right)<2;},id);
+    await position('0');await swipe(.88,.12,'0');await position('1');await swipe(.12,.88,'1');await position('0');
+    await touch.close();
+    console.log('PASS Chromium touch: swiping on cards aligns exactly one next/previous phase');
    }
   }finally{await browser.close();}
  }
