@@ -31,8 +31,8 @@ export default function PipelineBoardControls({ countLabel, view, onViewChange, 
         <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" />
       </div>}
       <div className="inline-flex shrink-0 rounded-md border border-border p-0.5" role="group" aria-label="Pipelineweergave">
-        <Button size="icon" variant={view === 'kanban' ? 'secondary' : 'ghost'} className="h-9 w-9" aria-label="Kanbanweergave" aria-pressed={view === 'kanban'} onClick={() => onViewChange('kanban')}><Columns3 className="h-4 w-4" /></Button>
-        <Button size="icon" variant={view === 'list' ? 'secondary' : 'ghost'} className="h-9 w-9" aria-label="Lijstweergave" aria-pressed={view === 'list'} onClick={() => onViewChange('list')}><List className="h-4 w-4" /></Button>
+        <Button size="icon" variant={view === 'kanban' ? 'secondary' : 'ghost'} className="h-9 w-9 sm:h-8 sm:w-8" aria-label="Kanbanweergave" aria-pressed={view === 'kanban'} onClick={() => onViewChange('kanban')}><Columns3 className="h-4 w-4" /></Button>
+        <Button size="icon" variant={view === 'list' ? 'secondary' : 'ghost'} className="h-9 w-9 sm:h-8 sm:w-8" aria-label="Lijstweergave" aria-pressed={view === 'list'} onClick={() => onViewChange('list')}><List className="h-4 w-4" /></Button>
       </div>
     </div>
   </div>;

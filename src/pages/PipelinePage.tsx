@@ -19,32 +19,33 @@ export default function PipelinePage() {
   const aantalObjectenInPipeline = objecten.filter(visiblePipelineObject).length;
 
   return (
-    <div className="page-shell-full" data-mobile-kanban>
-      <PageHeader title="Pipeline" />
-
-      <Tabs value={tab} onValueChange={v => setTab(v as 'objecten' | 'kandidaten')} className="w-full min-w-0">
-        <TabsList data-crm-tab-scroll className="sticky top-0 z-20 grid w-full max-w-xl grid-cols-2 overflow-visible">
-          <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
+    <div className="mx-auto flex min-h-[24rem] w-full min-w-0 flex-1 flex-col px-3 py-2.5 sm:px-5 lg:px-7" data-mobile-kanban data-pipeline-workspace>
+      <Tabs value={tab} onValueChange={v => setTab(v as 'objecten' | 'kandidaten')} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5" data-pipeline-heading>
+          <PageHeader title="Pipeline" />
+          <TabsList data-crm-tab-scroll className="grid min-h-10 w-full max-w-[22rem] grid-cols-2 overflow-visible sm:min-h-9 sm:w-auto">
+          <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
             <Building2 className="h-4 w-4 shrink-0" />
             <span className="truncate">Objecten</span>
             <span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
               {aantalObjectenInPipeline}
             </span>
           </TabsTrigger>
-          <TabsTrigger value="kandidaten" className="flex min-w-0 items-center gap-1.5 px-2 sm:gap-2 sm:px-3">
+          <TabsTrigger value="kandidaten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
             <Users className="h-4 w-4 shrink-0" />
             <span className="truncate">Kandidaten</span>
             <span className="ml-0.5 rounded bg-muted px-1.5 py-0.5 font-mono-data text-[10px] text-muted-foreground sm:ml-1">
               {pipelineKandidaten.length}
             </span>
           </TabsTrigger>
-        </TabsList>
+          </TabsList>
+        </div>
 
-        <TabsContent value="objecten" className="mt-2.5 min-w-0">
+        <TabsContent value="objecten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='objecten'?'flex flex-col':'hidden'}`}>
           <ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({},{replace:true})} />
         </TabsContent>
 
-        <TabsContent value="kandidaten" className="mt-2.5 min-w-0">
+        <TabsContent value="kandidaten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='kandidaten'?'flex flex-col':'hidden'}`}>
           <KandidatenKanban key={user?.id??''} />
         </TabsContent>
       </Tabs>

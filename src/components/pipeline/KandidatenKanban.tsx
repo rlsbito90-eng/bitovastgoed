@@ -9,6 +9,7 @@ import { COMMERCIELE_PRIORITEITEN, COMMERCIELE_PRIORITEIT_LABELS, effectieveComm
 import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
 import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
 import { comparePipelineRows, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -173,10 +174,9 @@ export default function KandidatenKanban() {
     { id:'empty',label:'Lege fasen',value:hideEmpty?'hide':'show',defaultValue:'show',onChange:v=>setHideEmpty(v==='hide'),options:[{value:'show',label:'Alle fasen tonen'},{value:'hide',label:'Lege fasen verbergen'}] },
   ];
   return (
-    <div className="space-y-2.5">
-      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={fields} />
-      <PipelineBoardControls countLabel={filtered.length===pipelineKandidaten.length?`${filtered.length} kandidaten`:`${filtered.length} van ${pipelineKandidaten.length} kandidaten`} view={view} onViewChange={setView} boardRef={boardRef}
-        stages={filtered.length?phases.map(f=>({id:f.key,label:f.label,count:perFase.get(f.key)?.length??0})):[]} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object of relatie…" fields={fields} trailing={<PipelineBoardControls countLabel={filtered.length===pipelineKandidaten.length?`${filtered.length} kandidaten`:`${filtered.length} van ${pipelineKandidaten.length} kandidaten`} view={view} onViewChange={setView} boardRef={boardRef}
+        stages={filtered.length?phases.map(f=>({id:f.key,label:f.label,count:perFase.get(f.key)?.length??0})):[]} />} />
       {/* KANBAN */}
       {filtered.length === 0 ? (
         <div className="section-card p-12 text-center text-sm text-muted-foreground">
@@ -184,8 +184,8 @@ export default function KandidatenKanban() {
           {!pipelineKandidaten.length&&" Voeg ze toe vanuit een objectdetail-pagina."}
         </div>
       ) : (
-        <div ref={boardRef} data-crm-scroll="candidate-kanban" className={view==='kanban'?'overflow-x-auto pb-3':'min-w-0 pb-3'}>
-          <div className={view==='kanban'?'flex gap-3 min-w-max':'flex min-w-0 flex-col gap-3'}>
+        <PipelineBoardViewport boardRef={boardRef} scrollId="candidate-kanban" label="Kandidatenpipeline scrollgebied" view={view}>
+          <div className={view==='kanban'?'flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
             {phases.map(f => {
               const items = perFase.get(f.key) ?? [];
               const isOver = overFase === f.key;
@@ -198,7 +198,7 @@ export default function KandidatenKanban() {
                   onDrop={() => {if(view==='kanban')void handleDrop(f.key)}}
                   className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
                 >
-                  <div className="flex items-center justify-between px-1.5 py-1.5 sticky top-0">
+                  <div className="sticky top-0 z-10 flex items-center justify-between rounded-md bg-card px-1.5 py-1.5">
                     <PipelineFaseBadge fase={f.key} />
                     <span className="text-xs font-mono-data text-muted-foreground">{items.length}</span>
                   </div>
@@ -269,7 +269,7 @@ export default function KandidatenKanban() {
               );
             })}
           </div>
-        </div>
+        </PipelineBoardViewport>
       )}
 
       {afwijzen&&<AanbiedingsReactieDialog open={!!afwijzen}

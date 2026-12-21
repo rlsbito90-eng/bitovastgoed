@@ -31,12 +31,14 @@ export function isActiveCrmFilter(field: CrmFilterField) {
 }
 
 /** Shared compact search/filter pattern. Changes inside the panel are drafts until applied. */
-export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields, trailing }: {
+export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields, trailing, compact = false }: {
   search: string;
   onSearch: (value: string) => void;
   searchLabel: string;
   fields: readonly CrmFilterField[];
   trailing?: ReactNode;
+  /** Desktop board variant: align search, filters and view controls in one row. */
+  compact?: boolean;
 }) {
   const mobile = useIsMobile();
   const id = useId();
@@ -71,18 +73,18 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
   };
   const clearDraft = () => setDraft(Object.fromEntries(fields.map(field => [field.id, field.defaultValue ?? ''])));
   return (
-    <div className="min-w-0 space-y-2" data-crm-filter-toolbar>
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="relative min-w-0 flex-1 sm:max-w-md">
+    <div className={compact ? "shrink-0 min-w-0 space-y-1.5" : "min-w-0 space-y-2"} data-crm-filter-toolbar>
+      <div className={compact ? "flex min-w-0 flex-wrap items-center gap-1.5" : "flex min-w-0 items-center gap-2"} data-pipeline-toolbar={compact || undefined}>
+        <div className={compact ? "relative min-w-[8rem] flex-1 lg:max-w-sm" : "relative min-w-0 flex-1 sm:max-w-md"}>
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label={searchLabel} placeholder={searchLabel} value={search}
-            onChange={event => onSearch(event.target.value)} className="h-11 pl-9 pr-11" />
+            onChange={event => onSearch(event.target.value)} className={compact ? "h-11 pl-9 pr-11 sm:h-9" : "h-11 pl-9 pr-11"} />
           {search && <Button aria-label="Zoekopdracht wissen" variant="ghost" size="icon"
-            className="absolute right-0 top-0 h-11 w-11" onClick={() => onSearch('')}><X className="h-4 w-4" /></Button>}
+            className={compact ? "absolute right-0 top-0 h-11 w-11 sm:h-9 sm:w-9" : "absolute right-0 top-0 h-11 w-11"} onClick={() => onSearch('')}><X className="h-4 w-4" /></Button>}
         </div>
         <Sheet open={open} onOpenChange={setPanelOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" className="h-11 shrink-0 gap-2 px-3" aria-label={active.length ? `Filters en sorteren, ${active.length} actief` : 'Filters en sorteren'}>
+            <Button variant="outline" className={compact ? "h-11 shrink-0 gap-1.5 px-2.5 sm:h-9" : "h-11 shrink-0 gap-2 px-3"} aria-label={active.length ? `Filters en sorteren, ${active.length} actief` : 'Filters en sorteren'}>
               <SlidersHorizontal className="h-4 w-4 text-primary" aria-hidden="true" />
               Filters{active.length > 0 && <span className="rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">{active.length}</span>}
             </Button>
@@ -120,9 +122,9 @@ export default function CrmFilterToolbar({ search, onSearch, searchLabel, fields
             </div>
           </SheetContent>
         </Sheet>
-        {trailing}
+        {compact && trailing ? <div className="min-w-0 basis-full lg:ml-auto lg:basis-auto lg:flex-1">{trailing}</div> : trailing}
       </div>
-      {active.length > 0 && <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible" aria-label="Actieve filters">
+      {active.length > 0 && <div className={compact ? "flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5" : "flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible"} aria-label="Actieve filters">
         {active.map(field => {
           const label = field.kind==='multi'?field.options.filter(option=>decodeFilterValues(field.value).includes(option.value)).map(option=>option.label).join(', ')||'Geselecteerd':field.kind==='text'?field.value:field.options.find(option => option.value === field.value)?.label ?? 'Geselecteerd';
           return <button type="button" key={field.id} onClick={() => removeField(field)}

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import ObjectPipelineKanban from './ObjectPipelineKanban';
 import KandidatenKanban from './KandidatenKanban';
+import PipelinePage from '@/pages/PipelinePage';
 const fixture=vi.hoisted(()=>({
  user:'test-0', data:{
   objecten:[
@@ -82,6 +83,28 @@ describe('Compact pipeline actual boards',()=>{
   expect(screen.getByRole('link',{name:'Relatie B'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Verwijder filter Relatie: Relatie B'})).toBeInTheDocument();
   expect(screen.getByText('1 van 2 kandidaten')).toBeInTheDocument();
+  expect(fixture.updateCandidate).not.toHaveBeenCalled();
+ });
+});
+
+
+describe('Pipeline scroll layout',()=>{
+ it('exposes the actual scroll viewport immediately, preserves it across list / kanban and scopes controls to the active tab',()=>{
+  const {container}=render(<MemoryRouter><PipelinePage/></MemoryRouter>);
+  const objectBoard=screen.getByRole('region',{name:'Objectpipeline scrollgebied'});
+  expect(objectBoard).toHaveAttribute('data-crm-scroll','object-kanban');
+  expect(objectBoard).toHaveAttribute('tabindex','0');
+  const controls=container.querySelector('[data-pipeline-toolbar]');
+  expect(controls).toContainElement(screen.getByRole('textbox',{name:'Zoek object…'}));
+  expect(controls).toContainElement(screen.getByRole('button',{name:'Kanbanweergave'}));
+  fireEvent.click(screen.getByRole('button',{name:'Lijstweergave'}));
+  expect(screen.getByRole('region',{name:'Objectpipeline scrollgebied'})).toHaveAttribute('data-pipeline-list','true');
+  fireEvent.click(screen.getByRole('button',{name:'Kanbanweergave'}));
+  expect(screen.getByRole('region',{name:'Objectpipeline scrollgebied'})).not.toHaveAttribute('data-pipeline-list');
+  fireEvent.mouseDown(screen.getByRole('tab',{name:/Kandidaten/}),{button:0,ctrlKey:false});
+  expect(screen.getByRole('region',{name:'Kandidatenpipeline scrollgebied'})).toHaveAttribute('data-crm-scroll','candidate-kanban');
+  expect(screen.queryByRole('region',{name:'Objectpipeline scrollgebied'})).not.toBeInTheDocument();
+  expect(fixture.setStage).not.toHaveBeenCalled();
   expect(fixture.updateCandidate).not.toHaveBeenCalled();
  });
 });

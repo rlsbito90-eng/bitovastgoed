@@ -4,6 +4,7 @@ import { pipelineStageBucket,UNASSIGNED_STAGE,visiblePipelineObject } from '@/li
 import { useState, useMemo, useRef } from 'react';
 import CrmFilterToolbar, { filterOptions, type CrmFilterField } from '@/components/CrmFilterToolbar';
 import PipelineBoardControls, { type PipelineViewMode } from '@/components/pipeline/PipelineBoardControls';
+import PipelineBoardViewport from '@/components/pipeline/PipelineBoardViewport';
 import { comparePipelineRows, earliestPipelineDate, pipelineSortOptions, type PipelineSort } from '@/lib/dashboard/pipelineSort';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
@@ -121,14 +122,13 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
   ];
   const total=objecten.filter(visiblePipelineObject).length;
   return (
-    <div className="space-y-2.5">
-      <CrmFilterToolbar search={zoek} onSearch={setZoek} searchLabel="Zoek object…" fields={fields} />
-      {stageFilter&&<div className="flex items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"}</span><Button variant="ghost" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
-      <PipelineBoardControls countLabel={filtered.length===total?`${total} actieve objecten`:`${filtered.length} van ${total} objecten`} view={view} onViewChange={setView} boardRef={boardRef}
-        stages={columns.map(s=>({id:s.id,label:s.name,count:perStage.get(s.id)?.length??0}))} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <CrmFilterToolbar compact search={zoek} onSearch={setZoek} searchLabel="Zoek object…" fields={fields} trailing={<PipelineBoardControls countLabel={filtered.length===total?`${total} actieve objecten`:`${filtered.length} van ${total} objecten`} view={view} onViewChange={setView} boardRef={boardRef}
+        stages={columns.map(s=>({id:s.id,label:s.name,count:perStage.get(s.id)?.length??0}))} />} />
+      {stageFilter&&<div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs"><span>Fase: {stageFilter===UNASSIGNED_STAGE?"Niet ingedeeld":stages.find(s=>s.id===stageFilter)?.name??"Onbekende fase"}</span><Button variant="ghost" size="sm" onClick={onClearStage}>Alle fasen</Button></div>}
       {filtered.length===0&&<div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">Geen objecten die aan je selectie voldoen.</div>}
-      <div ref={boardRef} data-crm-scroll="object-kanban" className={view==='kanban'?'overflow-x-auto pb-3':'min-w-0 pb-3'}>
-        <div className={view==='kanban'?'flex gap-3 min-w-max':'flex min-w-0 flex-col gap-3'}>
+      <PipelineBoardViewport boardRef={boardRef} scrollId="object-kanban" label="Objectpipeline scrollgebied" view={view}>
+        <div className={view==='kanban'?'flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
           {columns.map(s => {
             const items = perStage.get(s.id) ?? [];
             const isOver = overStage === s.id;
@@ -141,7 +141,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
                 onDrop={()=>{if(s.id!==UNASSIGNED_STAGE&&!stageFilter&&view==='kanban')void handleDrop(s.id)}}
                 className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
               >
-                <div className="flex items-center justify-between px-1.5 py-1.5">
+                <div className="sticky top-0 z-10 flex items-center justify-between rounded-md bg-card px-1.5 py-1.5">
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border rounded-full" style={s.color ? { borderColor: s.color, color: s.color } : undefined}>
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color ?? 'currentColor' }} />
                     {s.name}
@@ -211,7 +211,7 @@ export default function ObjectPipelineKanban({stageFilter='',onClearStage}:{stag
             );
           })}
         </div>
-      </div>
+      </PipelineBoardViewport>
     </div>
   );
 }

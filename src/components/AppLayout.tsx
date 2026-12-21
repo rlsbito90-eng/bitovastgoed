@@ -237,6 +237,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const connectIndex=visibleNavItems.findIndex(i=>i.path==='/vastgoedkansen');
   const menuItems=connectSections(connectPermissions).length?[...visibleNavItems.slice(0,connectIndex),{path:'/connect',label:'Bito Connect',icon:Network,group:'Bito Connect' as const,groupEnd:true},...visibleNavItems.slice(connectIndex)]:visibleNavItems;
   const mainScrollRef = useRef<HTMLElement>(null);
+  const isPipelinePage = /^\/pipeline\/?$/.test(location.pathname);
   const isTaskPage = isTaskPageScrollRoute(location.pathname);
   const isRelatiePage = isRelatiePageScrollRoute(location.pathname);
   const isObjectPage = isObjectPageScrollRoute(location.pathname);
@@ -472,7 +473,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           data-relatie-scroll-boundary={isRelatiePage ? "true" : undefined}
           data-object-scroll-boundary={isObjectPage ? "true" : undefined}
           data-floating-task-dock={hasFloatingDock ? "true" : undefined}
-          className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden max-sm:scroll-pb-28 ${boundedPage ? "overscroll-y-none" : "overscroll-y-contain"}`}>
+          className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden max-sm:scroll-pb-28 ${isPipelinePage ? "flex flex-col" : ""} ${boundedPage ? "overscroll-y-none" : "overscroll-y-contain"}`}>
           <PullToRefresh>{children}</PullToRefresh>
           {/* Mobiele zwevende acties mogen nooit de laatste paginering, knoppen
               of invoervelden onbereikbaar maken. Dit is scrollbare eindruimte,

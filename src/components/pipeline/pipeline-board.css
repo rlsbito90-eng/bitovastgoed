@@ -1,0 +1,50 @@
+/* Scoped to the pipeline only: do not affect other CRM scroll containers. */
+.pipeline-scroll-area {
+  --pipeline-rail-size: 12px;
+}
+.pipeline-scroll-viewport {
+  /* Reserve the rail space so thumbs never overlap cards or column headings. */
+  width: calc(100% - var(--pipeline-rail-size));
+  height: calc(100% - var(--pipeline-rail-size));
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+[data-pipeline-list] {
+  height: 100%;
+}
+/* Radix wraps the content in a table for measurement; the stacked view must
+   not acquire an intrinsic horizontal minimum from that wrapper. */
+[data-pipeline-list] > div {
+  display: block !important;
+  min-width: 0 !important;
+}
+.pipeline-scroll-rail {
+  display: flex;
+  touch-action: none;
+  user-select: none;
+  padding: 2px;
+  background: hsl(var(--muted) / 0.55);
+  border-radius: 6px;
+  z-index: 20;
+}
+.pipeline-scroll-rail-y { width: var(--pipeline-rail-size); }
+.pipeline-scroll-rail-x { height: var(--pipeline-rail-size); flex-direction: column; }
+.pipeline-scroll-thumb {
+  position: relative;
+  flex: 1;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / 0.62);
+  transition: background-color 150ms ease;
+}
+.pipeline-scroll-rail:hover .pipeline-scroll-thumb,
+.pipeline-scroll-thumb[data-state="visible"]:active {
+  background: hsl(var(--muted-foreground) / 0.95);
+}
+@media (pointer: coarse) {
+  .pipeline-scroll-area { --pipeline-rail-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-scroll-thumb { transition: none; }
+}
+
+[data-pipeline-workspace] [data-crm-filter-toolbar] [aria-label="Actieve filters"] { scroll-snap-type: none; }
