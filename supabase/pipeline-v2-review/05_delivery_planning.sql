@@ -38,6 +38,8 @@ DECLARE actor uuid:=auth.uid(); o public.objecten%ROWTYPE; d public.deals%ROWTYP
  r integer; at_time timestamptz; payload jsonb; slot record;
 BEGIN
  IF actor IS NULL OR NOT public.is_intern_gebruiker(actor) THEN RAISE EXCEPTION 'Geen interne CRM-toegang' USING ERRCODE='42501'; END IF;
+ -- The closed transaction module already owns legal delivery dates and the financial ledger.
+ IF to_regnamespace('bito_transaction_private') IS NOT NULL THEN RAISE EXCEPTION 'Gebruik de canonieke transactieplanning; integratie vereist' USING ERRCODE='23514'; END IF;
  IF p_object IS NULL OR p_deal IS NULL OR p_revision IS NULL OR p_request IS NULL OR p_day IS NULL OR p_time IS NULL OR p_certainty IS NULL OR p_certainty NOT IN ('internal','confirmed') THEN
   RAISE EXCEPTION 'Datum, tijd, zekerheid en dossier vereist' USING ERRCODE='22023'; END IF;
  payload:=jsonb_build_object('object',p_object,'deal',p_deal,'revision',p_revision,'previous',p_previous,'day',p_day,'time',p_time,'certainty',p_certainty);
@@ -116,11 +118,11 @@ END $$;
 CREATE TRIGGER pipeline_v2_reconcile_deal_plans AFTER UPDATE OF fase,is_archived,archived_at,soft_deleted_at,object_id,relatie_id ON public.deals
 FOR EACH ROW EXECUTE FUNCTION bito_pipeline_v2_private.reconcile_deal_plans();
 
-CREATE FUNCTION bito_pipeline_v2_private.candidate_delivery_rank(p_phase text) RETURNS integer LANGUAGE sql IMMUTABLE SET search_path='' AS $
+CREATE FUNCTION bito_pipeline_v2_private.candidate_delivery_rank(p_phase text) RETURNS integer LANGUAGE sql IMMUTABLE SET search_path='' AS $$
  SELECT CASE WHEN p_phase IN ('loi_ontvangen','due_diligence') THEN 6 WHEN p_phase IN ('koopovereenkomst_concept','koopovereenkomst_getekend') THEN 7 WHEN p_phase='transport_closing' THEN 8 ELSE 0 END
-$;
+$$;
 CREATE FUNCTION bito_pipeline_v2_private.reconcile_candidate_plans() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE p record; old_rank integer:=bito_pipeline_v2_private.candidate_delivery_rank(OLD.pipeline_fase::text); new_rank integer:=bito_pipeline_v2_private.candidate_delivery_rank(NEW.pipeline_fase::text);
 BEGIN
  IF NEW.soft_deleted_at IS NOT NULL OR NEW.pipeline_fase::text IN ('afgevallen','afgerond') OR NEW.object_id IS DISTINCT FROM OLD.object_id OR NEW.relatie_id IS DISTINCT FROM OLD.relatie_id OR new_rank<old_rank THEN
@@ -129,7 +131,7 @@ BEGIN
   END LOOP;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER pipeline_v2_reconcile_candidate_plans AFTER UPDATE OF pipeline_fase,soft_deleted_at,object_id,relatie_id ON public.object_pipeline
 FOR EACH ROW EXECUTE FUNCTION bito_pipeline_v2_private.reconcile_candidate_plans();
 REVOKE ALL ON FUNCTION bito_pipeline_v2_private.candidate_delivery_rank(text),bito_pipeline_v2_private.reconcile_candidate_plans() FROM PUBLIC,anon,authenticated;
