@@ -21,7 +21,7 @@ const f=vi.hoisted(()=>({
  {id:'k4',objectId:'h',relatieId:'r2',pipelineFase:'match_gevonden'},
  {id:'k5',objectId:'d',relatieId:'r2',pipelineFase:'match_gevonden'},
  ],
- bids:[{id:'offer',objectId:'a',objectPipelineId:'k1',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief'}]
+ bids:[{id:'offer',objectId:'a',objectPipelineId:'k1',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief'},{id:'archived-offer',objectId:'c',objectPipelineId:'k3',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief',bedrag:100,bieddatum:'2026-01-02',createdAt:'2026-01-02T10:00:00Z'}]
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>false}));
@@ -41,6 +41,8 @@ describe('V2 read-only review on actual board components',()=>{
   expect(screen.queryByText('Object C archief')).not.toBeInTheDocument();
   choose('history');
   expect(screen.getByText('Object C archief')).toBeInTheDocument();
+  expect(screen.getByText(/Laatste kopersbod: Koper A/)).toBeInTheDocument();
+  expect(screen.getByText('1 open bieding(en) ter afsluitcontrole')).toBeInTheDocument();
   choose('hold');
   expect(screen.getByText('Object H hold')).toBeInTheDocument();
   choose('review');

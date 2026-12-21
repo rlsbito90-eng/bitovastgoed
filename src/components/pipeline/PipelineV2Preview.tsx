@@ -14,11 +14,13 @@ import PipelineBoardControls, { type PipelineViewMode } from './PipelineBoardCon
 import PipelineBoardViewport from './PipelineBoardViewport';
 import { Button } from '@/components/ui/button';
 import { Lock, Building2 } from 'lucide-react';
+import { archiveOfferPreview } from '@/lib/pipeline/archiveOfferPreview';
 
 type Row = {
   id:string; objectId:string; relationId?:string; title:string; subtitle?:string; search:string;
   projection:Projection; legacyLabel:string; action?:string; date?:string; created?:string; amount?:number|null;
   priority:CommercielePrioriteit; propertyTypeId?:string; dealTypeIds?:string[]; locked?:boolean;
+  archiveSummary?: { text:string; proposedClosures:number|null };
 };
 const scopeLabels: Record<Scope,string>={active:'Actief',review:'Te beoordelen',hold:'On hold',history:'Historie'};
 const euro=(amount:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(amount);
@@ -50,9 +52,19 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
         const stage=o.pipelineStageId?stages.get(o.pipelineStageId):undefined;
         const projection=projectObject(o,stage,source);
         if(!projection)continue;
+        let archiveSummary:Row['archiveSummary'];
+        if(projection.lane==='archived') {
+          const archive=archiveOfferPreview(o.id,dataReady,bids.items);
+          const last=archive.lastBuyer;
+          const rel=last.bid?getRelatieById(last.bid.relatieId):undefined;
+          const name=rel?getRelatieDropdownLabel(rel,contactpersonen):'Relatie niet beschikbaar';
+          const text=last.bid?('Laatste kopersbod: '+name+(last.bid.bedrag!=null?' · '+euro(last.bid.bedrag):'')+' · '+last.bid.bieddatum+(last.order==='registration'?' (registratievolgorde)':'')):
+            last.order==='none'?'Geen uitgebracht kopersbod geregistreerd':'Laatste kopersbod niet verifieerbaar';
+          archiveSummary={text,proposedClosures:archive.complete?archive.close.length:null};
+        }
         result.push({id:o.id,objectId:o.id,title:o.titel,subtitle:o.plaats,search:[o.titel,o.plaats,o.adres].filter(Boolean).join(' '),
           projection,legacyLabel:stage?.name??'Niet ingedeeld',created:o.datumToegevoegd,amount:o.vraagprijs,
-          priority:effectieveCommercielePrioriteit(o.commercielePrioriteit),propertyTypeId:o.propertyTypeId,dealTypeIds:o.dealTypeIds,locked:o.pipelineStageLocked});
+          priority:effectieveCommercielePrioriteit(o.commercielePrioriteit),propertyTypeId:o.propertyTypeId,dealTypeIds:o.dealTypeIds,locked:o.pipelineStageLocked,archiveSummary});
       }
     } else {
       for(const k of pipelineKandidaten) {
@@ -113,6 +125,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
               {row.amount!=null&&<p className="text-xs font-mono-data">{kind==='object'?'Vraagprijs':'Geregistreerd bod'}: {euro(row.amount)}</p>}
               {row.action&&<p className="mt-1 text-[11px] text-muted-foreground">{row.action}{row.date?' · '+row.date.slice(0,10):''}</p>}
               {row.projection.reason&&<p className="mt-1 text-[11px] text-warning">{row.projection.reason}</p>}
+              {row.archiveSummary&&<div className="mt-1 border-t border-border pt-1 text-[11px] text-muted-foreground"><p>{row.archiveSummary.text}</p>{row.archiveSummary.proposedClosures!=null&&row.archiveSummary.proposedClosures>0&&<p>{row.archiveSummary.proposedClosures} open bieding(en) ter afsluitcontrole</p>}</div>}
             </article>)}
             {!buckets.get(lane.id)?.length&&<p className="py-3 text-center text-[11px] text-muted-foreground">Geen dossiers</p>}
           </div>
