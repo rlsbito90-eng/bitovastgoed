@@ -23,6 +23,7 @@ const f=vi.hoisted(()=>({
  ],
  bids:[{id:'offer',objectId:'a',objectPipelineId:'k1',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief'},{id:'archived-offer',objectId:'c',objectPipelineId:'k3',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief',bedrag:100,bieddatum:'2026-01-02',createdAt:'2026-01-02T10:00:00Z'}]
 }));
+vi.mock('@/lib/pipeline/pipelineV2TransitionReview',()=>({get PIPELINE_V2_WRITE_ENABLED(){return f.write},transitionPipeline:f.transition}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>false}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
@@ -97,11 +98,39 @@ describe('Read-only financial controls',()=>{
    fireEvent.click(screen.getByRole('button',{name:'Pipelineweging'}));
    expect(screen.getByLabelText('Notarieel traject percentage')).toHaveValue(95);
  });
- it('does not expose a phase writer even when fixture requests one',()=>{
-   f.write=true;
+ it('does not expose a phase writer when review flag is off',()=>{
+   f.write=false;
    render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
    expect(screen.queryByLabelText('Fase wijzigen · Object A')).not.toBeInTheDocument();
    expect(screen.getByText('Object A').closest('article')).toHaveAttribute('draggable','false');
    expect(f.transition).not.toHaveBeenCalled();
+ });
+});
+
+describe('Grouped board drag confirmation (isolated writer mock)',()=>{
+ it('drag opens exact milestone choices and sends no mutation before confirmation',async()=>{
+  f.write=true;f.transition.mockResolvedValue({revision:2});
+  const {container}=render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+  const card=screen.getByText('Object A').closest('article')!;
+  const target=container.querySelector('[data-pipeline-stage="intake"]')!;
+  const values=new Map<string,string>();const transfer={setData:(k:string,v:string)=>values.set(k,v),getData:(k:string)=>values.get(k)??'',effectAllowed:'none',dropEffect:'none'};
+  expect(card).toHaveAttribute('draggable','true');
+  fireEvent.dragStart(card,{dataTransfer:transfer});
+  expect(transfer.getData('text/plain')).toBe('a');
+  fireEvent.dragOver(target,{dataTransfer:transfer});fireEvent.drop(target,{dataTransfer:transfer});
+  expect(screen.getByRole('dialog')).toBeInTheDocument();expect(f.transition).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Reden fasewijziging'),{target:{value:'Opnieuw beoordelen'}});
+  fireEvent.click(screen.getByRole('button',{name:'Bevestig fase'}));
+  await waitFor(()=>expect(f.transition).toHaveBeenCalledWith(expect.objectContaining({kind:'object',objectId:'a',entityId:'a',revision:1,target:'lead',reason:'Opnieuw beoordelen'})));
+  expect(f.transition).toHaveBeenCalledOnce();expect(f.setStage).not.toHaveBeenCalled();
+ });
+ it('never sends a generic move into the transaction lane',()=>{
+  f.write=true;
+  const {container}=render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+  const card=screen.getByText('Object A').closest('article')!;
+  const target=container.querySelector('[data-pipeline-stage="notary"]')!;
+  const transfer={setData:vi.fn(),getData:()=> 'a',effectAllowed:'none',dropEffect:'none'};
+  fireEvent.dragStart(card,{dataTransfer:transfer});fireEvent.drop(target,{dataTransfer:transfer});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(f.transition).not.toHaveBeenCalled();
  });
 });

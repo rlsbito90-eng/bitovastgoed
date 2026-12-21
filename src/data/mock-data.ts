@@ -508,6 +508,7 @@ export interface ObjectVastgoed {
   // Object Pipeline (Pipedrive-stijl) — los van object_pipeline (kandidaat)
   pipelineId?: string;
   pipelineStageId?: string;
+  pipelineRevision?: number;
   pipelineUpdatedAt?: string;
   pipelineStageLocked?: boolean;
 }
@@ -709,6 +710,7 @@ export interface PipelineKandidaat {
   zoekprofielId?: string;
 
   pipelineFase: PipelineFase;
+  pipelineRevision?: number;
   interesseNiveau: InteresseNiveau;
   matchscore?: number;
 

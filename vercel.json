@@ -29,7 +29,8 @@
       "review/crm-pipeline-scroll-20261221": false,
       "review/crm-pipeline-v2-live-readonly-20261221": false,
       "review/crm-pipeline-v2-polish-20261221": false,
-      "review/crm-pipeline-v2-bito-cards-20261221": false
+      "review/crm-pipeline-v2-bito-cards-20261221": false,
+      "review/crm-pipeline-v2-drag-integration-20261221": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",
