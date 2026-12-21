@@ -8,7 +8,7 @@ BEGIN
  w:=jsonb_set(s->'weights','{intake}','6');
  s:=pipeline_v2_update_settings(0,w);ASSERT (s->>'revision')::int=1 AND (s->'weights'->>'intake')::int=6;
  BEGIN PERFORM pipeline_v2_update_settings(0,w); RAISE EXCEPTION 'expected stale settings'; EXCEPTION WHEN serialization_failure THEN NULL; END;
- BEGIN PERFORM pipeline_v2_update_settings(1,jsonb_set(w,'{notary}','100')); RAISE EXCEPTION 'expected 100% rejection'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM pipeline_v2_update_settings(1,jsonb_set(w,'{notary}','100')); RAISE EXCEPTION 'expected hundred percent rejection'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub',fixture_id(3)::text,false);
  ASSERT NOT (pipeline_v2_settings()->>'can_edit')::boolean;
  BEGIN PERFORM pipeline_v2_update_settings(1,w); RAISE EXCEPTION 'expected employee edit rejection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -22,6 +22,7 @@ BEGIN
  ASSERT (SELECT count(*)=3 FROM taken WHERE source_kind='pipeline_v2_delivery' AND source_id=first_id AND status='open');
  ASSERT (SELECT count(*)=3 FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id AND e.resolved_at IS NULL AND e.event_type='task_reminder');
  ASSERT (SELECT count(*)=1 FROM taken WHERE source_id=first_id AND deadline=due AND deadline_tijd='10:00' AND source_slot='confirm_delivery');
+ ASSERT (SELECT count(*)=3 FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id AND e.scheduled_at=((t.deadline+t.deadline_tijd) AT TIME ZONE 'Europe/Amsterdam'));
  p2:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due,'10:00','internal',fixture_id(941));ASSERT p2->>'id'=first_id::text;
  INSERT INTO public.notification_deliveries(notification_event_id) SELECT e.id FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id;
  p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,first_id,due+2,'11:00','internal',fixture_id(942));
