@@ -57,7 +57,7 @@ const candidateMapping: Record<PipelineFase, CandidateLane | 'won' | 'lost' | 'r
 };
 
 export type ParentFacts = {
-  id: string; status?: string; isArchived?: boolean; softDeletedAt?: string | null;
+  id: string; status?: string; isArchived?: boolean; archivedAt?: string | null; softDeletedAt?: string | null;
   pipelineStageId?: string | null;
 };
 type CandidateFacts = { id: string; objectId: string; relatieId: string; pipelineFase: string };
@@ -81,7 +81,7 @@ export function buyerEvidence(source: EvidenceSource, objectId: string, candidat
   return 'indicative' as const;
 }
 function disposition(parent: ParentFacts): ExceptionLane | null {
-  if (parent.isArchived) return 'archived';
+  if (parent.isArchived || parent.archivedAt) return 'archived';
   if (parent.status === 'on_hold') return 'hold';
   return null;
 }

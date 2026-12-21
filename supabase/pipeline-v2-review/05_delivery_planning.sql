@@ -105,16 +105,34 @@ CREATE FUNCTION bito_pipeline_v2_private.reconcile_deal_plans() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE p record; stop boolean;
 BEGIN
- stop:=NEW.is_archived OR NEW.archived_at IS NOT NULL OR NEW.soft_deleted_at IS NOT NULL OR NEW.fase::text IN ('afgerond','afgevallen','lead','introductie','interesse','bezichtiging','bieding') OR NEW.object_id IS DISTINCT FROM OLD.object_id OR NEW.relatie_id IS DISTINCT FROM OLD.relatie_id;
+ stop:=NEW.is_archived OR NEW.archived_at IS NOT NULL OR NEW.soft_deleted_at IS NOT NULL OR NEW.fase::text IN ('afgerond','afgevallen','lead','introductie','interesse','bezichtiging','bieding') OR NEW.object_id IS DISTINCT FROM OLD.object_id OR NEW.relatie_id IS DISTINCT FROM OLD.relatie_id OR (OLD.fase::text='closing' AND NEW.fase::text='onderhandeling');
  IF stop THEN
-  FOR p IN SELECT id FROM bito_pipeline_v2_private.delivery_plans WHERE deal_id=NEW.id AND state='planned' ORDER BY id FOR UPDATE LOOP
-   PERFORM bito_pipeline_v2_private.stop_delivery_plan(p.id,'Deal afgesloten of commerciële positie vervallen','cancelled');
+  FOR p IN SELECT id,certainty FROM bito_pipeline_v2_private.delivery_plans WHERE deal_id=NEW.id AND state='planned' ORDER BY id FOR UPDATE LOOP
+   PERFORM bito_pipeline_v2_private.stop_delivery_plan(p.id,'Deal afgesloten of commerciële positie vervallen',CASE WHEN NEW.is_archived OR NEW.archived_at IS NOT NULL OR NEW.soft_deleted_at IS NOT NULL OR NEW.fase::text IN ('afgerond','afgevallen') OR p.certainty='internal' THEN 'cancelled' ELSE 'review' END);
   END LOOP;
  END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER pipeline_v2_reconcile_deal_plans AFTER UPDATE OF fase,is_archived,archived_at,soft_deleted_at,object_id,relatie_id ON public.deals
 FOR EACH ROW EXECUTE FUNCTION bito_pipeline_v2_private.reconcile_deal_plans();
+
+CREATE FUNCTION bito_pipeline_v2_private.candidate_delivery_rank(p_phase text) RETURNS integer LANGUAGE sql IMMUTABLE SET search_path='' AS $
+ SELECT CASE WHEN p_phase IN ('loi_ontvangen','due_diligence') THEN 6 WHEN p_phase IN ('koopovereenkomst_concept','koopovereenkomst_getekend') THEN 7 WHEN p_phase='transport_closing' THEN 8 ELSE 0 END
+$;
+CREATE FUNCTION bito_pipeline_v2_private.reconcile_candidate_plans() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE p record; old_rank integer:=bito_pipeline_v2_private.candidate_delivery_rank(OLD.pipeline_fase::text); new_rank integer:=bito_pipeline_v2_private.candidate_delivery_rank(NEW.pipeline_fase::text);
+BEGIN
+ IF NEW.soft_deleted_at IS NOT NULL OR NEW.pipeline_fase::text IN ('afgevallen','afgerond') OR NEW.object_id IS DISTINCT FROM OLD.object_id OR NEW.relatie_id IS DISTINCT FROM OLD.relatie_id OR new_rank<old_rank THEN
+  FOR p IN SELECT dp.id,dp.certainty FROM bito_pipeline_v2_private.delivery_plans dp JOIN public.deals d ON d.id=dp.deal_id WHERE d.object_id=OLD.object_id AND d.relatie_id=OLD.relatie_id AND dp.state='planned' ORDER BY dp.id FOR UPDATE OF dp LOOP
+   PERFORM bito_pipeline_v2_private.stop_delivery_plan(p.id,'Kandidaatfase verlaten',CASE WHEN p.certainty='confirmed' AND NEW.soft_deleted_at IS NULL AND NEW.pipeline_fase::text NOT IN ('afgevallen','afgerond') THEN 'review' ELSE 'cancelled' END);
+  END LOOP;
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER pipeline_v2_reconcile_candidate_plans AFTER UPDATE OF pipeline_fase,soft_deleted_at,object_id,relatie_id ON public.object_pipeline
+FOR EACH ROW EXECUTE FUNCTION bito_pipeline_v2_private.reconcile_candidate_plans();
+REVOKE ALL ON FUNCTION bito_pipeline_v2_private.candidate_delivery_rank(text),bito_pipeline_v2_private.reconcile_candidate_plans() FROM PUBLIC,anon,authenticated;
 
 CREATE FUNCTION public.pipeline_v2_plan_delivery(p_object uuid,p_deal uuid,p_revision bigint,p_previous uuid,p_day date,p_time time,p_certainty text,p_request uuid) RETURNS jsonb
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT bito_pipeline_v2_private.plan_delivery(p_object,p_deal,p_revision,p_previous,p_day,p_time,p_certainty,p_request) $$;

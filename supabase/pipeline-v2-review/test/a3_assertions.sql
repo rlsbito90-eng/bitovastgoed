@@ -42,7 +42,12 @@ BEGIN
  UPDATE objecten SET pipeline_stage_id=fixture_id(20) WHERE id=fixture_id(108);
  ASSERT (SELECT count(*)=0 FROM taken WHERE deal_id=x AND source_kind='pipeline_v2_delivery' AND status='open'), 'forward again never revives old plan';
  SELECT pipeline_revision INTO revision FROM objecten WHERE id=fixture_id(108);
+ INSERT INTO object_pipeline(id,object_id,relatie_id,pipeline_fase) VALUES(fixture_id(208),fixture_id(108),fixture_id(800),'koopovereenkomst_getekend');
  p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due+4,'12:00','confirmed',fixture_id(944));
+ UPDATE object_pipeline SET pipeline_fase='onderhandeling' WHERE id=fixture_id(208);
+ ASSERT (pipeline_v2_delivery_history(x)->0->>'state')='review', 'exact linked candidate rollback stops confirmed plan';
+ ASSERT (SELECT count(*)=0 FROM taken WHERE deal_id=x AND source_kind='pipeline_v2_delivery' AND status='open');
+ p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due+4,'12:00','confirmed',fixture_id(946));
  INSERT INTO taken(id,object_id,deal_id,titel,status,owner_user_id,deadline,deadline_tijd,reminder_policy,reminder_offset_minutes)
  VALUES(manual_id,fixture_id(108),x,'Manual','open',fixture_id(1),due,'15:00','custom',0);
  ASSERT (SELECT count(*)=1 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL);
