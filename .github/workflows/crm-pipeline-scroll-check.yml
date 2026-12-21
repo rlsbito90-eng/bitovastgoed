@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +17,6 @@ jobs:
           node-version: 24
       - run: npm ci --no-audit --no-fund
       - run: npx vitest run src/components/pipeline/CompactPipeline.test.tsx src/components/pipeline/PipelineBoardControls.test.tsx src/components/CrmFilterToolbar.test.tsx src/components/dashboard/CrmRouteScroll.test.tsx
+      - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: node e2e/pipeline-scroll/check.mjs
-      - run: npm run build
