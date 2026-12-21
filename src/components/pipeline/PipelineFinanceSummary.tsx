@@ -1,7 +1,8 @@
 import {useState} from 'react';
-import {Settings2} from 'lucide-react';
+import {Info,Settings2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from '@/components/ui/dialog';
+import {Popover,PopoverTrigger,PopoverContent} from '@/components/ui/popover';
 import {OBJECT_LANES} from '@/lib/pipeline/commercialPipelineV2';
 import {DEFAULT_PIPELINE_WEIGHTS,type PipelineAmount} from '@/lib/pipeline/pipelineV2Finance';
 const euro=(n:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
@@ -10,21 +11,34 @@ export function formatPipelineAmount(value:number,missing:number,ready:boolean){
  return (missing?'≥ ':'')+euro(value);
 }
 export function PipelineLaneFinance({amount,weight,ready}:{amount:PipelineAmount;weight?:number;ready:boolean}){
- return <div className="flex flex-wrap justify-between gap-x-1 text-[10px] tabular-nums text-muted-foreground" aria-label="Financiën fase">
-  <span title="Totale bekende dealwaarde">{formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}</span>
-  <span title="Gewogen potentiële courtage, exclusief btw">{formatPipelineAmount(amount.weightedFee,amount.missingFee,ready)} gewogen{weight==null?'':` · ${weight}%`}</span>
+ return <div className="grid grid-cols-2 gap-2 border-t border-border/50 pt-2 tabular-nums" aria-label="Financiën fase">
+   <div className="min-w-0"><span className="block text-[10px] text-muted-foreground">Dealwaarde</span><strong className="block break-words text-[11px] font-medium text-foreground" title="Totale bekende dealwaarde">{formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}</strong></div>
+   <div className="min-w-0 text-right"><span className="block text-[10px] text-muted-foreground">Gewogen{weight==null?'':` · ${weight}%`}</span><strong className="block break-words text-[11px] font-medium text-foreground" title="Gewogen potentiële courtage, exclusief btw">{formatPipelineAmount(amount.weightedFee,amount.missingFee,ready)}</strong></div>
  </div>;
+}
+function Metric({label,value,accent=false}:{label:string;value:string;accent?:boolean}){
+ return <div className="min-w-0"><div className="text-[10px] font-medium leading-tight text-muted-foreground sm:text-xs">{label}</div><div className={`mt-0.5 break-words text-sm font-semibold tabular-nums tracking-tight sm:text-base ${accent?'text-primary':'text-foreground'}`}>{value}</div></div>;
 }
 export default function PipelineFinanceSummary({amount,ready}:{amount:PipelineAmount;ready:boolean}){
  const [open,setOpen]=useState(false);
+ const incomplete=!ready||amount.missingValue>0||amount.missingFee>0||amount.reviewCount>0;
  return <>
-  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/60 px-2.5 py-1 text-xs" aria-label="Financiële pipelineprognose">
-   <span className="text-muted-foreground">Dealwaarde <strong className="ml-1 font-mono-data text-foreground">{formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}</strong></span>
-   <span className="text-muted-foreground">Potentiële courtage <strong className="ml-1 font-mono-data text-foreground">{formatPipelineAmount(amount.potentialFee,amount.missingFee,ready)}</strong></span>
-   <span className="text-muted-foreground">Gewogen courtage <strong className="ml-1 font-mono-data text-success">{formatPipelineAmount(amount.weightedFee,amount.missingFee,ready)}</strong></span>
-   <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-xs" aria-label="Pipelineweging" onClick={()=>setOpen(true)}><Settings2 className="h-3.5 w-3.5"/>Weging</Button>
-   {(!ready||amount.missingValue>0||amount.missingFee>0||amount.reviewCount>0)&&<span className="w-full text-[10px] text-muted-foreground">{!ready?'Bronnen nog niet volledig beschikbaar':`Bekend minimum; ${amount.missingValue} zonder dealwaarde, ${amount.missingFee} zonder courtage${amount.reviewCount?`, ${amount.reviewCount} te beoordelen`:''}.`}</span>}
-   <span className="w-full text-[10px] text-muted-foreground">Actieve selectie · courtage excl. btw · gewogen is prognose, niet ontvangen.</span>
+  <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/65 bg-card/60 px-3 py-2 sm:flex-nowrap" aria-label="Financiële pipelineprognose">
+   <div className="grid min-w-0 flex-1 grid-cols-3 gap-3 sm:gap-6">
+    <Metric label="Dealwaarde" value={formatPipelineAmount(amount.dealValue,amount.missingValue,ready)}/>
+    <Metric label="Potentiële courtage" value={formatPipelineAmount(amount.potentialFee,amount.missingFee,ready)}/>
+    <Metric label="Gewogen courtage" value={formatPipelineAmount(amount.weightedFee,amount.missingFee,ready)} accent/>
+   </div>
+   <div className="ml-auto flex shrink-0 items-center gap-0.5">
+    <Popover><PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Toelichting financiële prognose"><Info className={`h-4 w-4 ${incomplete?'text-warning':''}`}/></Button></PopoverTrigger>
+     <PopoverContent align="end" className="w-72 max-w-[85vw] space-y-2 text-xs">
+      <p className="font-medium">Financiële prognose</p>
+      <p className="text-muted-foreground">De bedragen gelden voor de actieve selectie. Courtage is exclusief btw; de gewogen courtage is een prognose, geen ontvangen bedrag.</p>
+      {incomplete&&<div className="border-t border-border pt-2 text-muted-foreground">{!ready?'Bronnen nog niet volledig beschikbaar.':<>Het teken ≥ betekent dat alleen bekende bedragen zijn opgeteld.<ul className="mt-1 space-y-0.5"><li>Dealwaarde ontbreekt: {amount.missingValue}</li><li>Courtage ontbreekt: {amount.missingFee}</li><li>Ter beoordeling: {amount.reviewCount}</li></ul></>}</div>}
+     </PopoverContent>
+    </Popover>
+    <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-xs" aria-label="Pipelineweging" onClick={()=>setOpen(true)}><Settings2 className="h-4 w-4"/><span className="hidden sm:inline">Weging</span></Button>
+   </div>
   </div>
   <Dialog open={open} onOpenChange={setOpen}>
    <DialogContent className="max-w-md"><DialogHeader><DialogTitle>Pipelineweging</DialogTitle><DialogDescription>Slagingskansen per fase. 100% is voorbehouden aan bevestigde notariële levering.</DialogDescription></DialogHeader>

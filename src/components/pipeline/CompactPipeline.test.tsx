@@ -23,11 +23,13 @@ const fixture=vi.hoisted(()=>({
  setStage:vi.fn(),updateCandidate:vi.fn()
 }));
 vi.mock('@/hooks/useBiedingen',()=>({useBiedingen:()=>({items:[],loading:false,error:null,refresh:vi.fn()})}));
+vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[],loading:false,error:null})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:fixture.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>true}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
 vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>({
  ...fixture.data,
+ pipelineStages:fixture.data.stages.map(x=>({...x,slug:x.id,isWon:false,isLost:false})),loading:false,aiAttentionSourceReady:true,
  getDefaultObjectPipeline:()=>({id:'pipeline'}),
  getStagesVoorPipeline:()=>fixture.data.stages,
  getObjectById:(id:string)=>fixture.data.objecten.find(o=>o.id===id),
@@ -91,7 +93,7 @@ describe('Compact pipeline actual boards',()=>{
 
 describe('Pipeline scroll layout',()=>{
  it('exposes the actual scroll viewport immediately, preserves it across list / kanban and scopes controls to the active tab',()=>{
-  const {container}=render(<MemoryRouter><PipelinePage/></MemoryRouter>);
+  const {container}=render(<MemoryRouter initialEntries={['/pipeline?v2=0']}><PipelinePage/></MemoryRouter>);
   const objectBoard=screen.getByRole('region',{name:'Objectpipeline scrollgebied'});
   expect(objectBoard).toHaveAttribute('data-crm-scroll','object-kanban');
   expect(objectBoard).toHaveAttribute('tabindex','0');
@@ -107,5 +109,20 @@ describe('Pipeline scroll layout',()=>{
   expect(screen.queryByRole('region',{name:'Objectpipeline scrollgebied'})).not.toBeInTheDocument();
   expect(fixture.setStage).not.toHaveBeenCalled();
   expect(fixture.updateCandidate).not.toHaveBeenCalled();
+ });
+});
+
+describe('Default grouped overview and temporary edit mode',()=>{
+ it('opens the eight-stage overview by default and switches to the editable board without writing',()=>{
+ const {container}=render(<MemoryRouter initialEntries={['/pipeline']}><PipelinePage/></MemoryRouter>);
+ expect(screen.getByRole('region',{name:'V2-objectpipeline'})).toBeInTheDocument();
+ expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
+ fireEvent.click(screen.getByRole('button',{name:'Fases bewerken'}));
+ expect(screen.getByRole('region',{name:'Objectpipeline scrollgebied'})).toBeInTheDocument();
+ fireEvent.mouseDown(screen.getByRole('tab',{name:/Kandidaten/}),{button:0,ctrlKey:false});
+ expect(screen.getByRole('region',{name:'Kandidatenpipeline scrollgebied'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Terug naar overzicht'}));
+ expect(screen.getByRole('region',{name:'V2-kandidatenpipeline'})).toBeInTheDocument();
+ expect(fixture.setStage).not.toHaveBeenCalled();expect(fixture.updateCandidate).not.toHaveBeenCalled();
  });
 });

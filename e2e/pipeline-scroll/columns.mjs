@@ -11,6 +11,14 @@ try {
     const page=await browser.newPage({viewport:{width:1280,height:720},colorScheme});
     await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
     await page.goto('http://127.0.0.1:4178/e2e/pipeline-scroll/index.html?columns=1');
+    const finance=page.locator('[aria-label="Financiële pipelineprognose"]');
+    await finance.waitFor({state:'visible'});
+    assert(await page.getByText(/Bekend minimum/).count()===0);
+    assert(await page.getByText(/Actieve selectie · courtage/).count()===0);
+    await page.getByRole('button',{name:'Toelichting financiële prognose'}).click();
+    await page.getByText('Dealwaarde ontbreekt: 3').waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await page.getByText('Dealwaarde ontbreekt: 3').waitFor({state:'hidden'});
     const vp=page.getByRole('region',{name:'Testpipeline scrollgebied'});
     const x=page.locator('[data-pipeline-scrollbar="horizontal"]');
     const first=page.getByRole('region',{name:'Testfase 2 kaarten'});
@@ -43,6 +51,8 @@ try {
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('combobox',{name:'Ga naar fase'}).selectOption('1');
     await page.waitForFunction(()=>{const e=document.querySelector('[data-crm-scroll="fixture-lane-1"]');const r=e?.getBoundingClientRect();return r&&r.left>=-2&&r.right<=390;});
+    const financialBox=await finance.boundingBox();assert(financialBox&&financialBox.x>=0&&financialBox.x+financialBox.width<=390);
+    assert(await finance.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'financial card overflows on mobile');
     const mobile=await x.boundingBox();assert(mobile&&mobile.y+mobile.height<=844&&mobile.x+mobile.width<=390);
     assert(await first.evaluate(e=>e.scrollHeight>e.clientHeight+100));
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));

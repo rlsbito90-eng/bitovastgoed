@@ -3,7 +3,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import ObjectPipelineKanban from '@/components/pipeline/ObjectPipelineKanban';
 import KandidatenKanban from '@/components/pipeline/KandidatenKanban';
 import { useDataStore } from '@/hooks/useDataStore';
-import { Building2, Users } from 'lucide-react';
+import { Building2, Users, Pencil, LayoutGrid } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { visiblePipelineObject } from '@/lib/dashboard/pipelineDrilldown';
 import { useAuth } from '@/hooks/useAuth';
@@ -16,16 +16,16 @@ export default function PipelinePage() {
   const {user}=useAuth();
   const tab=params.get('tab')==='kandidaten'?'kandidaten':'objecten';
   const stage=params.get('stage')??'';
-  const preview=params.get('v2')==='1'&&!stage;
-  const setTab=(v:string)=>{const next=new URLSearchParams();if(v==='kandidaten')next.set('tab',v);if(preview)next.set('v2','1');setParams(next,{replace:true});};
-  const togglePreview=()=>{const next=new URLSearchParams(params);if(preview)next.delete('v2');else next.set('v2','1');setParams(next,{replace:true});};
+  const preview=params.get('v2')!=='0'&&!stage;
+  const setTab=(v:string)=>{const next=new URLSearchParams();if(v==='kandidaten')next.set('tab',v);if(!preview)next.set('v2','0');setParams(next,{replace:true});};
+  const togglePreview=()=>{const next=new URLSearchParams(params);if(preview)next.set('v2','0');else next.delete('v2');setParams(next,{replace:true});};
 
   const aantalObjectenInPipeline = objecten.filter(visiblePipelineObject).length;
 
   return (
     <div className="mx-auto flex min-h-[24rem] w-full min-w-0 flex-1 flex-col px-3 py-2.5 sm:px-5 lg:px-7" data-mobile-kanban data-pipeline-workspace>
       <Tabs value={tab} onValueChange={v => setTab(v as 'objecten' | 'kandidaten')} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5" data-pipeline-heading>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-pipeline-heading>
           <PageHeader title="Pipeline" />
           <TabsList data-crm-tab-scroll className="grid min-h-10 w-full max-w-[22rem] grid-cols-2 overflow-visible sm:min-h-9 sm:w-auto">
           <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
@@ -43,11 +43,11 @@ export default function PipelinePage() {
             </span>}
           </TabsTrigger>
           </TabsList>
-          {!stage&&<Button size="sm" variant="outline" aria-pressed={preview} onClick={togglePreview}>{preview?'Klassieke pipeline':'V2-overzicht'}</Button>}
+          {!stage&&<Button size="sm" variant="outline" className="ml-auto h-9 gap-1.5" onClick={togglePreview}>{preview?<><Pencil className="h-3.5 w-3.5"/>Fases bewerken</>:<><LayoutGrid className="h-3.5 w-3.5"/>Terug naar overzicht</>}</Button>}
         </div>
 
         <TabsContent value="objecten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='objecten'?'flex flex-col':'hidden'}`}>
-          {preview?<PipelineV2Preview key={(user?.id??'')+':object-v2'} kind="object"/>:<ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({},{replace:true})} />}
+          {preview?<PipelineV2Preview key={(user?.id??'')+':object-v2'} kind="object"/>:<ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({v2:'0'},{replace:true})} />}
         </TabsContent>
 
         <TabsContent value="kandidaten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='kandidaten'?'flex flex-col':'hidden'}`}>

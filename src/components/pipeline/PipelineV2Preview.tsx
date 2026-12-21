@@ -104,34 +104,29 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
     {id:'empty',label:'Lege fasen',value:hideEmpty?'hide':'show',defaultValue:'show',onChange:v=>setHideEmpty(v==='hide'),options:[{value:'show',label:'Alle fasen tonen'},{value:'hide',label:'Lege fasen verbergen'}]},
   ];
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
-      <span className="text-muted-foreground"><Lock className="mr-1 inline h-3.5 w-3.5"/>V2-overzicht — alleen lezen</span>
-      <select aria-label="Commerciële werkbak" value={scope} onChange={event=>setScope(event.target.value as Scope)} className="h-8 rounded-md border border-input bg-background px-2 text-foreground">
-        {(Object.keys(scopeLabels) as Scope[]).map(s=><option key={s} value={s}>{scopeLabels[s]} ({counts[s]})</option>)}
-      </select>
-    </div>
     {storeLoading&&<p role="status" className="text-xs text-muted-foreground">Dossiers worden geladen…</p>}
     {bids.loading&&<p role="status" className="text-xs text-muted-foreground">Biedingsbewijs wordt geladen…</p>}
     {bids.error&&<div role="alert" className="flex items-center justify-between gap-2 rounded border border-border p-2 text-xs">Biedingsbron onvolledig. Onzekere biedingsfasen staan ter controle.<Button size="sm" variant="outline" onClick={()=>void bids.refresh()}>Opnieuw laden</Button></div>}
     {aiAttentionSourceReady===false&&!storeLoading&&<p role="status" className="text-xs text-muted-foreground">CRM-bronnen zijn niet volledig geverifieerd; tellingen zijn voorlopig.</p>}
-    <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel={kind==='object'?'Zoek object…':'Zoek object of relatie…'} fields={fields} trailing={<PipelineBoardControls countLabel={`${filtered.length} van ${counts[scope]} ${kind==='object'?'objecten':'kandidaten'}`} view={view} onViewChange={setView} boardRef={boardRef} stages={lanes.map(l=>({id:l.id,label:l.label,count:buckets.get(l.id)?.length??0}))}/>}/>
+    <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel={kind==='object'?'Zoek object…':'Zoek object of relatie…'} fields={fields} trailing={<div className="flex min-w-0 flex-wrap items-center gap-2"><div className="flex min-w-0 items-center gap-1.5"><select aria-label="Commerciële werkbak" value={scope} onChange={event=>setScope(event.target.value as Scope)} className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground">
+        {(Object.keys(scopeLabels) as Scope[]).map(s=><option key={s} value={s}>{scopeLabels[s]} ({counts[s]})</option>)}
+      </select><Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Overzicht alleen-lezen"/></div><div className="min-w-0 flex-1"><PipelineBoardControls countLabel={`${filtered.length===counts[scope]?filtered.length:filtered.length+' van '+counts[scope]} ${kind==='object'?'objecten':'kandidaten'}`} view={view} onViewChange={setView} boardRef={boardRef} stages={lanes.map(l=>({id:l.id,label:l.label,count:buckets.get(l.id)?.length??0}))}/></div></div>}/>
     {kind==='object'&&scope==='active'&&<PipelineFinanceSummary amount={finance.total} ready={finance.ready}/>}
-    {kind==='candidate'&&scope==='active'&&<p className="text-[11px] text-muted-foreground">Financiële prognose per object; zie Objecten om dubbele tellingen te voorkomen.</p>}
     {filtered.length===0&&<p className="text-xs text-muted-foreground">Geen dossiers in deze selectie.</p>}
     <PipelineBoardViewport boardRef={boardRef} scrollId={'v2-'+kind+'-kanban'} label={kind==='object'?'V2-objectpipeline':'V2-kandidatenpipeline'} view={view} columnScroll>
       <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
-        {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} className={`${view==='kanban'?'w-64 shrink-0':'w-full min-w-0'} rounded-lg bg-muted/30 p-2`}>
-          <header className="sticky top-0 z-10 space-y-0.5 rounded-md bg-card px-2 py-1.5"><div className="flex items-center justify-between gap-1">
-            <h2 className="text-xs font-medium">{lane.label}</h2><span className="font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span></div>
+        {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} className={`${view==='kanban'?'w-[17rem] shrink-0':'w-full min-w-0'} pipeline-lane-panel rounded-lg p-2`}>
+          <header className="pipeline-lane-heading sticky top-0 z-10 space-y-2 rounded-md px-2 py-2"><div className="flex items-center justify-between gap-1">
+            <h2 className="text-xs font-semibold leading-tight">{lane.label}</h2><span className="pipeline-lane-count font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span></div>
             {kind==='object'&&scope==='active'&&<PipelineLaneFinance amount={finance.lanes[lane.id as ObjectLaneId]} ready={finance.ready} weight={DEFAULT_PIPELINE_WEIGHTS[lane.id as ObjectLaneId]}/>}
           </header>
           <PipelineLaneScroll view={view} scrollId={`v2-${kind}-lane-${lane.id}`} label={`${lane.label} kaarten`}>
-            {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={false} className="rounded-md border border-border bg-background p-2.5">
-              <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="h-3.5 w-3.5 shrink-0"/><span className="min-w-0 break-words">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
-              {row.subtitle&&(row.relationId?<Link to={`/relaties/${row.relationId}`} draggable={false} className="text-xs text-muted-foreground hover:text-primary">{row.subtitle}</Link>:<p className="text-xs text-muted-foreground">{row.subtitle}</p>)}
-              <p className="mt-1 text-[11px] text-muted-foreground" title={row.projection.legacy??undefined}>{row.legacyLabel}</p>
-              {row.priority!=='normaal'&&<p className="text-[11px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[row.priority]}</p>}
-              {row.amount!=null&&<p className="text-xs font-mono-data">{kind==='object'?'Vraagprijs':'Geregistreerd bod'}: {euro(row.amount)}</p>}
+            {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={false} className="pipeline-deal-card rounded-md border border-border/70 bg-background p-2.5">
+              <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground"/><span className="min-w-0 break-words leading-snug">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
+              {row.subtitle&&(row.relationId||!row.title.toLocaleLowerCase('nl').includes(row.subtitle.toLocaleLowerCase('nl')))&&(row.relationId?<Link to={`/relaties/${row.relationId}`} draggable={false} className="text-xs text-muted-foreground hover:text-primary">{row.subtitle}</Link>:<p className="text-xs text-muted-foreground">{row.subtitle}</p>)}
+              <p className="mt-1.5 text-[10px] text-muted-foreground" title={row.projection.legacy??undefined}>{row.legacyLabel}</p>
+              {row.priority!=='normaal'&&<p className="mt-0.5 text-[10px] text-muted-foreground">Prioriteit: {COMMERCIELE_PRIORITEIT_LABELS[row.priority]}</p>}
+              {row.amount!=null&&<div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-1 border-t border-border/50 pt-1.5"><span className="text-[10px] text-muted-foreground">{kind==='object'?'Vraagprijs':'Geregistreerd bod'}</span><strong className="text-xs font-mono-data font-semibold">{euro(row.amount)}</strong></div>}
               {row.action&&<p className="mt-1 text-[11px] text-muted-foreground">{row.action}{row.date?' · '+row.date.slice(0,10):''}</p>}
               {row.projection.reason&&<p className="mt-1 text-[11px] text-warning">{row.projection.reason}</p>}
               {row.archiveSummary&&<div className="mt-1 border-t border-border pt-1 text-[11px] text-muted-foreground"><p>{row.archiveSummary.text}</p>{row.archiveSummary.proposedClosures!=null&&row.archiveSummary.proposedClosures>0&&<p>{row.archiveSummary.proposedClosures} open bieding(en) ter afsluitcontrole</p>}</div>}

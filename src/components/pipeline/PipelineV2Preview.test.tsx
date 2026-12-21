@@ -86,6 +86,11 @@ describe('Read-only financial controls',()=>{
    render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
    expect(screen.getByLabelText('Financiële pipelineprognose')).toHaveTextContent('Potentiële courtage');
    expect(within(screen.getByRole('region',{name:'Indicatie & bezichtiging'})).getByLabelText('Financiën fase')).toHaveTextContent('30%');
+   expect(screen.queryByText(/Bekend minimum/)).not.toBeInTheDocument();
+   expect(screen.queryByText(/Actieve selectie · courtage/)).not.toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Toelichting financiële prognose'}));
+   expect(screen.getByText(/De bedragen gelden voor de actieve selectie/)).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Toelichting financiële prognose'}));
    fireEvent.click(screen.getByRole('button',{name:'Pipelineweging'}));
    expect(screen.getByLabelText('Notarieel traject percentage')).toHaveValue(95);
  });

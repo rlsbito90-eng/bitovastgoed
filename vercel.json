@@ -27,7 +27,8 @@
       "review/dashboard-v2-web-fixes-release-20261220": false,
       "review/crm-compact-ux-20261220": false,
       "review/crm-pipeline-scroll-20261221": false,
-      "review/crm-pipeline-v2-live-readonly-20261221": false
+      "review/crm-pipeline-v2-live-readonly-20261221": false,
+      "review/crm-pipeline-v2-polish-20261221": false
     }
   },
   "installCommand": "npm ci && npm ci --prefix portal-server --ignore-scripts --no-audit --no-fund",

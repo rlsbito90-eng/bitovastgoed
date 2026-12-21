@@ -193,15 +193,15 @@ export default function KandidatenKanban() {
               return (
                 <div
                   key={f.key}
-                  data-pipeline-stage={f.key}
+                  data-pipeline-stage={f.key} data-drop-active={isOver||undefined}
                   onDragOver={e => { if(view==='kanban'){ e.preventDefault(); setOverFase(f.key); } }}
                   onDragLeave={() => setOverFase(prev => prev === f.key ? null : prev)}
                   onDrop={() => {if(view==='kanban')void handleDrop(f.key)}}
-                  className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/30'}`}
+                  className={`${view==='kanban'?'w-72 shrink-0':'w-full min-w-0 scroll-mt-12'} pipeline-lane-panel rounded-lg p-2 flex flex-col transition-colors ${isOver ? 'bg-primary/10 ring-2 ring-primary/40' : ''}`}
                 >
-                  <div className="sticky top-0 z-10 flex items-center justify-between rounded-md bg-card px-1.5 py-1.5">
+                  <div className="pipeline-lane-heading sticky top-0 z-10 flex items-center justify-between rounded-md px-2 py-2">
                     <PipelineFaseBadge fase={f.key} />
-                    <span className="text-xs font-mono-data text-muted-foreground">{items.length}</span>
+                    <span className="pipeline-lane-count text-xs font-mono-data text-muted-foreground">{items.length}</span>
                   </div>
                   <PipelineLaneScroll view={view} scrollId={`candidate-lane-${f.key}`} label={`${f.label} kaarten`}>
                     {items.map(k => {
@@ -217,7 +217,7 @@ export default function KandidatenKanban() {
                           role="button"
                           tabIndex={0}
                           onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setBewerken(k); } }}
-                          className={`bg-background border border-border rounded-md p-2.5 hover:border-primary/40 hover:shadow-sm transition-all cursor-grab active:cursor-grabbing ${dragId === k.id ? 'opacity-40' : ''}`}
+                          className={`pipeline-deal-card bg-background border border-border/70 rounded-md p-2.5 hover:border-primary/40 transition-colors cursor-grab active:cursor-grabbing ${dragId === k.id ? 'opacity-40' : ''}`}
                         >
                           <div className="flex items-start justify-between gap-2 mb-1.5">
                             <Link
