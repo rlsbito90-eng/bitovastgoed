@@ -19,12 +19,12 @@ export default function PipelineBoardControls({ countLabel, view, onViewChange, 
     if (view === 'list') target.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
     else board.scrollTo({ left: board.scrollLeft + target.getBoundingClientRect().left - board.getBoundingClientRect().left, behavior: 'smooth' });
   }
-  return <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-    <span className="text-xs text-muted-foreground" aria-live="polite">{countLabel}</span>
-    <div className="ml-auto flex min-w-0 items-center gap-1.5">
-      {stages.length > 1 && <div className="relative min-w-0">
+  return <div className="pipeline-board-controls flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+    <span className="pipeline-board-count text-xs text-muted-foreground" aria-live="polite">{countLabel}</span>
+    <div className="pipeline-board-actions ml-auto flex min-w-0 items-center gap-1.5">
+      {stages.length > 1 && <div className="pipeline-stage-jump relative min-w-0">
         <select aria-label="Ga naar fase" value="" onChange={event => jump(event.target.value)}
-          className="h-9 max-w-[10rem] appearance-none truncate rounded-md border border-input bg-background pl-2.5 pr-8 text-xs text-foreground">
+          className="h-9 w-full min-w-0 max-w-[10rem] appearance-none truncate rounded-md border border-input bg-background pl-2.5 pr-8 text-xs text-foreground">
           <option value="" disabled>Ga naar fase</option>
           {stages.map(stage => <option key={stage.id} value={stage.id}>{stage.label} ({stage.count})</option>)}
         </select>

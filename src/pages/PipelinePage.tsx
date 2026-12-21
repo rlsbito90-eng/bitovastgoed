@@ -27,7 +27,7 @@ export default function PipelinePage() {
       <Tabs value={tab} onValueChange={v => setTab(v as 'objecten' | 'kandidaten')} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5" data-pipeline-heading>
           <PageHeader title="Pipeline" />
-          <TabsList data-crm-tab-scroll className="grid min-h-10 w-full max-w-[22rem] grid-cols-2 overflow-visible sm:min-h-9 sm:w-auto">
+          <TabsList data-crm-tab-scroll className="pipeline-heading-tabs grid min-h-10 w-full max-w-[22rem] grid-cols-2 overflow-visible sm:min-h-9 sm:w-auto">
           <TabsTrigger value="objecten" className="flex min-w-0 items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-3 sm:text-sm">
             <Building2 className="h-4 w-4 shrink-0" />
             <span className="truncate">Objecten</span>
@@ -43,7 +43,7 @@ export default function PipelinePage() {
             </span>}
           </TabsTrigger>
           </TabsList>
-          {!stage&&<Button size="sm" variant="outline" className="ml-auto h-9 gap-1.5" onClick={togglePreview}>{preview?<><Pencil className="h-3.5 w-3.5"/>Fases bewerken</>:<><LayoutGrid className="h-3.5 w-3.5"/>Terug naar overzicht</>}</Button>}
+          {!stage&&<Button size="sm" variant="outline" className="pipeline-edit-toggle ml-auto h-9 gap-1.5" aria-label={preview?"Fases bewerken":"Terug naar overzicht"} onClick={togglePreview}>{preview?<><Pencil className="h-3.5 w-3.5"/><span className="hidden sm:inline">Fases bewerken</span><span className="sm:hidden">Bewerken</span></>:<><LayoutGrid className="h-3.5 w-3.5"/><span className="hidden sm:inline">Terug naar overzicht</span><span className="sm:hidden">Overzicht</span></>}</Button>}
         </div>
 
         <TabsContent value="objecten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='objecten'?'flex flex-col':'hidden'}`}>
