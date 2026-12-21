@@ -140,7 +140,7 @@ describe('Grouped board drag confirmation (isolated writer mock)',()=>{
   fireEvent.change(screen.getByLabelText('Fase wijzigen · Object A'),{target:{value:'intake'}});
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(f.transition).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Sluiten',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Annuleren',exact:true}));
   expect(f.transition).not.toHaveBeenCalled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  });

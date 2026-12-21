@@ -19,6 +19,6 @@ export default function PipelinePhaseMoveDialog({draft,onClose,onConfirm}:{draft
   <label className="space-y-1 text-sm"><span>Reden</span><textarea aria-label="Reden fasewijziging" value={reason} onChange={e=>setReason(e.target.value)} disabled={busy||!!error} maxLength={500} className="w-full rounded-md border border-input bg-background p-2"/></label>
   <p className="text-xs text-muted-foreground">Achterhaalde fasegebonden herinneringen vervallen volgens de serverregels. Bevestigde afspraken en contractuele deadlines blijven behouden totdat je ze expliciet afhandelt.</p>
   {error&&<p role="alert" className="text-xs text-destructive">{error}. Sluit en laad opnieuw voordat je verdergaat.</p>}
-  <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Sluiten</Button><Button disabled={!target||reason.trim().length<3||busy||!!error} onClick={()=>void submit()}>Bevestig fase</Button></DialogFooter>
+  <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Annuleren</Button><Button disabled={!target||reason.trim().length<3||busy||!!error} onClick={()=>void submit()}>Bevestig fase</Button></DialogFooter>
  </DialogContent></Dialog>;
 }
