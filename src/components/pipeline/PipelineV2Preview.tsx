@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useBiedingen } from '@/hooks/useBiedingen';
@@ -16,9 +16,16 @@ import PipelineLaneScroll from './PipelineLaneScroll';
 import { Button } from '@/components/ui/button';
 import { Lock, Building2 } from 'lucide-react';
 import { archiveOfferPreview } from '@/lib/pipeline/archiveOfferPreview';
+import {useUnifiedFeeReporting} from '@/hooks/useUnifiedFeeReporting';
+import {usePipelineV2Settings} from '@/hooks/usePipelineV2Settings';
+import PipelineFinanceSummary,{PipelineLaneFinance} from './PipelineFinanceSummary';
+import PipelinePhaseMoveDialog,{type MoveDraft} from './PipelinePhaseMoveDialog';
+import {projectPipelineFinance,DEFAULT_PIPELINE_WEIGHTS,type ObjectLaneId} from '@/lib/pipeline/pipelineV2Finance';
+import {PIPELINE_V2_WRITE_ENABLED,transitionPipeline} from '@/lib/pipeline/pipelineV2Repository';
+import {moveOptions} from '@/lib/pipeline/pipelineV2Moves';
 
 type Row = {
-  id:string; objectId:string; relationId?:string; title:string; subtitle?:string; search:string;
+  revision?:number; id:string; objectId:string; relationId?:string; title:string; subtitle?:string; search:string;
   projection:Projection; legacyLabel:string; action?:string; date?:string; created?:string; amount?:number|null;
   priority:CommercielePrioriteit; propertyTypeId?:string; dealTypeIds?:string[]; locked?:boolean;
   archiveSummary?: { text:string; proposedClosures:number|null };
@@ -27,9 +34,13 @@ const scopeLabels: Record<Scope,string>={active:'Actief',review:'Te beoordelen',
 const euro=(amount:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(amount);
 const labels=new Map<string,string>(PIPELINE_FASES.map(f=>[f.key,f.label]));
 
-/** Isolated, opt-in read-only review of the proposed grouping. No mutation APIs. */
+/** Isolated review. Server writes are off by default; gated exact milestones only. */
 export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
-  const {objecten,pipelineKandidaten,contactpersonen,getRelatieById,pipelineStages,loading:storeLoading,aiAttentionSourceReady}=useDataStore();
+  const {objecten,pipelineKandidaten,contactpersonen,getRelatieById,pipelineStages,deals=[],dealObjecten=[],refresh,loading:storeLoading,aiAttentionSourceReady}=useDataStore();
+  const fees=useUnifiedFeeReporting();
+  const config=usePipelineV2Settings(kind==='object');
+  const [move,setMove]=useState<MoveDraft|null>(null);
+  const [dragged,setDragged]=useState<string|null>(null);
   const bids=useBiedingen({all:true});
   const {propertyTypes,dealTypes}=usePropertyTaxonomie();
   const key='v2:'+kind;
@@ -63,7 +74,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
             last.order==='none'?'Geen uitgebracht kopersbod geregistreerd':'Laatste kopersbod niet verifieerbaar';
           archiveSummary={text,proposedClosures:archive.complete?archive.close.length:null};
         }
-        result.push({id:o.id,objectId:o.id,title:o.titel,subtitle:o.plaats,search:[o.titel,o.plaats,o.adres].filter(Boolean).join(' '),
+        result.push({revision:o.pipelineRevision,id:o.id,objectId:o.id,title:o.titel,subtitle:o.plaats,search:[o.titel,o.plaats,o.adres].filter(Boolean).join(' '),
           projection,legacyLabel:stage?.name??'Niet ingedeeld',created:o.datumToegevoegd,amount:o.vraagprijs,
           priority:effectieveCommercielePrioriteit(o.commercielePrioriteit),propertyTypeId:o.propertyTypeId,dealTypeIds:o.dealTypeIds,locked:o.pipelineStageLocked,archiveSummary});
       }
@@ -75,7 +86,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
         const relation=getRelatieById(k.relatieId);
         const name=relation?getRelatieDropdownLabel(relation,contactpersonen):'Relatie niet beschikbaar';
         const title=o?.titel??'Object niet beschikbaar';
-        result.push({id:k.id,objectId:k.objectId,relationId:k.relatieId,title,subtitle:name,search:[title,o?.plaats,o?.adres,name].filter(Boolean).join(' '),
+        result.push({revision:k.pipelineRevision,id:k.id,objectId:k.objectId,relationId:k.relatieId,title,subtitle:name,search:[title,o?.plaats,o?.adres,name].filter(Boolean).join(' '),
           projection,legacyLabel:labels.get(k.pipelineFase)??'Onbekende fase',created:k.createdAt,amount:k.biedingBedrag,
           date:k.volgendeActieDatum,action:k.volgendeActie?VOLGENDE_ACTIE_LABELS[k.volgendeActie]:undefined,
           priority:effectieveCommercielePrioriteit(k.commercielePrioriteit,o?.commercielePrioriteit),propertyTypeId:o?.propertyTypeId,dealTypeIds:o?.dealTypeIds});
@@ -91,6 +102,19 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
     priority:r=>r.priority,created:r=>r.created,action:r=>r.date,amount:r=>r.amount??undefined,
   }))]));
   const lanes=lanesForScope(kind,scope).filter(lane=>!hideEmpty||(buckets.get(lane.id)?.length??0)>0);
+  const finance=projectPipelineFinance({selection:kind==='object'&&scope==='active'?filtered:[],objects:objecten,deals,links:dealObjecten,offers:bids.items,fees:fees.rows,weights:config.settings?.weights??{...DEFAULT_PIPELINE_WEIGHTS},complete:!storeLoading&&aiAttentionSourceReady===true&&dataReady&&!fees.loading&&!fees.error&&!!config.settings});
+  const canWrite=PIPELINE_V2_WRITE_ENABLED&&!storeLoading&&dataReady&&aiAttentionSourceReady===true;
+  const targetOptions=(row:Row,target:string)=>moveOptions(kind,row.projection,target).filter(v=>kind==='candidate'||pipelineStages.some(s=>s.slug===v&&s.pipelineId===objecten.find(o=>o.id===row.objectId)?.pipelineId));
+  const openMove=(row:Row,target:string)=>{
+   const opts=targetOptions(row,target);
+   if(!canWrite||!Number.isSafeInteger(row.revision)||!opts.length)return;
+   setMove({rowId:row.id,objectId:row.objectId,revision:row.revision!,title:row.title,lane:lanesForScope(kind,'active').find(l=>l.id===target)?.label??target,options:opts.map(v=>({value:v,label:kind==='candidate'?labels.get(v)??v:pipelineStages.find(s=>s.slug===v)?.name??v}))});
+  };
+  const submitMove=async(target:string,reason:string,requestId:string)=>{
+   if(!move||!canWrite)throw new Error('Dossierbron niet beschikbaar');
+   await transitionPipeline({kind,entityId:move.rowId,objectId:move.objectId,revision:move.revision,target,reason,requestId});
+   await Promise.all([refresh(),bids.refresh(),fees.reload()]);
+  };
   const fields:CrmFilterField[]=[
     {id:'priority',label:'Commerciële prioriteit',value:priority,onChange:v=>setPriority(v as CommercielePrioriteit|''),options:filterOptions(COMMERCIELE_PRIORITEITEN.map(p=>({value:p,label:COMMERCIELE_PRIORITEIT_LABELS[p]})),'Alle prioriteiten')},
     {id:'property',label:'Vastgoedtype',value:propertyType,onChange:setPropertyType,options:filterOptions(propertyTypes.map(p=>({value:p.id,label:p.name})),'Elk type vastgoed')},
@@ -100,7 +124,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
   ];
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
-      <span className="text-muted-foreground"><Lock className="mr-1 inline h-3.5 w-3.5"/>V2-proefweergave — alleen lezen</span>
+      <span className="text-muted-foreground"><Lock className="mr-1 inline h-3.5 w-3.5"/>{canWrite?'V2-ontwikkelversie':'V2-proefweergave — alleen lezen'}</span>
       <select aria-label="Commerciële werkbak" value={scope} onChange={event=>setScope(event.target.value as Scope)} className="h-8 rounded-md border border-input bg-background px-2 text-foreground">
         {(Object.keys(scopeLabels) as Scope[]).map(s=><option key={s} value={s}>{scopeLabels[s]} ({counts[s]})</option>)}
       </select>
@@ -110,15 +134,18 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
     {bids.error&&<div role="alert" className="flex items-center justify-between gap-2 rounded border border-border p-2 text-xs">Biedingsbron onvolledig. Onzekere biedingsfasen staan ter controle.<Button size="sm" variant="outline" onClick={()=>void bids.refresh()}>Opnieuw laden</Button></div>}
     {aiAttentionSourceReady===false&&!storeLoading&&<p role="status" className="text-xs text-muted-foreground">CRM-bronnen zijn niet volledig geverifieerd; tellingen zijn voorlopig.</p>}
     <CrmFilterToolbar compact search={search} onSearch={setSearch} searchLabel={kind==='object'?'Zoek object…':'Zoek object of relatie…'} fields={fields} trailing={<PipelineBoardControls countLabel={`${filtered.length} van ${counts[scope]} ${kind==='object'?'objecten':'kandidaten'}`} view={view} onViewChange={setView} boardRef={boardRef} stages={lanes.map(l=>({id:l.id,label:l.label,count:buckets.get(l.id)?.length??0}))}/>}/>
+    {kind==='object'&&scope==='active'&&<PipelineFinanceSummary amount={finance.total} ready={finance.ready} settings={config.settings} onSaved={config.setSettings} onReload={config.reload}/>}
+    {kind==='candidate'&&scope==='active'&&<p className="text-[11px] text-muted-foreground">Financiële prognose per object; zie Objecten om dubbele tellingen te voorkomen.</p>}
     {filtered.length===0&&<p className="text-xs text-muted-foreground">Geen dossiers in deze selectie.</p>}
     <PipelineBoardViewport boardRef={boardRef} scrollId={'v2-'+kind+'-kanban'} label={kind==='object'?'V2-objectpipeline':'V2-kandidatenpipeline'} view={view} columnScroll>
       <div className={view==='kanban'?'pipeline-lanes flex min-w-max gap-3 pb-2 pr-1':'flex min-w-0 flex-col gap-3 pb-2'}>
-        {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} className={`${view==='kanban'?'w-64 shrink-0':'w-full min-w-0'} rounded-lg bg-muted/30 p-2`}>
-          <header className="sticky top-0 z-10 flex items-center justify-between gap-1 rounded-md bg-card px-2 py-1.5">
-            <h2 className="text-xs font-medium">{lane.label}</h2><span className="font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span>
+        {lanes.map(lane=><section key={lane.id} data-pipeline-stage={lane.id} aria-label={lane.label} onDragOver={e=>{const row=rows.find(r=>r.id===dragged);if(canWrite&&row&&targetOptions(row,lane.id).length){e.preventDefault();e.dataTransfer.dropEffect='move';}}} onDrop={e=>{e.preventDefault();const row=rows.find(r=>r.id===dragged);setDragged(null);if(row)openMove(row,lane.id);}} className={`${view==='kanban'?'w-64 shrink-0':'w-full min-w-0'} rounded-lg bg-muted/30 p-2`}>
+          <header className="sticky top-0 z-10 space-y-0.5 rounded-md bg-card px-2 py-1.5"><div className="flex items-center justify-between gap-1">
+            <h2 className="text-xs font-medium">{lane.label}</h2><span className="font-mono-data text-xs text-muted-foreground">{buckets.get(lane.id)?.length??0}</span></div>
+            {kind==='object'&&scope==='active'&&<PipelineLaneFinance amount={finance.lanes[lane.id as ObjectLaneId]} ready={finance.ready} weight={config.settings?.weights[lane.id as ObjectLaneId]}/>}
           </header>
           <PipelineLaneScroll view={view} scrollId={`v2-${kind}-lane-${lane.id}`} label={`${lane.label} kaarten`}>
-            {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={false} className="rounded-md border border-border bg-background p-2.5">
+            {buckets.get(lane.id)?.map(row=><article key={row.id} draggable={canWrite&&Number.isSafeInteger(row.revision)&&lanes.some(l=>targetOptions(row,l.id).length>0)} onDragStart={e=>{if(!canWrite||!Number.isSafeInteger(row.revision)){e.preventDefault();return;}e.dataTransfer.setData('text/plain',row.id);e.dataTransfer.effectAllowed='move';setDragged(row.id);}} onDragEnd={()=>setDragged(null)} className="rounded-md border border-border bg-background p-2.5">
               <Link to={`/objecten/${row.objectId}`} draggable={false} className="flex items-start gap-1.5 text-sm font-semibold hover:text-primary"><Building2 className="h-3.5 w-3.5 shrink-0"/><span className="min-w-0 break-words">{row.title}</span>{row.locked&&<Lock aria-label="Handmatig vastgezet" className="h-3 w-3 shrink-0 text-muted-foreground"/>}</Link>
               {row.subtitle&&(row.relationId?<Link to={`/relaties/${row.relationId}`} draggable={false} className="text-xs text-muted-foreground hover:text-primary">{row.subtitle}</Link>:<p className="text-xs text-muted-foreground">{row.subtitle}</p>)}
               <p className="mt-1 text-[11px] text-muted-foreground" title={row.projection.legacy??undefined}>{row.legacyLabel}</p>
@@ -126,6 +153,7 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
               {row.amount!=null&&<p className="text-xs font-mono-data">{kind==='object'?'Vraagprijs':'Geregistreerd bod'}: {euro(row.amount)}</p>}
               {row.action&&<p className="mt-1 text-[11px] text-muted-foreground">{row.action}{row.date?' · '+row.date.slice(0,10):''}</p>}
               {row.projection.reason&&<p className="mt-1 text-[11px] text-warning">{row.projection.reason}</p>}
+              {canWrite&&Number.isSafeInteger(row.revision)&&lanesForScope(kind,'active').some(l=>targetOptions(row,l.id).length>0)&&<label className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><span>Verplaats</span><select aria-label={`Fase wijzigen · ${row.title}`} value='' onChange={e=>{if(e.target.value)openMove(row,e.target.value)}} className="min-w-0 flex-1 rounded border border-input bg-background text-foreground"><option value="">Kies fase…</option>{lanesForScope(kind,'active').filter(l=>targetOptions(row,l.id).length).map(l=><option key={l.id} value={l.id}>{l.label}</option>)}</select></label>}
               {row.archiveSummary&&<div className="mt-1 border-t border-border pt-1 text-[11px] text-muted-foreground"><p>{row.archiveSummary.text}</p>{row.archiveSummary.proposedClosures!=null&&row.archiveSummary.proposedClosures>0&&<p>{row.archiveSummary.proposedClosures} open bieding(en) ter afsluitcontrole</p>}</div>}
             </article>)}
             {!buckets.get(lane.id)?.length&&<p className="py-3 text-center text-[11px] text-muted-foreground">Geen dossiers</p>}
@@ -133,5 +161,6 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
         </section>)}
       </div>
     </PipelineBoardViewport>
+    {move&&<PipelinePhaseMoveDialog key={`${move.rowId}:${move.lane}`} draft={move} onClose={()=>setMove(null)} onConfirm={submitMove}/>}
   </div>;
 }

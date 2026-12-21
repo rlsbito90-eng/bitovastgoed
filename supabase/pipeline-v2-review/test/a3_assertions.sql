@@ -1,0 +1,73 @@
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',fixture_id(1)::text,false);
+DO $$
+DECLARE s jsonb; w jsonb; x uuid; p jsonb; p2 jsonb; first_id uuid; second_id uuid; revision bigint; due date:=current_date+20; manual_id uuid:=fixture_id(709);
+BEGIN
+ s:=pipeline_v2_settings();
+ ASSERT (s->>'revision')::int=0 AND (s->'weights'->>'notary')::int=95 AND (s->>'can_edit')::boolean;
+ w:=jsonb_set(s->'weights','{intake}','6');
+ s:=pipeline_v2_update_settings(0,w);ASSERT (s->>'revision')::int=1 AND (s->'weights'->>'intake')::int=6;
+ BEGIN PERFORM pipeline_v2_update_settings(0,w); RAISE EXCEPTION 'expected stale settings'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+ BEGIN PERFORM pipeline_v2_update_settings(1,jsonb_set(w,'{notary}','100')); RAISE EXCEPTION 'expected 100% rejection'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',fixture_id(3)::text,false);
+ ASSERT NOT (pipeline_v2_settings()->>'can_edit')::boolean;
+ BEGIN PERFORM pipeline_v2_update_settings(1,w); RAISE EXCEPTION 'expected employee edit rejection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',fixture_id(1)::text,false);
+ INSERT INTO public.biedingen(id,object_id,relatie_id,bedrag,status,offer_type,bod_karakter) VALUES(fixture_id(350),fixture_id(108),fixture_id(800),750000,'ontvangen','schriftelijk','formeel');
+ SELECT a.deal_id INTO x FROM accept_bieding_en_start_deal(fixture_id(350),false) a;
+ SELECT pipeline_revision INTO revision FROM objecten WHERE id=fixture_id(108);
+ BEGIN PERFORM pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due,'10:00','confirmed',fixture_id(940)); RAISE EXCEPTION 'expected premature confirmed plan rejection'; EXCEPTION WHEN check_violation THEN NULL; END;
+ p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due,'10:00','internal',fixture_id(941));
+ first_id:=(p->>'id')::uuid;
+ ASSERT (SELECT count(*)=3 FROM taken WHERE source_kind='pipeline_v2_delivery' AND source_id=first_id AND status='open');
+ ASSERT (SELECT count(*)=3 FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id AND e.resolved_at IS NULL AND e.event_type='task_reminder');
+ ASSERT (SELECT count(*)=1 FROM taken WHERE source_id=first_id AND deadline=due AND deadline_tijd='10:00' AND source_slot='confirm_delivery');
+ p2:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due,'10:00','internal',fixture_id(941));ASSERT p2->>'id'=first_id::text;
+ INSERT INTO public.notification_deliveries(notification_event_id) SELECT e.id FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id;
+ p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,first_id,due+2,'11:00','internal',fixture_id(942));
+ second_id:=(p->>'id')::uuid;
+ ASSERT second_id<>first_id;
+ ASSERT (SELECT count(*)=0 FROM taken WHERE source_id=first_id AND status='open');
+ ASSERT (SELECT count(*)=0 FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id AND e.resolved_at IS NULL);
+ ASSERT (SELECT count(*)=3 FROM notification_deliveries nd JOIN notification_events e ON e.id=nd.notification_event_id JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=first_id AND nd.failed_at IS NOT NULL);
+ UPDATE objecten SET pipeline_stage_id=fixture_id(20) WHERE id=fixture_id(108);
+ ASSERT (SELECT count(*)=3 FROM taken WHERE source_id=second_id AND status='open'), 'forward retains valid plan';
+ SELECT pipeline_revision INTO revision FROM objecten WHERE id=fixture_id(108);
+ p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,second_id,due+3,'11:30','confirmed',fixture_id(943));
+ second_id:=(p->>'id')::uuid;
+ UPDATE objecten SET pipeline_stage_id=fixture_id(15) WHERE id=fixture_id(108);
+ ASSERT (SELECT count(*)=0 FROM taken WHERE source_id=second_id AND status='open'), 'backwards cancels reminders';
+ ASSERT (SELECT count(*)=0 FROM notification_events e JOIN taken t ON t.id::text=e.source_id WHERE t.source_id=second_id AND e.resolved_at IS NULL);
+ ASSERT (pipeline_v2_delivery_history(x)->0->>'state')='review', 'confirmed appointment history retained for review';
+ UPDATE objecten SET pipeline_stage_id=fixture_id(20) WHERE id=fixture_id(108);
+ ASSERT (SELECT count(*)=0 FROM taken WHERE deal_id=x AND source_kind='pipeline_v2_delivery' AND status='open'), 'forward again never revives old plan';
+ SELECT pipeline_revision INTO revision FROM objecten WHERE id=fixture_id(108);
+ p:=pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due+4,'12:00','confirmed',fixture_id(944));
+ INSERT INTO taken(id,object_id,deal_id,titel,status,owner_user_id,deadline,deadline_tijd,reminder_policy,reminder_offset_minutes)
+ VALUES(manual_id,fixture_id(108),x,'Manual','open',fixture_id(1),due,'15:00','custom',0);
+ ASSERT (SELECT count(*)=1 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL);
+ UPDATE deals SET is_archived=true,archived_at=now() WHERE id=x;
+ ASSERT (SELECT count(*)=0 FROM taken WHERE deal_id=x AND source_kind='pipeline_v2_delivery' AND status='open');
+ ASSERT (SELECT status='open' FROM taken WHERE id=manual_id), 'manual task itself retained';
+ ASSERT (SELECT count(*)=0 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL);
+ UPDATE deals SET is_archived=false,archived_at=NULL WHERE id=x;
+ -- Retry from periodic engine cannot resurrect an active old event after archive / unarchive.
+ INSERT INTO notification_events(user_id,event_type,source_type,source_id,occurrence_key,title)
+ VALUES(fixture_id(1),'task_overdue','taak',manual_id::text,'synthetic-after-restore','stale');
+ ASSERT (SELECT count(*)=0 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL);
+ UPDATE taken SET deadline=due+5 WHERE id=manual_id;
+ ASSERT (SELECT count(*)=1 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL), 'explicit replan reenables one alert';
+ UPDATE objecten SET is_archived=true,archived_at=now() WHERE id=fixture_id(108);
+ ASSERT (SELECT count(*)=0 FROM notification_events WHERE source_id=manual_id::text AND resolved_at IS NULL);
+ BEGIN PERFORM pipeline_v2_plan_delivery(fixture_id(108),x,revision,NULL,due+5,'12:00','confirmed',fixture_id(945)); RAISE EXCEPTION 'expected archived rejection'; EXCEPTION WHEN check_violation THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',fixture_id(2)::text,false);
+ BEGIN PERFORM pipeline_v2_settings(); RAISE EXCEPTION 'expected noninternal rejection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM pipeline_v2_delivery_history(x); RAISE EXCEPTION 'expected noninternal plan rejection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+SET ROLE anon;
+DO $$ BEGIN
+ BEGIN PERFORM public.pipeline_v2_settings(); RAISE EXCEPTION 'expected anonymous rejection'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+SELECT 'PASS: weights, permissions, source tasks, exact dates, reminder scheduling, reschedule, rollback, archive, manual retention, no resurrection' AS result;

@@ -327,6 +327,8 @@ export interface RelatieContactpersoon {
 }
 
 export interface ObjectVastgoed {
+  /** Server-side concurrency token, read-only. Absent before V2 migration. */
+  pipelineRevision?: number;
   id: string;
   commercielePrioriteit?: CommercielePrioriteit;
   /** Blijvend, app-breed leesbaar CRM-objectnummer (bijv. OBJ-000001). */
@@ -701,6 +703,8 @@ export interface DealKandidaat {
 }
 
 export interface PipelineKandidaat {
+  /** Server-side concurrency token, read-only. Absent before V2 migration. */
+  pipelineRevision?: number;
   id: string;
   /** Null/undefined follows object priority. */
   commercielePrioriteit?: CommercielePrioriteit | null;

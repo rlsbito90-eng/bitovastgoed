@@ -38,10 +38,11 @@ export function useUnifiedFeeReporting(realizedYear = new Date().getFullYear()) 
     setLoading(true);
     setError(null);
     try {
-      const { data, error } = await (supabase as any)
+      const { data, error, count } = await (supabase as any)
         .from('object_fee_reporting')
-        .select('*');
+        .select('*', { count: 'exact' });
       if (error) throw error;
+      if (!Array.isArray(data) || count !== data.length || new Set(data.map((r:any)=>r.object_id)).size !== data.length) throw new Error('Courtagebron onvolledig');
       setRows((data ?? []).map(fromDb));
     } catch (err) {
       setError(err);

@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - run: npx vitest run src/lib/biedingen/offerBook.test.ts src/lib/pipeline/commercialPipelineV2.test.ts src/lib/pipeline/archiveOfferPreview.test.ts src/components/pipeline/PipelineV2Preview.test.tsx src/components/pipeline/CompactPipeline.test.tsx src/components/pipeline/PipelineBoardControls.test.tsx src/components/CrmFilterToolbar.test.tsx src/lib/dashboard/pipelineDrilldown.test.ts src/lib/dashboard/pipelineSort.test.ts
+      - run: npx vitest run src/lib/pipeline/pipelineV2Finance.test.ts src/lib/pipeline/pipelineV2Moves.test.ts src/lib/pipeline/pipelineV2Notification.test.ts src/test/taskReminderScheduling.test.ts src/test/timedTaskNotificationScheduling.test.ts src/test/unifiedFeeReporting.test.ts src/lib/biedingen/offerBook.test.ts src/lib/pipeline/commercialPipelineV2.test.ts src/lib/pipeline/archiveOfferPreview.test.ts src/components/pipeline/PipelineV2Preview.test.tsx src/components/pipeline/CompactPipeline.test.tsx src/components/pipeline/PipelineBoardControls.test.tsx src/components/CrmFilterToolbar.test.tsx src/lib/dashboard/pipelineDrilldown.test.ts src/lib/dashboard/pipelineSort.test.ts
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
       - run: node e2e/pipeline-scroll/columns.mjs
@@ -43,7 +43,7 @@ jobs:
           PG: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
-          for script in test/fixture.sql 01_schema.sql 02_lifecycle.sql 03_legacy_guards.sql test/assertions.sql; do
+          for script in test/fixture.sql 01_schema.sql 02_lifecycle.sql 03_legacy_guards.sql 04_pipeline_settings.sql 05_delivery_planning.sql 06_notification_lifecycle.sql test/assertions.sql test/a3_assertions.sql; do
             echo "Testing $script"
             docker exec -i "$PG" psql -U postgres -d pipeline_fixture -v ON_ERROR_STOP=1 < "supabase/pipeline-v2-review/$script"
           done

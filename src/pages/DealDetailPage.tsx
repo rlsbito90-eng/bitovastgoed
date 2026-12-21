@@ -34,6 +34,8 @@ import ListNavigator from '@/components/ListNavigator';
 import { getListNavigation } from '@/lib/listNavigation';
 import TrajectoryStageBadge from '@/components/pipeline/TrajectoryStageBadge';
 import { useObjectTrajectoryStage } from '@/hooks/useObjectTrajectoryStage';
+import DealDeliveryPlanningPanel from '@/components/deal/DealDeliveryPlanningPanel';
+import {PIPELINE_V2_WRITE_ENABLED} from '@/lib/pipeline/pipelineV2Repository';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -289,6 +291,7 @@ export default function DealDetailPage() {
             </section>
           )}
 
+          {PIPELINE_V2_WRITE_ENABLED&&<DealDeliveryPlanningPanel key={deal.id} deal={deal} object={object} stageSlug={store.pipelineStages.find(s=>s.id===object?.pipelineStageId)?.slug} refresh={store.refresh}/>}
           <BrokerageLinkedPanel scope="deal" targetId={deal.id} objectId={deal.objectId}/>
           {/* PROCES / DD */}
           {(deal.ddStatus || deal.notaris || deal.bank || deal.tegenpartijMakelaar) && (

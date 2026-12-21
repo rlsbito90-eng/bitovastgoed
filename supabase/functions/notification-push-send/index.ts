@@ -1,3 +1,4 @@
+import {taskCurrentDeliveryDecision} from './task-current-policy.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.108.2';
 import webpush from 'npm:web-push@3.6.7';
 import { bidDeadlineDeliveryDecision } from './bid-deadline-policy.ts';
@@ -417,6 +418,18 @@ Deno.serve(async (req: Request) => {
         ttl = decision.ttl;
       }
 
+      // Existing task events can be resolved or rescheduled after queue creation:
+      // confirm the current event and exact task immediately before delivery.
+      if (event.source_type === 'taak' && event.event_type !== 'bid_expiry') {
+        const [current,task] = await Promise.all([
+          supabase.from('notification_events').select('id,user_id,source_type,source_id,occurrence_key,scheduled_at,resolved_at,dismissed_at').eq('id',event.id).eq('user_id',event.user_id).maybeSingle(),
+          supabase.from('taken').select('id,owner_user_id,status,soft_deleted_at').eq('id',event.source_id).maybeSingle(),
+        ]);
+        if(current.error||task.error){deferred++;continue;}
+        const decision=taskCurrentDeliveryDecision(event,current.data,task.data,Date.now());
+        if(decision==='cancel'){await updateDelivery({failed_at:new Date().toISOString(),failure_code:'task_inactive',updated_at:new Date().toISOString()});permanentlyFailed++;continue;}
+        if(decision==='defer'){deferred++;continue;}
+      }
       const payload = JSON.stringify({
         title: pushTitle,
         body: pushBody,

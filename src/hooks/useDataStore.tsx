@@ -394,6 +394,7 @@ const objectFromDb = (o: any): ObjectVastgoed => ({
   referentieanalyseZichtbaar: o.referentieanalyse_zichtbaar !== false,
   pipelineId: o.pipeline_id ?? undefined,
   pipelineStageId: o.pipeline_stage_id ?? undefined,
+  pipelineRevision: o.pipeline_revision != null && Number.isSafeInteger(Number(o.pipeline_revision)) ? Number(o.pipeline_revision) : undefined,
   pipelineUpdatedAt: o.pipeline_updated_at ?? undefined,
   pipelineStageLocked: !!o.pipeline_stage_locked,
   // IM/1-pager content
@@ -799,6 +800,7 @@ const pipelineFromDb = (r: any): PipelineKandidaat => ({
   relatieId: r.relatie_id,
   zoekprofielId: r.zoekprofiel_id ?? undefined,
   pipelineFase: r.pipeline_fase,
+  pipelineRevision: r.pipeline_revision != null && Number.isSafeInteger(Number(r.pipeline_revision)) ? Number(r.pipeline_revision) : undefined,
   interesseNiveau: r.interesse_niveau,
   matchscore: r.matchscore ?? undefined,
   teaserVerstuurd: !!r.teaser_verstuurd,

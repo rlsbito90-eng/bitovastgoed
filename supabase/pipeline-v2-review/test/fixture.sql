@@ -4,7 +4,7 @@ CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA auth;
 CREATE FUNCTION public.fixture_id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$ SELECT ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid $$;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-CREATE FUNCTION public.is_intern_gebruiker(u uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(u=public.fixture_id(1),false) $$;
+CREATE FUNCTION public.is_intern_gebruiker(u uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(u IN (public.fixture_id(1),public.fixture_id(3)),false) $$;
 GRANT USAGE ON SCHEMA auth TO authenticated,anon;
 CREATE TYPE public.bieding_richting AS ENUM ('van_koper','van_verkoper','namens_verkoper','intern');
 CREATE TYPE public.biedingstatus AS ENUM ('concept','ontvangen','in_behandeling','tegenvoorstel_gedaan','aangepast_bod_gevraagd','geaccepteerd','afgewezen','ingetrokken','verlopen');
@@ -641,3 +641,187 @@ VALUES(fixture_id(200),fixture_id(100),fixture_id(500),'bellen',current_date+3),
 -- Pre-existing inconsistency deliberately retained (no retroactive cleanup).
 INSERT INTO public.biedingen(id,object_id,relatie_id,bedrag,status,offer_type,bod_karakter,geldig_tot) VALUES
 (fixture_id(302),fixture_id(102),fixture_id(502),100000,'ontvangen','schriftelijk','formeel',current_date+5);
+
+-- A.3 isolated notification contract; current task reminder function definitions (not full delivery engine).
+CREATE TYPE public.app_role AS ENUM('admin','medewerker');
+CREATE FUNCTION public.has_role(u uuid,r public.app_role) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce((u=public.fixture_id(1) AND r='admin') OR (u=public.fixture_id(3) AND r='medewerker'),false) $$;
+ALTER TABLE public.taken ADD COLUMN reminder_offset_minutes integer, ADD COLUMN reminder_version bigint NOT NULL DEFAULT 1,
+ ADD COLUMN plan_datum date,ADD COLUMN plan_tijd time;
+CREATE TABLE public.notification_preferences(user_id uuid PRIMARY KEY,timezone text,task_default_reminder_minutes integer);
+CREATE TABLE public.notification_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid NOT NULL,event_type text NOT NULL,source_type text NOT NULL,source_id text NOT NULL,occurrence_key text NOT NULL,title text NOT NULL,body text,priority text,href text,scheduled_at timestamptz,resolved_at timestamptz,dismissed_at timestamptz,updated_at timestamptz NOT NULL DEFAULT now(),metadata jsonb NOT NULL DEFAULT '{}',UNIQUE(user_id,occurrence_key));
+CREATE TABLE public.notification_deliveries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),notification_event_id uuid NOT NULL,sent_at timestamptz,failed_at timestamptz,failure_code text,available_at timestamptz DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.notification_events,public.notification_deliveries TO authenticated;
+INSERT INTO public.notification_preferences VALUES (fixture_id(1),'Europe/Amsterdam',60),(fixture_id(3),'Europe/Amsterdam',60);
+-- Existing bid-specific notification engine is outside this focused fixture; A.2 still uses actual bid task sync.
+CREATE FUNCTION bito_bid_deadline_private.sync_events(uuid) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RETURN; END $$;
+CREATE OR REPLACE FUNCTION public.bump_task_reminder_version()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if old.deadline is distinct from new.deadline
+     or old.deadline_tijd is distinct from new.deadline_tijd
+     or old.reminder_policy is distinct from new.reminder_policy
+     or old.reminder_offset_minutes is distinct from new.reminder_offset_minutes
+     or old.prioriteit is distinct from new.prioriteit
+     or old.status is distinct from new.status
+     or old.soft_deleted_at is distinct from new.soft_deleted_at
+     or old.owner_user_id is distinct from new.owner_user_id
+     or old.plan_datum is distinct from new.plan_datum
+     or old.plan_tijd is distinct from new.plan_tijd
+     or old.plan_reminder_mode is distinct from new.plan_reminder_mode then
+    new.reminder_version := old.reminder_version + 1;
+  end if;
+  return new;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.initialize_source_task_reminder_policy()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.source_kind is not null
+     and new.reminder_policy = 'none'
+     and new.reminder_offset_minutes is null then
+    new.reminder_policy := 'default';
+  end if;
+  return new;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.sync_task_reminder_event(p_task_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.taken%rowtype;
+  v_timezone text := 'Europe/Amsterdam';
+  v_default_minutes integer := 60;
+  v_offset integer;
+  v_deadline_at timestamptz;
+  v_scheduled_at timestamptz;
+  v_occurrence_key text;
+begin
+  select * into t from public.taken where id = p_task_id;
+  if not found then return; end if;
+  if t.source_kind = 'bieding' and t.source_slot = 'geldigheid' then
+    perform bito_bid_deadline_private.sync_events(t.id);
+    return;
+  end if;
+
+  select coalesce(p.timezone, 'Europe/Amsterdam'), p.task_default_reminder_minutes
+    into v_timezone, v_default_minutes
+    from public.notification_preferences p
+   where p.user_id = t.owner_user_id;
+
+  v_timezone := coalesce(v_timezone, 'Europe/Amsterdam');
+
+  if t.reminder_policy = 'custom' then
+    v_offset := t.reminder_offset_minutes;
+  elsif t.reminder_policy = 'default' then
+    v_offset := v_default_minutes;
+  else
+    v_offset := null;
+  end if;
+
+  if t.owner_user_id is null
+     or t.soft_deleted_at is not null
+     or t.status in ('afgerond', 'geannuleerd')
+     or t.deadline is null
+     or t.deadline_tijd is null
+     or v_offset is null then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  v_deadline_at := (t.deadline + t.deadline_tijd) at time zone v_timezone;
+
+  if v_deadline_at <= now() then
+    update public.notification_events
+       set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+     where source_type = 'taak'
+       and source_id = t.id::text
+       and event_type = 'task_reminder'
+       and resolved_at is null;
+    return;
+  end if;
+
+  v_scheduled_at := greatest(v_deadline_at - make_interval(mins => v_offset), now());
+  v_occurrence_key := 'task_reminder:' || t.id::text || ':v' || t.reminder_version::text;
+
+  update public.notification_events
+     set resolved_at = coalesce(resolved_at, now()), updated_at = now()
+   where source_type = 'taak'
+     and source_id = t.id::text
+     and event_type = 'task_reminder'
+     and occurrence_key <> v_occurrence_key
+     and resolved_at is null;
+
+  insert into public.notification_events (
+    user_id, event_type, source_type, source_id, occurrence_key,
+    title, body, priority, href, scheduled_at, metadata
+  ) values (
+    t.owner_user_id,
+    'task_reminder',
+    'taak',
+    t.id::text,
+    v_occurrence_key,
+    'Taakherinnering',
+    t.titel || ' · deadline ' || to_char(v_deadline_at at time zone v_timezone, 'DD-MM-YYYY HH24:MI'),
+    case when t.prioriteit in ('hoog', 'urgent') then 'hoog' else 'normaal' end,
+    '/taken/' || t.id::text,
+    v_scheduled_at,
+    jsonb_build_object(
+      'deadline', t.deadline,
+      'deadline_tijd', t.deadline_tijd,
+      'reminder_policy', t.reminder_policy,
+      'reminder_offset_minutes', v_offset,
+      'deadline_at', v_deadline_at,
+      'timezone', v_timezone
+    )
+  )
+  on conflict (user_id, occurrence_key) do update
+    set title = excluded.title,
+        body = excluded.body,
+        priority = excluded.priority,
+        href = excluded.href,
+        scheduled_at = excluded.scheduled_at,
+        metadata = excluded.metadata,
+        updated_at = now()
+  where public.notification_events.resolved_at is null
+    and public.notification_events.dismissed_at is null;
+end;
+$function$
+;
+CREATE OR REPLACE FUNCTION public.trigger_sync_task_reminder_event()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  perform public.sync_task_reminder_event(new.id);
+  perform public.sync_task_plan_reminder_event(new.id);
+  return new;
+end;
+$function$
+;
+CREATE TRIGGER trg_initialize_source_task_reminder_policy BEFORE INSERT ON public.taken FOR EACH ROW EXECUTE FUNCTION public.initialize_source_task_reminder_policy();
+CREATE TRIGGER trg_bump_task_reminder_version BEFORE UPDATE ON public.taken FOR EACH ROW EXECUTE FUNCTION public.bump_task_reminder_version();
+CREATE TRIGGER trg_sync_task_reminder_event AFTER INSERT OR UPDATE OF deadline,deadline_tijd,reminder_policy,reminder_offset_minutes,status,soft_deleted_at,owner_user_id,titel,prioriteit ON public.taken FOR EACH ROW EXECUTE FUNCTION public.trigger_sync_task_reminder_event();
+INSERT INTO public.pipeline_stages(id,pipeline_id,name,slug,sort_order,is_active,is_won,is_lost)
+VALUES(fixture_id(20),fixture_id(9),'Koopovereenkomst','koopovereenkomst',20,true,false,false),(fixture_id(21),fixture_id(9),'Notarieel','closing',21,true,false,false);
+INSERT INTO public.objecten(id,status,pipeline_id,pipeline_stage_id,verwachte_fee_bedrag)
+VALUES(fixture_id(108),'beschikbaar',fixture_id(9),fixture_id(10),10000),(fixture_id(109),'beschikbaar',fixture_id(9),fixture_id(10),10000);
