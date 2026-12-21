@@ -114,8 +114,8 @@ export default function PipelineV2Preview({kind}:{kind:'object'|'candidate'}) {
   };
   const submitMove=async(target:string,reason:string,requestId:string)=>{
    const current=move&&rows.find(r=>r.id===move.rowId&&r.objectId===move.objectId);
-   if(!move||!current||!canWrite||current.revision!==move.revision||!targetOptions(current,move.targetLane).includes(target))throw new Error('Dossier gewijzigd of bron niet beschikbaar; laad opnieuw');
-   await transitionPipeline({kind,entityId:move.rowId,objectId:move.objectId,revision:move.revision,target,reason,requestId});
+   if(!move||!current||!canWrite||current.revision!==move.revision||!current.projection.legacy||!targetOptions(current,move.targetLane).includes(target))throw new Error('Dossier gewijzigd of bron niet beschikbaar; laad opnieuw');
+   await transitionPipeline({kind,entityId:move.rowId,objectId:move.objectId,revision:move.revision,fromPhase:current.projection.legacy,target,reason,requestId});
    await Promise.all([refresh(),bids.refresh(),fees.reload()]);
   };
   const scopeOptions=(Object.keys(scopeLabels) as Scope[]).map(value=>({value,label:`${scopeLabels[value]} (${counts[value]})`}));

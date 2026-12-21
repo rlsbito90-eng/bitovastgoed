@@ -10,5 +10,8 @@ describe('V2 confirmed phase choices',()=>{
   expect(moveOptions('object',{lane:'agreement',legacy:'koopovereenkomst'},'matching')).toEqual([]);
   expect(moveOptions('candidate',{lane:'review',legacy:'indicatieve_bieding'},'viewing')).toEqual([]);
   expect(moveOptions('object',{lane:'matching',legacy:'in_verkoop'},'bidding')).toEqual(['onderhandeling']);
+  expect(moveOptions('candidate',{lane:'bidding',legacy:'commerciele_overeenstemming'},'viewing')).toEqual([]);
+  expect(moveOptions('candidate',{lane:'information',legacy:'unknown_future_milestone'},'viewing')).toEqual([]);
+  expect(moveOptions('object',{lane:'matching',legacy:null},'intake')).toEqual([]);
  });
 });
