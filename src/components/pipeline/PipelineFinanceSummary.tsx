@@ -3,7 +3,7 @@ import {Info,Settings2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from '@/components/ui/dialog';
 import {Popover,PopoverTrigger,PopoverContent} from '@/components/ui/popover';
-import {OBJECT_LANES} from '@/lib/pipeline/commercialPipelineV2';
+import {OBJECT_LANES,numberedLaneLabel} from '@/lib/pipeline/commercialPipelineV2';
 import {DEFAULT_PIPELINE_WEIGHTS,type PipelineAmount} from '@/lib/pipeline/pipelineV2Finance';
 const euro=(n:number)=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
 export function formatPipelineAmount(value:number,missing:number,ready:boolean,count:number){
@@ -43,7 +43,7 @@ export default function PipelineFinanceSummary({amount,ready}:{amount:PipelineAm
   </div>
   <Dialog open={open} onOpenChange={setOpen}>
    <DialogContent className="max-w-md"><DialogHeader><DialogTitle>Pipelineweging</DialogTitle><DialogDescription>Slagingskansen per fase. 100% is voorbehouden aan bevestigde notariële levering.</DialogDescription></DialogHeader>
-   <div className="space-y-2">{OBJECT_LANES.map(l=><label key={l.id} className="flex items-center justify-between gap-2 text-sm"><span>{l.label}</span><div className="flex items-center gap-1"><input aria-label={l.label+' percentage'} type="number" min={0} max={99} step={1} value={DEFAULT_PIPELINE_WEIGHTS[l.id]} readOnly disabled className="w-16 rounded border border-input bg-background px-2 py-1 text-right"/>%</div></label>)}</div>
+   <div className="space-y-2">{OBJECT_LANES.map(l=><label key={l.id} className="flex items-center justify-between gap-2 text-sm"><span>{numberedLaneLabel('object',l)}</span><div className="flex items-center gap-1"><input aria-label={numberedLaneLabel('object',l)+' percentage'} type="number" min={0} max={99} step={1} value={DEFAULT_PIPELINE_WEIGHTS[l.id]} readOnly disabled className="w-16 rounded border border-input bg-background px-2 py-1 text-right"/>%</div></label>)}</div>
    <p className="text-xs text-muted-foreground">Goedgekeurde standaardweging. Aanpassen volgt na gecontroleerde activering van centrale instellingen.</p>
    <DialogFooter><Button variant="outline" onClick={()=>setOpen(false)}>Sluiten</Button></DialogFooter>
    </DialogContent>

@@ -137,8 +137,13 @@ export function scopeForLane(lane: string): Scope {
     default: return 'active';
   }
 }
+/** Numbers are the fixed commercial step, derived before any visibility/filtering. */
+export function numberedLaneLabel(kind:'object'|'candidate',lane:Lane):string {
+  const index=(kind==='object'?OBJECT_LANES:CANDIDATE_LANES).findIndex(l=>l.id===lane.id);
+  return index<0?lane.label:`${index+1}. ${lane.label}`;
+}
 export function lanesForScope(kind:'object'|'candidate',scope:Scope): readonly Lane[] {
-  return scope==='active' ? (kind==='object'?OBJECT_LANES:CANDIDATE_LANES) :
+  return scope==='active' ? (kind==='object'?OBJECT_LANES:CANDIDATE_LANES).map(l=>({...l,label:numberedLaneLabel(kind,l)})) :
     EXCEPTION_LANES.filter(l=>scopeForLane(l.id)===scope);
 }
 
