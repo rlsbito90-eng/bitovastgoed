@@ -65,6 +65,14 @@ try {
       await page.mouse.wheel(Math.round(geom.width*.85),0);await aligned('1');
       const financialBox=await finance.boundingBox();assert(financialBox&&financialBox.x>=0&&financialBox.x+financialBox.width<=width);
       assert(await finance.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'financial card overflows on mobile');
+      const center=await finance.evaluate(e=>{
+        const metric=e.querySelector('.pipeline-metric:first-child'), actions=e.querySelector('.pipeline-finance-actions');
+        const rangeRect=n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect();};
+        const value=rangeRect(metric.querySelector('.pipeline-money')), label=rangeRect(metric.firstElementChild);
+        const outer=e.getBoundingClientRect(), controls=actions.getBoundingClientRect(), middle=(outer.left+outer.right)/2;
+        return {valueOffset:Math.abs((value.left+value.right)/2-middle),labelOffset:Math.abs((label.left+label.right)/2-middle),clearance:controls.left-Math.max(value.right,label.right),inside:value.left>=outer.left&&value.right<=outer.right};
+      });
+      assert(center.valueOffset<=2&&center.labelOffset<=2&&center.clearance>=4&&center.inside,'centered deal value or action clearance failed at '+width+': '+JSON.stringify(center));
       assert(await finance.locator('.pipeline-money').evaluateAll(nodes=>nodes.every(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getClientRects().length===1 && r.getBoundingClientRect().right<=e.getBoundingClientRect().right+1;})),'currency is split or clipped');
       assert(!(await finance.innerText()).includes('≥'));
       assert(await first.evaluate(e=>e.clientHeight>=550&&e.scrollHeight>e.clientHeight+100),'phone card viewport is too short');
