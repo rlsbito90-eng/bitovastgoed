@@ -10,12 +10,16 @@ import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import PipelineV2Preview from '@/components/pipeline/PipelineV2Preview';
 
+import { isObjectLane } from '@/lib/pipeline/commercialPipelineV2';
+
 export default function PipelinePage() {
   const { objecten, pipelineKandidaten } = useDataStore();
   const [params,setParams]=useSearchParams();
   const {user}=useAuth();
   const tab=params.get('tab')==='kandidaten'?'kandidaten':'objecten';
   const stage=params.get('stage')??'';
+  const requestedPhase=params.get('phase');
+  const phase=isObjectLane(requestedPhase)||requestedPhase==='review'?requestedPhase:undefined;
   const preview=params.get('v2')!=='0'&&!stage;
   const setTab=(v:string)=>{const next=new URLSearchParams();if(v==='kandidaten')next.set('tab',v);if(!preview)next.set('v2','0');setParams(next,{replace:true});};
   const togglePreview=()=>{const next=new URLSearchParams(params);if(preview)next.set('v2','0');else next.delete('v2');setParams(next,{replace:true});};
@@ -43,11 +47,11 @@ export default function PipelinePage() {
             </span>}
           </TabsTrigger>
           </TabsList>
-          {!stage&&<Button size="sm" variant="outline" className="pipeline-edit-toggle ml-auto h-9 gap-1.5" aria-label={preview?"Fases bewerken":"Terug naar overzicht"} onClick={togglePreview}>{preview?<><Pencil className="h-3.5 w-3.5"/><span className="hidden sm:inline">Fases bewerken</span><span className="sm:hidden">Bewerken</span></>:<><LayoutGrid className="h-3.5 w-3.5"/><span className="hidden sm:inline">Terug naar overzicht</span><span className="sm:hidden">Overzicht</span></>}</Button>}
+          {!stage&&<Button size="sm" variant="outline" className="pipeline-edit-toggle ml-auto h-9 gap-1.5" aria-label={preview?"Technisch traject":"Terug naar overzicht"} onClick={togglePreview}>{preview?<><Pencil className="h-3.5 w-3.5"/><span className="hidden sm:inline">Technisch traject</span><span className="sm:hidden">Traject</span></>:<><LayoutGrid className="h-3.5 w-3.5"/><span className="hidden sm:inline">Terug naar overzicht</span><span className="sm:hidden">Overzicht</span></>}</Button>}
         </div>
 
         <TabsContent value="objecten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='objecten'?'flex flex-col':'hidden'}`}>
-          {preview?<PipelineV2Preview key={(user?.id??'')+':object-v2'} kind="object"/>:<ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({v2:'0'},{replace:true})} />}
+          {preview?<PipelineV2Preview key={(user?.id??'')+':object-v2'} kind="object" phase={phase} onClearPhase={()=>{const next=new URLSearchParams(params);next.delete("phase");setParams(next,{replace:true});}}/>:<ObjectPipelineKanban key={(user?.id??'')+':'+stage} stageFilter={stage} onClearStage={()=>setParams({v2:'0'},{replace:true})} />}
         </TabsContent>
 
         <TabsContent value="kandidaten" className={`mt-0 min-h-0 min-w-0 flex-1 ${tab==='kandidaten'?'flex flex-col':'hidden'}`}>

@@ -21,6 +21,10 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { nl } from 'date-fns/locale';
 import { useState } from 'react';
+import { useBiedingen } from '@/hooks/useBiedingen';
+import { objectMoveSnapshot,objectMoveOptions,saveObjectBoardMove } from '@/lib/pipeline/objectBoardMove';
+import { isObjectLane,objectLaneLabel,numberedLaneLabel } from '@/lib/pipeline/commercialPipelineV2';
+import PhaseFollowup from './PhaseFollowup';
 
 interface Props {
   object: ObjectVastgoed;
@@ -31,7 +35,7 @@ interface Props {
 export default function ObjectPipelineFaseSectie({ object,commercialRegister }: Props) {
   const {
     getDefaultObjectPipeline, getStagesVoorPipeline,
-    setObjectPipelineStage, updateObject, getDealsByObject,
+    setObjectPipelineStage, updateObject, getDealsByObject, refresh, taken,
   } = useDataStore();
 
 
@@ -40,6 +44,16 @@ export default function ObjectPipelineFaseSectie({ object,commercialRegister }: 
 
   const pipeline = getDefaultObjectPipeline();
   const stages = pipeline ? getStagesVoorPipeline(pipeline.id) : [];
+  const bids=useBiedingen({objectId:object.id});
+  const commercial=objectMoveSnapshot(object,stages,{complete:!bids.loading&&!bids.error,offers:bids.items});
+  const [commercialBusy,setCommercialBusy]=useState(false);
+  async function changeCommercial(target:string){
+    if(!commercial||!isObjectLane(target)||commercialBusy)return;
+    setCommercialBusy(true);
+    try{await saveObjectBoardMove(commercial,target);toast.success('Commerciële fase bijgewerkt');await refresh();}
+    catch(error){toast.error(error instanceof Error?error.message:'Fase niet opgeslagen');}
+    finally{setCommercialBusy(false);}
+  }
   const huidigeStageId = object.pipelineStageId ?? stages[0]?.id;
   const huidigeStage = stages.find(s => s.id === huidigeStageId);
   const preferredBidderStage = stages.find(s => s.slug === 'preferred_bidder');
@@ -218,7 +232,7 @@ export default function ObjectPipelineFaseSectie({ object,commercialRegister }: 
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
                 <h2 className="section-title flex items-center gap-2">
-                  <GitBranch className="h-4 w-4" /> Trajectfase
+                  <GitBranch className="h-4 w-4" /> Technische mijlpaal
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Pipeline: <span className="font-medium text-foreground">{pipeline.name}</span>
@@ -232,6 +246,14 @@ export default function ObjectPipelineFaseSectie({ object,commercialRegister }: 
               </Link>
             </div>
 
+            {commercial&&<div className="space-y-2 rounded-lg border border-border p-3">
+              <label className="field-label block" htmlFor="commercial-object-phase">Commerciële fase</label>
+              <select id="commercial-object-phase" className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm" disabled={commercialBusy} value={commercial.lane} onChange={e=>void changeCommercial(e.target.value)}>
+                <option value={commercial.lane}>{objectLaneLabel(commercial.lane)}</option>
+                {objectMoveOptions(commercial).map(l=><option key={l.id} value={l.id}>{numberedLaneLabel('object',l)}</option>)}
+              </select>
+              {commercial.manualLane===commercial.lane&&<PhaseFollowup key={commercial.lane} snapshot={commercial} tasks={taken.filter(t=>t.objectId===object.id)} refresh={refresh}/>}
+            </div>}
             <div className="flex flex-wrap items-center gap-3">
               {huidigeStage ? (
                 <span

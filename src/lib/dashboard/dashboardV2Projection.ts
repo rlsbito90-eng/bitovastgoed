@@ -1,8 +1,8 @@
 /** Dashboard V2 candidate: pure projection over authorized, complete inputs.
  * No database access, mutations, authorization grants or guessed statuses. */
 export type Complete<T> = { rows: readonly T[]; exactCount: number };
-export type PipelineObject = { id: string; isArchived: boolean; softDeletedAt?: string | null; pipelineStageId?: string | null };
-export type PipelineStage = { id: string; name: string; sortOrder: number; isActive: boolean; isLost?: boolean };
+export type PipelineObject = { id: string; isArchived: boolean; softDeletedAt?: string | null; pipelineStageId?: string | null; commercialPipelineLane?: string|null; status?:string; archivedAt?:string|null };
+export type PipelineStage = { id: string; name: string; sortOrder: number; isActive: boolean; isLost?: boolean; isWon?:boolean; slug?:string };
 export type PipelineProjection = { version: 1; activeObjects: number; stages: { id: string; label: string; count: number }[]; unassigned: number };
 const maxRows = 100_000;
 const validId = (id: string) => typeof id === 'string' && id.trim().length > 0 && id === id.trim() && id.length <= 256;

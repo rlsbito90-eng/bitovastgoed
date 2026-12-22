@@ -396,6 +396,8 @@ const objectFromDb = (o: any): ObjectVastgoed => ({
   pipelineStageId: o.pipeline_stage_id ?? undefined,
   pipelineUpdatedAt: o.pipeline_updated_at ?? undefined,
   pipelineStageLocked: !!o.pipeline_stage_locked,
+  commercialPipelineLane: (o as any).commercial_pipeline_lane ?? undefined,
+  commercialPipelineChangedAt: (o as any).commercial_pipeline_changed_at ?? undefined,
   // IM/1-pager content
   propositie: o.propositie ?? undefined,
   objectomschrijving: o.objectomschrijving ?? undefined,

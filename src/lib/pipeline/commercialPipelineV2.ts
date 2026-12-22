@@ -32,7 +32,9 @@ export const EXCEPTION_LANES = [
   {id:'lost',label:'Afgevallen'},
   {id:'archived',label:'Gearchiveerd'},
 ] as const satisfies readonly Lane[];
-type ObjectLane = typeof OBJECT_LANES[number]['id'];
+export type ObjectLane = typeof OBJECT_LANES[number]['id'];
+export const isObjectLane=(lane:unknown):lane is ObjectLane=>OBJECT_LANES.some(l=>l.id===lane);
+export const objectLaneLabel=(lane:unknown)=>OBJECT_LANES.find(l=>l.id===lane)?.label;
 type CandidateLane = typeof CANDIDATE_LANES[number]['id'];
 type ExceptionLane = typeof EXCEPTION_LANES[number]['id'];
 export type Scope = 'active' | 'review' | 'hold' | 'history';
@@ -58,7 +60,7 @@ const candidateMapping: Record<PipelineFase, CandidateLane | 'won' | 'lost' | 'r
 
 export type ParentFacts = {
   id: string; status?: string; isArchived?: boolean; archivedAt?: string | null; softDeletedAt?: string | null;
-  pipelineStageId?: string | null;
+  pipelineStageId?: string | null; commercialPipelineLane?: string | null;
 };
 type CandidateFacts = { id: string; objectId: string; relatieId: string; pipelineFase: string };
 type StageFacts = Pick<PipelineStage,'id'|'slug'|'isWon'|'isLost'>;
@@ -95,6 +97,8 @@ export function projectObject(parent: ParentFacts, stage: StageFacts | undefined
   if (stage.isWon || stage.slug === 'afgerond') return {lane:'won',legacy};
   if (stage.isLost || stage.slug === 'afgevallen') return {lane:'lost',legacy};
   if (parent.status === 'afgevallen' || parent.status === 'ingetrokken') return {lane:'review',legacy,reason:'Objectstatus en fase verschillen'};
+  // Explicit commercial work phase is not evidence that a legacy milestone occurred.
+  if (isObjectLane(parent.commercialPipelineLane)) return {lane:parent.commercialPipelineLane,legacy};
   const lane = Object.prototype.hasOwnProperty.call(objectMapping,stage.slug) ? objectMapping[stage.slug] : undefined;
   if (!lane) return {lane:'review',legacy,reason:'Onbekende technische fase'};
   if (parent.status === 'verkocht' && lane !== 'agreement' && lane !== 'notary') return {lane:'review',legacy,reason:'Verkocht-status buiten transactiefase'};

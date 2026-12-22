@@ -1,0 +1,29 @@
+name: Pipeline V2 all eight direct phases
+on:
+  push:
+    branches: [review/crm-commercial-phase-direct-20261222]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify phase RPC and real scheduler in disposable Postgres
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb commercial_phase_test
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d commercial_phase_test < supabase/tests/web_commercial_phase_fixture.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d commercial_phase_test < supabase/migration-drafts/web_commercial_phase_v2.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d commercial_phase_test < supabase/tests/web_commercial_phase_assertions.sql
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run src/lib/dashboard/commercialDashboardPipeline.test.ts src/components/dashboard/DashboardV2Sources.test.tsx src/lib/pipeline/objectBoardMove.test.ts src/lib/pipeline/pipelineV2Finance.test.ts src/test/taskReminderScheduling.test.ts src/test/timedTaskNotificationScheduling.test.ts src/test/unifiedFeeReporting.test.ts src/lib/biedingen/offerBook.test.ts src/lib/pipeline/commercialPipelineV2.test.ts src/lib/pipeline/archiveOfferPreview.test.ts src/components/pipeline/PipelineV2Preview.test.tsx src/components/pipeline/CompactPipeline.test.tsx src/components/pipeline/PipelineBoardControls.test.tsx src/components/CrmFilterToolbar.test.tsx src/lib/dashboard/pipelineDrilldown.test.ts src/lib/dashboard/pipelineSort.test.ts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node e2e/pipeline-scroll/columns.mjs

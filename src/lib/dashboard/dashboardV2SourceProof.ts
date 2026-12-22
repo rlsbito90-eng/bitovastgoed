@@ -41,7 +41,7 @@ export function parseDashboardObjects(read: ReadResult | null): Complete<Dashboa
     const price = r.vraagprijs === null ? null : cents(r.vraagprijs);
     if (r.vraagprijs !== null && price === null) return null;
     rows.push({id:r.id,isArchived:r.is_archived,softDeletedAt:null,pipelineStageId:r.pipeline_stage_id,
-      parentObjectId:r.parent_object_id,vraagprijs:price === null ? null : price/100});
+      ...(Object.prototype.hasOwnProperty.call(r,'commercial_pipeline_lane')?{commercialPipelineLane:typeof r.commercial_pipeline_lane==='string'?r.commercial_pipeline_lane:null}:{}),...(typeof r.status==='string'?{status:r.status}:{}),...(Object.prototype.hasOwnProperty.call(r,'archived_at')?{archivedAt:typeof r.archived_at==='string'?r.archived_at:null}:{}),parentObjectId:r.parent_object_id,vraagprijs:price === null ? null : price/100});
   }
   return {rows, exactCount:records.length};
 }
@@ -60,7 +60,7 @@ export function parseDashboardStages(definitions: ReadResult | null, stages: Rea
   if (!selected) return null;
   // This subset count derives only from the already-proven full stage read.
   const scoped = allStages.filter(s=>s.pipeline_id===selected.id).map(s=>({
-    id:s.id as string,name:s.name as string,sortOrder:s.sort_order as number,isActive:true,isLost:s.is_lost as boolean,
+    id:s.id as string,name:s.name as string,sortOrder:s.sort_order as number,isActive:true,isLost:s.is_lost as boolean,...(typeof s.slug==='string'?{slug:s.slug}:{}),...(typeof s.is_won==='boolean'?{isWon:s.is_won}:{}),
   }));
   return {rows:scoped,exactCount:scoped.length};
 }

@@ -26,7 +26,7 @@ import { berekenAanbodvolume } from '@/lib/dashboard/aanbodvolume';
 import { useDataStore } from '@/hooks/useDataStore';
 import { useDashboardV2Sources } from '@/hooks/useDashboardV2Sources';
 import { parseDashboardObjects, parseDashboardStages, projectDashboardFees } from '@/lib/dashboard/dashboardV2SourceProof';
-import { projectObjectPipeline } from '@/lib/dashboard/dashboardV2Projection';
+import { projectCommercialDashboardPipeline } from '@/lib/dashboard/commercialDashboardPipeline';
 import DashboardObjectPipeline from '@/components/dashboard/DashboardObjectPipeline';
 import DashboardFeeMonths from '@/components/dashboard/DashboardFeeMonths';
 import type { DashboardStatus } from '@/lib/dashboard/liveStatus';
@@ -69,10 +69,11 @@ export default function DashboardPage() {
   const dashboardSources = useDashboardV2Sources();
   const dashboardObjects = useMemo(()=>parseDashboardObjects(dashboardSources.snapshot.objects),[dashboardSources.snapshot.objects]);
   const dashboardStages = useMemo(()=>parseDashboardStages(dashboardSources.snapshot.definitions,dashboardSources.snapshot.stages),[dashboardSources.snapshot.definitions,dashboardSources.snapshot.stages]);
-  const pipeline = useMemo(()=>projectObjectPipeline(dashboardObjects,dashboardStages),[dashboardObjects,dashboardStages]);
+  const biedingen=useBiedingen({all:true});
+  const pipeline=useMemo(()=>projectCommercialDashboardPipeline(dashboardObjects,dashboardStages,{complete:!biedingen.loading&&!biedingen.error,offers:biedingen.items}),[dashboardObjects,dashboardStages,biedingen.items,biedingen.loading,biedingen.error]);
   const fees = useMemo(()=>projectDashboardFees(dashboardObjects,dashboardSources.snapshot.fees,nu),[dashboardObjects,dashboardSources.snapshot.fees,nu]);
   const objectStatus:DashboardStatus=dashboardSources.loading?'laden':dashboardObjects?'klaar':'fout';
-  const pipelineStatus:DashboardStatus=dashboardSources.loading?'laden':pipeline?'klaar':'fout';
+  const pipelineStatus:DashboardStatus=dashboardSources.loading||biedingen.loading?'laden':pipeline?'klaar':'fout';
   const feeStatus:DashboardStatus=dashboardSources.loading?'laden':fees?'klaar':'fout';
   const [planningRows, setPlanningRows] = useState<TaskPlanningMeta[]>([]);
   const [planningStatus, setPlanningStatus] = useState<'laden' | 'klaar' | 'fout'>('laden');
@@ -134,7 +135,7 @@ export default function DashboardPage() {
 
   const matches = useMemo(() => getAllMatchesFromData(store.zoekprofielen, store.objecten, store.pipelineKandidaten), [store.zoekprofielen, store.objecten, store.pipelineKandidaten]);
 
-  const biedingen = useBiedingen({ all: true });
+
   const [opvolgingVoor, setOpvolgingVoor] = useState<AandachtItem | null>(null);
   const aandacht = useMemo(() => bepaalAandacht({
     objecten,

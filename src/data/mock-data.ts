@@ -510,6 +510,9 @@ export interface ObjectVastgoed {
   pipelineStageId?: string;
   pipelineUpdatedAt?: string;
   pipelineStageLocked?: boolean;
+  /** Manually chosen commercial work step, independent of factual legacy milestones. */
+  commercialPipelineLane?: string;
+  commercialPipelineChangedAt?: string;
 }
 
 export interface Pipeline {
