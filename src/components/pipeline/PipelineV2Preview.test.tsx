@@ -5,16 +5,16 @@ import PipelineV2Preview from './PipelineV2Preview';
 import {formatPipelineAmount} from './PipelineFinanceSummary';
 const f=vi.hoisted(()=>({
  user:'v2-test-0',mobile:false,error:null as string|null,loading:false,
- setStage:vi.fn(),updateCandidate:vi.fn(),refresh:vi.fn(),write:false,transition:vi.fn(),
+ setStage:vi.fn(),updateCandidate:vi.fn(),refresh:vi.fn(),write:false,transition:vi.fn(),saveMove:vi.fn(),
  objecten:[
  {id:'a',pipelineRevision:1,pipelineId:'p1',titel:'Object A',plaats:'Amsterdam',status:'beschikbaar',pipelineStageId:'s-bid',vraagprijs:100},
- {id:'b',pipelineRevision:0,pipelineId:'p1',titel:'Object B',plaats:'Tilburg',status:'beschikbaar',pipelineStageId:'s-lead'},
+ {id:'b',updatedAt:'2026-12-22T05:00:00.123456Z',pipelineRevision:0,pipelineId:'p1',titel:'Object B',plaats:'Tilburg',status:'beschikbaar',pipelineStageId:'s-lead'},
  {id:'c',titel:'Object C archief',status:'beschikbaar',isArchived:true,pipelineStageId:'s-bid'},
  {id:'h',titel:'Object H hold',status:'on_hold',pipelineStageId:'s-lead'},
  {id:'x',titel:'Object X onbekend',status:'beschikbaar',pipelineStageId:'unknown'},
  {id:'d',titel:'Object D verwijderd',softDeletedAt:'2026-01-01',pipelineStageId:'s-lead'},
  ],
- pipelineStages:[{id:'s-bid',pipelineId:'p1',slug:'biedingen_ontvangen',name:'Biedingen ontvangen',isLost:false,isWon:false},{id:'s-lead',pipelineId:'p1',slug:'lead',name:'Lead',isLost:false,isWon:false}],
+ pipelineStages:[{id:'s-bid',pipelineId:'p1',slug:'biedingen_ontvangen',name:'Biedingen ontvangen',isLost:false,isWon:false},{id:'s-lead',pipelineId:'p1',slug:'lead',name:'Lead',isActive:true,isLost:false,isWon:false},{id:'s-sales',pipelineId:'p1',slug:'in_verkoop',name:'In verkoop / matching',isActive:true,isLost:false,isWon:false}],
  pipelineKandidaten:[
  {id:'k1',objectId:'a',relatieId:'r1',pipelineFase:'indicatieve_bieding'},
  {id:'k2',objectId:'b',relatieId:'r2',pipelineFase:'indicatieve_bieding'},
@@ -24,6 +24,8 @@ const f=vi.hoisted(()=>({
  ],
  bids:[{id:'offer',objectId:'a',objectPipelineId:'k1',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief'},{id:'archived-offer',objectId:'c',objectPipelineId:'k3',relatieId:'r1',status:'ontvangen',richting:'van_koper',offerType:'indicatief',bodKarakter:'indicatief',bedrag:100,bieddatum:'2026-01-02',createdAt:'2026-01-02T10:00:00Z'}]
 }));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{}}));
+vi.mock('@/lib/pipeline/objectBoardMove',async importOriginal=>({...await importOriginal<typeof import('@/lib/pipeline/objectBoardMove')>(),saveObjectBoardMove:f.saveMove}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.user}})}));
 vi.mock('@/hooks/use-mobile',()=>({useIsMobile:()=>f.mobile}));
 vi.mock('@/hooks/usePropertyTaxonomie',()=>({usePropertyTaxonomie:()=>({propertyTypes:[],dealTypes:[]})}));
@@ -32,7 +34,7 @@ vi.mock('@/hooks/useDataStore',()=>({useDataStore:()=>({...f,contactpersonen:[],
 vi.mock('@/lib/relatieNaam',()=>({getRelatieDropdownLabel:(r:{bedrijfsnaam:string})=>r.bedrijfsnaam}));
 vi.mock('@/hooks/usePipelineFeeReporting',()=>({usePipelineFeeReporting:()=>({rows:[{objectId:'a',feeSource:'object',pipelineFee:20,objectForecastFeeReference:20},{objectId:'b',feeSource:'object',pipelineFee:10,objectForecastFeeReference:10}],loading:false,error:null,reload:vi.fn()})}));
 let sequence=0;
-beforeEach(()=>{f.user='v2-test-'+(++sequence);f.mobile=false;f.error=null;f.loading=false;f.write=false;f.transition.mockReset();f.setStage.mockClear();f.updateCandidate.mockClear();f.refresh.mockClear();});
+beforeEach(()=>{f.user='v2-test-'+(++sequence);f.mobile=false;f.error=null;f.loading=false;f.write=false;f.transition.mockReset();f.setStage.mockClear();f.updateCandidate.mockClear();f.refresh.mockClear();f.saveMove.mockReset().mockResolvedValue(undefined);});
 afterEach(cleanup);
 const choose=(value:string)=>fireEvent.change(screen.getByLabelText('Commerciële werkbak'),{target:{value}});
 describe('V2 read-only review on actual board components',()=>{
@@ -142,5 +144,49 @@ describe('Read-only financial controls',()=>{
    expect(screen.queryByLabelText('Fase wijzigen · Object A')).not.toBeInTheDocument();
    expect(screen.getByText('Object A').closest('article')).toHaveAttribute('draggable','false');
    expect(f.transition).not.toHaveBeenCalled();
+ });
+});
+
+describe('Version-checked object movement',()=>{
+ it('starts on drag, opens concrete status, only persists after explicit confirmation',async()=>{
+   render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+   const card=screen.getByText('Object B').closest('article')!;
+   expect(card).toHaveAttribute('draggable','true');
+   let payload='';const dt={setData:vi.fn((_type,value)=>{payload=value;}),getData:vi.fn(()=>payload),effectAllowed:'',dropEffect:''};
+   fireEvent.dragStart(card,{dataTransfer:dt});
+   const target=screen.getByRole('region',{name:'2. Matching & benadering'});
+   fireEvent.dragOver(target,{dataTransfer:dt});fireEvent.drop(target,{dataTransfer:dt});
+   expect(screen.getByRole('dialog')).toBeInTheDocument();
+   expect(screen.getByLabelText('Concrete status')).toHaveValue('s-sales');
+   expect(f.saveMove).not.toHaveBeenCalled();
+   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Verplaatsen'}));
+   await waitFor(()=>expect(f.saveMove).toHaveBeenCalledOnce());
+   expect(f.saveMove).toHaveBeenCalledWith({id:'b',version:'2026-12-22T05:00:00.123456Z',stageId:'s-lead',pipelineId:'p1',lane:'intake'},{id:'s-sales',label:'In verkoop / matching',slug:'in_verkoop',lane:'matching'});
+   await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+   expect(f.setStage).not.toHaveBeenCalled();
+ });
+ it('does not drop into a transaction phase or accept a foreign drag',()=>{
+   render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+   const card=screen.getByText('Object B').closest('article')!;
+   const dt={setData:vi.fn(),getData:()=> 'b',effectAllowed:'',dropEffect:''};
+   fireEvent.dragStart(card,{dataTransfer:dt});
+   fireEvent.drop(screen.getByRole('region',{name:'8. Notarieel traject'}),{dataTransfer:dt});
+   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+   fireEvent.dragEnd(card);
+   fireEvent.drop(screen.getByRole('region',{name:'2. Matching & benadering'}),{dataTransfer:dt});
+   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+   expect(f.saveMove).not.toHaveBeenCalled();
+ });
+ it('provides a touch-friendly command without stealing swipe and keeps rejected moves visible',async()=>{
+   f.mobile=true;f.saveMove.mockRejectedValueOnce(new Error('Dossier tussentijds gewijzigd.'));
+   render(<MemoryRouter><PipelineV2Preview kind="object"/></MemoryRouter>);
+   expect(screen.getByText('Object B').closest('article')).toHaveAttribute('draggable','false');
+   fireEvent.click(screen.getByLabelText('Fase wijzigen · Object B'));
+   fireEvent.change(screen.getByLabelText('Nieuwe fase'),{target:{value:'matching'}});
+   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Verplaatsen'}));
+   await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('Dossier tussentijds gewijzigd.'));
+   expect(screen.getByRole('dialog')).toBeInTheDocument();
+   expect(screen.getByText('Object B',{selector:'span'})).toBeInTheDocument();
+   expect(f.refresh).not.toHaveBeenCalled();
  });
 });
