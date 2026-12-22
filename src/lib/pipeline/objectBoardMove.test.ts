@@ -7,7 +7,7 @@ const stage={id:'a',pipelineId:'p',slug:'lead',name:'Lead',sortOrder:10,isActive
 const snap:ObjectMoveSnapshot={id:'o',version:'2026-12-22T05:00:00.123456Z',manualLane:null,lane:'intake'};
 const o={id:'o',status:'beschikbaar',pipelineId:'p',pipelineStageId:'a',updatedAt:snap.version} as any;
 const source={complete:true,offers:[]};
-beforeEach(()=>f.rpc.mockReset().mockImplementation((_fn,args)=>Promise.resolve({data:{outcome:'confirmed',id:'o',lane:args.p_target_lane,updated_at:'2026-12-22T05:01:00Z',task_id:'t'},error:null})));
+beforeEach(()=>{f.rpc.mockReset().mockImplementation((_fn,args)=>Promise.resolve({data:{outcome:'confirmed',id:'o',lane:args.p_target_lane,updated_at:'2026-12-22T05:01:00Z',task_id:'t'},error:null}));});
 describe('Direct commercial phase command',()=>{
  it('permits all 56 directed changes without milestone evidence',async()=>{
    for(const from of OBJECT_LANES)for(const to of OBJECT_LANES){

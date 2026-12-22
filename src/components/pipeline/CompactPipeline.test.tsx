@@ -133,7 +133,7 @@ describe('Default grouped overview and temporary edit mode',()=>{
  const {container}=render(<MemoryRouter initialEntries={['/pipeline']}><PipelinePage/></MemoryRouter>);
  expect(screen.getByRole('region',{name:'V2-objectpipeline'})).toBeInTheDocument();
  expect(container.querySelectorAll('[data-pipeline-stage]')).toHaveLength(8);
- fireEvent.click(screen.getByRole('button',{name:'Fases bewerken'}));
+ fireEvent.click(screen.getByRole('button',{name:'Technisch traject'}));
  expect(screen.getByRole('region',{name:'Objectpipeline scrollgebied'})).toBeInTheDocument();
  fireEvent.mouseDown(screen.getByRole('tab',{name:/Kandidaten/}),{button:0,ctrlKey:false});
  expect(screen.getByRole('region',{name:'Kandidatenpipeline scrollgebied'})).toBeInTheDocument();
