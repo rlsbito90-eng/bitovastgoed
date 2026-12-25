@@ -1,6 +1,6 @@
 import type { ObjectVastgoed } from '@/data/mock-data';
 
-export const CRM_OBJECTNUMMER_PATTERN = /^OBJ-[0-9]{6,}$/;
+export const CRM_OBJECTNUMMER_PATTERN = /^OBJ-[0-9]{4}-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$/;
 
 export function isCrmObjectnummer(value: unknown): value is string {
   return typeof value === 'string' && CRM_OBJECTNUMMER_PATTERN.test(value);

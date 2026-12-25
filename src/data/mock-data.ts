@@ -327,7 +327,7 @@ export interface RelatieContactpersoon {
 export interface ObjectVastgoed {
   id: string;
   commercielePrioriteit?: CommercielePrioriteit;
-  /** Blijvend, app-breed leesbaar CRM-objectnummer (bijv. OBJ-000001). */
+  /** Blijvend, app-breed leesbaar CRM-objectnummer (bijv. OBJ-2026-001). */
   crmObjectnummer?: string;
   titel: string;
   internReferentienummer?: string;
